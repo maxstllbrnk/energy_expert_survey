@@ -529,3 +529,81 @@ SET_LABELS <- tribble(
   "neutral",              "One reference expert per group",                      "Reference expert",
   "observed_states",      "The observed experts of each state at the reference household", "By state"
 )
+
+# 7. The run of December 2026 --------------------------------------------------
+# The models of the run, the research terms of the main model, the terms of the
+# slope model and of the reference models, and their effects (selection note,
+# sections 2 and 5; Max, 2026-11-28). In a block of their own, as other work adds
+# labels too. The texts are Claude's drafts of 2026-11-28, open for Max's edits.
+MODEL_LABELS <- c(
+  MODEL_LABELS,
+  r1 = "R1: attributes and random constants",
+  r1_yd = "R1 + year × demand",
+  r2 = "Main model: + the expert's characteristics",
+  r2_yd = "Main model + year × demand",
+  r2_slopes = "Main model + attribute × profession",
+  r2_trimmed = "Main model without the fastest and slowest 5%",
+  r2_bafa = "Main model + BAFA's heat pumps",
+  r2_preferences = "Main model + time and risk preferences",
+  r2_views = "Main model + barriers and criteria"
+)
+MODEL_CODES_NOTE <- paste(
+  MODEL_CODES_NOTE,
+  "In the run of December 2026, r1 is the registered R1, the attributes and the",
+  "random constants; r2, the main model, adds every characteristic of the expert",
+  "that was asked of all and answered by at least 95%; _yd adds year × demand;",
+  "r2_slopes adds attribute × profession, r2_trimmed leaves out the fastest and",
+  "the slowest 5%, and r2_bafa, r2_preferences and r2_views add BAFA's heat",
+  "pumps, the time and risk preferences, and the barriers and criteria to the",
+  "final main model."
+)
+TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
+  ~term,                     ~label,                                          ~panel,
+  "is_owner",                "Owner or managing director",                    "The expert",
+  "log_employees_c",         "Employees (log of 1 + employees)",              "The expert",
+  "area_50km",               "Service area up to 50 km",                      "The expert",
+  "area_100km",              "Service area up to 100 km or nationwide",       "The expert",
+  "private_main_customer",   "Private households the main customers",         "The expert",
+  "heard_carbon_price",      "Has heard of the carbon price",                 "The expert",
+  "education_master",        "Master craftsman or technician",                "The expert",
+  "education_university",    "University degree",                             "The expert",
+  "tp_score_c",              "Patience (staircase score)",                    "The expert",
+  "risk_score_c",            "Risk tolerance (staircase score)",              "The expert",
+  "barriers_renewable_c",    "Barriers to renewable heating ticked",          "The expert",
+  "barriers_dh_c",           "Barriers to district heating ticked",           "The expert",
+  "barriers_conventional_c", "Barriers to conventional heating ticked",       "The expert",
+  "criterion_technical",     "Customers' main criterion technical",           "The expert",
+  "criterion_future_proof",  "Customers' main criterion future-proof",        "The expert",
+  "bafa_log_heat_pumps_c",   "BAFA's heat pumps at the postcode (log of 1 + number)", "The expert"
+))
+# The slope model: each attribute of the design × the profession, against the
+# energy advisers, in the panel of the household. The attributes as in the
+# estimation scripts (attribute_terms).
+SLOPE_ATTRIBUTES <- c("age_60", "income_low", "heating_oil", "replacement_urgent",
+                      "built_2000", "demand_70", "demand_200", "floor_heating")
+SLOPE_LABELS <- TERM_LABELS$label[match(SLOPE_ATTRIBUTES, TERM_LABELS$term)]
+TERM_LABELS <- bind_rows(TERM_LABELS, tibble(
+  term = c(paste0(SLOPE_ATTRIBUTES, "_x_hvac"), paste0(SLOPE_ATTRIBUTES, "_x_sweep")),
+  label = c(paste(SLOPE_LABELS, "× HVAC installers"),
+            paste(SLOPE_LABELS, "× chimney sweeps")),
+  panel = "The household"
+))
+EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
+  ~effect,                  ~label,                                     ~block,        ~unit,
+  "owner",                  "Owner or managing director",               "The expert",  "",
+  "log_employees",          "Employees",                                "The expert",  "log of 1 + employees",
+  "area_50km",              "Service area up to 50 km",                 "The expert",  "",
+  "area_100km",             "Service area up to 100 km or nationwide",  "The expert",  "",
+  "private_main_customer",  "Private households the main customers",    "The expert",  "",
+  "heard_carbon_price",     "Has heard of the carbon price",            "The expert",  "",
+  "education_master",       "Master craftsman or technician",           "The expert",  "",
+  "education_university",   "University degree",                        "The expert",  "",
+  "tp_score",               "Patience",                                 "The expert",  "score",
+  "risk_score",             "Risk tolerance",                           "The expert",  "score",
+  "barriers_renewable",     "Barriers to renewable heating",            "The expert",  "barriers",
+  "barriers_dh",            "Barriers to district heating",             "The expert",  "barriers",
+  "barriers_conventional",  "Barriers to conventional heating",         "The expert",  "barriers",
+  "criterion_technical",    "Customers' main criterion technical",      "The expert",  "",
+  "criterion_future_proof", "Customers' main criterion future-proof",   "The expert",  "",
+  "bafa_heat_pumps",        "BAFA's heat pumps at the postcode",        "The expert",  "log of 1 + heat pumps"
+))

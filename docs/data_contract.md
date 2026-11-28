@@ -33,6 +33,15 @@ before not completed, then the highest page, then the one started first.
 | `years_since_training` | dbl | `SURVEY_YEAR` minus `dem_training_year_clean` (Max, 2026-11-14) |
 | `interview_minutes` | dbl | LimeSurvey's total time; for a break-off, the time until the break-off. Not trimmed: use medians and quartiles |
 | `adv_share_<tech>_filled`, `mix25_<tech>_filled` | dbl | share of Q10b and Q11b for an expert who gave shares, 0 where left blank; `NA` for the others, and for an expert with a share of the question outside 0 to 100. `<tech>`: `hp`, `pellet`, `dh`, `gas`, `oil`, `hybrid`, `other` |
+| `is_owner` | dbl | Q0a: 1 if owner or managing director of the firm, 0 if not, `NA` if blank (a research term of the main model, Max, 2026-11-28, as are the next five) |
+| `log_employees` | dbl | Q3: log(1 + `firm_employees_clean`); `NA` if blank or removed by the outlier rule, its 0.5% tails included (that it starts from the cleaned answer: Claude's proposal, 2026-11-28, open) |
+| `service_area` | chr | Q6 in distance bands: `Up to 20 km`, `Up to 50 km`, `Up to 100 km or nationwide` ("bundesweit" joins up to 100 km, as the soft launch did not offer it); `NA` if blank, "Bietet keine an" or other free text |
+| `private_main_customer` | dbl | Q7: 1 if private households are ranked first, 0 if another customer group is, `NA` if blank (the soft launch's "weiß nicht" is `NA`) |
+| `heard_carbon_price` | dbl | Q18: 1 if the expert has heard of the carbon price on heating fuels, 0 if not, `NA` if blank |
+| `education_group` | chr | Q22 in three groups (Max, 2026-11-28): `Apprenticeship or no degree`, `Master craftsman or technician`, `University degree`; `NA` if blank or free text that the recode could not map |
+| `barriers_renewable`, `barriers_dh`, `barriers_conventional` | dbl | Q19a to c: the number of barriers ticked, without "I see no barriers"; `NA` if the page was submitted without any tick, or not reached (for a reference model; Claude's proposal, 2026-11-28, open) |
+| `main_criterion` | chr | Q28: the criterion ranked first, as `Cost` (long-run total cost, investment cost, subsidies), `Technical` (enough heat in cold weather, feasibility, durability, quick installation) or `Future-proof`; `NA` if blank (for a reference model; Claude's proposal, 2026-11-28, open) |
+| `bafa_heat_pumps`, `bafa_log_heat_pumps` | dbl | BAFA's heat pumps at the expert's postcode (`BAFA_FILE`, on the secure drive), and log(1 + that number); `NA` without a valid postcode, for one BAFA's list lacks, and without BAFA's data (for a reference model) |
 
 The answers of `survey_main` by block: `firm_*` (Q0 to Q6a, with `plz`, `bundesland`,
 `nuts3`, `firm_radius_recoded`), `resp_*`, `price_<fuel>`, `pexp_<fuel>`, `co2_*`, `mix25_*`,
@@ -80,8 +89,12 @@ scripts can share one reference expert:
 - `own_heating`: named vector, the share of each answer of Q20, `Keine Angabe` included
 - `own_heating_group`: named vector, the share of each of the four groups
 - `hp_course`: the share with a course on heat pumps
-- `covariates`: one list per variable, `age`, `years_since_training`, `hp_share_installed` (over the HVAC installers who answered), `hp_share_recommended` (over the advisers and sweeps who answered): `n`, `mean`, `q25`, `q75`
+- `covariates`: one list per variable, `age`, `years_since_training`, `hp_share_installed` (over the HVAC installers who answered), `hp_share_recommended` (over the advisers and sweeps who answered), and since 2026-11-28 `log_employees`, `tp_score`, `risk_score`, `barriers_renewable`, `barriers_dh`, `barriers_conventional` and, if BAFA's data are there, `bafa_log_heat_pumps`: `n`, `mean`, `q25`, `q75`
 - `hdd`: list: `year`, `n`, `mean`, `q25`, `q75`
+- `availability` (2026-11-28): one row per candidate of the main model x arm, over all completers of the arm: `candidate`, `question`, `variable` (the column that is `NA` where it was left blank), `blank` (what the models do with a blank), `rule` (whether the rule of 95% decides that it enters the main model), `arm`, `completers`, `answered`, `share_answered`, `passes_in_arm`, `passes` (in every arm; a candidate with several columns needs each), `blanks_in_sample` (blanks among the arm's completers with a group, which the estimation scripts fill)
+- `availability_share`: 0.95, the share of the rule (Max, 2026-11-28)
+- `arm_values` (2026-11-28): by arm, the values that fill a blank: for each variable whose `blank` is the arm's mean or share, its mean over the arm's completers with a group (`fw`, `nofw`, then the variable), or for a categorical one the share of each level among those who answered
+- `has_bafa`: whether BAFA's data were merged
 - `n_experts`, `date`
 
 ## The sampling frame: `load_frame()` in `R/functions/frame.R`
@@ -96,7 +109,8 @@ Only `run_summary_statistics()` needs the frame, for the response rates of the f
 
 One sheet per topic: `overview`, `rules`, `settings`, `waves`, `attempts`, `arms`,
 `expert_groups`, `prices`, `expectations`, `own_heating`, `outliers`, `shares`, `preferences`,
-`geography`, `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
+`geography`, `availability` and `fill_values` (the rule of 95% and the values that fill a blank,
+2026-11-28), `bafa` (the merge of BAFA's data), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
 `data_quality`. `section_cleaning()` reads the `.rds` for the tables of the data appendix.
 
 ## Rules for outputs

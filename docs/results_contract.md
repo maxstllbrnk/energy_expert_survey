@@ -8,14 +8,21 @@
   full_sample/summary_statistics/   everything, including response rates and the deck
   district_heating/                 one folder per estimation script
     summary_statistics/             tables/ figures/ maps/ exhibits.csv summary_statistics.pdf fingerprint.rds
-    m4pe/                           model.rds  results.rds  results.xlsx  cross_validation.rds
-    model_comparison/               model_comparison.rds  model_comparison.xlsx
+    m4pe/                           model.rds  results.rds  results.xlsx  scores.rds  cross_validation.rds
+    model_comparison/               model_comparison.rds  model_comparison.xlsx: the first rule, the full run
+    comparison_pass_1/              the same, of pass 1 of the run of December 2026 (grouped scripts)
+    comparison_pass_2/              the same, of pass 2
     run_info.rds                    sample_label, arm, variant: what the run is, for R/run_output.R
   no_district_heating/              the same
   district_heating_grouped/         the same, with gas and oil as one outcome: the main run
   no_district_heating_grouped/      the same
+  pooled_tests/                     R/run_pooled_tests.R: pooled_tests_comparison_pass_<k>.rds and .xlsx
   exhibits/                         R/run_output.R, see "The output script" at the end
 ```
+
+`scores.rds` (2026-11-28) holds each expert's scores at the estimates, `experts` (in the order of the rows), `scores` (experts x coefficients) and the `fingerprint` of the results, for a sandwich over two models on the same experts: the share of R1's variance of the constants that R2 explains combines both models, so its variance needs their stacked scores (the heterogeneity plan, section 0). With the inverse Hessians of `results.rds`, the joint covariance matrix is G/(G−1) H⁻¹BH⁻¹, with H block-diagonal and B the sum over experts of the outer products of the stacked scores; its diagonal blocks are each model's `vcov`. `post_estimation()` writes it, also for saved results that lack it, with one evaluation of the likelihood. Not an aggregate, so it stays next to `model.rds`, on the secure drive.
+
+The run of December 2026 leaves the models of the full run, (4) to (4pe)_8, `m4pe_s` and (6pe), in their folders, on their own sample; `run_info.rds` describes the sample of the run of December 2026, which is every completer of the arm with a group.
 
 The outcomes of a model are in `results$outcomes`: in the `*_grouped.R` scripts the gas and the oil
 heating are one outcome, `Gas- oder Ölheizung` (label "Gas or oil heating", `OUTCOME_LABELS` in
@@ -33,7 +40,7 @@ A quick run (`QUICK_RUN` in `config.R`) writes the same tree to `output_quick/`.
 
 ## `fit_mixed_logit()` and `post_estimation()`
 
-Written and tested; see `R/functions/`. The fitted model has `$name` and `$fit_info`
+Written and tested; see `R/functions/`. `fit_mixed_logit()` takes starting values either from a model it nests on the same data (`start_from`, with the check that the log-likelihood there equals that model's) or, since 2026-11-28, from a model with exactly its parameters on other data (`start_values_from`, without that check, for the model without the fastest and the slowest 5%). `mixed_logit_formula(generic, specific)` builds its formula from the terms with one coefficient for all technologies and those with one per technology. The fitted model has `$name` and `$fit_info`
 (`reference`, `outcomes`, `random`, `fixed_parameters`, `start_from`, `log_likelihood_start`,
 `n_draws`, `minutes`, `fingerprint`, `restarts_at_code_2`). `restarts_at_code_2` marks a model
 estimated since `fit_mixed_logit()` restarts after code 2 as after code 3 (2026-11-15): a saved
@@ -137,7 +144,7 @@ results_m4pe <- compute_ames(results_m4pe, make_regressors, name = "answers", at
                              n_draws = N_DRAWS_PREDICTION_OTHER, keep_draws = FALSE)
 ```
 
-**The sets of the estimation scripts** (Max, 2026-11-14), for every model, each over the experts of the sample by group and pooled, in section 8 of each script: `observed_reference` (B, the main set, `MAIN_AMES` in `config.R`, which leads the workbook and which `compare_models()` reads for the three groups), `observed_inefficient` (oil heating and 200 kWh), `observed_efficient` (built in 2000, 70 kWh, underfloor heating), `observed_old_poor` (a couple in their 60s with an income below 40,000; all D; these three with the changes of the expert's terms only, not of the attributes, since 2026-11-16, Max), `answers` (C, the attribute changes only) and `neutral` (A, one reference expert per group, to compare with earlier results, at the draws of the main set, as it takes about a minute). Each model has the changes of its own terms (`changes_of_model`), so that `compare_models()` counts an effect only the larger model has as an added one. The joint change of all expected rises is dropped (Max, 2026-11-14). For the main model only, `observed_states`: every expert at the reference household, one profile per federal state with experts, the probabilities only (no changes), for the maps of the output script (Claude's proposal, agreed by Max, 2026-11-16).
+**The sets of the estimation scripts** (Max, 2026-11-14), for every model until 2026-11-28; in the run of December 2026, every set that applies for R1, the main model and a model the pooled test adopts, and the main set only for every other model (Max, 2026-11-28; `sets_of_model` in section 8 of each script). Each over the experts of the sample by group and pooled: `observed_reference` (B, the main set, `MAIN_AMES` in `config.R`, which leads the workbook and which `compare_models()` reads for the three groups), `observed_inefficient` (oil heating and 200 kWh), `observed_efficient` (built in 2000, 70 kWh, underfloor heating), `observed_old_poor` (a couple in their 60s with an income below 40,000; all D; these three with the changes of the expert's terms only, not of the attributes, since 2026-11-16, Max), `answers` (C, the attribute changes only) and `neutral` (A, one reference expert per group, to compare with earlier results, at the draws of the main set, as it takes about a minute). Each model has the changes of its own terms (`changes_of_model`), so that `compare_models()` counts an effect only the larger model has as an added one. The joint change of all expected rises is dropped (Max, 2026-11-14). For the main model only, `observed_states`: every expert at the reference household, one profile per federal state with experts, the probabilities only (no changes), for the maps of the output script (Claude's proposal, agreed by Max, 2026-11-16).
 
 Notes on the units:
 
@@ -180,11 +187,20 @@ comparison <- compare_models(
     "Levels or logs?",             "m4p",    "m4pl",
     "Do covariances differ?",      "m4pe",   "m6pe"
   ),
-  blocks = list(prices = c("price", "gas_price_na")),  # optional, Wald tests in the final model
-  final_model = "m4pe",                                # optional
+  blocks = list(                                       # optional, Wald tests: by model,
+    m4pe = list(                                       #   family and block; Holm within
+      "Prices and expectations" = list(                #   each family (2026-11-28)
+        prices = c("price", "gas_price_na"),
+        expectations = c("expects_rise", "gas_rise_na")
+      )
+    ),
+    m4p = list()                                       # an empty list: validity only
+  ),
   ame_name = "at_means",                               # optional, the AMEs to compare
   ame_profiles = EXPERT_GROUPS,                        # optional, the profiles they are read for
   cv_models = c("m4", "m4p", "m4pl", "m4pe", "m6pe"),  # optional, the models to cross-validate
+  rule = "first rule",    # or "none": every measure, no proposal (the run of December 2026)
+  folder = "model_comparison",  # the folder in est_dir the sheets go to
   ame_threshold = 0.01,   # an AME moving by less than this (1 pp) counts as immaterial
   alpha = 0.05,
   n_fresh_draws = 12,
@@ -192,11 +208,45 @@ comparison <- compare_models(
 )
 ```
 
-It reads every model folder in `est_dir`, as a larger model must not lie below any model it
-nests, whether or not a test names that model. The rule is at the top of
-`R/functions/compare_models.R` and in the README. Writes `<est_dir>/model_comparison/model_comparison.rds` and `.xlsx`, one sheet each: `decision`,
-`validity`, `fit`, `nested_tests`, `non_nested_tests`, `fresh_draws`, `cross_validation`,
-`absolute_fit`, `ame_changes`, `block_tests`. The column `final_decision` of `decision` is for the researchers. A new run overwrites the workbook, and a workbook with `final_decision` filled in is first kept as a copy, `model_comparison_<date_time>.xlsx`.
+It reads every model folder in `est_dir` whose sample is that of a model it names, as a larger
+model must not lie below any model it nests, whether or not a test names that model; a model on
+another sample nests none of them, so its `model.rds` is not read (2026-11-28). `tests` may have no
+rows. The rule is at the top of `R/functions/compare_models.R` and in the README. Writes
+`<est_dir>/<folder>/model_comparison.rds` and `.xlsx`, one sheet each: `decision`, `validity`
+(with the `fingerprint` of each model's results), `fit`, `nested_tests`, `non_nested_tests`,
+`fresh_draws`, `cross_validation`, `absolute_fit`, `ame_changes`, `block_tests` (`model`,
+`family`, `block`, `statistic`, `df`, `p`, `p_holm`, `rejects_after_holm`), `robust_weights`
+(every weight of each robust test: `question`, `smaller`, `larger`, `weight_number`, `weight`;
+2026-11-28). The column `final_decision` of `decision` is for the researchers; with
+`rule = "none"` the column `proposal` reads "not deciding". A new run overwrites the workbook,
+and a workbook with `final_decision` filled in is first kept as a copy,
+`model_comparison_<date_time>.xlsx`.
+
+## `pool_tests()`
+
+```r
+pooled <- pool_tests(
+  arm_dirs = c(fw = file.path(OUTPUT_DIR, "district_heating_grouped"),
+               nofw = file.path(OUTPUT_DIR, "no_district_heating_grouped")),
+  folder = "comparison_pass_1",   # the comparisons of both arms to pool
+  alpha = 0.05,
+  output_dir = file.path(OUTPUT_DIR, "pooled_tests")
+)
+```
+
+The robust LR tests of every nested test that both arms' comparisons hold, pooled (selection
+note 3.1 and 3.3; Max, 2026-11-28): the sum of the arms' LRs against the sum of weighted χ²(1)
+with the weights of both arms, 10⁶ draws. It stops if an arm's comparison was made on other
+estimates than its folder holds (the fingerprints of `validity`). Writes
+`<output_dir>/pooled_tests_<folder>.rds` and `.xlsx` and returns a list: `tests`, one row per
+test: `question`, `smaller`, `larger`, `arms`, `all_valid`, `lr`, `df`, `p_classical`,
+`p_robust`, `critical_value`, `mean_weight`, `lr_noise_sd` (the arms' SDs of the LR on fresh
+draws, added in squares), `near_critical_value` (the pooled LR within two of them of the
+critical value), `rejects` (every model valid in every arm, the robust test computed in every
+arm, and the robust p below alpha), `verdict`, `by_arm`; `weights`, by arm; `fingerprints`, of
+the results each arm compared, which the scripts of the next pass check; `folder`, `alpha`,
+`robust_draws`, `date`. `R/run_pooled_tests.R` calls it for each pass that both grouped scripts
+have finished.
 
 `ame_changes` has three quantities per test: `AME`, the effects both models define alike, as the
 change between them; `AME the larger model adds`, the effects only the larger model has, as the

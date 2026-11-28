@@ -1,19 +1,20 @@
 ################################################################################
 # 06_experts_vignettes.R — the cleaned data sets every analysis starts from
 # Inputs : survey_main.rds, vignettes_long.rds (CLEAN_DATA_DIR; 05_main.R, or
-#          tests/simulate_data.R in a synthetic run); degree days (HDD_FILE)
+#          tests/simulate_data.R in a synthetic run); degree days (HDD_FILE);
+#          BAFA's heat pumps by postcode (BAFA_FILE, secure), if they are there
 # Outputs: CLEAN_DATA_DIR/experts.rds    one row per person, key resp_uid
 #          CLEAN_DATA_DIR/vignettes.rds  one row per person x vignette, key
 #                                        resp_uid x vig_num
 #          CLEAN_DATA_DIR/reference_values.rds  means, shares and quartiles, the
 #                                        common reference of the estimation
 #                                        scripts
-#          objects for 07_report.R: attempts, attempts_report, expert_arms,
-#          in_reference, outlier_counts, preference_report, share_questions,
-#          share_sums
-# Checks : unique keys; row counts around every join; known answers of Q17 and
-#          Q20; degree days for every region of an expert; the minimum cell of
-#          the reference values
+#          objects for 07_report.R: attempts, attempts_report, availability,
+#          bafa_report, expert_arms, in_reference, outlier_counts,
+#          preference_report, share_questions, share_sums
+# Checks : unique keys; row counts around every join; known answers of Q17, Q20
+#          and the questions of sections 13 and 14; degree days for every region
+#          of an expert; the minimum cell of the reference values
 ################################################################################
 # Every data decision of the project is made here, once, for every analysis:
 #   1. one row per person (Max, 2026-11-09)
@@ -32,8 +33,14 @@
 #  11. the shares of the technologies, and the heat pump's share of the expert's
 #      group (Max, 2026-10-29, 2026-11-09 and 2026-11-14)
 #  12. courses on heat pumps (Max, 2026-11-14)
+#  13. the research terms of the main model: owner, employees, service area, main
+#      customers, the carbon price, education (Max, 2026-11-28)
+#  14. the terms of the reference models: barriers, criteria, BAFA (2026-11-28)
+#  15. which candidates are available, and the values that fill a blank (Max,
+#      2026-11-28)
 # What depends on a sample or a model stays in the estimation scripts: centring,
-# the dummies for missing answers, how the prices enter, z-scores.
+# the dummies for missing answers, filling a blank with the value of section 15,
+# how the prices enter, z-scores.
 
 # 0. Settings ------------------------------------------------------------------
 
@@ -108,6 +115,99 @@ TRIMMED_VARIABLES <- c("firm_employees", "adv_households", "co2_est_low",
 
 # The technologies of Q10b and Q11b (adv_share_<suffix>, mix25_<suffix>)
 SHARE_SUFFIXES <- c("hp", "pellet", "dh", "gas", "oil", "hybrid", "other")
+
+# The research terms of the main model, coded in section 13 (selection note 2.2;
+# Max, 2026-11-28). Q6 in distance bands: "bundesweit" joins "bis 100 km", as the
+# soft launch did not offer it; "Bietet keine an" and "Sonstiges" are not named
+# here, so they count as blanks.
+SERVICE_AREA_BANDS <- c(
+  "bis 20 km" = "Up to 20 km",
+  "bis 50 km" = "Up to 50 km",
+  "bis 100 km" = "Up to 100 km or nationwide",
+  "bundesweit" = "Up to 100 km or nationwide"
+)
+# Q22 in three groups (Max, 2026-11-28): no degree joins the apprenticeship, the
+# lowest level; "Sonstiges", free text that 03_recode.R could not map, is not
+# named here, so it counts as a blank
+EDUCATION_GROUPS <- c(
+  "Kein Abschluss" = "Apprenticeship or no degree",
+  "Abgeschlossene Lehre oder vergleichbarer Abschluss an einer Berufsschule" =
+    "Apprenticeship or no degree",
+  "Meister, Techniker oder vergleichbarer Abschluss" =
+    "Master craftsman or technician",
+  "Hochschulabschluss (Bachelor, Master, Diplom, Magister, Staatsexamen, Promotion)" =
+    "University degree"
+)
+
+# The terms of the reference models, coded in section 14 (selection note 4.5).
+# Q28's criterion ranked first in three kinds, as the note names them: a cost, a
+# technical one, or future-proof. Which criterion is which kind is Claude's
+# proposal of 2026-11-28, open: durability and a quick installation count as
+# technical, subsidies as a cost.
+CRITERION_KINDS <- c(
+  "Langfristige Gesamtkosten für den Haushalt" = "Cost",
+  "Höhe der Investitionskosten" = "Cost",
+  "Fördermöglichkeiten" = "Cost",
+  "Ausreichende Heizleistung bei sehr kalten Temperaturen" = "Technical",
+  "Technische Umsetzbarkeit im Gebäude" = "Technical",
+  "Langlebigkeit der Anlage" = "Technical",
+  "Zeitnahe Umsetzbarkeit" = "Technical",
+  "Zukunftssicherheit" = "Future-proof"
+)
+# Q19a to c, one count of barriers each
+BARRIER_COUNTS <- c(ren = "barriers_renewable", dh = "barriers_dh",
+                    conv = "barriers_conventional")
+
+# Availability (selection note 2.1; Max, 2026-11-28): a candidate enters the main
+# model if at least this share of the completers in each arm answered it
+AVAILABILITY_SHARE <- 0.95
+# Every candidate of the selection note's list (2.2) that was asked of every
+# expert, with the column that is NA where it was left blank, and what the models
+# do with a blank. `rule`: the share of 95% decides whether it enters the main
+# model. The others are in or out by the note's argument: the profession is in the
+# sample of every model; a blank price and a blank in Q17 have a dummy, the heating
+# at home "not stated" is a group and a blank course counts as no (rules that
+# existed, which stay); revenue is out, a second measure of size; the time and
+# risk preferences, the barriers, the criteria and BAFA enter reference models
+# only. Their shares are reported all the same.
+CANDIDATES <- tribble(
+  ~candidate,              ~question, ~variable,                ~blank,                ~rule,
+  "profession",            "Q2",      "expert_group",           "not in the sample",   FALSE,
+  "owner",                 "Q0a",     "is_owner",               "the arm's share",     TRUE,
+  "employees",             "Q3",      "log_employees",          "the arm's mean",      TRUE,
+  "revenue",               "Q4",      "firm_revenue",           "not a term",          FALSE,
+  "service_area",          "Q6",      "service_area",           "the arm's shares",    TRUE,
+  "main_customers",        "Q7",      "private_main_customer",  "the arm's share",     TRUE,
+  "price_gas",             "Q15",     "price_gas_kwh",          "a dummy",             FALSE,
+  "price_hpelec",          "Q15",     "price_hpelec_kwh",       "a dummy",             FALSE,
+  "price_dh",              "Q15",     "price_dh_kwh",           "a dummy",             FALSE,
+  "price_oil",             "Q15",     "price_oil_kwh",          "a dummy",             FALSE,
+  "price_pellet",          "Q15",     "price_pellet_kwh",       "a dummy",             FALSE,
+  "expectation_gas",       "Q17",     "pexp_gas",               "a dummy",             FALSE,
+  "expectation_hpelec",    "Q17",     "pexp_hpelec",            "a dummy",             FALSE,
+  "expectation_dh",        "Q17",     "pexp_dh",                "a dummy",             FALSE,
+  "expectation_oil",       "Q17",     "pexp_oil",               "a dummy",             FALSE,
+  "expectation_pellet",    "Q17",     "pexp_pellet",            "a dummy",             FALSE,
+  "carbon_price_heard",    "Q18",     "heard_carbon_price",     "the arm's share",     TRUE,
+  "time_preference",       "Time",    "tp_score",               "the arm's mean",      FALSE,
+  "risk_preference",       "Risk",    "risk_score",             "the arm's mean",      FALSE,
+  "barriers",              "Q19a",    "barriers_renewable",     "the arm's mean",      FALSE,
+  "barriers",              "Q19b",    "barriers_dh",            "the arm's mean",      FALSE,
+  "barriers",              "Q19c",    "barriers_conventional",  "the arm's mean",      FALSE,
+  "criteria",              "Q28",     "main_criterion",         "the arm's shares",    FALSE,
+  "heating_at_home",       "Q20",     "dem_own_heating",        "a group of its own",  FALSE,
+  "age",                   "Q21",     "age",                    "the arm's mean",      TRUE,
+  "education",             "Q22",     "education_group",        "the arm's shares",    TRUE,
+  "years_since_training",  "Q23",     "years_since_training",   "the arm's mean",      TRUE,
+  "hp_course",             "Q24",     "cpd_hp",                 "counts as no",        FALSE,
+  "bafa",                  "BAFA",    "bafa_log_heat_pumps",    "the arm's mean",      FALSE
+)
+# The levels of the categorical terms, whose blank takes the arm's share of each
+CATEGORY_LEVELS <- list(
+  service_area = unique(SERVICE_AREA_BANDS),
+  education_group = unique(EDUCATION_GROUPS),
+  main_criterion = unique(CRITERION_KINDS)
+)
 
 # 1. One row per person --------------------------------------------------------
 # survey_main has one row per started questionnaire. A person who starts twice
@@ -484,7 +584,214 @@ experts <- experts %>%
 experts <- experts %>%
   mutate(hp_course = if_else(cpd_hp %in% "Ja" | cpd_hp_electrician %in% "Ja", 1, 0))
 
-# 13. The vignettes ------------------------------------------------------------
+# 13. The research terms of the main model (selection note 2.2) ----------------
+# The characteristics of the expert and the firm that the run of December 2026
+# adds to the main model, each coded once here, by argument (Max, 2026-11-28; the
+# settings in section 0). NA where the question was left blank or its answer
+# counts as none: the estimation scripts set such a blank to the arm's mean or
+# share (section 15).
+#   is_owner               Q0a: 1 if owner or managing director, 0 if not
+#   log_employees          Q3: log(1 + employees). From firm_employees_clean, so
+#                          that an answer the outlier rule removed (section 10:
+#                          below 0, or in its 0.5% tails) is a blank, set to the
+#                          arm's mean (Claude's proposal, 2026-11-28, open: the
+#                          note says only "log of 1 + employees")
+#   service_area           Q6 in distance bands (SERVICE_AREA_BANDS)
+#   private_main_customer  Q7: 1 if private households are ranked first, 0 if
+#                          another group is; the soft launch's "weiß nicht" is
+#                          NA since 02_read_stack.R
+#   heard_carbon_price     Q18: 1 if the expert has heard of the carbon price on
+#                          heating fuels, 0 if not
+#   education_group        Q22 in three groups (EDUCATION_GROUPS)
+# A level that the codings do not know would count as a blank, so it stops.
+known_answers <- list(
+  resp_is_owner = c("Ja", "Nein"),
+  firm_radius_recoded = names(RADIUS_LABELS),
+  cust_rank1 = names(CUSTOMER_LABELS),
+  co2_heard = c("Ja", "Nein"),
+  dem_education_recoded = names(EDUCATION_LABELS)
+)
+for (variable in names(known_answers)) {
+  answers <- as.character(experts[[variable]])
+  unknown_answers <- setdiff(unique(answers[!is.na(answers)]),
+                             known_answers[[variable]])
+  if (length(unknown_answers) > 0) {
+    stop(variable, " has answers that its coding does not know: ",
+         paste(unknown_answers, collapse = ", "))
+  }
+}
+experts <- experts %>%
+  mutate(
+    is_owner = case_when(resp_is_owner == "Ja" ~ 1,
+                         resp_is_owner == "Nein" ~ 0,
+                         TRUE ~ NA_real_),
+    log_employees = log(1 + firm_employees_clean),
+    service_area = unname(SERVICE_AREA_BANDS[as.character(firm_radius_recoded)]),
+    private_main_customer = case_when(cust_rank1 == "Privathaushalte" ~ 1,
+                                      !is.na(cust_rank1) ~ 0,
+                                      TRUE ~ NA_real_),
+    heard_carbon_price = case_when(co2_heard == "Ja" ~ 1,
+                                   co2_heard == "Nein" ~ 0,
+                                   TRUE ~ NA_real_),
+    education_group = unname(EDUCATION_GROUPS[as.character(dem_education_recoded)])
+  )
+
+# 14. The terms of the reference models (selection note 4.5) -------------------
+# Each reference model is the final main model plus one group of terms that the
+# main model leaves out (Max, 2026-11-28). The time and risk preferences are
+# tp_score and risk_score (section 9). The other codings are Claude's proposals
+# of 2026-11-28, open:
+#   barriers_<kind>      Q19a to c: the number of barriers ticked, every option
+#                        but "I see no barriers", which alone counts 0; NA if the
+#                        page was submitted without any tick, as the expert may
+#                        have skipped it (section_barriers_criteria.R counts
+#                        them), or not reached
+#   main_criterion       Q28: the kind of the criterion ranked first
+#                        (CRITERION_KINDS); NA if blank
+#   bafa_heat_pumps      BAFA's heat pumps at the expert's postcode (BAFA_FILE),
+#   bafa_log_heat_pumps  and log(1 + that number); NA without a valid postcode
+#                        or one BAFA's list lacks
+for (topic in names(BARRIER_COUNTS)) {
+  option_columns <- paste0("barr_", topic, "_", names(BARRIER_LABELS))
+  answers <- character(0)
+  for (column in option_columns) {
+    answers <- c(answers, as.character(experts[[column]]))
+  }
+  unknown_answers <- setdiff(unique(answers[!is.na(answers)]), c("Ja", "Nicht Gewählt"))
+  if (length(unknown_answers) > 0) {
+    stop("Answers other than Ja and Nicht Gewählt in barr_", topic, "_: ",
+         paste(unknown_answers, collapse = ", "))
+  }
+  barrier_columns <- paste0("barr_", topic, "_",
+                            setdiff(names(BARRIER_LABELS), "none"))
+  # rowSums(): the ticks of each expert
+  n_ticks <- rowSums(experts[option_columns] == "Ja", na.rm = TRUE)
+  n_barriers <- rowSums(experts[barrier_columns] == "Ja", na.rm = TRUE)
+  experts[[BARRIER_COUNTS[[topic]]]] <- if_else(n_ticks > 0, n_barriers, NA_real_)
+}
+criteria <- as.character(experts$crit_rank1)
+unknown_answers <- setdiff(unique(criteria[!is.na(criteria)]), names(CRITERION_KINDS))
+if (length(unknown_answers) > 0) {
+  stop("crit_rank1 has answers that CRITERION_KINDS does not know: ",
+       paste(unknown_answers, collapse = ", "))
+}
+experts$main_criterion <- unname(CRITERION_KINDS[criteria])
+
+# BAFA's data are due on 29 or 30 November 2026 (config.R). Until they are there,
+# the cleaning goes on without them, and the reference model with BAFA stops in
+# the estimation scripts. read_csv(): a comma-separated file.
+has_bafa <- file.exists(BAFA_FILE)
+n_bafa_rows_without_plz <- NA_integer_
+if (has_bafa) {
+  bafa <- read_csv(BAFA_FILE, col_types = cols(plz = col_character(),
+                                               heat_pumps = col_double()))
+  # A row without a postcode ("not assignable") would match every expert without
+  # one, as left_join() matches NA to NA, so it goes, and is counted
+  n_bafa_rows_without_plz <- sum(is.na(bafa$plz))
+  bafa <- bafa %>%
+    filter(!is.na(plz))
+  check_unique(bafa, "plz")
+  experts <- experts %>%
+    left_join(bafa %>% transmute(plz, bafa_heat_pumps = heat_pumps),
+              by = "plz", relationship = "many-to-one", na_matches = "never")
+  stopifnot(nrow(experts) == n_experts)
+} else {
+  message("No BAFA data at ", BAFA_FILE, ": bafa_heat_pumps is NA")
+  experts$bafa_heat_pumps <- NA_real_
+}
+experts$bafa_log_heat_pumps <- log(1 + experts$bafa_heat_pumps)
+bafa_report <- tibble(
+  item = c("Persons", "With a valid postcode", "Matched to BAFA's list",
+           "Valid postcode not in BAFA's list",
+           "Rows of BAFA's list without a postcode, left out"),
+  persons = c(nrow(experts), sum(!is.na(experts$plz)),
+              sum(!is.na(experts$bafa_heat_pumps)),
+              sum(!is.na(experts$plz) & is.na(experts$bafa_heat_pumps)),
+              n_bafa_rows_without_plz),
+  completed = c(sum(experts$is_complete),
+                sum(experts$is_complete & !is.na(experts$plz)),
+                sum(experts$is_complete & !is.na(experts$bafa_heat_pumps)),
+                sum(experts$is_complete & !is.na(experts$plz) &
+                      is.na(experts$bafa_heat_pumps)),
+                NA_integer_)
+)
+print(bafa_report)
+
+# 15. Availability, and the values that fill a blank --------------------------
+# A candidate enters the main model if it was asked of every expert, not routed,
+# and answered by at least AVAILABILITY_SHARE of the completers in each arm. This
+# is judged here, once, on all completers of each arm, not on a sample that
+# already requires the variable, and the estimation scripts read `passes`, so
+# that no script chooses (selection note 2.1 and 2.2; Max, 2026-11-28). Only the
+# candidates with `rule` read it; for the others it is reported.
+availability <- tibble()
+for (k in seq_len(nrow(CANDIDATES))) {
+  values <- experts[[CANDIDATES$variable[k]]]
+  for (arm_name in levels(experts$arm)) {
+    is_completer <- experts$is_complete & experts$arm %in% arm_name
+    in_arm_sample <- in_reference & experts$arm %in% arm_name
+    availability <- bind_rows(availability, tibble(
+      candidate = CANDIDATES$candidate[k],
+      question = CANDIDATES$question[k],
+      variable = CANDIDATES$variable[k],
+      blank = CANDIDATES$blank[k],
+      rule = CANDIDATES$rule[k],
+      arm = arm_name,
+      completers = sum(is_completer),
+      answered = sum(is_completer & !is.na(values)),
+      blanks_in_sample = sum(in_arm_sample & is.na(values))
+    ))
+  }
+}
+# A candidate with several columns (the barriers) passes if each does, in each arm
+availability <- availability %>%
+  mutate(share_answered = answered / completers,
+         passes_in_arm = share_answered >= AVAILABILITY_SHARE) %>%
+  group_by(candidate) %>%
+  mutate(passes = all(passes_in_arm)) %>%
+  ungroup()
+print(availability %>%
+        filter(rule) %>%
+        select(candidate, arm, completers, answered, share_answered, passes),
+      n = Inf)
+
+# A blank in a research term is set to its arm's mean, a 0/1 term to its share,
+# and each dummy of a categorical term to the share of its level, so that the
+# main model keeps every completer with a profession (selection note 2.3;
+# Claude's proposal, agreed by Max, 2026-11-28). The terms of the reference
+# models get the same. Over the arm's completers with a group, which is the
+# estimation sample of the arm. The estimation scripts fill the blanks in
+# make_regressors(), as they centre the degree days; blanks_in_sample above says
+# how many values each fills. BAFA only if its data are there.
+FILLED_BLANKS <- c("the arm's mean", "the arm's share", "the arm's shares")
+filled_variables <- CANDIDATES$variable[CANDIDATES$blank %in% FILLED_BLANKS]
+if (!has_bafa) {
+  filled_variables <- setdiff(filled_variables, "bafa_log_heat_pumps")
+}
+arm_values <- list()
+for (arm_name in levels(experts$arm)) {
+  in_arm_sample <- in_reference & experts$arm %in% arm_name
+  arm_values[[arm_name]] <- list()
+  for (variable in filled_variables) {
+    values <- experts[[variable]][in_arm_sample]
+    values <- values[!is.na(values)]
+    if (length(values) < MIN_N) {
+      stop("Only ", length(values), " answers of ", variable, " in arm ", arm_name,
+           ": fewer than ", MIN_N, " behind the value that fills its blanks")
+    }
+    if (variable %in% names(CATEGORY_LEVELS)) {
+      shares <- numeric(0)
+      for (level in CATEGORY_LEVELS[[variable]]) {
+        shares[level] <- mean(values == level)
+      }
+      arm_values[[arm_name]][[variable]] <- shares
+    } else {
+      arm_values[[arm_name]][[variable]] <- mean(values)
+    }
+  }
+}
+
+# 16. The vignettes ------------------------------------------------------------
 # The vignettes of the attempts that stayed, without the expert who answered in
 # both arms. Every expert keeps six rows, also one who broke off before the
 # vignettes (the design is known either way); vig_rec is NA where the vignette
@@ -496,16 +803,23 @@ vignettes <- vignettes_long %>%
   arrange(resp_uid, vig_num)
 check_unique(vignettes, c("resp_uid", "vig_num"))
 
-# 14. Write --------------------------------------------------------------------
+# 17. Write --------------------------------------------------------------------
 # The reference values: aggregates of the completed questionnaires of the three
 # groups in both arms. The estimation scripts centre at them and take their
 # changes from them, so that both arms share one reference expert (Max,
 # 2026-11-09). The expert's covariates of the models (Max, 2026-11-14): the mean and
 # quartiles of each over the reference experts who answered, the heat pump's shares
-# within the groups that answered each question.
+# within the groups that answered each question. Since 2026-11-28 also the
+# continuous terms of section 13 and 14, and, by arm, the availability and the
+# values that fill a blank (section 15).
+covariate_variables <- c("age", "years_since_training", "hp_share_installed",
+                         "hp_share_recommended", "log_employees", "tp_score",
+                         "risk_score", unname(BARRIER_COUNTS))
+if (has_bafa) {
+  covariate_variables <- c(covariate_variables, "bafa_log_heat_pumps")
+}
 reference_covariates <- list()
-for (variable in c("age", "years_since_training", "hp_share_installed",
-                   "hp_share_recommended")) {
+for (variable in covariate_variables) {
   values <- experts[[variable]][in_reference]
   n_answered <- sum(!is.na(values))
   if (n_answered < MIN_N) {
@@ -526,6 +840,10 @@ reference_values <- list(
   hp_course = mean(experts$hp_course[in_reference]),
   covariates = reference_covariates,
   hdd = reference_hdd,
+  availability = availability,
+  availability_share = AVAILABILITY_SHARE,
+  arm_values = arm_values,
+  has_bafa = has_bafa,
   n_experts = sum(in_reference),
   date = Sys.Date()
 )

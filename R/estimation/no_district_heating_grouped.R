@@ -1,35 +1,65 @@
 ################################################################################
-# no_district_heating_grouped.R — no_district_heating.R with the gas and the oil
-#                         heating as one outcome, priced by gas (arm nofw, five
-#                         outcomes)
-# Inputs : experts.rds, vignettes.rds, reference_values.rds (CLEAN_DATA_DIR)
+# no_district_heating_grouped.R — the mixed logits of the recommendations of
+#                      the experts without the district-heating option (arm
+#                      nofw), with the gas and the oil heating as one outcome,
+#                      priced by gas (five outcomes): the main run of arm nofw
+# Inputs : experts.rds, vignettes.rds, reference_values.rds (CLEAN_DATA_DIR); in
+#          pass 2 the pooled test of pass 1 (OUTPUT_DIR/pooled_tests/)
 # Outputs: OUTPUT_DIR/no_district_heating_grouped/: run_info.rds,
 #          summary_statistics/; per model, a folder with results.rds,
-#          results.xlsx and model.rds; model_comparison/. model.rds holds the
-#          data, so it stays on the secure drive.
+#          results.xlsx, model.rds and scores.rds; comparison_pass_<k>/.
+#          model.rds and scores.rds hold data of the experts, so they stay on
+#          the secure drive.
 # Checks : one row per expert x vignette; known levels; every recommendation
-#          has its outcome
+#          has its outcome; in pass 2, that the pooled test was made on the
+#          models this folder holds
 ################################################################################
-# The same sample, models, effects and comparison as no_district_heating.R. Since
-# 2026-11-16 this script is the main run of arm nofw, and no_district_heating.R,
-# with the gas and the oil heating apart, is kept (Max). Its models have other
-# outcomes, so compare_models() cannot compare them with these: the two scripts
-# compare only descriptively, through the effects on the outcomes they share.
-# To add a variable: one line in make_regressors() and one term in a formula.
-# make_regressors() then needs its source variable in every state: at_neutral needs
-# its reference value, and a variable of the expert goes into expert_variables
-# (section 6), which both populations of the effects carry. Its effect: a change in
-# one of the lists of section 6, and that list in changes_of_model (section 8) for
-# every model that has the term.
+# The run of December 2026 (selection note, section 5; Max, 2026-11-28), in two
+# passes, set in section 1:
+#   pass 1  R1 (r1), R1 + year × demand (r1_yd), the main model (r2) and the
+#           main model + year × demand (r2_yd), all cross-validated, and
+#           compare_models() with the one test. Run it in both arms at once,
+#           each R session with about half the cores (EES_N_WORKERS, config.R),
+#           then R/run_pooled_tests.R: the test pooled over the arms decides
+#           whether year × demand enters (README, "How models are compared").
+#   pass 2  on the final main model, with year × demand if the test adopts it:
+#           the slope model (r2_slopes), the reference models with BAFA's heat
+#           pumps (r2_bafa, once their data are there), the time and risk
+#           preferences (r2_preferences) and the barriers and criteria
+#           (r2_views), and the final main model without the fastest and the
+#           slowest 5% (r2_trimmed); and the sets of effects that r1_yd and
+#           r2_yd still lack if the test adopts the term.
+#           Then R/run_pooled_tests.R again, for the slope model's test.
+# Pass 2 loads the models of pass 1, which fit_mixed_logit() does when nothing
+# changed. The models of the full run of 17 to 23 November, (4) to (4pe)_8,
+# m4pe_s and (6pe), stay in this folder and are not estimated again (Max,
+# 2026-11-26); they stand on another sample, which required age and the year of
+# training, and their code is at commit bd9f790 of the git history.
+# Since 2026-11-16 this script is the main run of arm nofw; no_district_heating.R,
+# with the gas and the oil heating apart, is kept (Max) and fits R1 and the final
+# main model in pass 2. Its models have other outcomes, so compare_models()
+# cannot compare them with these: the two scripts compare only descriptively,
+# through the effects on the outcomes they share.
+# To add a variable: one line in make_regressors() and its column among the terms
+# of section 7. make_regressors() then needs its source variable in every state:
+# at_neutral needs its reference value, and a variable of the expert goes into
+# expert_variables (section 6), which both populations of the effects carry. Its
+# effect: a change in one of the lists of section 6, and that list among the
+# changes of every model that has the term (section 8).
 
 source(file.path("R", "setup.R"))
 
 # 1. Settings ------------------------------------------------------------------
+# The pass of the run, 1 or 2 (above), so that each can be started on its own
+# (Max, 2026-11-28). Change it only while no run reads this script (project
+# profile).
+run_pass <- 1
 est_dir <- file.path(OUTPUT_DIR, "no_district_heating_grouped")
-# What the sample is, in the notes of its tables and on its deck: change it with the
-# filters below. The same as in no_district_heating.R, as the sample is the same.
-sample_label <- paste("Experts who completed, without the district-heating option, with a",
-                      "group, age and year of training")
+# What the sample is, in the notes of its tables and on its deck: change it with
+# the filters below. The same as in no_district_heating.R, as the sample is the
+# same.
+sample_label <- paste("Experts who completed, without the district-heating option,",
+                      "and a group")
 reference <- "Wärmepumpe"
 # The outcomes of the models (Max, 2026-11-14): the gas and the oil heating as one,
 # as oil is recommended too rarely for a coefficient of its own on every term (a
@@ -56,31 +86,30 @@ outcome_of_recommendation <- c(
 # pellet heating.
 alternatives <- c("Gas- oder Ölheizung", "Hybridheizung", "Keine Empfehlung",
                   "Pelletheizung", "Wärmepumpe")
+if (!run_pass %in% c(1, 2)) {
+  stop("run_pass must be 1 or 2")
+}
 
 # 2. Data and sample -----------------------------------------------------------
 experts_all <- readRDS(file.path(CLEAN_DATA_DIR, "experts.rds"))
 vignettes_all <- readRDS(file.path(CLEAN_DATA_DIR, "vignettes.rds"))
 reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 
-# The sample, one condition per line; to change it, add or delete a line. Models
-# with the group need one for every expert, and all models share one sample, so
-# that their log-likelihoods can be compared; so the expert's covariates need an
-# answer from every expert (Max, 2026-11-14): age and the year training was
-# completed. The heat pump's share of their group is no longer required (Claude's
-# proposal, agreed by Max, 2026-11-15): Q10b was not asked of offices that ticked
-# only engineering or only "other", nor of advisers and sweeps with no household in
-# Q10a (docs/data_contract.md), so a missing share stays, at the mean with a dummy
-# (section 4). This widens the sample of every model by those experts. What it can
-# now hit: the stop of fit_mixed_logit() on the dummy of one technology
-# (hp_share_na:<technology>), if none of them recommends that technology; the deck
-# of section 3 covers them too. The size of the sample is in the results of every
-# model.
+# The sample, one condition per line; to change it, add or delete a line. Every
+# completer of the arm with a group (selection note 2.3; Max, 2026-11-28): a blank
+# in a research term is set to the arm's mean in make_regressors() (section 4), so
+# that R1 and the main model share one sample and no term cuts it. Until the run
+# of December 2026 the sample also required age and the year training was
+# completed (Max, 2026-11-14), which left out 28 of 614 experts here in the full
+# run. What the wider sample can now hit: the stops of fit_mixed_logit() see more
+# experts, and the effects of age and of the years since training average over the
+# experts who gave them (exclude_na of compute_ames()). The summary statistics of
+# section 3 cover every expert of the sample. The size of the sample is in the
+# results of every model.
 experts <- experts_all %>%
   filter(is_complete,
          arm == "nofw",
-         !is.na(expert_group),
-         !is.na(age),
-         !is.na(years_since_training))
+         !is.na(expert_group))
 # The answers of Q17 as text, so that a change can set any of them. Without oil, as
 # no outcome is priced by oil.
 for (fuel in c("gas", "hpelec", "pellet")) {
@@ -89,6 +118,27 @@ for (fuel in c("gas", "hpelec", "pellet")) {
 
 vignettes <- vignettes_all %>%
   filter(resp_uid %in% experts$resp_uid)
+
+# The sample of the registered robustness check (selection note 4.7; Max,
+# 2026-11-28): without the experts in the fastest and the slowest 5% of the time
+# on their vignettes (vig_time, the sum over those they answered), within this
+# arm. An expert without the time of one of them cannot be ranked and stays. The
+# limits are not printed, as they are values of single experts.
+vignette_times <- vignettes %>%
+  filter(!is.na(vig_rec)) %>%
+  group_by(resp_uid) %>%
+  summarise(vignette_seconds = sum(vig_time)) %>%
+  ungroup()
+time_limits <- quantile(vignette_times$vignette_seconds, c(0.05, 0.95),
+                        na.rm = TRUE, names = FALSE)
+too_fast_or_slow <- vignette_times %>%
+  filter(!is.na(vignette_seconds),
+         vignette_seconds < time_limits[1] | vignette_seconds > time_limits[2])
+experts_trimmed <- experts %>%
+  filter(!resp_uid %in% too_fast_or_slow$resp_uid)
+message("Sample: ", nrow(experts), " experts; without the fastest and the slowest ",
+        "5%: ", nrow(experts_trimmed), " (", nrow(too_fast_or_slow), " left out, ",
+        sum(is.na(vignette_times$vignette_seconds)), " kept without a time)")
 
 # What this run is, for the output script (R/run_output.R): the label of the
 # sample, its arm and whether the gas and the oil heating are one outcome
@@ -123,8 +173,8 @@ run_summary_statistics(experts, vignettes,
 
 # Where the answers are centred, the same in both estimation scripts, so that
 # they share one reference expert. setNames(): the values, with these names. The
-# expert's continuous covariates: 0 at their means; the heating at home and a
-# course on heat pumps are not centred (section 4).
+# expert's continuous covariates: 0 at their means; the 0/1 terms are not
+# centred (section 4).
 prices <- reference_values$prices
 price_mean <- setNames(prices$mean, prices$fuel)
 price_q25 <- setNames(prices$q25, prices$fuel)
@@ -132,6 +182,11 @@ price_q75 <- setNames(prices$q75, prices$fuel)
 hdd_mean <- reference_values$hdd$mean
 heating_group_share <- reference_values$own_heating_group
 covariates <- reference_values$covariates
+# The values that fill a blank in a research term or a term of the reference
+# models in this arm: the arm's mean, or the arm's share of each level (step 06,
+# section 15; selection note 2.3)
+fill <- reference_values$arm_values$nofw
+has_bafa <- reference_values$has_bafa
 # Q17 in four categories, the two falls together, against "ungefähr gleich", not
 # centred (Max, 2026-11-14). The answers exactly as in the data (note "10%" against
 # "10 %").
@@ -140,6 +195,9 @@ expectation_category <- c(
   "ungefähr gleich" = "no change",
   "bis zu 10 % höher" = "small rise", "mehr als 10% höher" = "large rise"
 )
+# The attributes of the design, with one coefficient per technology each
+attribute_terms <- c("age_60", "income_low", "heating_oil", "replacement_urgent",
+                     "built_2000", "demand_70", "demand_200", "floor_heating")
 
 #' From one row per state, with the source variables, to the regressors in one
 #' row per state x alternative. A state is a decision here and a reference state
@@ -157,6 +215,13 @@ make_regressors <- function(states) {
   }
   stopifnot(all(states$expert_group %in% EXPERT_GROUPS))
   stopifnot(all(states$own_heating_group %in% names(heating_group_share)))
+  for (variable in c("service_area", "education_group", "main_criterion")) {
+    values <- states[[variable]]
+    unknown_levels <- setdiff(values[!is.na(values)], names(fill[[variable]]))
+    if (length(unknown_levels) > 0) {
+      stop(variable, " has unknown levels: ", paste(unknown_levels, collapse = ", "))
+    }
+  }
   for (fuel in c("gas", "hpelec", "pellet")) {
     answers <- as.character(states[[paste0("pexp_", fuel)]])
     unknown_answers <- setdiff(answers[!is.na(answers)], names(expectation_category))
@@ -172,18 +237,12 @@ make_regressors <- function(states) {
   # in 1,000, 0 at the mean and for an expert without nuts3, without a dummy (Max,
   # 2026-10-27); a heat pump at home (Max, 2026-11-01) and, proposed by Claude in
   # the plan and agreed by Max (2026-11-14), the other heating at home against
-  # conventional heating; the years since training and age in tens of years, 0 at
-  # their means; the heat pump's share of the past year in tens of percentage
-  # points, 0 at the mean of the group that answered its question and 0 for the
-  # other group, and the chimney sweeps' own slope; a course on heat pumps
-  # (hp_course as it is). A share of the expert's group that is missing, as its
-  # question was not asked or not answered, is 0 too, with the dummy hp_share_na
-  # (Claude's proposal, agreed by Max, 2026-11-15). The heating at home and the
-  # course are 0 or 1, not centred, so that the constants are those of an expert
-  # with conventional heating at home and no course, like the reference expert of
-  # section 6 (Claude's proposal, agreed by Max, 2026-11-16; until then each was 0
-  # at its share). Where a term is centred changes only the constants, not the
-  # other coefficients, the probabilities or any effect.
+  # conventional heating; a course on heat pumps (hp_course as it is). The heating
+  # at home and the course are 0 or 1, not centred, so that the constants are those
+  # of an expert with conventional heating at home and no course, like the
+  # reference expert of section 6 (Claude's proposal, agreed by Max, 2026-11-16).
+  # Where a term is centred changes only the constants, not the other
+  # coefficients, the probabilities or any effect.
   states <- states %>%
     mutate(
       age_60 = if_else(att_couple_age == "Mitte 60", 1, 0),
@@ -206,26 +265,88 @@ make_regressors <- function(states) {
       hdd_c = if_else(is.na(hdd), 0, (hdd - hdd_mean) / 1000),
       own_heat_pump = if_else(own_heating_group == "Heat pump", 1, 0),
       own_renewable = if_else(own_heating_group == "Other renewable", 1, 0),
-      own_other_heating = if_else(own_heating_group == "Other or not stated", 1, 0),
-      years_since_training_c =
-        (years_since_training - covariates$years_since_training$mean) / 10,
-      expert_age_c = (age - covariates$age$mean) / 10,
-      own_hp_share = if_else(is_hvac == 1, hp_share_installed, hp_share_recommended),
-      hp_share_na = if_else(is.na(own_hp_share), 1, 0),
-      hp_share_installed_c = if_else(
-        is_hvac == 1 & hp_share_na == 0,
-        (hp_share_installed - covariates$hp_share_installed$mean) / 10, 0
-      ),
-      hp_share_recommended_c = if_else(
-        is_hvac == 0 & hp_share_na == 0,
-        (hp_share_recommended - covariates$hp_share_recommended$mean) / 10, 0
-      ),
-      hp_share_recommended_sweep_c = hp_share_recommended_c * is_sweep
+      own_other_heating = if_else(own_heating_group == "Other or not stated", 1, 0)
     )
 
-  # (b) Each fuel's price, and its expected change in four categories against no
+  # (b) The research terms of the main model (selection note 2.2; Max,
+  # 2026-11-28), coded in step 06 (sections 10 and 13). A blank is set to the
+  # arm's mean, a 0/1 term to the arm's share, each dummy of a category to the
+  # arm's share of its level (fill), so that every completer with a group stays,
+  # as the degree days are set to their mean (Claude's proposal, agreed by Max,
+  # 2026-11-28). The continuous ones then 0 at the mean of both arms, as before:
+  # the years since training and age in tens of years, employees in logs. The
+  # dummies of a category against its first level: the service area up to 20 km,
+  # education an apprenticeship or no degree. coalesce(): the first value that is
+  # not NA, here the answer, else the fill.
+  states <- states %>%
+    mutate(
+      years_since_training_c = (coalesce(years_since_training,
+                                         fill$years_since_training) -
+                                  covariates$years_since_training$mean) / 10,
+      expert_age_c = (coalesce(age, fill$age) - covariates$age$mean) / 10,
+      education_master = coalesce(
+        if_else(education_group == "Master craftsman or technician", 1, 0),
+        fill$education_group[["Master craftsman or technician"]]
+      ),
+      education_university = coalesce(
+        if_else(education_group == "University degree", 1, 0),
+        fill$education_group[["University degree"]]
+      ),
+      is_owner = coalesce(is_owner, fill$is_owner),
+      log_employees_c = coalesce(log_employees, fill$log_employees) -
+        covariates$log_employees$mean,
+      area_50km = coalesce(if_else(service_area == "Up to 50 km", 1, 0),
+                           fill$service_area[["Up to 50 km"]]),
+      area_100km = coalesce(
+        if_else(service_area == "Up to 100 km or nationwide", 1, 0),
+        fill$service_area[["Up to 100 km or nationwide"]]
+      ),
+      private_main_customer = coalesce(private_main_customer,
+                                       fill$private_main_customer),
+      heard_carbon_price = coalesce(heard_carbon_price, fill$heard_carbon_price)
+    )
+
+  # (c) The terms of the reference models (selection note 4.5), filled and
+  # centred the same way: the staircase scores of patience and risk tolerance;
+  # the barriers ticked for each kind of heating; the customers' main criterion,
+  # technical or future-proof against a cost; BAFA's heat pumps at the postcode,
+  # in logs, if their data are there
+  states <- states %>%
+    mutate(
+      tp_score_c = coalesce(tp_score, fill$tp_score) - covariates$tp_score$mean,
+      risk_score_c = coalesce(risk_score, fill$risk_score) -
+        covariates$risk_score$mean,
+      barriers_renewable_c = coalesce(barriers_renewable, fill$barriers_renewable) -
+        covariates$barriers_renewable$mean,
+      barriers_dh_c = coalesce(barriers_dh, fill$barriers_dh) -
+        covariates$barriers_dh$mean,
+      barriers_conventional_c = coalesce(barriers_conventional,
+                                         fill$barriers_conventional) -
+        covariates$barriers_conventional$mean,
+      criterion_technical = coalesce(if_else(main_criterion == "Technical", 1, 0),
+                                     fill$main_criterion[["Technical"]]),
+      criterion_future_proof = coalesce(
+        if_else(main_criterion == "Future-proof", 1, 0),
+        fill$main_criterion[["Future-proof"]]
+      )
+    )
+  states$bafa_log_heat_pumps_c <- NA_real_
+  if (has_bafa) {
+    states$bafa_log_heat_pumps_c <- coalesce(states$bafa_log_heat_pumps,
+                                             fill$bafa_log_heat_pumps) -
+      covariates$bafa_log_heat_pumps$mean
+  }
+
+  # (d) The slope model (selection note 4.4): every attribute of the design x the
+  # profession, against the energy advisers
+  for (term in attribute_terms) {
+    states[[paste0(term, "_x_hvac")]] <- states[[term]] * states$is_hvac
+    states[[paste0(term, "_x_sweep")]] <- states[[term]] * states$is_sweep
+  }
+
+  # (e) Each fuel's price, and its expected change in four categories against no
   # change, not centred (Max, 2026-11-14). A blank price counts as the fuel's mean,
-  # also in (c), and a blank in Q17 as no change, each with a dummy,
+  # also in (f), and a blank in Q17 as no change, each with a dummy,
   # which is the difference to an expert at the mean price, or to one who expects
   # no change. unname(): the categories without the answers as names.
   for (fuel in c("gas", "hpelec", "pellet")) {
@@ -243,13 +364,13 @@ make_regressors <- function(states) {
     states[[paste0("fall_", fuel)]] <- if_else(category %in% "fall", 1, 0)
   }
 
-  # (c) Each fuel's price in logs, 0 at its mean
+  # (f) Each fuel's price in logs, 0 at its mean
   for (fuel in c("gas", "hpelec", "pellet")) {
     states[[paste0("log_price_", fuel)]] <-
       log(states[[paste0("price_", fuel, "_filled")]]) - log(price_mean[[fuel]])
   }
 
-  # (d) One row per alternative. cross_join(): every state with every
+  # (g) One row per alternative. cross_join(): every state with every
   # alternative. With one coefficient for all technologies: what differs between
   # the alternatives, 0 in the rows of the others. Each technology's rows hold the
   # log price of its fuel and that fuel's dummies; no recommendation has no price
@@ -322,14 +443,24 @@ choice_long <- make_regressors(decisions) %>%
 choice_data <- dfidx(choice_long,
                      idx = list(c("chid", "resp_uid"), "alternative"),
                      choice = "chosen", shape = "long")
+# The same rows without the fastest and the slowest 5% (section 2), for the
+# registered robustness check. chid needs to be unique, not consecutive.
+choice_data_trimmed <- dfidx(choice_long %>%
+                               filter(resp_uid %in% experts_trimmed$resp_uid),
+                             idx = list(c("chid", "resp_uid"), "alternative"),
+                             choice = "chosen", shape = "long")
 
 # 6. The effects: the reference state and the changes --------------------------
 # In the source variables of make_regressors(). The reference vignette and an
 # expert with the mean prices and degree days, who expects no price to change and
 # heats with gas or oil at home, the reference categories (Max, 2026-10-30,
-# 2026-11-01 and 2026-11-14), with the mean years since training and age, the mean
-# heat pump share of their group and no course on heat pumps (Claude's proposal,
-# 2026-11-14, open): each change switches on one answer.
+# 2026-11-01 and 2026-11-14), with the mean years since training and age and no
+# course on heat pumps (Claude's proposal, 2026-11-14, open), and, for the terms
+# of the run of December 2026, the means of the continuous ones and the first
+# level of the others: not the owner, the service area up to 20 km, private
+# households not the main customers, not heard of the carbon price, an
+# apprenticeship, a cost the customers' main criterion (Claude's proposal,
+# 2026-11-28, open). Each change switches on one answer.
 at_neutral <- list(
   att_couple_age = "Mitte 40",
   att_income = "65.000 € brutto im Jahr",
@@ -349,9 +480,23 @@ at_neutral <- list(
   years_since_training = covariates$years_since_training$mean,
   age = covariates$age$mean,
   hp_course = 0,
-  hp_share_installed = covariates$hp_share_installed$mean,
-  hp_share_recommended = covariates$hp_share_recommended$mean
+  is_owner = 0,
+  log_employees = covariates$log_employees$mean,
+  service_area = "Up to 20 km",
+  private_main_customer = 0,
+  heard_carbon_price = 0,
+  education_group = "Apprenticeship or no degree",
+  tp_score = covariates$tp_score$mean,
+  risk_score = covariates$risk_score$mean,
+  barriers_renewable = covariates$barriers_renewable$mean,
+  barriers_dh = covariates$barriers_dh$mean,
+  barriers_conventional = covariates$barriers_conventional$mean,
+  main_criterion = "Cost",
+  bafa_log_heat_pumps = NA_real_
 )
+if (has_bafa) {
+  at_neutral$bafa_log_heat_pumps <- covariates$bafa_log_heat_pumps$mean
+}
 
 # Each change sets `to` and, if it does not start from `at`, `from`
 attribute_changes <- list(
@@ -368,7 +513,7 @@ attribute_changes <- list(
     att_heat_distribution = "eine Fußbodenheizung"
   )),
   # Year and demand together, against the sum of built_2000 and demand_70: the
-  # interaction of (4pe)_1 shows here (the plan's step 1, agreed by Max,
+  # interaction of year and demand shows here (the plan's step 1, agreed by Max,
   # 2026-11-14). Every model has the change, as it moves terms they all have
   # (Claude's proposal, 2026-11-14, open).
   built_2000_demand_70 = list(
@@ -403,12 +548,10 @@ price_changes <- list(
 )
 # Each fuel's expected change in Q17, from "ungefähr gleich" to a rise of up to 10%
 # (expects_rise_<fuel>), of more than 10%, to a fall or to a blank (the plan's step
-# 2, agreed by Max, 2026-11-14), with `from` for the same reason as above. A model
-# whose expected rise has two levels has the large rise too, as it moves its term,
-# and there equals the rise of up to 10% (Claude's proposal, 2026-11-14, open). A
-# fall moves none of its terms, so only the models with the four categories have
-# it (fall_changes), as each model's sets hold the changes of its own terms (Max,
-# 2026-11-14). setNames(): a list with the variable's name.
+# 2, agreed by Max, 2026-11-14), with `from` for the same reason as above. A fall
+# moves none of the terms of a model with two levels of the expected change, so it
+# has a list of its own (fall_changes); every model of this run has the four
+# categories. setNames(): a list with the variable's name.
 expectation_changes <- list()
 fall_changes <- list()
 for (fuel in c("gas", "hpelec", "pellet")) {
@@ -433,49 +576,102 @@ expert_changes <- list(
   hdd = list(from = list(hdd = reference_values$hdd$q25),
              to = list(hdd = reference_values$hdd$q75))
 )
-# The covariates of the steps of section 7, each change for the models that have
-# its term (Max, 2026-11-14): the heating at home against conventional heating;
-# the years since training, age and the heat pump shares from their 25th to their
-# 75th percentile, a share only over the group that answered its question
-# (proposed by Claude in the plan, agreed by Max, 2026-11-14)
+# The heating at home against conventional heating, and a course on heat pumps
+# (Max, 2026-11-14)
 heating_changes <- list(
   renewable_at_home = list(from = list(own_heating_group = "Conventional"),
                            to = list(own_heating_group = "Other renewable")),
   other_at_home = list(from = list(own_heating_group = "Conventional"),
                        to = list(own_heating_group = "Other or not stated"))
 )
-training_changes <- list(
-  years_since_training = list(
-    from = list(years_since_training = covariates$years_since_training$q25),
-    to = list(years_since_training = covariates$years_since_training$q75)
-  )
-)
-age_changes <- list(
-  expert_age = list(from = list(age = covariates$age$q25),
-                    to = list(age = covariates$age$q75))
-)
 course_changes <- list(
   hp_course = list(from = list(hp_course = 0), to = list(hp_course = 1))
 )
-share_changes <- list(
-  hp_share_installed = list(
-    from = list(hp_share_installed = covariates$hp_share_installed$q25),
-    to = list(hp_share_installed = covariates$hp_share_installed$q75)
+# The changes of the research terms, by candidate of the selection note (2.2), so
+# that a candidate left out by the rule of 95% (section 7) takes its changes
+# along: the continuous ones from their 25th to their 75th percentile, the 0/1
+# terms from 0 to 1, a category from its first level to each other (proposed by
+# Claude in the plan, agreed by Max, 2026-11-14; for the terms of 2026-11-28,
+# Claude's proposal, open)
+research_changes <- list(
+  age = list(
+    expert_age = list(from = list(age = covariates$age$q25),
+                      to = list(age = covariates$age$q75))
   ),
-  hp_share_recommended = list(
-    from = list(hp_share_recommended = covariates$hp_share_recommended$q25),
-    to = list(hp_share_recommended = covariates$hp_share_recommended$q75)
+  years_since_training = list(
+    years_since_training = list(
+      from = list(years_since_training = covariates$years_since_training$q25),
+      to = list(years_since_training = covariates$years_since_training$q75)
+    )
   ),
-  # No share against the mean share of the group, which moves only the dummy. Read
-  # as "not asked Q10b (or Q11b), or no answer", not as an effect of the share
-  # (Claude's proposal, agreed by Max, 2026-11-15). `from` is given, as for a
-  # blank price.
-  hp_share_na = list(
-    from = list(hp_share_installed = covariates$hp_share_installed$mean,
-                hp_share_recommended = covariates$hp_share_recommended$mean),
-    to = list(hp_share_installed = NA_real_, hp_share_recommended = NA_real_)
+  education = list(
+    education_master = list(
+      from = list(education_group = "Apprenticeship or no degree"),
+      to = list(education_group = "Master craftsman or technician")
+    ),
+    education_university = list(
+      from = list(education_group = "Apprenticeship or no degree"),
+      to = list(education_group = "University degree")
+    )
+  ),
+  owner = list(
+    owner = list(from = list(is_owner = 0), to = list(is_owner = 1))
+  ),
+  employees = list(
+    log_employees = list(from = list(log_employees = covariates$log_employees$q25),
+                         to = list(log_employees = covariates$log_employees$q75))
+  ),
+  service_area = list(
+    area_50km = list(from = list(service_area = "Up to 20 km"),
+                     to = list(service_area = "Up to 50 km")),
+    area_100km = list(from = list(service_area = "Up to 20 km"),
+                      to = list(service_area = "Up to 100 km or nationwide"))
+  ),
+  main_customers = list(
+    private_main_customer = list(from = list(private_main_customer = 0),
+                                 to = list(private_main_customer = 1))
+  ),
+  carbon_price_heard = list(
+    heard_carbon_price = list(from = list(heard_carbon_price = 0),
+                              to = list(heard_carbon_price = 1))
   )
 )
+# The changes of the terms of the reference models, in the same way (Claude's
+# proposal, 2026-11-28, open)
+reference_changes <- list(
+  preferences = list(
+    tp_score = list(from = list(tp_score = covariates$tp_score$q25),
+                    to = list(tp_score = covariates$tp_score$q75)),
+    risk_score = list(from = list(risk_score = covariates$risk_score$q25),
+                      to = list(risk_score = covariates$risk_score$q75))
+  ),
+  views = list(
+    barriers_renewable = list(
+      from = list(barriers_renewable = covariates$barriers_renewable$q25),
+      to = list(barriers_renewable = covariates$barriers_renewable$q75)
+    ),
+    barriers_dh = list(
+      from = list(barriers_dh = covariates$barriers_dh$q25),
+      to = list(barriers_dh = covariates$barriers_dh$q75)
+    ),
+    barriers_conventional = list(
+      from = list(barriers_conventional = covariates$barriers_conventional$q25),
+      to = list(barriers_conventional = covariates$barriers_conventional$q75)
+    ),
+    criterion_technical = list(from = list(main_criterion = "Cost"),
+                               to = list(main_criterion = "Technical")),
+    criterion_future_proof = list(from = list(main_criterion = "Cost"),
+                                  to = list(main_criterion = "Future-proof"))
+  )
+)
+if (has_bafa) {
+  reference_changes$bafa <- list(
+    bafa_heat_pumps = list(
+      from = list(bafa_log_heat_pumps = covariates$bafa_log_heat_pumps$q25),
+      to = list(bafa_log_heat_pumps = covariates$bafa_log_heat_pumps$q75)
+    )
+  )
+}
 
 # The households of the effects over the observed experts: the reference vignette
 # and three others (Max, 2026-11-12). The three others carry only the changes of
@@ -485,13 +681,9 @@ share_changes <- list(
 # the households show; for the attributes, the main set and the answers show it
 # already. A change to the level a household already has, or one that leaves
 # the design (no house built in 2000 is unrenovated or has oil heating), is left
-# out and blank (Max, 2026-11-14); at the reference household there is none. In
-# every set, a heat pump share is blank for the groups
-# that did not answer its question: over the experts because their share is
-# missing, at the reference expert (neutral) because it moves none of their
-# regressors (Claude's proposal, 2026-11-14, open). Over the experts, it also
-# leaves out each expert whose own share is missing (2026-11-15). Every change of
-# section 6 sets the same variables in `from` and `to`, so none stops on that.
+# out and blank (Max, 2026-11-14); at the reference household there is none.
+# Every change of section 6 sets the same variables in `from` and `to`, so none
+# stops on that.
 at_reference <- at_neutral[grepl("^att_", names(at_neutral))]
 at_inefficient <- at_reference
 at_inefficient$att_current_heating <- "Ölheizung"
@@ -522,11 +714,16 @@ for (effect in names(attribute_changes)) {
 }
 
 # The populations: the experts of the estimation sample, each with their own
-# source variables of make_regressors(), and the answers they gave. A new variable
+# source variables of make_regressors(), and the answers they gave; and the
+# experts of the sample without the fastest and the slowest 5%. A new variable
 # of the expert goes into expert_variables. all_of(): the columns with these names.
 expert_variables <- c("expert_group", "hdd", "own_heating_group",
                       "years_since_training", "age", "hp_course",
-                      "hp_share_installed", "hp_share_recommended",
+                      "is_owner", "log_employees", "service_area",
+                      "private_main_customer", "heard_carbon_price",
+                      "education_group", "tp_score", "risk_score",
+                      "barriers_renewable", "barriers_dh", "barriers_conventional",
+                      "main_criterion", "bafa_log_heat_pumps",
                       "price_gas_kwh", "price_hpelec_kwh", "price_pellet_kwh",
                       "pexp_gas", "pexp_hpelec", "pexp_pellet")
 population_experts <- experts %>%
@@ -534,6 +731,8 @@ population_experts <- experts %>%
   select(resp_uid, all_of(expert_variables))
 population_answers <- decisions %>%
   select(resp_uid, vig_num, all_of(expert_variables), starts_with("att_"))
+population_experts_trimmed <- population_experts %>%
+  filter(resp_uid %in% experts_trimmed$resp_uid)
 # All experts pooled, and by group
 profiles_observed <- list("All experts" = list())
 for (group in EXPERT_GROUPS) {
@@ -541,235 +740,201 @@ for (group in EXPERT_GROUPS) {
 }
 
 # 7. The models ----------------------------------------------------------------
-# Each: the formula (the terms with one coefficient for all technologies before
-# the |, those with one per technology after it), the estimation and the standard
-# errors clustered by expert; the effects follow in section 8. If nothing changed,
-# each step loads what it saved.
+# Each: the terms with one coefficient for all technologies (generic) and those
+# with one per technology (specific), the estimation and the standard errors
+# clustered by expert; the effects follow in section 8. If nothing changed, each
+# step loads what it saved.
 
-# (4) Random constants for all experts, correlated, whose means the groups shift
-# (the energy advisers are the reference group); the attributes of the vignette.
-# The benchmark without the expert's prices and characteristics.
-formula_m4 <- chosen ~ 0 |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating
-m4 <- fit_mixed_logit("m4", formula_m4, choice_data, reference, est_dir)
-results_m4 <- post_estimation(
-  m4, est_dir, label = "Random constants, correlated, with occupational group"
+# (a) The terms. The research terms of the main model are every characteristic
+# of the expert or the firm that was asked of every expert, not routed, and
+# answered by at least 95% of the completers in each arm, fixed by availability
+# and argument, not by tests (selection note 2.1 and 2.2; Max, 2026-11-28): the
+# profession, the heating at home in four groups and a course on heat pumps,
+# whose blanks have rules of their own, the prices and the expected changes
+# (generic), and the candidates below, which enter if the cleaning found them
+# available (step 06, section 15), so that no script chooses. Heating degree days
+# are a control.
+terms_prices <- c("log_price", "gas_price_na", "pellet_price_na",
+                  "hpelec_price_na")
+terms_expectations <- c("expects_rise", "expects_rise_large", "expects_fall",
+                        "gas_rise_na", "pellet_rise_na", "hpelec_rise_na")
+terms_heating_at_home <- c("own_heat_pump", "own_renewable", "own_other_heating")
+research_terms_of_candidate <- list(
+  age = "expert_age_c",
+  years_since_training = "years_since_training_c",
+  education = c("education_master", "education_university"),
+  owner = "is_owner",
+  employees = "log_employees_c",
+  service_area = c("area_50km", "area_100km"),
+  main_customers = "private_main_customer",
+  carbon_price_heard = "heard_carbon_price"
+)
+rule_candidates <- reference_values$availability %>%
+  filter(rule)
+stopifnot(setequal(names(research_terms_of_candidate), rule_candidates$candidate))
+candidates_in <- rule_candidates %>%
+  filter(passes) %>%
+  distinct(candidate) %>%
+  pull(candidate)
+research_in <- intersect(names(research_terms_of_candidate), candidates_in)
+research_out <- setdiff(names(research_terms_of_candidate), candidates_in)
+message("Research terms of the main model: ", paste(research_in, collapse = ", "),
+        "; left out by the rule of 95% in each arm: ",
+        if_else(length(research_out) == 0, "none",
+                paste(research_out, collapse = ", ")))
+terms_research <- character(0)
+for (candidate in research_in) {
+  terms_research <- c(terms_research, research_terms_of_candidate[[candidate]])
+}
+year_x_demand <- "built_2000_x_demand_70"
+# R1, the registered model of how much the experts differ: the attributes and the
+# random constants, no characteristic of the expert, not even the profession
+# (selection note, section 1)
+specific_r1 <- c("1", attribute_terms)
+# The main model, the registered R2: R1 and the research terms, with heating
+# degree days as a control
+generic_r2 <- c(terms_prices, terms_expectations)
+specific_r2 <- c("1", "is_hvac", "is_sweep", attribute_terms, "hdd_c",
+                 terms_heating_at_home, "hp_course", terms_research)
+formula_r1 <- mixed_logit_formula(character(0), specific_r1)
+formula_r1_yd <- mixed_logit_formula(character(0), c(specific_r1, year_x_demand))
+formula_r2 <- mixed_logit_formula(generic_r2, specific_r2)
+formula_r2_yd <- mixed_logit_formula(generic_r2, c(specific_r2, year_x_demand))
+
+# (b) The models of pass 1, in both passes: pass 2 loads them. R1 and the main
+# model share the sample, the draws and the attributes, so that the share of R1's
+# variance that the characteristics explain compares like with like (selection
+# note, section 5). Each larger model starts from the one it nests, so that it
+# cannot end below it. A dummy that is the same for every expert of the sample
+# has no coefficient, which make_regressors() cannot know: fit_mixed_logit() then
+# stops and names it, and the formula needs a decision before it runs.
+m_r1 <- fit_mixed_logit("r1", formula_r1, choice_data, reference, est_dir)
+results_r1 <- post_estimation(
+  m_r1, est_dir, label = "R1: the attributes and the random constants"
+)
+m_r1_yd <- fit_mixed_logit("r1_yd", formula_r1_yd, choice_data, reference,
+                           est_dir, start_from = m_r1)
+results_r1_yd <- post_estimation(
+  m_r1_yd, est_dir, label = "R1 and a house built in 2000 at 70 kWh"
+)
+m_r2 <- fit_mixed_logit("r2", formula_r2, choice_data, reference, est_dir,
+                        start_from = m_r1)
+results_r2 <- post_estimation(
+  m_r2, est_dir,
+  label = "The main model: R1 and the characteristics of the expert"
+)
+m_r2_yd <- fit_mixed_logit("r2_yd", formula_r2_yd, choice_data, reference,
+                           est_dir, start_from = m_r2)
+results_r2_yd <- post_estimation(
+  m_r2_yd, est_dir,
+  label = "The main model and a house built in 2000 at 70 kWh"
 )
 
-# (4p) adds each technology's own price, in logs (section 4), and the dummy of
-# each fuel for a price not reported
-formula_m4p <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating
-m4p <- fit_mixed_logit("m4p", formula_m4p, choice_data, reference, est_dir)
-results_m4p <- post_estimation(
-  m4p, est_dir,
-  label = "Random constants, correlated, with occupational group and prices"
-)
+# (c) Pass 2: the verdict of the pooled test of pass 1 (R/run_pooled_tests.R),
+# made on the models this folder holds now, decides the final main model
+adopt_year_x_demand <- NA
+if (run_pass == 2) {
+  pooled_file <- file.path(OUTPUT_DIR, "pooled_tests",
+                           "pooled_tests_comparison_pass_1.rds")
+  if (!file.exists(pooled_file)) {
+    stop("Pass 2 needs the pooled test of pass 1: run pass 1 of both grouped ",
+         "scripts, then R/run_pooled_tests.R")
+  }
+  pooled <- readRDS(pooled_file)
+  test_year_x_demand <- pooled$tests %>%
+    filter(smaller == "r2", larger == "r2_yd")
+  stopifnot(nrow(test_year_x_demand) == 1)
+  fingerprints_nofw <- pooled$fingerprints %>%
+    filter(arm == "nofw")
+  results_of_pass_1 <- list(r2 = results_r2, r2_yd = results_r2_yd)
+  for (model_name in names(results_of_pass_1)) {
+    used <- fingerprints_nofw$fingerprint[fingerprints_nofw$model == model_name]
+    if (!identical(used, results_of_pass_1[[model_name]]$fingerprint)) {
+      stop("The pooled test was made on other estimates of ", model_name,
+           " than this folder holds: run R/run_pooled_tests.R again")
+    }
+  }
+  adopt_year_x_demand <- test_year_x_demand$rejects
+  message("The pooled test of year × demand: ", test_year_x_demand$verdict,
+          ". The final main model is ", if_else(adopt_year_x_demand, "r2_yd", "r2"))
+  final_r2 <- "r2"
+  m_final <- m_r2
+  specific_final <- specific_r2
+  if (adopt_year_x_demand) {
+    final_r2 <- "r2_yd"
+    m_final <- m_r2_yd
+    specific_final <- c(specific_r2, year_x_demand)
+  }
 
-# (4pe), the main specification until 2026-11-23 (Max, 2026-10-29; since then
-# (4pe)_s, after the steps below), adds the expert's
-# characteristics: the degree days and a heat pump at home per technology; each
-# technology's expected rise and its dummy for a blank in Q17 with one
-# coefficient. It starts from (4p), so that it cannot end below it.
-# A dummy that is the same for every expert of the sample (all answered for that
-# fuel, or none) has no coefficient, which make_regressors() cannot know:
-# fit_mixed_logit() then stops and names it. Delete its term from this formula and
-# those of the steps below, and its change (rise_na_<fuel>) from the lists above:
-# the change would still move the expected rise.
-formula_m4pe <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating +
-  hdd_c + own_heat_pump
-m4pe <- fit_mixed_logit("m4pe", formula_m4pe, choice_data, reference, est_dir,
-                        start_from = m4p)
-results_m4pe <- post_estimation(
-  m4pe, est_dir,
-  label = paste("Random constants, correlated, with occupational group,",
-                "prices and expert characteristics")
-)
+  # The slope model (selection note 4.4): do the professions react differently
+  # to the same house? First, as it has the most parameters.
+  terms_slopes <- c(paste0(attribute_terms, "_x_hvac"),
+                    paste0(attribute_terms, "_x_sweep"))
+  m_r2_slopes <- fit_mixed_logit(
+    "r2_slopes", mixed_logit_formula(generic_r2, c(specific_final, terms_slopes)),
+    choice_data, reference, est_dir, start_from = m_final
+  )
+  results_r2_slopes <- post_estimation(
+    m_r2_slopes, est_dir, label = "The final main model and attribute × profession"
+  )
 
-# (6pe), the robustness check with random constants by group, is left out in this
-# arm for now (2026-11-12), as in no_district_heating.R; for this script too
-# (Claude's proposal, agreed by Max, 2026-11-16). To add it, copy its block
-# from district_heating_grouped.R without the terms of Fernwärme, and add it to
-# results_of_model, changes_of_model, cv_models and the tests below.
+  # The reference models (selection note 4.5): the final main model and one
+  # group of terms it leaves out. The main model stays as it is, whatever they
+  # show. Without BAFA's data (due on 29 or 30 November) r2_bafa is left out, so
+  # that the others run: once the data are in BAFA_FILE (config.R), run
+  # R/run_cleaning.R and this pass again, which loads the other models, as their
+  # terms do not change.
+  terms_bafa <- "bafa_log_heat_pumps_c"
+  terms_preferences <- c("tp_score_c", "risk_score_c")
+  terms_views <- c("barriers_renewable_c", "barriers_dh_c",
+                   "barriers_conventional_c", "criterion_technical",
+                   "criterion_future_proof")
+  if (has_bafa) {
+    m_r2_bafa <- fit_mixed_logit(
+      "r2_bafa", mixed_logit_formula(generic_r2, c(specific_final, terms_bafa)),
+      choice_data, reference, est_dir, start_from = m_final
+    )
+    results_r2_bafa <- post_estimation(
+      m_r2_bafa, est_dir, label = "The final main model and BAFA's heat pumps"
+    )
+  } else {
+    message("No BAFA data yet (BAFA_FILE in config.R): r2_bafa is left out of ",
+            "this run")
+  }
+  m_r2_preferences <- fit_mixed_logit(
+    "r2_preferences",
+    mixed_logit_formula(generic_r2, c(specific_final, terms_preferences)),
+    choice_data, reference, est_dir, start_from = m_final
+  )
+  results_r2_preferences <- post_estimation(
+    m_r2_preferences, est_dir,
+    label = "The final main model and the time and risk preferences"
+  )
+  m_r2_views <- fit_mixed_logit(
+    "r2_views", mixed_logit_formula(generic_r2, c(specific_final, terms_views)),
+    choice_data, reference, est_dir, start_from = m_final
+  )
+  results_r2_views <- post_estimation(
+    m_r2_views, est_dir,
+    label = "The final main model and the barriers and the customers' criteria"
+  )
 
-# The steps of the covariates (Max, 2026-11-14). (4pe)_k is (4pe) after step k:
-# each adds one block to the model before and starts from it, so that it cannot
-# end below it, and compare_models() tests each step (section 9). If
-# fit_mixed_logit() stops on the term of one technology, e.g.
-# built_2000_x_demand_70:Pelletheizung when no expert recommends pellets for a
-# house built in 2000 at 70 kWh, the step needs a decision before it can run.
-# Step 1: a house built in 2000 at 70 kWh, per technology, as year and demand may
-# work as substitutes
-formula_m4pe_1 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump
-m4pe_1 <- fit_mixed_logit("m4pe_1", formula_m4pe_1, choice_data, reference, est_dir,
-                          start_from = m4pe)
-results_m4pe_1 <- post_estimation(
-  m4pe_1, est_dir, label = "(4pe), step 1: a house built in 2000 at 70 kWh"
-)
-
-# Step 2: the expected change in four categories, with one coefficient for all
-# technologies each: a rise of more than 10% on top of a rise, and a fall
-formula_m4pe_2 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump
-m4pe_2 <- fit_mixed_logit("m4pe_2", formula_m4pe_2, choice_data, reference, est_dir,
-                          start_from = m4pe_1)
-results_m4pe_2 <- post_estimation(
-  m4pe_2, est_dir, label = "(4pe), step 2: the expected change in four categories"
-)
-
-# Step 3: the heating at home, other renewables and other or not stated, against
-# conventional heating, next to a heat pump
-formula_m4pe_3 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + own_renewable + own_other_heating
-m4pe_3 <- fit_mixed_logit("m4pe_3", formula_m4pe_3, choice_data, reference, est_dir,
-                          start_from = m4pe_2)
-results_m4pe_3 <- post_estimation(
-  m4pe_3, est_dir, label = "(4pe), step 3: the heating at home in four groups"
-)
-
-# Step 4: the years since training was completed
-formula_m4pe_4 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + own_renewable + own_other_heating +
-  years_since_training_c
-m4pe_4 <- fit_mixed_logit("m4pe_4", formula_m4pe_4, choice_data, reference, est_dir,
-                          start_from = m4pe_3)
-results_m4pe_4 <- post_estimation(
-  m4pe_4, est_dir, label = "(4pe), step 4: the years since training"
-)
-
-# Step 5: age, given the years since training
-formula_m4pe_5 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + own_renewable + own_other_heating +
-  years_since_training_c + expert_age_c
-m4pe_5 <- fit_mixed_logit("m4pe_5", formula_m4pe_5, choice_data, reference, est_dir,
-                          start_from = m4pe_4)
-results_m4pe_5 <- post_estimation(
-  m4pe_5, est_dir, label = "(4pe), step 5: age, given the years since training"
-)
-
-# Step 6: a course on heat pumps in the last three years
-formula_m4pe_6 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + own_renewable + own_other_heating +
-  years_since_training_c + expert_age_c + hp_course
-m4pe_6 <- fit_mixed_logit("m4pe_6", formula_m4pe_6, choice_data, reference, est_dir,
-                          start_from = m4pe_5)
-results_m4pe_6 <- post_estimation(
-  m4pe_6, est_dir, label = "(4pe), step 6: a course on heat pumps"
-)
-
-# Step 7: the heat pump's share of the past year, installed for HVAC installers and
-# recommended for advisers and sweeps, each with its own slope, and the dummy for a
-# missing share (2026-11-15), which the step's test adds with the slopes
-formula_m4pe_7 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + own_renewable + own_other_heating +
-  years_since_training_c + expert_age_c + hp_course +
-  hp_share_installed_c + hp_share_recommended_c + hp_share_na
-m4pe_7 <- fit_mixed_logit("m4pe_7", formula_m4pe_7, choice_data, reference, est_dir,
-                          start_from = m4pe_6)
-results_m4pe_7 <- post_estimation(
-  m4pe_7, est_dir, label = "(4pe), step 7: the heat pump share of the past year"
-)
-
-# Step 8: the chimney sweeps' own slope of the recommended share, on top of the
-# advisers'
-formula_m4pe_8 <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + own_renewable + own_other_heating +
-  years_since_training_c + expert_age_c + hp_course +
-  hp_share_installed_c + hp_share_recommended_c + hp_share_na +
-  hp_share_recommended_sweep_c
-m4pe_8 <- fit_mixed_logit("m4pe_8", formula_m4pe_8, choice_data, reference, est_dir,
-                          start_from = m4pe_7)
-results_m4pe_8 <- post_estimation(
-  m4pe_8, est_dir, label = "(4pe), step 8: the chimney sweeps' own share slope"
-)
-
-# The main model (Max, 2026-11-23): (4pe) with steps 1, 2, 6 and 7, in both arms,
-# chosen after reading the model comparison of the full run of the grouped
-# scripts, so that the arms share one specification. The steps add up, so
-# (4pe)_7 also holds steps 3 to 5; this model leaves them out. It starts from
-# (4pe)_2, which it nests, so that it cannot end below it. It enters no test of section 9, so the questions stay those the
-# decision was read from; (4pe)_7 and (4pe)_8 nest it, and compare_models()
-# checks that they end at least as high.
-formula_m4pe_s <- chosen ~ log_price +
-  gas_price_na + pellet_price_na + hpelec_price_na +
-  expects_rise + expects_rise_large + expects_fall +
-  gas_rise_na + pellet_rise_na + hpelec_rise_na |
-  1 + is_hvac + is_sweep +
-  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
-  demand_70 + demand_200 + floor_heating + built_2000_x_demand_70 +
-  hdd_c + own_heat_pump + hp_course +
-  hp_share_installed_c + hp_share_recommended_c + hp_share_na
-m4pe_s <- fit_mixed_logit("m4pe_s", formula_m4pe_s, choice_data, reference, est_dir,
-                          start_from = m4pe_2)
-results_m4pe_s <- post_estimation(
-  m4pe_s, est_dir,
-  label = paste("Random constants, correlated, with occupational group, prices,",
-                "expert characteristics, a house built in 2000 at 70 kWh, the",
-                "expected change in four categories, a course on heat pumps and",
-                "the heat pump share")
-)
+  # The registered robustness check (selection note 4.7): the final main model
+  # without the fastest and the slowest 5%. Another sample, so it starts from the
+  # final main model's estimates without the check that start_from makes.
+  m_r2_trimmed <- fit_mixed_logit(
+    "r2_trimmed", mixed_logit_formula(generic_r2, specific_final),
+    choice_data_trimmed, reference, est_dir, start_values_from = m_final
+  )
+  results_r2_trimmed <- post_estimation(
+    m_r2_trimmed, est_dir,
+    label = "The final main model without the fastest and the slowest 5%"
+  )
+}
 
 # 8. The effects of every model ------------------------------------------------
-# For every model (Max, 2026-11-14), over the experts of the sample, by group and
-# pooled:
+# The sets (selection note, section 5; Max, 2026-11-28), over the experts of the
+# sample, by group and pooled:
 #   observed_reference    the main set (MAIN_AMES in config.R): every expert at the
 #                         reference vignette, with the draws of config.R, and its
 #                         Krinsky-Robb draws saved
@@ -778,132 +943,222 @@ results_m4pe_s <- post_estimation(
 #   answers               every answer the experts gave, the attribute changes only
 #   neutral               one reference expert per group, to compare with earlier
 #                         results
-# The households and the answers with N_DRAWS_PREDICTION_OTHER prediction draws;
-# neutral keeps the draws of config.R, as it takes about a minute. Only the main
-# set keeps its Krinsky-Robb draws. Each model has the changes of its terms only,
-# so that compare_models() counts an effect that only the larger model has as an
-# added one. A set over the experts takes some hours in a full run. What a set
-# means, and how to vary it: docs/results_contract.md.
-results_of_model <- list(
-  m4 = results_m4, m4p = results_m4p, m4pe = results_m4pe,
-  m4pe_1 = results_m4pe_1, m4pe_2 = results_m4pe_2, m4pe_3 = results_m4pe_3,
-  m4pe_4 = results_m4pe_4, m4pe_5 = results_m4pe_5, m4pe_6 = results_m4pe_6,
-  m4pe_7 = results_m4pe_7, m4pe_8 = results_m4pe_8, m4pe_s = results_m4pe_s
-)
-changes_m4pe <- c(attribute_changes, price_changes, expectation_changes,
-                  expert_changes)
-changes_of_model <- list(
-  m4 = attribute_changes,
-  m4p = c(attribute_changes, price_changes),
-  m4pe = changes_m4pe,
-  m4pe_1 = changes_m4pe,
-  m4pe_2 = c(changes_m4pe, fall_changes),
-  m4pe_3 = c(changes_m4pe, fall_changes, heating_changes),
-  m4pe_4 = c(changes_m4pe, fall_changes, heating_changes, training_changes),
-  m4pe_5 = c(changes_m4pe, fall_changes, heating_changes, training_changes,
-             age_changes),
-  m4pe_6 = c(changes_m4pe, fall_changes, heating_changes, training_changes,
-             age_changes, course_changes),
-  m4pe_7 = c(changes_m4pe, fall_changes, heating_changes, training_changes,
-             age_changes, course_changes, share_changes),
-  m4pe_8 = c(changes_m4pe, fall_changes, heating_changes, training_changes,
-             age_changes, course_changes, share_changes),
-  # The main model: the changes of steps 1, 2, 6 and 7 (the change of step 1,
-  # built_2000_demand_70, is among the attribute changes of every model)
-  m4pe_s = c(changes_m4pe, fall_changes, course_changes, share_changes)
-)
+#   observed_states       the probabilities by federal state, for the maps of the
+#                         main model only (Claude's proposal, agreed by Max,
+#                         2026-11-16)
+# R1, the main model and a model the test adopts get every set that applies; R1
+# has no term of the expert, so the households do not apply to it, and its three
+# reference experts are the same expert. The models of the test and those of pass
+# 2 get the main set only; until 2026-11-28 every model got every set (Max,
+# 2026-11-14). The households and the answers with N_DRAWS_PREDICTION_OTHER
+# prediction draws; neutral keeps the draws of config.R, as it takes about a
+# minute. Each model has the changes of its own terms. A set over the experts takes
+# some hours in a full run. What a set means, and how to vary it:
+# docs/results_contract.md.
+sets_r1 <- c(MAIN_AMES, "answers", "neutral")
+sets_r2 <- c(MAIN_AMES, "observed_inefficient", "observed_efficient",
+             "observed_old_poor", "answers", "neutral")
+household_of_set <- c(observed_inefficient = "inefficient",
+                      observed_efficient = "efficient",
+                      observed_old_poor = "old_poor")
+changes_research <- list()
+for (candidate in research_in) {
+  changes_research <- c(changes_research, research_changes[[candidate]])
+}
+changes_r1 <- attribute_changes
+changes_r2 <- c(attribute_changes, price_changes, expectation_changes,
+                fall_changes, expert_changes, heating_changes, course_changes,
+                changes_research)
+if (run_pass == 1) {
+  results_of_model <- list(r1 = results_r1, r1_yd = results_r1_yd,
+                           r2 = results_r2, r2_yd = results_r2_yd)
+  sets_of_model <- list(r1 = sets_r1, r1_yd = MAIN_AMES, r2 = sets_r2,
+                        r2_yd = MAIN_AMES)
+  changes_of_model <- list(r1 = changes_r1, r1_yd = changes_r1, r2 = changes_r2,
+                           r2_yd = changes_r2)
+  main_model <- "r2"
+} else {
+  results_of_model <- list(r2_slopes = results_r2_slopes,
+                           r2_preferences = results_r2_preferences,
+                           r2_views = results_r2_views,
+                           r2_trimmed = results_r2_trimmed)
+  sets_of_model <- list(r2_slopes = MAIN_AMES, r2_preferences = MAIN_AMES,
+                        r2_views = MAIN_AMES, r2_trimmed = MAIN_AMES)
+  changes_of_model <- list(
+    r2_slopes = changes_r2,
+    r2_preferences = c(changes_r2, reference_changes$preferences),
+    r2_views = c(changes_r2, reference_changes$views),
+    r2_trimmed = changes_r2
+  )
+  if (has_bafa) {
+    results_of_model$r2_bafa <- results_r2_bafa
+    sets_of_model$r2_bafa <- MAIN_AMES
+    changes_of_model$r2_bafa <- c(changes_r2, reference_changes$bafa)
+  }
+  main_model <- NA_character_
+  # The models the test adopts get the sets they still lack, and the main model
+  # its probabilities by state
+  if (adopt_year_x_demand) {
+    results_of_model$r1_yd <- results_r1_yd
+    results_of_model$r2_yd <- results_r2_yd
+    sets_of_model$r1_yd <- sets_r1
+    sets_of_model$r2_yd <- sets_r2
+    changes_of_model$r1_yd <- changes_r1
+    changes_of_model$r2_yd <- changes_r2
+    main_model <- "r2_yd"
+  }
+}
 for (model_name in names(results_of_model)) {
   results <- results_of_model[[model_name]]
   changes <- changes_of_model[[model_name]]
-  # The main set, under its name in config.R (observed_reference)
-  results <- compute_ames(
-    results, make_regressors, name = MAIN_AMES,
-    at = households$reference, changes = changes,
-    profiles = profiles_observed, population = population_experts
-  )
   changes_expert <- changes[!names(changes) %in% names(attribute_changes)]
-  for (household in c("inefficient", "efficient", "old_poor")) {
-    results <- compute_ames(
-      results, make_regressors, name = paste0("observed_", household),
-      at = households[[household]], changes = changes_expert,
-      profiles = profiles_observed, population = population_experts,
-      n_draws = N_DRAWS_PREDICTION_OTHER, keep_draws = FALSE
-    )
+  population <- population_experts
+  if (model_name == "r2_trimmed") {
+    population <- population_experts_trimmed
   }
-  results <- compute_ames(
-    results, make_regressors, name = "answers", at = list(),
-    changes = attribute_changes_answers,
-    profiles = profiles_observed, population = population_answers,
-    n_draws = N_DRAWS_PREDICTION_OTHER, keep_draws = FALSE
-  )
-  results <- compute_ames(
-    results, make_regressors, name = "neutral", at = at_neutral,
-    changes = changes, profiles = EXPERT_GROUPS, keep_draws = FALSE
-  )
+  for (set_name in sets_of_model[[model_name]]) {
+    if (set_name == MAIN_AMES) {
+      results <- compute_ames(
+        results, make_regressors, name = MAIN_AMES,
+        at = households$reference, changes = changes,
+        profiles = profiles_observed, population = population
+      )
+    } else if (set_name %in% names(household_of_set)) {
+      results <- compute_ames(
+        results, make_regressors, name = set_name,
+        at = households[[household_of_set[[set_name]]]], changes = changes_expert,
+        profiles = profiles_observed, population = population,
+        n_draws = N_DRAWS_PREDICTION_OTHER, keep_draws = FALSE
+      )
+    } else if (set_name == "answers") {
+      results <- compute_ames(
+        results, make_regressors, name = "answers", at = list(),
+        changes = attribute_changes_answers,
+        profiles = profiles_observed, population = population_answers,
+        n_draws = N_DRAWS_PREDICTION_OTHER, keep_draws = FALSE
+      )
+    } else if (set_name == "neutral") {
+      results <- compute_ames(
+        results, make_regressors, name = "neutral", at = at_neutral,
+        changes = changes, profiles = EXPERT_GROUPS, keep_draws = FALSE
+      )
+    }
+  }
+  results_of_model[[model_name]] <- results
 }
 
 # The main model by federal state, for the maps of the output script: every
 # expert of the sample at the reference household, one profile per state that
 # has experts (a profile that selects nobody stops compute_ames()), the
 # probabilities only (Claude's proposal, agreed by Max, 2026-11-16). An expert
-# without a state is in no profile. The main model is that of R/run_output.R,
-# (4pe)_s since 2026-11-23 ((4pe) until then); make_regressors() keeps the state
-# as it is, as it is no source variable.
-population_states <- population_experts %>%
-  left_join(experts %>% select(resp_uid, bundesland), by = "resp_uid",
-            relationship = "one-to-one")
-profiles_states <- list()
-for (state in names(STATE_LABELS)) {
-  if (state %in% population_states$bundesland) {
-    profiles_states[[state]] <- list(bundesland = state)
+# without a state is in no profile. r2 in pass 1, and r2_yd in pass 2 if the test
+# adopts it; make_regressors() keeps the state as it is, as it is no source
+# variable.
+if (!is.na(main_model)) {
+  population_states <- population_experts %>%
+    left_join(experts %>% select(resp_uid, bundesland), by = "resp_uid",
+              relationship = "one-to-one")
+  profiles_states <- list()
+  for (state in names(STATE_LABELS)) {
+    if (state %in% population_states$bundesland) {
+      profiles_states[[state]] <- list(bundesland = state)
+    }
   }
+  results_of_model[[main_model]] <- compute_ames(
+    results_of_model[[main_model]], make_regressors, name = "observed_states",
+    at = households$reference, changes = list(), profiles = profiles_states,
+    population = population_states, n_draws = N_DRAWS_PREDICTION_OTHER,
+    keep_draws = FALSE
+  )
 }
-results_m4pe_s <- compute_ames(
-  results_m4pe_s, make_regressors, name = "observed_states",
-  at = households$reference, changes = list(), profiles = profiles_states,
-  population = population_states, n_draws = N_DRAWS_PREDICTION_OTHER,
-  keep_draws = FALSE
-)
 
 # 9. How the models compare ----------------------------------------------------
-# The fixed protocol: compare_models(), the rule at the top of its file. The sheet
-# `decision` of model_comparison.xlsx has one row per question. Every model is
-# cross-validated (Max, 2026-11-09): each is estimated five more times, on four
-# sessions. A quick run (config.R) leaves the cross-validation out, and BIC
-# decides instead. The AME step reads the main set for the three groups, without
-# the pooled row, whose narrower intervals would let an added effect count on its
-# own (Max, 2026-11-14).
-# The blocks are Wald tests in the main model, (4pe)_s since 2026-11-23 ((4pe)
-# until then), the expected change with its four categories (Claude's proposal,
-# 2026-11-23, open).
-cv_models <- c("m4", "m4p", "m4pe", paste0("m4pe_", 1:8), "m4pe_s")
-if (QUICK_RUN) {
-  cv_models <- NULL
-}
-comparison <- compare_models(
-  est_dir,
-  tests = tribble(
-    ~question,                                                ~smaller, ~larger,
-    "Do the prices matter?",                                  "m4",     "m4p",
-    "Do the expert characteristics matter?",                  "m4p",    "m4pe",
-    "Step 1: does the year change the effect of the demand?", "m4pe",   "m4pe_1",
-    "Step 2: do the categories of the expected change matter?", "m4pe_1", "m4pe_2",
-    "Step 3: does the heating at home matter beyond a heat pump?", "m4pe_2", "m4pe_3",
-    "Step 4: do the years since training matter?",            "m4pe_3", "m4pe_4",
-    "Step 5: does age matter, given the years since training?", "m4pe_4", "m4pe_5",
-    "Step 6: does a course on heat pumps matter?",            "m4pe_5", "m4pe_6",
-    "Step 7: does the heat pump share of the past year matter?", "m4pe_6", "m4pe_7",
-    "Step 8: do chimney sweeps have their own share slope?",  "m4pe_7", "m4pe_8"
-  ),
-  blocks = list(
-    prices = c("log_price", "gas_price_na", "pellet_price_na",
-               "hpelec_price_na"),
-    expected_changes = c("expects_rise", "expects_rise_large", "expects_fall",
-                         "gas_rise_na", "pellet_rise_na", "hpelec_rise_na")
-  ),
-  final_model = "m4pe_s",
-  ame_name = MAIN_AMES,
-  ame_profiles = EXPERT_GROUPS,
-  cv_models = cv_models,
-  n_workers = min(4, N_WORKERS)
+# The protocol of 2026-11-28 (Max; README, "How models are compared"): nothing
+# that one arm shows decides, so compare_models() reports (rule = "none"), and the
+# test of each pass is pooled over the arms by R/run_pooled_tests.R. Pass 1: the
+# one test, whether year × demand enters, and cross-validation of the four models,
+# reported, not deciding; a quick run (config.R) leaves it out. The Wald tests of
+# the research blocks in the main model with and without the term, as either can
+# be the final one, with Holm within each research question (selection note
+# 4.3): the characteristics for R2, each a block; the prices and the
+# expectations; the household's attributes, each a block. Degree days, a
+# control, have no test. Pass 2: the slope model against the final main model,
+# a result, not a choice (4.4), and the Wald test of each block that a reference
+# model adds (4.5). The AME step reads the main set for the three groups
+# (2026-11-14). The sheets go to comparison_pass_<k>/, so that the comparison of
+# the full run in model_comparison/ stays as it was read.
+blocks_characteristics <- list(
+  profession = c("is_hvac", "is_sweep"),
+  heating_at_home = terms_heating_at_home,
+  hp_course = "hp_course"
 )
+for (candidate in research_in) {
+  blocks_characteristics[[candidate]] <- research_terms_of_candidate[[candidate]]
+}
+blocks_attributes <- list()
+for (term in attribute_terms) {
+  blocks_attributes[[term]] <- term
+}
+blocks_r2 <- list(
+  "R2: the characteristics" = blocks_characteristics,
+  "R2: prices and expectations" = list(prices = terms_prices,
+                                       expectations = terms_expectations),
+  "The household's attributes" = blocks_attributes
+)
+blocks_r2_yd <- blocks_r2
+blocks_r2_yd[["The household's attributes"]]$year_x_demand <- year_x_demand
+if (run_pass == 1) {
+  cv_models <- c("r1", "r1_yd", "r2", "r2_yd")
+  if (QUICK_RUN) {
+    cv_models <- NULL
+  }
+  comparison <- compare_models(
+    est_dir,
+    tests = tribble(
+      ~question,                                                     ~smaller, ~larger,
+      "Does year × demand enter? (the one test, pooled over the arms)", "r2", "r2_yd"
+    ),
+    blocks = list(r2 = blocks_r2, r2_yd = blocks_r2_yd),
+    ame_name = MAIN_AMES,
+    ame_profiles = EXPERT_GROUPS,
+    cv_models = cv_models,
+    rule = "none",
+    folder = "comparison_pass_1",
+    n_workers = min(4, N_WORKERS)
+  )
+  message("Pass 1 of arm nofw is done. Once pass 1 of ",
+          "district_heating_grouped.R is done too, run R/run_pooled_tests.R")
+} else {
+  # r2_trimmed, on its own sample, with an empty list: its validity, no test
+  blocks_pass_2 <- list(
+    r2_preferences = list("Reference: time and risk preferences" = list(
+      time_preference = "tp_score_c", risk_preference = "risk_score_c"
+    )),
+    r2_views = list("Reference: barriers and criteria" = list(
+      barriers = c("barriers_renewable_c", "barriers_dh_c",
+                   "barriers_conventional_c"),
+      criteria = c("criterion_technical", "criterion_future_proof")
+    )),
+    r2_trimmed = list()
+  )
+  if (has_bafa) {
+    blocks_pass_2$r2_bafa <- list("Reference: BAFA" = list(bafa = terms_bafa))
+  }
+  comparison <- compare_models(
+    est_dir,
+    tests = tribble(
+      ~question,                                                         ~smaller, ~larger,
+      "Do the professions react differently to the same house? (pooled)", final_r2, "r2_slopes"
+    ),
+    blocks = blocks_pass_2,
+    ame_name = MAIN_AMES,
+    ame_profiles = EXPERT_GROUPS,
+    cv_models = NULL,
+    rule = "none",
+    folder = "comparison_pass_2",
+    n_workers = min(4, N_WORKERS)
+  )
+  message("Pass 2 of arm nofw is done. Once pass 2 of ",
+          "district_heating_grouped.R is done too, run R/run_pooled_tests.R ",
+          "for the pooled test of the slope model")
+}

@@ -6,7 +6,9 @@
 # Outputs: one line per check in the log; exit status 1 if a check fails
 # Checks : waves, keys, joins, six rows per person, the arms, the design, the
 #          alignment of the soft launch, the staircases, the rules of the heating
-#          at home, the shares and the outliers, the N of the cleaning report
+#          at home, the shares and the outliers, the terms of the run of December
+#          2026 with their availability and values for a blank, the N of the
+#          cleaning report
 ################################################################################
 # From the project root: Rscript tests/selftest.R, or source() it in RStudio.
 #
@@ -239,6 +241,50 @@ checks <- add_check(checks, "no negative count or carbon price after cleaning",
 checks <- add_check(checks, "no carbon price range with its ends reversed",
                     !any(experts$co2_est_low_clean > experts$co2_est_high_clean,
                          na.rm = TRUE))
+
+# 6b. The terms of the run of December 2026 (step 06, sections 13 to 15) --------
+# Each coded term takes only its levels, a blank stays NA, and the cleaning's table
+# of availability and its values for a blank cover every candidate in both arms
+zero_one_terms <- experts[c("is_owner", "private_main_customer", "heard_carbon_price")]
+checks <- add_check(checks, "the 0/1 research terms are 0, 1 or NA",
+                    all(as.matrix(zero_one_terms) %in% c(0, 1, NA)))
+checks <- add_check(checks, "the service area and education take their groups",
+                    all(experts$service_area %in% c("Up to 20 km", "Up to 50 km",
+                                                    "Up to 100 km or nationwide", NA)) &&
+                      all(experts$education_group %in%
+                            c("Apprenticeship or no degree",
+                              "Master craftsman or technician", "University degree", NA)))
+checks <- add_check(checks, "log_employees is log(1 + firm_employees_clean)",
+                    isTRUE(all.equal(experts$log_employees,
+                                     log(1 + experts$firm_employees_clean))))
+barrier_counts <- experts[c("barriers_renewable", "barriers_dh", "barriers_conventional")]
+checks <- add_check(checks, "the counts of barriers lie between 0 and 10",
+                    all(barrier_counts >= 0 & barrier_counts <= 10, na.rm = TRUE))
+availability <- reference_values$availability
+checks <- add_check(checks, "availability: every candidate in both arms, shares in 0 to 1",
+                    nrow(availability) == 2 * n_distinct(availability$variable) &&
+                      all(availability$share_answered >= 0 &
+                            availability$share_answered <= 1))
+for (arm_name in c("fw", "nofw")) {
+  arm_values <- reference_values$arm_values[[arm_name]]
+  filled <- availability$variable[availability$blank %in%
+                                    c("the arm's mean", "the arm's share",
+                                      "the arm's shares") &
+                                    availability$arm == arm_name]
+  if (!reference_values$has_bafa) {
+    filled <- setdiff(filled, "bafa_log_heat_pumps")
+  }
+  checks <- add_check(checks, paste("a value for every blank of arm", arm_name),
+                      all(filled %in% names(arm_values)))
+}
+# Not a check, what the run will do: the candidates that fail the rule of 95%
+rule_candidates <- availability %>%
+  filter(rule) %>%
+  distinct(candidate, passes)
+left_out <- rule_candidates$candidate[!rule_candidates$passes]
+checks <- add_check(checks, "the research terms the rule leaves out (shown only)",
+                    TRUE, if (length(left_out) == 0) "none" else
+                      paste(left_out, collapse = ", "))
 
 # 7. The cleaning report -------------------------------------------------------
 # An unknown state name would silently lower the count of the lookups that

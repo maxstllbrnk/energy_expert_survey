@@ -72,6 +72,12 @@ CLEAN_DATA_DIR <- file.path(SECURE_DIR, "260909_cleaned_energy_expert_survey_dat
 # rates.
 FRAME_FILE <- file.path(SECURE_DIR, "260915_scraped_data",
                         "260513_allexperts_unique_PLZ.rds")
+# BAFA's heat pumps by postcode, for the reference model "main + BAFA" (selection
+# note, 4.5). On the secure drive with the raw data (Max, 2026-11-28). TODO: the
+# file's name, its columns and its licence, once the data are there (due 29 or 30
+# November). Until then R/cleaning/06_experts_vignettes.R reads one row per
+# postcode, columns plz and heat_pumps, and goes on without it if it is missing.
+BAFA_FILE <- file.path(RAW_DIR, "bafa", "bafa_heat_pumps_plz.csv")
 
 # All output, one folder per estimation script (R/estimation/), plus the cleaning
 # and the summary statistics of the full sample
@@ -152,6 +158,18 @@ MAIN_AMES <- "observed_reference"
 N_WORKERS <- parallel::detectCores()
 if (USE_SYNTHETIC_DATA) {
   N_WORKERS <- 2
+}
+# Both arms at once, each with about half the cores, without editing this file
+# while a run reads it: start each R session with the environment variable
+# EES_N_WORKERS, e.g. $env:EES_N_WORKERS = "4" in PowerShell before Rscript (Max,
+# 2026-11-28). It overrides the lines above, also in a synthetic run.
+# strtoi(): the text as a whole number, NA if it is none.
+if (Sys.getenv("EES_N_WORKERS") != "") {
+  N_WORKERS <- strtoi(Sys.getenv("EES_N_WORKERS"), base = 10L)
+  if (is.na(N_WORKERS) || N_WORKERS < 1 || N_WORKERS > parallel::detectCores()) {
+    stop("EES_N_WORKERS must be a whole number from 1 to ", parallel::detectCores(),
+         ", the cores of this computer: ", Sys.getenv("EES_N_WORKERS"))
+  }
 }
 # The primes of the Halton draws, one per random constant, in mlogit's order. They
 # start again at 2 for each group of constants.
