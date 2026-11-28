@@ -1,12 +1,14 @@
 ################################################################################
 # test_sections.R — the sections of the questions and the vignettes (Blocks D to
-#                   J) on the synthetic data: on the full sample and on sub-samples
+#                   P) on the synthetic data: on the full sample and on sub-samples
 # Inputs : experts.rds, vignettes.rds of a synthetic run (tests/simulate_data.R,
 #          R/run_cleaning.R)
 # Outputs: in OUTPUT_DIR/test_sections/, removed at the start of a run
 # Checks : every exhibit file exists and has its row in the list, and the other way
 #          round; no German answer and no unescaped percent sign in a table; small
-#          cells are shown; a few numbers against a second computation
+#          cells are shown; a few numbers against a second computation; the
+#          probabilities of agreement against a computation by hand; the check of
+#          the draw catches a vignette shown twice
 ################################################################################
 # From the project root, in a session with CLAUDECODE=1:
 #   Rscript tests/test_sections.R
@@ -53,7 +55,13 @@ run_sections <- function(experts, vignettes, name) {
     section_barriers_criteria(experts, dirs),
     section_preferences(experts, dirs),
     section_heating_context(experts, dirs),
-    section_vignettes(experts, vignettes, dirs)
+    section_vignettes(experts, vignettes, dirs),
+    section_draw(experts, vignettes, dirs),
+    section_agreement(experts, vignettes, dirs),
+    section_slopes(experts, vignettes, dirs),
+    section_validation(experts, vignettes, dirs),
+    section_staircases(experts, dirs),
+    section_arms_course(experts, dirs)
   )
   list(exhibits = exhibits, output_dir = dirs$output_dir)
 }
@@ -186,6 +194,17 @@ expected_ids <- c(
   "recommendations_heat_distribution", "arms", "within_expert",
   "within_expert_groups", "position", "investment_cost"
 )
+# The measures of the answers without a model (Session B, 2026-11-28)
+new_ids <- c(
+  "vignette_draw", "draw_balance", "agreement", "effect_sizes",
+  "effect_sizes_groups", "variance_split", "agreement_groups", "house_part_fw",
+  "house_part_nofw", "expert_part_fw", "expert_part_nofw", "region_part",
+  "experts_per_region", "answer_counts", "answer_counts_fw", "answer_counts_nofw",
+  "vignette_ranking", "slopes", "slope_coefficients_fw", "slope_coefficients_nofw",
+  "validation", "validation_technologies", "staircases", "staircase_age",
+  "arm_state", "arm_terms", "course"
+)
+expected_ids <- c(expected_ids, new_ids)
 report("all exhibits of the brief are there", all(expected_ids %in% full$id),
        paste(setdiff(expected_ids, full$id), collapse = ", "))
 
@@ -194,7 +213,8 @@ one_version <- c(
   "experts_groups", "experts_state", "technology_shares_groups", "prices_groups",
   "price_tests", "price_state_gas", "price_state_hpelec", "heating_context_groups",
   "district_heating_state", "degree_days", "design", "balance",
-  "recommendations_groups", "arms", "within_expert_groups", "position"
+  "recommendations_groups", "arms", "within_expert_groups", "position",
+  setdiff(new_ids, "staircases")
 )
 versions <- full %>%
   distinct(id, group) %>%
@@ -213,7 +233,8 @@ main_ids <- c("experts", "experts_groups", "technology_shares",
               "own_heating", "heating_context", "heating_context_groups",
               "district_heating_state", "design", "recommendations",
               "recommendations_groups", "arms", "within_expert",
-              "within_expert_groups")
+              "within_expert_groups", "agreement", "effect_sizes", "slopes",
+              "validation")
 placed_main <- full %>%
   filter(placement == "main") %>%
   distinct(id) %>%
@@ -295,6 +316,209 @@ p_in_table <- number_of(sub(".*p = ([0-9.]+).*", "\\1", cells[1]))
 report("p-value of the balance of an attribute",
        abs(p_in_table - unname(balance_test$p.value)) < 0.00051,
        paste("table", p_in_table, "chisq.test", round(balance_test$p.value, 3)))
+
+# 4b. The measures of the answers without a model -------------------------------
+# The probabilities of agreement by hand (heterogeneity note 8.4). Four experts and
+# three vignettes of the arm with district heating:
+#   A: vignette 1 heat pump, 2 heat pump, 3 gas;  B: 1 heat pump, 2 pellets;
+#   C: 1 gas, 3 gas;  D: 2 heat pump, 3 gas.
+# Two experts, the same house: vignette 1 has 1 agreeing pair of 3, vignette 2 1
+# of 3, vignette 3 3 of 3: (1/3 + 1/3 + 1) / 3 = 5/9; of the heat pump alone
+# (1/3 + 1/3 + 0) / 3 = 2/9. The same expert, two houses: A 1 pair of 3, B 0 of
+# 1, C 1 of 1, D 0 of 1: (1/3 + 0 + 1 + 0) / 4 = 1/3. Chance: of the 30 pairs of
+# answers of different experts, 5 agree on the heat pump and 5 on gas, 10/30 =
+# 1/3; the 9 pairs at one house hold 5 agreeing ones, so of the 21 at two
+# different houses 5 agree, 5/21. Fleiss' kappa: (5/9 - 1/3) / (1 - 1/3) = 1/3.
+design_attributes <- unique(DESIGN_LEVELS$attribute)
+design_rows <- vignettes_all %>%
+  filter(vignette_id %in% 1:3) %>%
+  select(vignette_id, starts_with("att_")) %>%
+  distinct()
+hand_answers <- tribble(
+  ~resp_uid, ~vignette_id, ~vig_rec,
+  "A",       1,            "Wärmepumpe",
+  "A",       2,            "Wärmepumpe",
+  "A",       3,            "Gasheizung",
+  "B",       1,            "Wärmepumpe",
+  "B",       2,            "Pelletheizung",
+  "C",       1,            "Gasheizung",
+  "C",       3,            "Gasheizung",
+  "D",       2,            "Wärmepumpe",
+  "D",       3,            "Gasheizung"
+) %>%
+  mutate(vignette_id = as.integer(vignette_id),
+         vig_arm = factor("fw", levels = c("nofw", "fw")),
+         vig_rec = factor(vig_rec, levels = names(TECHNOLOGY_LABELS))) %>%
+  left_join(design_rows, by = "vignette_id", relationship = "many-to-one")
+hand <- prepare_answers(tibble(resp_uid = c("A", "B", "C", "D")), hand_answers,
+                        "fw", regressions = FALSE)
+hand_core <- agreement_core(hand, rep(1, 4))
+hand_measures <- answer_measures(hand, rep(1, 4))
+report("agreement by hand: two experts, the same house",
+       abs(sum(hand_core$house) - 5 / 9) < 1e-12, sum(hand_core$house))
+report("agreement by hand: the heat pump at the same house",
+       abs(hand_core$house[["Heat pump"]] - 2 / 9) < 1e-12)
+report("agreement by hand: the same expert, two houses",
+       abs(sum(hand_core$expert) - 1 / 3) < 1e-12, sum(hand_core$expert))
+report("agreement by hand: chance",
+       abs(sum(hand_core$chance) - 1 / 3) < 1e-12, sum(hand_core$chance))
+report("agreement by hand: chance at two different houses",
+       abs(sum(hand_core$chance_houses) - 5 / 21) < 1e-12)
+report("agreement by hand: Fleiss' kappa",
+       abs(hand_measures[["agreement.kappa_house"]] - 1 / 3) < 1e-12)
+# A bootstrap replicate that draws A twice and D never: the two copies of A never
+# form a pair. Vignette 1: A, A, B on the heat pump and C on gas, 2 agreeing pairs
+# of 5; vignette 2: A, A and B, 0 of 2; vignette 3: A, A and C, 2 of 2:
+# (2/5 + 0 + 1) / 3 = 7/15. The same expert: (2 x 1/3 + 0 + 1) / 4 = 5/12.
+weighted_core <- agreement_core(hand, c(2, 1, 1, 0))
+report("agreement with weights: the copies of an expert do not pair",
+       abs(sum(weighted_core$house) - 7 / 15) < 1e-12, sum(weighted_core$house))
+report("agreement with weights: the same expert, two houses",
+       abs(sum(weighted_core$expert) - 5 / 12) < 1e-12)
+# The table writes the estimate of the section
+hand_dirs <- make_dirs("agreement_by_hand")
+hand_run <- list(
+  exhibits = section_agreement(tibble(resp_uid = c("A", "B", "C", "D")),
+                               hand_answers, hand_dirs),
+  output_dir = hand_dirs$output_dir
+)
+cells <- table_row(hand_run, "tab_agreement_all.tex", "Two experts, the same house")
+report("agreement by hand: the table", cells[2] == fmt_pct(5 / 9), cells[2])
+
+# The check of the draw catches a vignette shown twice: an expert of the arm
+# with district heating who answered all six gets the vignette of position 1
+# again at position 2, with its attributes. The counter of the table must show
+# it, and the measures of that arm, which rest on six different houses, stop.
+stressed <- vignettes_all
+six_in_fw <- stressed %>%
+  filter(vig_arm == "fw", !is.na(vig_rec)) %>%
+  count(resp_uid) %>%
+  filter(n == N_VIGNETTES)
+twice_uid <- six_in_fw$resp_uid[1]
+first_row <- which(stressed$resp_uid == twice_uid & stressed$vig_num == 1)
+second_row <- which(stressed$resp_uid == twice_uid & stressed$vig_num == 2)
+for (column in c("vignette_id", names(stressed)[str_detect(names(stressed), "^att_")])) {
+  stressed[[column]][second_row] <- stressed[[column]][first_row]
+}
+# ... and an expert of the arm without district heating who answered all six
+# leaves the second unanswered: a skipped vignette before answered ones
+six_in_nofw <- stressed %>%
+  filter(vig_arm == "nofw", !is.na(vig_rec)) %>%
+  count(resp_uid) %>%
+  filter(n == N_VIGNETTES)
+gap_row <- which(stressed$resp_uid == six_in_nofw$resp_uid[1] & stressed$vig_num == 2)
+stressed$vig_rec[gap_row] <- NA
+stressed_dirs <- make_dirs("stressed_draw")
+stressed_run <- list(exhibits = section_draw(experts_all, stressed, stressed_dirs),
+                     output_dir = stressed_dirs$output_dir)
+check_run(stressed_run, "vignette twice")
+cells <- table_row(stressed_run, "tab_vignette_draw_all.tex",
+                   "Experts with a vignette drawn twice")
+report("the check of the draw catches a vignette drawn twice",
+       cells[2] == "1" && cells[3] == "0", paste(cells[2:3], collapse = ", "))
+cells <- table_row(stressed_run, "tab_vignette_draw_all.tex",
+                   "Experts with a vignette answered twice")
+report("the check of the draw catches a vignette answered twice",
+       cells[2] == "1" && cells[3] == "0", paste(cells[2:3], collapse = ", "))
+cells <- table_row(stressed_run, "tab_vignette_draw_all.tex",
+                   "Experts with an unanswered vignette before an answered one")
+report("the check of the draw catches a skipped vignette",
+       cells[2] == "0" && cells[3] == "1", paste(cells[2:3], collapse = ", "))
+cells <- table_row(full_run, "tab_vignette_draw_all.tex",
+                   "Experts with a vignette drawn twice")
+report("the synthetic draw has no vignette twice",
+       cells[2] == "0" && cells[3] == "0")
+report("the measures of an arm with a vignette twice stop, the other arm's run",
+       is.null(suppressMessages(prepare_answers(experts_all, stressed, "fw",
+                                                regressions = FALSE))) &&
+         !is.null(prepare_answers(experts_all, stressed, "nofw",
+                                  regressions = FALSE)))
+
+# The counters of the new tables are not stuck at 0 (project profile)
+cells <- table_row(full_run, "tab_vignette_draw_all.tex", "Experts who stopped at one")
+report("experts who stopped at a vignette are counted", number_of(cells[2]) > 0,
+       cells[2])
+cells <- table_row(full_run, "tab_slopes_all.tex", "Left out: the only answer")
+report("answers left out of the slope models are counted",
+       number_of(cells[2]) > 0, cells[2])
+
+# The research terms: an answer without a coding stops, and a blank is counted
+odd_experts <- experts_all %>%
+  filter(is_complete) %>%
+  slice(1:20)
+odd_experts$co2_heard <- as.character(odd_experts$co2_heard)
+odd_experts$co2_heard[1] <- "Weiß nicht"
+odd_message <- tryCatch(research_terms(odd_experts, "fw"), error = conditionMessage)
+report("research terms: an answer without a coding stops",
+       is.character(odd_message) && str_detect(odd_message, "co2_heard"))
+fw_completers <- experts_all %>%
+  filter(is_complete, arm == "fw")
+fw_terms <- research_terms(fw_completers, "fw")
+report("research terms: the blanks of age are counted and set to the mean",
+       fw_terms$n_blank$n_blank[fw_terms$n_blank$term == "age"] ==
+         sum(is.na(fw_completers$age)) &&
+         !anyNA(fw_terms$values$age) &&
+         abs(mean(fw_terms$values$age) - mean(fw_completers$age, na.rm = TRUE)) < 1e-9)
+# The codings of selection note 2.2 on five experts: Q6 "nationwide" joins "up to
+# 100 km", "offers none" and "other" are blanks; Q17's two falls are one, a blank
+# has its dummy and is blank in the raw values of every column of the term
+coded_experts <- fw_completers %>%
+  slice(1:5)
+coded_experts$firm_radius_recoded <- factor(
+  c("bis 20 km", "bis 50 km", "bundesweit", "Bietet keine an", "Sonstiges"),
+  levels = names(RADIUS_LABELS)
+)
+coded_experts$pexp_gas <- factor(
+  c("mehr als 10% niedriger", "bis zu 10 % niedriger", "ungefähr gleich",
+    "mehr als 10% höher", NA),
+  levels = names(EXPECTATION_LABELS)
+)
+coded <- research_terms(coded_experts, "fw")
+report("research terms: Q6 nationwide counts as up to 100 km, none and other blank",
+       identical(coded$raw$radius_100, c(0, 0, 1, NA, NA)) &&
+         identical(coded$raw$radius_50, c(0, 1, 0, NA, NA)))
+report("research terms: Q17's two falls are one, a blank has its dummy",
+       identical(coded$raw$fall_gas, c(1, 1, 0, 0, NA)) &&
+         identical(coded$raw$large_rise_gas, c(0, 0, 0, 1, NA)) &&
+         identical(coded$values$fall_gas, c(1, 1, 0, 0, 0)) &&
+         identical(coded$values$expectation_na_gas, c(0, 0, 0, 0, 1)))
+# The district heating price enters only where it is an option: in the balance
+# test of both arms it is a regressor, 0 in the arm without it
+nofw_terms <- research_terms(experts_all %>% filter(is_complete, arm == "nofw"),
+                             "nofw")
+report("research terms: no district heating price without the option",
+       !any(c("log_price_dh", "price_na_dh") %in% names(nofw_terms$values)) &&
+         all(c("log_price_dh", "price_na_dh") %in% names(fw_terms$values)))
+# A second count of its regressors: the terms of both arms, 0 where an arm has
+# none, those that vary, and the arm
+cells <- table_row(full_run, "tab_draw_balance_all.tex", "Age of the couple")
+balance_answers <- vignettes_all %>%
+  filter(!is.na(vig_rec), !is.na(vig_arm), !is.na(expert_group))
+balance_terms <- tibble()
+for (arm_code in c("fw", "nofw")) {
+  arm_experts <- experts_all %>%
+    filter(resp_uid %in% balance_answers$resp_uid[balance_answers$vig_arm == arm_code])
+  balance_terms <- bind_rows(balance_terms, research_terms(arm_experts, arm_code)$values)
+}
+n_varying <- 0
+for (column in setdiff(names(balance_terms), "resp_uid")) {
+  n_varying <- n_varying + (n_distinct(coalesce(balance_terms[[column]], 0)) > 1)
+}
+report("balance test: the terms of both arms, district heating's too, and the arm",
+       number_of(str_remove(cells[4], ",.*$")) == n_varying + 1 &&
+         anyNA(balance_terms$log_price_dh), cells[4])
+
+# BAFA's installations, once the cleaning merges them (here a made-up column)
+set.seed(20261128)
+bafa_experts <- experts_all
+bafa_experts[[BAFA_COLUMN]] <- runif(nrow(bafa_experts))
+bafa_dirs <- make_dirs("bafa")
+bafa_run <- list(exhibits = section_validation(bafa_experts, vignettes_all, bafa_dirs),
+                 output_dir = bafa_dirs$output_dir)
+check_run(bafa_run, "BAFA")
+report("BAFA: its table once the column is there",
+       "validation_bafa" %in% bafa_run$exhibits$id &&
+         !("validation_bafa" %in% full$id))
 
 # 5. What the synthetic data do not have ---------------------------------------
 # Q28 with fewer than three criteria and with a skipped rank. Of 12 experts, 6 name

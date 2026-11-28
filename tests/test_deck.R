@@ -6,7 +6,7 @@
 # Checks : every exhibit file exists and is in the list; the numbers of the tables
 #          add up and match a computation by hand; small cells are shown; no German;
 #          the deck compiles without overfull boxes, also alone, and fails softly;
-#          a sub-sample writes only what applies
+#          a sub-sample writes only what applies; the blocks K to P are in the deck
 ################################################################################
 # From the project root, after tests/simulate_data.R and R/run_cleaning.R:
 #   Rscript tests/test_deck.R
@@ -376,6 +376,20 @@ for (file in c(list.files(tables_dir, full.names = TRUE))) {
 stopifnot(!any(str_detect(exhibits$note, german_words)),
           !any(str_detect(exhibits$caption, german_words)))
 
+# 3.4 The measures of the answers without a model (Session B, 2026-11-28): every
+# block is in the deck, the main exhibits among them, and the deck says that
+# BAFA's installations are not in the data yet
+new_blocks <- c("K. The vignette draw", "L. Agreement between experts",
+                "M. Slope heterogeneity", "N. The vignettes against behaviour",
+                "O. The staircases", "P. The arms and the course on heat pumps")
+deck_lines <- readLines(deck_file, encoding = "UTF-8")
+stopifnot(all(new_blocks %in% exhibits$block),
+          all(c("agreement", "effect_sizes", "slopes", "validation") %in%
+                exhibits$id[exhibits$placement == "main"]),
+          all(paste0("\\section{", latex_text(new_blocks), "}") %in% deck_lines),
+          any(str_detect(deck_lines, "BAFA")))
+cat("Exhibits of blocks K to P:", sum(exhibits$block %in% new_blocks), "\n")
+
 # 4. The deck alone, on an existing folder ------------------------------------
 unlink(file.path(full_dir, "summary_statistics.pdf"))
 alone <- build_presentation(NULL, full_dir, "Full sample")
@@ -490,6 +504,10 @@ sub_deck <- readLines(file.path(sub_dir, "summary_statistics.tex"),
 stopifnot(any(str_detect(sub_deck, "A. Recruitment.*sampling frame")),
           any(str_detect(sub_deck, "C. Selection")),
           any(str_detect(sub_deck, fixed("district heating \\& more"))))
+# One arm: the measures of the answers of that arm, no map of the arms
+stopifnot(all(c("agreement", "house_part_fw", "expert_part_fw", "slopes",
+                "validation", "staircases", "course") %in% sub_exhibits$id),
+          !any(c("house_part_nofw", "arm_state", "arm_terms") %in% sub_exhibits$id))
 
 # 7. Other samples ------------------------------------------------------------
 section_dirs <- list(tables = file.path(test_dir, "sections", "tables"),

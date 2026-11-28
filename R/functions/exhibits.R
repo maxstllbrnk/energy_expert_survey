@@ -434,6 +434,11 @@ stack_answers <- function(answers) {
     mutate(share = n / n_bar)
 }
 
+# The titles of the panels of a figure one and a half points smaller than its
+# text, so that the long names of the arms fit their panels, as in
+# plot_stacked_shares(); added to a figure with +
+SMALL_PANEL_TITLES <- theme(strip.text = element_text(size = figure_font_size - 1.5))
+
 #' Stacked bars of shares, one bar per row of the figure: the first level of bar
 #' at the top, the first level of segment at the left. The number of answers
 #' stands to the right of each bar.

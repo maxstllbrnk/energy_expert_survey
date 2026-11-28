@@ -529,3 +529,59 @@ SET_LABELS <- tribble(
   "neutral",              "One reference expert per group",                      "Reference expert",
   "observed_states",      "The observed experts of each state at the reference household", "By state"
 )
+
+# 7. The measures of the answers without a model -------------------------------
+# Session B of 2026-11-28: the blocks K to P of the summary statistics (the draw,
+# agreement between experts, slopes, the vignettes against behaviour, the
+# staircases, the arms and the course). The texts are Claude's draft, open for
+# Max's edits.
+
+# The levels of the design in a word or two, for the table of the vignettes
+# ranked by their share of heat pumps
+LEVEL_SHORT_LABELS <- c(
+  "Mitte 40" = "40s",
+  "Mitte 60" = "60s",
+  "65.000 € brutto im Jahr" = "€65,000",
+  "unter 40.000 € brutto im Jahr" = "Below €40,000",
+  "Gasheizung" = "Gas",
+  "Ölheizung" = "Oil",
+  "muss in den nächsten Jahren ersetzt werden" = "Due",
+  "ist defekt und muss kurzfristig ersetzt werden" = "Broken",
+  "1970" = "1970",
+  "2000" = "2000",
+  "120" = "120",
+  "70" = "70",
+  "200" = "200",
+  "Heizkörper" = "Radiators",
+  "eine Fußbodenheizung" = "Underfloor"
+)
+# The terms of research_terms(), one panel or row each, in this order
+RESEARCH_TERM_LABELS <- c(
+  profession = "Profession (Q2)",
+  age = "Age (Q21)",
+  years_since_training = "Years since training (Q23)",
+  education = "Highest degree (Q22)",
+  hp_course = "Course on heat pumps (Q24)",
+  own_heating = "Heating at home (Q20)",
+  prices = "Energy prices (Q15)",
+  expectations = "Expected price changes (Q17)",
+  owner = "Owner or managing director (Q0a)",
+  employees = "Employees (Q3)",
+  service_area = "Service area (Q6)",
+  private_households = "Private households the main customers (Q7)",
+  carbon_price = "Has heard of the carbon price (Q18)",
+  hdd = "Heating degree days of the region"
+)
+# The bands of age of the check of the staircases (Claude's proposal, open)
+AGE_BAND_LABELS <- c("Under 40", "40 to 49", "50 to 59", "60 and older")
+
+# Colours: the two parts of a recommendation, the observed counts against the
+# benchmark, the two questions on the expert's own systems, the heat demand of a
+# house
+EFFECT_PART_COLOURS <- c("The house" = "#eb6834", "The expert" = "#2a78d6")
+COUNT_SERIES_COLOURS <- c("Observed" = "#2a78d6",
+                          "Without differences between experts" = "#c3c2b7")
+OWN_SHARE_COLOURS <- c("Recommended last year (Q10b)" = "#2a78d6",
+                       "Installed in 2025 (Q11b)" = "#eb6834")
+DEMAND_COLOURS <- c("70 kWh/m²" = "#86b6ef", "120 kWh/m²" = "#2a78d6",
+                    "200 kWh/m²" = "#0d366b")

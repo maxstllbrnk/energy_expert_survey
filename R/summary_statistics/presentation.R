@@ -21,7 +21,13 @@ DECK_BLOCKS <- tribble(
   "G",     "G. Barriers and criteria", "None of its variables is in the sample.",
   "H",     "H. Preferences",           "None of its variables is in the sample.",
   "I",     "I. Heating context",       "None of its variables is in the sample.",
-  "J",     "J. The vignettes",         "None of its variables is in the sample."
+  "J",     "J. The vignettes",         "None of its variables is in the sample.",
+  "K",     "K. The vignette draw",     "No expert of the sample has an arm.",
+  "L",     "L. Agreement between experts", "No arm with two experts who answered, or an expert answered a vignette twice (block K).",
+  "M",     "M. Slope heterogeneity",   "No arm with answered vignettes of two groups.",
+  "N",     "N. The vignettes against behaviour", "No expert answered all six vignettes and gave the shares of Q10b or Q11b.",
+  "O",     "O. The staircases",        "No completer, or the sample does not have the staircases.",
+  "P",     "P. The arms and the course on heat pumps", "The sample does not have the arm, or the answers of Q24."
 )
 DECK_FILE <- "summary_statistics"
 

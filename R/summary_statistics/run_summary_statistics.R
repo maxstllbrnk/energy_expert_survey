@@ -35,8 +35,9 @@ run_summary_statistics <- function(experts, vignettes, output_dir, sample_label,
   # tables. rlang::hash(): a fingerprint of any object. tools::md5sum(): one of a file.
   input_files <- c(
     list.files(file.path("R", "summary_statistics"), full.names = TRUE),
-    file.path("R", "functions", c("exhibits.R", "figures.R", "frame.R", "labels.R",
-                                  "questionnaire.R", "tables.R")),
+    file.path("R", "functions", c("answer_measures.R", "exhibits.R", "figures.R",
+                                  "frame.R", "labels.R", "questionnaire.R",
+                                  "research_terms.R", "tables.R")),
     file.path("R", "setup.R"), "config.R",
     VERSAND_FILE, HDD_FILE, BUNDESLAND_SHP, KREIS_SHP
   )
@@ -88,9 +89,22 @@ run_summary_statistics <- function(experts, vignettes, output_dir, sample_label,
     section_barriers_criteria(experts, dirs),
     section_preferences(experts, dirs),
     section_heating_context(experts, dirs),
-    section_vignettes(experts, vignettes, dirs)
+    section_vignettes(experts, vignettes, dirs),
+    # The measures of the answers without a model (Session B, 2026-11-28)
+    section_draw(experts, vignettes, dirs),
+    section_agreement(experts, vignettes, dirs),
+    section_slopes(experts, vignettes, dirs),
+    section_validation(experts, vignettes, dirs),
+    section_staircases(experts, dirs),
+    section_arms_course(experts, dirs)
   )
   write_csv(exhibits, file.path(output_dir, "exhibits.csv"))
+  # BAFA's installations wait for their merge in the cleaning (section_validation.R)
+  not_shown <- character(0)
+  if (!(BAFA_COLUMN %in% names(experts))) {
+    not_shown <- paste("N. The vignettes against behaviour: BAFA's installations,",
+                       "which are not in the data yet.")
+  }
 
   # Every table note starts with its sample (tables.md). In one place, as a section
   # does not know the label of the sample. Not in the blocks of the cleaning and the
@@ -111,7 +125,8 @@ run_summary_statistics <- function(experts, vignettes, output_dir, sample_label,
   }
 
   # A deck that failed is not current: the next run tries again
-  deck <- build_presentation(exhibits, output_dir, sample_label, experts, vignettes)
+  deck <- build_presentation(exhibits, output_dir, sample_label, experts, vignettes,
+                             not_shown = not_shown)
   if (!is.na(deck)) {
     saveRDS(fingerprint, fingerprint_file)
   }
