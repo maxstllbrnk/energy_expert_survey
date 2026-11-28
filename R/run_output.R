@@ -7,10 +7,10 @@
 # Outputs: OUTPUT_DIR/exhibits/<estimation folder>/ and exhibits/across_runs/:
 #          tables/, figures/, maps/, exhibits.csv, exhibits.pdf;
 #          exhibits/numbers.tex, exhibits/log.txt
-# Checks : every term, effect, set, model and outcome has a label; the minimum
-#          cell, also for the coefficients of terms that few experts hold; the
-#          models of a comparison share their sample; effects side by side only
-#          where they are defined alike
+# Checks : every term, effect, set, model and outcome has a label; the models of
+#          a comparison share their sample; effects side by side only where they
+#          are defined alike. No minimum cell: every cell is shown, however few
+#          experts are behind it (Max, 2026-11-24)
 ################################################################################
 # Run after the estimation scripts. It finds every estimation folder, model, set
 # of effects, profile and outcome itself, so a new model needs no change here:

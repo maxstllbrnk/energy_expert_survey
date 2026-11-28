@@ -56,7 +56,7 @@ source("R/run_output.R")                         # the exhibits of the models: t
 
 `R/check_results.R` writes `check_results.txt` to the output folder: for every estimation folder it finds, each model's formula, fit, convergence and coefficients, the comparison, and every set of effects with its checks, side by side. It needs no change when the estimation scripts change. It prints aggregates only, with anything that rests on fewer than 10 experts shown as `<10`, so the file can be shared with someone who has no access to the secure drive.
 
-`R/run_output.R` writes the exhibits of the models for the paper to `exhibits/` in the output folder. For every estimation folder these are the tables, figures and maps of each model and of the models compared; across the folders, the arms side by side. Each folder has a deck, `exhibits.pdf`, to check them. The script reads only what the estimation scripts saved, so it takes minutes, and a run with nothing changed writes nothing. Its settings at the top say which runs are the main ones, which model is the main specification, which models to compare and which numbers the text quotes. It finds the rest itself; a new term or effect only needs its label in `R/functions/labels.R`. See `docs/results_contract.md`, "The output script".
+`R/run_output.R` writes the exhibits of the models for the paper to `exhibits/` in the output folder. For every estimation folder these are the tables, figures and maps of each model and of the models compared; across the folders, the arms side by side. Each folder has a deck, `exhibits.pdf`, to check them. The script reads only what the estimation scripts saved, so it takes minutes, and a run with nothing changed writes nothing. Its settings at the top say which runs are the main ones, which model is the main specification, which models to compare and which numbers the text quotes. It finds the rest itself; a new term or effect only needs its label in `R/functions/labels.R`. It shows every coefficient, effect and probability, however few experts are behind it, and the exhibits and decks may go to the coauthors and into the paper as they are (Max, 2026-11-24); `check_results.txt` keeps the minimum cell. See `docs/results_contract.md`, "The output script".
 
 Open `energy_expert_survey.Rproj` first, or run `Rscript <file>` from this folder. Requires R 4.6.2. The decks need `pdflatex` (MiKTeX) on R's PATH: if `Sys.which("pdflatex")` is empty, the run skips them with a message, and the rest runs. A re-run reloads every model, result and set of summary statistics whose inputs have not changed, so changing one model re-estimates that model only.
 
@@ -127,7 +127,7 @@ The gates are not redundant. In one run on synthetic data, with equal covariance
 `summary_statistics.pdf` shows the current version of everything: it is rebuilt whenever the sample, the code or an input changes, and a run that changes nothing leaves it alone. If it is open in a PDF viewer, the run says so; close it and run again. 
 `exhibits.csv` lists each exhibit with its caption and whether it is meant for the main text or the appendix.
 
-Tables are LaTeX fragments: numbers with N, mean, SD and quartiles, answers with N and shares. Figures and maps are PDFs, in the project's original colours. No statistic rests on fewer than 10 answers, no response rate on fewer than 30 contacts, and no table shows a minimum or maximum.
+Tables are LaTeX fragments: numbers with N, mean, SD and quartiles, answers with N and shares. Figures and maps are PDFs, in the project's original colours. Every cell is shown, however few answers or contacts are behind it, and no table shows a minimum or maximum (Max, 2026-11-24; until then no statistic rested on fewer than 10 answers and no response rate on fewer than 30 contacts). The exhibits and the deck may go to the coauthors and into the paper as they are.
 
 ## Things to know before analysing
 
@@ -176,8 +176,8 @@ Every data decision is made once, in `R/cleaning/06_experts_vignettes.R`, with i
 | `test_simulated_likelihood.R`, `test_estimation_core.R` | The fast likelihood matches `mlogit`; estimation and post-estimation work               |
 | `test_compute_ames.R`                                   | AMEs against a computation by hand                                                      |
 | `test_compare_models.R`                                 | The protocol reaches the right verdict where the truth is known                         |
-| `test_sections.R`, `test_deck.R`                        | Every exhibit in every sample, the minimum cell, the deck                               |
-| `test_output.R`                                         | The output script: every exhibit, the minimum cell, a missing label or model, numbers by hand |
+| `test_sections.R`, `test_deck.R`                        | Every exhibit in every sample, small cells shown, the deck                              |
+| `test_output.R`                                         | The output script: every exhibit, nothing hidden, a missing label or model, numbers by hand |
 
 `selftest.R` is the only one meant for the real data.
 

@@ -106,7 +106,6 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
     filter(run == run_name) %>%
     arrange(n_parameters)
   comparison <- collected$comparisons[[run_name]]
-  cell_note <- paste0("--: rests on fewer than ", MIN_N, " experts.")
   term_order <- TERM_LABELS %>%
     mutate(order = row_number()) %>%
     rename(row_label = label)
@@ -197,8 +196,7 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
       sample_note, " Coefficients of the terms with one coefficient for all ",
       "technologies, with standard errors clustered by expert in parentheses, and ",
       "the standard deviations of the random constants, with Krinsky-Robb ",
-      "standard errors.", association, " Scales can differ between models. ",
-      cell_note
+      "standard errors.", association, " Scales can differ between models."
     )
     file_name <- paste0("tab_common_terms_", comparison_name, ".tex")
     if (table_estimates(cells, file.path(dirs$tables, file_name), notes,
@@ -244,8 +242,7 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
         "clustered by expert in parentheses. The constants are each group's own.",
         association, " ",
         "Scales can differ between models, and the constants describe another ",
-        "expert in each model that adds a term of the expert that is not centred. ",
-        cell_note
+        "expert in each model that adds a term of the expert that is not centred."
       )
       file_name <- paste0("tab_coefficients_", comparison_name, "_",
                           slug_of(technology_label), ".tex")
@@ -359,8 +356,7 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
         notes <- paste0(
           sample_note, " All experts, the probability of ",
           outcome_phrase(outcome_label), " in each model. ", set_note(main_set),
-          association, " ", cell_note,
-          " Blank: the model does not have the change, or defines ",
+          association, " Blank: the model does not have the change, or defines ",
           "it otherwise."
         )
         file_name <- paste0("tab_effects_", comparison_name, "_",
@@ -381,9 +377,9 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
   }
 
   # 6. Every question of the rule ----------------------------------------------
-  # Without the rule's largest change of an effect: compare_models() takes that
-  # maximum over every cell, also those below the minimum cell, which an exhibit
-  # may not show (project profile). Its numbers stay in model_comparison.xlsx.
+  # With the rule's largest change of an effect (Max, 2026-11-24; left out under
+  # the minimum cell until then): of the effects both models share, and of those
+  # only the larger model has, which change from 0, whichever is larger.
   if (!is.null(comparison) && nrow(comparison$decision) > 0) {
     decision <- comparison$decision
     out_of_sample <- if_else(
@@ -391,6 +387,11 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
       paste0("$\\Delta$BIC ", fmt_num(decision$delta_bic, 1)),
       paste0(fmt_num(decision$cv_gain_per_expert / decision$cv_paired_se, 1), " SE")
     )
+    # pmax(na.rm = TRUE): the larger of the two in each row, NA only if both are.
+    # compare_models() saves -Inf where every change of a kind was NA.
+    largest_change <- pmax(decision$ame_largest_change_pp,
+                           decision$ame_added_largest_pp, na.rm = TRUE)
+    largest_change[is.infinite(largest_change)] <- NA
     # coalesce(): the first value that is not missing, "open" for no decision
     tab <- tibble(
       question = wrapped_cell(decision$question, 28),
@@ -401,6 +402,8 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
       fresh = if_else(decision$lr_fresh_mean > decision$critical_value, "yes",
                       "no", missing = ""),
       out_of_sample = out_of_sample,
+      largest_change = if_else(is.na(largest_change), "",
+                               fmt_num(largest_change, 2)),
       proposal = wrapped_cell(decision$proposal, 22),
       final = wrapped_cell(coalesce(decision$final_decision, "open"), 18)
     )
@@ -411,15 +414,23 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
       "draws: whether the mean likelihood-ratio statistic on fresh Halton draws ",
       "exceeds the robust test's critical value. Out of sample: the gain in the ",
       "held-out log-likelihood per expert in paired standard errors, or the ",
-      "change in BIC where the cross-validation did not run. The decision is the ",
-      "researchers'. ", MODEL_CODES_NOTE
+      "change in BIC where the cross-validation did not run. Largest change: the ",
+      "largest change of an effect from the smaller model to the larger, in ",
+      "percentage points (pp), in the set the rule reads (",
+      tolower(SET_LABELS$label[SET_LABELS$set == MAIN_AMES]), ", each of the ",
+      "three groups); an effect only the larger model has changes from 0. An ",
+      "effect counts as moved from ", fmt_num(100 * decision$ame_threshold[1], 0),
+      " pp, one only the larger model has only if its 95% Krinsky-Robb interval ",
+      "also excludes 0. Blank: the effects were not compared. The decision is ",
+      "the researchers'. ", MODEL_CODES_NOTE
     )
     file_name <- "tab_decision.tex"
     table_custom(tab, file.path(dirs$tables, file_name), latex_text(notes),
                  col_names = c("Question", "Models", "Robust p, Holm",
                                "Beyond the draws", "Out of sample",
-                               "The rule proposes", "Decision"),
-                 align = c("l", "l", rep("c", 3), "l", "l"))
+                               "Largest change, pp", "The rule proposes",
+                               "Decision"),
+                 align = c("l", "l", rep("c", 4), "l", "l"))
     exhibits <- bind_rows(exhibits, exhibit_row(
       block, "decision", ALL_EXPERTS, "table", file.path("tables", file_name),
       "Every question of the rule, and its verdict", "appendix"
@@ -469,12 +480,13 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
   ))
 
   # 8. The fit of the main model to the observed shares ------------------------
-  # A cell of at least N_VIGNETTES x MIN_N decisions holds at least MIN_N experts,
-  # as compare_models() counts decisions, not experts (minimum cell)
+  # Every level with a decision (Max, 2026-11-24; until then this script required
+  # 60 decisions, and compare_models() MIN_N, which a level of a vignette
+  # attribute always has).
   if (!is.null(comparison) && "decisions" %in% names(comparison$absolute_fit)) {
     fit_cells <- comparison$absolute_fit %>%
       filter(model == main_model, level != "all decisions", !is.na(decisions),
-             decisions >= N_VIGNETTES * MIN_N, !is.na(observed_percent)) %>%
+             !is.na(observed_percent)) %>%
       mutate(outcome_label = unname(OUTCOME_LABELS[outcome]))
     if (nrow(fit_cells) > 0) {
       outcome_levels <- names(OUTCOME_COLOURS)[names(OUTCOME_COLOURS) %in%
@@ -498,9 +510,7 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
         "appendix",
         paste0("Each point: the share of one recommendation among the decisions ",
                "at one level of a 0/1 term that varies within an expert, observed ",
-               "and predicted by the main model. Only cells of at ",
-               "least ", N_VIGNETTES * MIN_N, " decisions, which hold at least ",
-               MIN_N, " experts.")
+               "and predicted by the main model.")
       ))
     }
   }

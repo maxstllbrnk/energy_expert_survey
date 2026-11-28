@@ -4,7 +4,8 @@
 # Inputs : experts (docs/data_contract.md)
 # Outputs: tables/tab_experts_<group>.tex, tab_experts_groups_all.tex;
 #          maps/map_experts_state_all.pdf
-# Checks : unknown answers and the minimum cell, in summary_exhibits()
+# Checks : unknown answers, in summary_exhibits(). No minimum cell (Max,
+#          2026-11-24)
 ################################################################################
 
 #' The experts and their firms: a table in its versions, and the map of the states
@@ -56,17 +57,18 @@ section_experts_firms <- function(experts, dirs) {
                                "The experts and their firms", notes, block,
                                "main", dirs)
 
-  # 2.2 Experts per state (all experts only). A state below the minimum cell has
-  # no number: its count would describe too few experts.
+  # 2.2 Experts per state (all experts only). Every state with an expert has its
+  # number, however few (Max, 2026-11-24).
   if ("bundesland" %in% names(experts)) {
     comma_text <- label_comma()
     state_counts <- experts %>%
       filter(!is.na(bundesland)) %>%
       count(bundesland) %>%
       transmute(state = as.character(bundesland),
-                value = if_else(n >= MIN_N, as.numeric(n), NA_real_),
+                value = as.numeric(n),
                 label = comma_text(n))
-    if (any(!is.na(state_counts$value))) {
+    # No map without an expert with a state
+    if (nrow(state_counts) > 0) {
       plot <- plot_state_map(state_counts, "Experts")
       file_name <- paste0("map_experts_state_", group_slug(ALL_EXPERTS), ".pdf")
       save_figure(plot, file.path(dirs$maps, file_name), size = "map")
@@ -74,8 +76,7 @@ section_experts_firms <- function(experts, dirs) {
         block, "experts_state", ALL_EXPERTS, "map",
         file.path("maps", file_name), "Experts per federal state", "appendix",
         note = paste0("The state follows from the postcode of the firm (Q0). A ",
-                      "state with fewer than ", MIN_N,
-                      " experts is gray, without a number.")
+                      "state without an expert is gray, without a number.")
       ))
     }
   }

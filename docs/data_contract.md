@@ -101,9 +101,13 @@ One sheet per topic: `overview`, `rules`, `settings`, `waves`, `attempts`, `arms
 
 ## Rules for outputs
 
-Aggregates only. Every statistic rests on at least `MIN_N` = 10 answers, every response rate
-also on at least `MIN_CONTACTS` = 30 contacted persons; no minimum or maximum of individual
-values. Counts of what a cleaning step changed may be smaller. A share needs 10 answers in its
-denominator, a count printed on its own needs 10, and cells of vignettes count distinct experts.
-That a share's numerator follows from N and the share, or a hidden cell from a total minus the
-cells shown, is accepted (Max, 2026-11-09).
+Aggregates only. The summary statistics, the exhibits of the models, the cleaning report, the
+log of `compute_ames()`, the fit of `compare_models()` and `results.xlsx` show every cell,
+however few answers, experts or contacts are behind it, and the exhibits and decks may go to
+the coauthors and into the paper as they are (Max, 2026-11-24); until then a statistic
+rested on at least 10 answers and a response rate on at least 30 contacted persons. A name
+taken from free text (the manufacturer of Q11c) is shown only if at least
+`MIN_FREE_TEXT_MENTIONS` = 10 experts wrote it (Max, 2026-11-24). The minimum cell `MIN_N` =
+10 holds only for `check_results.txt`, as it comes to Claude: there a number rests on at least
+10 experts. No table prints a minimum or maximum as such; the summary statistics may show a
+single answer where a cell is that small (Max, 2026-11-24).

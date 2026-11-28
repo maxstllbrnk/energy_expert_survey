@@ -5,14 +5,16 @@
 # Outputs: tables/tab_market_<group>.tex, tab_technology_shares_<group>.tex,
 #          tab_technology_shares_groups_all.tex;
 #          figures/fig_technology_shares_<group>.pdf
-# Checks : unknown answers and the minimum cell (R/functions/exhibits.R)
+# Checks : unknown answers (R/functions/exhibits.R). No minimum cell (Max,
+#          2026-11-24), but a name from free text needs MIN_FREE_TEXT_MENTIONS
 ################################################################################
-# Q11c is free text. At most this many manufacturers are shown by name.
+# Q11c is free text. At most this many manufacturers are shown by name, each with
+# at least MIN_FREE_TEXT_MENTIONS mentions in the version (config.R).
 N_BRANDS_SHOWN <- 10
 # Free text that names no manufacturer, in any case; it counts as "Other". This
-# list cannot be complete: another German word with at least MIN_N mentions would
-# reach the table, so read the panel of Q11c of each real run, and add the word
-# here.
+# list cannot be complete: another German word with MIN_FREE_TEXT_MENTIONS
+# mentions among the N_BRANDS_SHOWN most mentioned would reach the table, so read
+# the panel of Q11c of each real run, and add the word here.
 NOT_A_BRAND <- c("Sonstige", "Sonstiges", "Other", "Andere", "Keine", "Keiner",
                  "Keine Angabe", "Keine Ahnung", "K.a.", "K. A.", "Ka", "Weiß Nicht",
                  "Weiss Nicht", "Weiß Ich Nicht", "Weiss Ich Nicht", "Nicht Bekannt",
@@ -58,8 +60,9 @@ section_market <- function(experts, dirs) {
     "install most; free text, harmonized in case and spacing only: a",
     "manufacturer is in capitals if more answers write it so than with capital",
     "first letters, and with capital first letters otherwise.",
-    "Manufacturers with at least", MIN_N, "mentions, at most", N_BRANDS_SHOWN,
-    "of them. Other:",
+    "The", N_BRANDS_SHOWN, "manufacturers with the most mentions, ties in",
+    "alphabetical order, each named by at least", MIN_FREE_TEXT_MENTIONS,
+    "experts. Other:",
     "the rest, and answers that name no manufacturer, which stay in N.",
     cell_note()
   )
@@ -91,8 +94,10 @@ section_market <- function(experts, dirs) {
   for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
     group_experts <- subset_group(experts, group)
 
-    # The manufacturers of this version: a name below the minimum cell would
-    # describe too few experts
+    # The manufacturers of this version, the most mentioned ones by name. A name
+    # is an answer in the expert's own words, so it needs MIN_FREE_TEXT_MENTIONS
+    # mentions (Max, 2026-11-24), although the counts and shares have no minimum
+    # cell: one mention could be a firm's own name or a person.
     brand_rows <- tibble()
     if ("brand_top1" %in% names(group_experts)) {
       # match(): the row of brand_spelling with each answer's key
@@ -101,7 +106,7 @@ section_market <- function(experts, dirs) {
       brands_shown <- tibble(brand = brand, key = key) %>%
         filter(!is.na(brand), !(key %in% str_to_lower(NOT_A_BRAND))) %>%
         count(brand) %>%
-        filter(n >= MIN_N) %>%
+        filter(n >= MIN_FREE_TEXT_MENTIONS) %>%
         arrange(desc(n), brand) %>%
         filter(row_number() <= N_BRANDS_SHOWN) %>%
         pull(brand)
@@ -118,7 +123,7 @@ section_market <- function(experts, dirs) {
 
     version_rows <- bind_rows(market_rows, brand_rows)
     n_answers <- answers_per_row(version_rows, group_experts)
-    if (max(n_answers) < MIN_N) {
+    if (max(n_answers) == 0) {
       next
     }
     file_name <- paste0("tab_market_", group_slug(group), ".tex")
@@ -188,8 +193,9 @@ section_market <- function(experts, dirs) {
     if (nrow(bars) == 0) {
       next
     }
+    # A bar nobody answered has no mean share
     bars <- bars %>%
-      filter(n_bar >= MIN_N) %>%
+      filter(n_bar > 0) %>%
       mutate(bar = factor(bar, levels = questions$bar),
              segment = factor(segment, levels = technology_order))
     if (nrow(bars) == 0) {
@@ -208,7 +214,7 @@ section_market <- function(experts, dirs) {
         "with energy advice or chimney sweeping that advised at least one household)",
         "and installations in",
         "2025 (Q11b, HVAC firms). Each firm counts once. n: experts who gave",
-        "shares. A bar of fewer than", MIN_N, "experts is left out."
+        "shares."
       )
     ))
   }

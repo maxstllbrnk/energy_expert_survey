@@ -1,10 +1,11 @@
 ################################################################################
 # exhibits.R — what the tables, figures and maps of the summary statistics share:
-#              one list of exhibits, the minimum cell, the state maps, the kinds
-#              of figure that several sections draw
+#              one list of exhibits, the state maps, the kinds of figure that
+#              several sections draw
 # Inputs : labels.R; tables.R and figures.R (core files of the economics-r skill)
 # Outputs: none
-# Checks : the minimum cell in summary_table(); unknown labels and answers stop
+# Checks : unknown labels and answers stop. No minimum cell: every cell is shown,
+#          however few answers are behind it (Max, 2026-11-24)
 ################################################################################
 # A section of the summary statistics is one function that writes its files into
 # dirs$tables, dirs$figures and dirs$maps and returns one exhibit_row() per file.
@@ -100,8 +101,9 @@ has_columns <- function(data, columns) {
 
 #' Summary table of one sample, or of several groups side by side: N, mean, SD and
 #' quartiles of numeric variables, N and the share of each answer of categorical
-#' ones. A wrapper around table_summary() (tables.R) that enforces the minimum
-#' cell: a row with fewer than MIN_N answers shows "--" in every column.
+#' ones. A wrapper around table_summary() (tables.R). No minimum cell (Max,
+#' 2026-11-24): a row shows "--" in every column only where nobody answered, and
+#' "--" as its SD where one person did.
 #'
 #' @param data  one row per expert or vignette
 #' @param rows  one row per line of the table:
@@ -116,11 +118,10 @@ has_columns <- function(data, columns) {
 #' @param file  path of the .tex file
 #' @param notes table notes, plain text (latex_text() is applied)
 #' @param by    optional grouping column: one block of columns per value. Rows with
-#'              NA in it are left out, and so is a value with fewer than MIN_N
-#'              rows, as its number of rows would stand in the footer
+#'              NA in it are left out
 #' @param stats statistics to report, as in table_summary(); N first
 #' @return TRUE if the table was written; FALSE if none of its variables is in
-#'   the data, or no value of `by` has MIN_N rows
+#'   the data, or no row has a value of `by`
 summary_table <- function(data, rows, file, notes, by = NULL,
                           stats = c("n", "mean", "sd", "p25", "p50", "p75")) {
   rows <- rows %>%
@@ -130,10 +131,6 @@ summary_table <- function(data, rows, file, notes, by = NULL,
   }
   if (!is.null(by)) {
     data <- data[!is.na(data[[by]]), ]
-    # table(): the number of rows per value
-    group_sizes <- table(as.character(data[[by]]))
-    large_groups <- names(group_sizes)[group_sizes >= MIN_N]
-    data <- data[as.character(data[[by]]) %in% large_groups, ]
     if (nrow(data) == 0) {
       return(FALSE)
     }
@@ -156,20 +153,6 @@ summary_table <- function(data, rows, file, notes, by = NULL,
       values <- as.numeric(values)
     }
     table_data[[row_names[k]]] <- values
-  }
-
-  # The minimum cell, per block of columns
-  group_values <- rep("all", nrow(table_data))
-  if (!is.null(by)) {
-    group_values <- as.character(table_data[[by]])
-  }
-  for (row_name in row_names) {
-    for (group_value in unique(group_values)) {
-      in_group <- group_values == group_value
-      if (sum(!is.na(table_data[[row_name]][in_group])) < MIN_N) {
-        table_data[[row_name]][in_group] <- NA
-      }
-    }
   }
 
   vars <- tibble(
@@ -207,18 +190,10 @@ summary_table <- function(data, rows, file, notes, by = NULL,
   TRUE
 }
 
-#' The standard end of a table's notes
+#' The standard end of a table's notes. Until 2026-11-23 "--" also stood for a
+#' cell of fewer than MIN_N answers.
 cell_note <- function() {
-  paste0("-- means fewer than ", MIN_N, " answers.")
-}
-
-#' A count of answers with the minimum cell: NA below MIN_N answers, or below
-#' MIN_CONTACTS contacted persons, as the rate could be computed from it
-#'
-#' @param count     the answers
-#' @param contacted the persons behind a rate; leave out if the table has no rate
-shown_count <- function(count, contacted = MIN_CONTACTS) {
-  if_else(contacted >= MIN_CONTACTS & count >= MIN_N, as.numeric(count), NA_real_)
+  "-- means no answers; an SD needs two."
 }
 
 # The note of the versions by group of the exhibits on who stopped
@@ -242,7 +217,7 @@ MAP_LABEL_NUDGES <- tribble(
 )
 
 #' Map of the federal states with one number per state, coloured and written on
-#' the map. A state without a value (below the minimum cell) is left grey with "–".
+#' the map. A state without a value (no expert there) is left grey with "–".
 #'
 #' @param state_values tibble: state (as in bundesland), value (numeric), label
 #'                     (the text on the map, e.g. "12.3%")
@@ -305,8 +280,9 @@ plot_state_map <- function(state_values, legend_title, low = MAP_LOW, high = MAP
           axis.text = element_blank())
 }
 
-#' A number per federal state from the answers of the experts, with the minimum
-#' cell applied, ready for plot_state_map()
+#' A number per federal state from the answers of the experts, ready for
+#' plot_state_map(). Every state with an answer has a value, however few answered
+#' (Max, 2026-11-24).
 #'
 #' @param data    one row per expert, with bundesland
 #' @param values  numeric vector, one per row of data; the mean per state is taken
@@ -318,8 +294,7 @@ state_means <- function(data, values, digits = 1, percent = FALSE) {
     filter(!is.na(state), !is.na(value)) %>%
     group_by(state) %>%
     summarise(n = n(), value = mean(value)) %>%
-    ungroup() %>%
-    mutate(value = if_else(n >= MIN_N, value, NA_real_))
+    ungroup()
   if (percent) {
     by_state$label <- paste0(formatC(100 * by_state$value, format = "f", digits = digits), "%")
   } else {
@@ -375,10 +350,9 @@ check_listed_answers <- function(rows, data) {
 
 #' A table of numbers in all its versions: all experts, each group and, for a
 #' table of the main part, the groups side by side (id <id>_groups). A question
-#' that nobody in a version answered (routing) loses its rows there: "--" would
-#' say that too few answered, not that it was not asked. In the groups side by
-#' side its row stays, with "--" for the group, and the note says who was asked.
-#' A version without a row of MIN_N answers is not written.
+#' that nobody in a version answered (routing) loses its rows there. In the
+#' groups side by side its row stays, with "--" for the group, and the note says
+#' who was asked. A version in which nobody answered any row is not written.
 #'
 #' @param data      one row per expert, with expert_group
 #' @param rows      as in summary_table()
@@ -399,7 +373,7 @@ summary_exhibits <- function(data, rows, id, caption, notes, block, placement,
   for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
     group_data <- subset_group(data, group)
     n_answers <- answers_per_row(rows, group_data)
-    if (max(n_answers) < MIN_N) {
+    if (max(n_answers) == 0) {
       next
     }
     file_name <- paste0("tab_", id, "_", group_slug(group), ".tex")
@@ -411,16 +385,12 @@ summary_exhibits <- function(data, rows, id, caption, notes, block, placement,
     ))
   }
 
-  # The groups side by side; a group below the minimum cell is no column, as its
-  # number of experts would stand in the table
+  # The groups side by side, every group with an expert
   answers_by_group <- data %>%
-    filter(!is.na(expert_group)) %>%
-    group_by(expert_group) %>%
-    filter(n() >= MIN_N) %>%
-    ungroup()
+    filter(!is.na(expert_group))
   n_answers <- answers_per_row(rows, answers_by_group)
   has_groups <- n_distinct(answers_by_group$expert_group) > 1
-  if (placement == "main" && has_groups && max(n_answers) >= MIN_N) {
+  if (placement == "main" && has_groups && max(n_answers) > 0) {
     id_groups <- paste0(id, "_groups")
     file_name <- paste0("tab_", id_groups, "_", group_slug(ALL_EXPERTS), ".tex")
     summary_table(answers_by_group, rows[n_answers > 0, ],
@@ -445,12 +415,14 @@ multiline_header <- function(text, width = 12) {
   paste0("\\makecell{", gsub("\n", "\\\\", wrapped, fixed = TRUE), "}")
 }
 
-#' The shares of the segments of stacked bars, from one row per answer. A bar of
-#' fewer than MIN_N experts is left out: six vignettes can come from one expert.
+#' The shares of the segments of stacked bars, from one row per answer. Every bar
+#' is kept, however few experts are behind it (Max, 2026-11-24); n_experts counts
+#' them, as six vignettes can come from one expert.
 #'
 #' @param answers tibble, one row per answer, no NA: resp_uid, panel (the panel of
 #'                the figure, "" for one), bar, segment (factors in their order)
-#' @return tibble: panel, bar, segment, n, n_bar, share; no rows if no bar is left
+#' @return tibble: panel, bar, segment, n_bar, n_experts, n, share; no rows if
+#'   there are no answers
 stack_answers <- function(answers) {
   answers %>%
     group_by(panel, bar) %>%
@@ -459,8 +431,7 @@ stack_answers <- function(answers) {
     group_by(panel, bar, segment, n_bar, n_experts) %>%
     summarise(n = n()) %>%
     ungroup() %>%
-    mutate(share = n / n_bar) %>%
-    filter(n_experts >= MIN_N)
+    mutate(share = n / n_bar)
 }
 
 #' Stacked bars of shares, one bar per row of the figure: the first level of bar
@@ -575,20 +546,19 @@ plot_share_bars <- function(bars, colours, x_title, show_legend = FALSE) {
 }
 
 #' Histograms in panels, with the mean and the median of all answers of a panel.
-#' A bin of fewer than MIN_N answers is left out, as the tails of a distribution
-#' would be single experts, and so is a panel without any bin left.
+#' Every bin is drawn, the tails too, however few answers are in it (Max,
+#' 2026-11-24; until then a bin of fewer than MIN_N answers was left out).
 #'
 #' @param values    tibble: panel (factor), value (numeric, no NA)
 #' @param binwidth  width of the bins, which start at 0
 #' @param x_title   title of the horizontal axis
 #' @param n_columns columns of panels
-#' @return ggplot; NULL if no panel is left
+#' @return ggplot; NULL if there are no values
 plot_binned_histogram <- function(values, binwidth, x_title, n_columns) {
   bins <- values %>%
     # floor(): the bin of a value, counted from 0
     mutate(bin_middle = (floor(value / binwidth) + 0.5) * binwidth) %>%
-    count(panel, bin_middle) %>%
-    filter(n >= MIN_N)
+    count(panel, bin_middle)
   if (nrow(bins) == 0) {
     return(NULL)
   }

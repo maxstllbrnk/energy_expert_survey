@@ -9,8 +9,9 @@
 #          fig_recommendations_groups_all.pdf,
 #          fig_recommendations_<attribute>_<group>.pdf, fig_position_all.pdf,
 #          fig_investment_cost_<group>.pdf; maps/map_heat_pump_share_state_<group>.pdf
-# Checks : every level of the design and every answer has a label (label_of());
-#          the minimum cell, in experts: six vignettes can come from one expert
+# Checks : every level of the design and every answer has a label (label_of()).
+#          No minimum cell: every cell, bar and state is shown, however few
+#          experts are behind it (Max, 2026-11-24)
 ################################################################################
 
 #' The design, the recommendations and the arms
@@ -33,7 +34,8 @@ section_vignettes <- function(experts, vignettes, dirs) {
     filter(!is.na(vig_rec), !is.na(vig_arm)) %>%
     mutate(arm = factor(label_of(vig_arm, ARM_LABELS, "arm"), levels = ARM_LABELS),
            technology = label_of(vig_rec, TECHNOLOGY_LABELS, "recommendation"))
-  if (n_distinct(answered$resp_uid) < MIN_N) {
+  # Without an answered vignette there is nothing to describe
+  if (nrow(answered) == 0) {
     return(exhibits)
   }
   arms_present <- levels(droplevels(answered$arm))
@@ -66,12 +68,11 @@ section_vignettes <- function(experts, vignettes, dirs) {
     }
     for (k in seq_len(nrow(attribute_levels))) {
       in_level <- answered[[attribute_name]] == attribute_levels$level[k]
-      has_enough <- n_distinct(answered$resp_uid[in_level]) >= MIN_N
       design_cells <- bind_rows(design_cells, tibble(
         level = latex_text(attribute_levels$level_label[k]),
         reference = if_else(attribute_levels$is_reference[k], "Yes", ""),
-        n = if_else(has_enough, fmt_int(sum(in_level)), "--"),
-        share = if_else(has_enough, fmt_pct(mean(in_level)), "--")
+        n = fmt_int(sum(in_level)),
+        share = fmt_pct(mean(in_level))
       ))
     }
     attribute_sizes <- c(attribute_sizes, nrow(attribute_levels))
@@ -95,8 +96,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
       "of the reference vignette of the models. The heat demand is the same split",
       "as the renovation status; a picture illustrates the other attributes. The",
       "design does not cross all attributes: no house built in 2000 is heated with",
-      "oil or was never renovated (200 kWh/m²). -- means fewer than", MIN_N,
-      "experts."
+      "oil or was never renovated (200 kWh/m²)."
     )),
     col_names = c("Level", "Reference", "Vignettes", "Share"),
     panels = c(attribute_sizes, "Sample" = 2)
@@ -107,9 +107,11 @@ section_vignettes <- function(experts, vignettes, dirs) {
   ))
 
   # 3. The balance of the design (all experts only) ----------------------------
-  # Share of each level in each arm x group. A cell below the minimum shows "--"
-  # and stays out of the test. The test: Pearson's chi-squared of level x cell, over
-  # vignettes, written out so that a small expected count gives no warning.
+  # Share of each level in each arm x group, every cell with a vignette, however
+  # few experts are behind it (Max, 2026-11-24). A cell without vignettes shows
+  # "--" and stays out of the test. The test: Pearson's chi-squared of level x
+  # cell, over vignettes, written out so that a small expected count gives no
+  # warning.
   grouped <- answered %>%
     filter(!is.na(expert_group)) %>%
     mutate(cell = paste(arm, expert_group, sep = " | "))
@@ -117,12 +119,11 @@ section_vignettes <- function(experts, vignettes, dirs) {
   for (arm_label in arms_present) {
     cell_names <- c(cell_names, paste(arm_label, EXPERT_GROUPS, sep = " | "))
   }
-  is_shown <- logical(length(cell_names))
+  has_vignettes <- logical(length(cell_names))
   for (k in seq_along(cell_names)) {
-    in_cell <- grouped$cell == cell_names[k]
-    is_shown[k] <- n_distinct(grouped$resp_uid[in_cell]) >= MIN_N
+    has_vignettes[k] <- any(grouped$cell == cell_names[k])
   }
-  cells_tested <- cell_names[is_shown]
+  cells_tested <- cell_names[has_vignettes]
   if (length(cells_tested) > 0) {
     tested <- grouped %>%
       filter(cell %in% cells_tested)
@@ -166,7 +167,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
     sample_cells <- tibble(level = "Answered vignettes")
     for (k in seq_along(cell_names)) {
       sample_cells[[cell_names[k]]] <- if_else(
-        is_shown[k], fmt_int(sum(grouped$cell == cell_names[k])), "--"
+        has_vignettes[k], fmt_int(sum(grouped$cell == cell_names[k])), "--"
       )
     }
     balance_cells <- bind_rows(balance_cells, sample_cells)
@@ -182,9 +183,9 @@ section_vignettes <- function(experts, vignettes, dirs) {
         "(energy advisers, HVAC installers, chimney sweeps). Balanced means the",
         "same shares in every column: the levels are not equally frequent by",
         "design. p: Pearson's chi-squared test of level by column, per attribute,",
-        "on the columns with enough experts; it treats the vignettes as",
+        "on the columns with vignettes; it treats the vignettes as",
         "independent, though six come from one expert. Experts without a group are",
-        "left out. -- means fewer than", MIN_N, "experts."
+        "left out. -- means no vignettes in the column."
       )),
       # The short names of the groups, so that the table fits the page
       col_names = c("Level", rep(unname(GROUP_LABELS_SHORT[EXPERT_GROUPS]),
@@ -202,14 +203,14 @@ section_vignettes <- function(experts, vignettes, dirs) {
   # 4. Recommendations by arm: figure and table --------------------------------
   for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
     group_answered <- subset_group(answered, group)
-    if (n_distinct(group_answered$resp_uid) < MIN_N) {
+    # A group without an answered vignette has no shares
+    if (nrow(group_answered) == 0) {
       next
     }
     arms_here <- levels(droplevels(group_answered$arm))
 
     # One row per arm x technology, so that a figure keeps the place of a bar left
-    # out. District heating is no option in the arm without it. An arm below the
-    # minimum cell has no shares.
+    # out. District heating is no option in the arm without it.
     shares <- tibble()
     for (arm_label in arms_here) {
       in_arm <- group_answered %>%
@@ -219,7 +220,6 @@ section_vignettes <- function(experts, vignettes, dirs) {
         shares <- bind_rows(shares, tibble(
           arm = arm_label, technology = technology_label,
           n = sum(is_technology),
-          n_recommending = n_distinct(in_arm$resp_uid[is_technology]),
           n_arm = nrow(in_arm), n_experts = n_distinct(in_arm$resp_uid),
           is_option = !(arm_label == ARM_LABELS[["nofw"]] &&
                           technology_label == TECHNOLOGY_LABELS[["Fernwärme"]])
@@ -228,14 +228,10 @@ section_vignettes <- function(experts, vignettes, dirs) {
     }
     # Without the row of district heating if it is an option in no arm here
     shares <- shares %>%
-      mutate(share = if_else(is_option & n_experts >= MIN_N, n / n_arm,
-                             NA_real_)) %>%
+      mutate(share = if_else(is_option, n / n_arm, NA_real_)) %>%
       group_by(technology) %>%
       filter(any(is_option)) %>%
       ungroup()
-    if (all(is.na(shares$share))) {
-      next
-    }
 
     # The figure
     bars <- shares %>%
@@ -248,7 +244,6 @@ section_vignettes <- function(experts, vignettes, dirs) {
     # str_to_lower(): the name of the arm in small letters, inside a sentence
     arm_totals <- shares %>%
       distinct(arm, n_arm, n_experts) %>%
-      filter(n_experts >= MIN_N) %>%
       mutate(text = paste0(comma_text(n_arm), " vignettes of ",
                            comma_text(n_experts), " experts ",
                            str_to_lower(arm)))
@@ -260,22 +255,16 @@ section_vignettes <- function(experts, vignettes, dirs) {
                     ". District heating is no option in the arm without it.")
     ))
 
-    # The table: N and share in each arm, blank where it is no option. A count
-    # stands alone, so it needs the minimum cell itself.
+    # The table: N and share in each arm, blank where it is no option
     technologies_here <- intersect(unname(TECHNOLOGY_LABELS), shares$technology)
     cells <- tibble(technology = latex_text(technologies_here))
     sample_rows <- tibble(technology = c("Vignettes", "Experts"))
     for (arm_label in arms_here) {
       in_arm <- shares %>%
         filter(arm == arm_label)
-      n_text <- rep("--", nrow(in_arm))
-      share_text <- rep("--", nrow(in_arm))
-      sample_text <- rep("--", 2)
-      if (in_arm$n_experts[1] >= MIN_N) {
-        n_text <- if_else(in_arm$n_recommending >= MIN_N, fmt_int(in_arm$n), "--")
-        share_text <- fmt_pct(in_arm$share)
-        sample_text <- c(fmt_int(in_arm$n_arm[1]), fmt_int(in_arm$n_experts[1]))
-      }
+      n_text <- fmt_int(in_arm$n)
+      share_text <- fmt_pct(in_arm$share)
+      sample_text <- c(fmt_int(in_arm$n_arm[1]), fmt_int(in_arm$n_experts[1]))
       n_text[!in_arm$is_option] <- ""
       share_text[!in_arm$is_option] <- ""
       cells[[paste0("n_", arm_label)]] <- n_text
@@ -289,8 +278,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
     table_custom(
       bind_rows(cells, sample_rows), file.path(dirs$tables, file_name),
       notes = latex_text(paste(
-        vignette_note, "Blank: no option in this arm. -- means fewer than", MIN_N,
-        "experts."
+        vignette_note, "Blank: no option in this arm."
       )),
       col_names = c("", rep(c("N", "Share"), length(arms_here))),
       header = c(" " = 1, arm_header),
@@ -320,8 +308,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
       block, "recommendations_groups", ALL_EXPERTS, "figure",
       file.path("figures", file_name),
       "Which technology does each group recommend?", "main",
-      note = paste(vignette_note, "n: vignettes. A bar of fewer than", MIN_N,
-                   "experts is left out.")
+      note = paste(vignette_note, "n: vignettes.")
     ))
   }
 
@@ -334,8 +321,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
     # The name of the exhibit, without the prefix of the column. str_remove():
     # the text without the part that matches
     id <- paste0("recommendations_", str_remove(attribute_name, "^att_"))
-    attribute_note <- paste(vignette_note, "n: vignettes. A bar of fewer than",
-                            MIN_N, "experts is left out.")
+    attribute_note <- paste(vignette_note, "n: vignettes.")
     if (attribute_name %in% uncrossed_attributes) {
       attribute_note <- paste(
         attribute_note, "No house built in 2000 is heated with oil or was never",
@@ -370,15 +356,11 @@ section_vignettes <- function(experts, vignettes, dirs) {
   }
 
   # 7. Who is in each arm (all experts only) -----------------------------------
-  # An arm below the minimum cell is no column, as its number of experts would
-  # stand in the table
+  # Every arm with an expert is a column, however few (Max, 2026-11-24)
   arm_experts <- tibble(arm = character())
   if ("arm" %in% names(experts)) {
     arm_experts <- experts %>%
-      filter(!is.na(arm)) %>%
-      group_by(arm) %>%
-      filter(n() >= MIN_N) %>%
-      ungroup()
+      filter(!is.na(arm))
   }
   if (n_distinct(arm_experts$arm) > 1) {
     # The names of the arms over two lines, so that they do not widen the columns
@@ -403,7 +385,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
     )
     check_listed_answers(arm_rows, arm_experts)
     n_answers <- answers_per_row(arm_rows, arm_experts)
-    if (max(n_answers) >= MIN_N) {
+    if (max(n_answers) > 0) {
       file_name <- paste0("tab_arms_", group_slug(ALL_EXPERTS), ".tex")
       summary_table(
         arm_experts, arm_rows[n_answers > 0, ], file.path(dirs$tables, file_name),
@@ -490,8 +472,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
       "Recommendations by the position of the vignette", "appendix",
       note = paste(vignette_note, "The experts answer the six vignettes in this",
                    "order. If some broke off, the later vignettes rest on other",
-                   "experts. n: vignettes. A bar of fewer than", MIN_N,
-                   "experts is left out.")
+                   "experts. n: vignettes.")
     ))
   }
 
@@ -519,8 +500,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
         note = paste(
           "Asked after the last vignette: the expected cost of buying and",
           "installing the system, without subsidies, by the technology recommended",
-          "there, both arms. The houses differ between the bars. A bar of fewer",
-          "than", MIN_N, "experts is left out."
+          "there, both arms. The houses differ between the bars."
         )
       ))
     }
@@ -528,10 +508,10 @@ section_vignettes <- function(experts, vignettes, dirs) {
 
   # 11. The share of heat pump recommendations by state ------------------------
   # Next to the maps of the predicted probability by state of the output script
-  # (Claude's proposal, agreed by Max, 2026-11-16). A state needs MIN_N experts,
-  # as six vignettes can come from one expert. The state of the expert's postcode
-  # (experts.rds); any_of(): the column if the vignettes have it, so that the
-  # join does not double it.
+  # (Claude's proposal, agreed by Max, 2026-11-16). Every state with an answered
+  # vignette has its share, however few experts are behind it (Max, 2026-11-24).
+  # The state of the expert's postcode (experts.rds); any_of(): the column if the
+  # vignettes have it, so that the join does not double it.
   if (has_columns(experts, c("resp_uid", "bundesland"))) {
     answered_states <- answered %>%
       select(-any_of("bundesland")) %>%
@@ -540,21 +520,18 @@ section_vignettes <- function(experts, vignettes, dirs) {
       filter(!is.na(bundesland))
     for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
       group_answered <- subset_group(answered_states, group)
-      if (n_distinct(group_answered$resp_uid) < MIN_N) {
+      # No map without an answered vignette with a state
+      if (nrow(group_answered) == 0) {
         next
       }
       state_values <- group_answered %>%
         group_by(bundesland) %>%
-        summarise(n_experts = n_distinct(resp_uid),
-                  share = mean(technology == TECHNOLOGY_LABELS[["Wärmepumpe"]])) %>%
+        summarise(share = mean(technology == TECHNOLOGY_LABELS[["Wärmepumpe"]])) %>%
         ungroup() %>%
         transmute(state = as.character(bundesland),
-                  value = if_else(n_experts >= MIN_N, share, NA_real_),
+                  value = share,
                   label = paste0(formatC(100 * share, format = "f", digits = 0),
                                  "%"))
-      if (all(is.na(state_values$value))) {
-        next
-      }
       plot <- plot_state_map(state_values, "Heat pump\nshare",
                              legend_labels = label_percent(accuracy = 1))
       file_name <- paste0("map_heat_pump_share_state_", group_slug(group), ".pdf")
@@ -567,7 +544,7 @@ section_vignettes <- function(experts, vignettes, dirs) {
         note = paste(
           vignette_note, "The share of the answered vignettes that recommend a",
           "heat pump, by the state of the expert's postcode. Grey and \"–\":",
-          "fewer than", MIN_N, "experts."
+          "no answered vignette from the state."
         )
       ))
     }

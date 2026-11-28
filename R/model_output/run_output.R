@@ -92,8 +92,8 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
   writeLines(paste0("run_output(), ", format(Sys.time(), "%Y-%m-%d %H:%M"),
                     ", output: ", output_dir), log_file)
 
-  # Every message and warning also goes to log.txt, as the exhibits are meant to
-  # be shared (project profile). withCallingHandlers(): runs the function named
+  # Every message and warning also goes to log.txt, as a file meant to be shared
+  # keeps them (project profile). withCallingHandlers(): runs the function named
   # for a message or warning, and lets the code go on.
   written <- withCallingHandlers({
 
@@ -207,7 +207,7 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
     # LaTeX macros (write_macros(), tables.R): the size of the sample and the
     # draws of each run of the settings, then the numbers the settings list. Only
     # the runs of the settings, so that a variant run cannot take a main run's
-    # name. A number that cannot be shown prints as a bold ?? in the paper, and the
+    # name. A number that does not exist prints as a bold ?? in the paper, and the
     # log names it. str_to_title(): the first letter large, "fw" -> "Fw".
     numbers <- character(0)
     named_runs <- c(main_runs, separate_runs)
@@ -252,8 +252,8 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
       numbers[wanted$macro] <- fmt_num(value, 1)
       if (is.na(value)) {
         numbers[wanted$macro] <- "\\textbf{??}"
-        message("The number ", wanted$macro, " does not exist or may not be ",
-                "shown: it prints as ?? in the text")
+        message("The number ", wanted$macro, " does not exist: it prints as ?? ",
+                "in the text")
       }
     }
     write_macros(numbers, file.path(exhibits_dir, "numbers.tex"))

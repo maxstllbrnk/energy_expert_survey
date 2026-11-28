@@ -5,7 +5,8 @@
 # Outputs: tables/tab_barriers_<group>.tex, tab_customer_weights_<group>.tex;
 #          figures/fig_barriers_<file>_<group>.pdf,
 #          fig_customer_criteria_<group>.pdf
-# Checks : unknown answers (label_of(), barrier_shares()); the minimum cell
+# Checks : unknown answers (label_of(), barrier_shares()). No minimum cell: every
+#          share is shown, however few experts answered (Max, 2026-11-24)
 ################################################################################
 
 # Q28 asks for the three criteria that matter most
@@ -69,12 +70,9 @@ section_barriers_criteria <- function(experts, dirs) {
     is_shown <- rowSums(!is.na(experts[option_columns])) > 0
     n_ticks <- rowSums(experts[option_columns] == "Ja", na.rm = TRUE)
     n_no_tick <- sum(is_shown & n_ticks == 0)
-    # The minimum cell holds in the log too
-    if (sum(is_shown) >= MIN_N) {
-      message(questions$question[q], ": ",
-              if_else(n_no_tick >= MIN_N, as.character(n_no_tick),
-                      paste("fewer than", MIN_N)),
-              " of ", sum(is_shown), " experts shown the question ticked no option")
+    if (sum(is_shown) > 0) {
+      message(questions$question[q], ": ", n_no_tick, " of ", sum(is_shown),
+              " experts shown the question ticked no option")
     }
   }
 
@@ -84,7 +82,8 @@ section_barriers_criteria <- function(experts, dirs) {
     id <- paste0("barriers_", question$file)
     for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
       shares <- barrier_shares(subset_group(experts, group), question$prefix)
-      if (shares$n[1] < MIN_N) {
+      # Nobody of this version answered the question: no figure
+      if (shares$n[1] == 0) {
         next
       }
       bars <- shares %>%
@@ -121,7 +120,8 @@ section_barriers_criteria <- function(experts, dirs) {
       # match(): the rows in the order of table_order
       shares <- barrier_shares(group_experts, questions$prefix[q])
       shares <- shares[match(table_order, shares$option), ]
-      if (shares$n[1] >= MIN_N) {
+      # A question nobody of this version answered has no shares
+      if (shares$n[1] > 0) {
         cells[[questions$question[q]]] <- c(fmt_pct(shares$share),
                                             fmt_int(shares$n[1]))
         is_any_shown <- TRUE
@@ -142,7 +142,7 @@ section_barriers_criteria <- function(experts, dirs) {
         "heating (including heat pumps), district heating and conventional",
         "heating in existing buildings among your customers, which barriers do",
         "you see for a positive development? Several answers possible. Share of",
-        "the experts who answered the question.", cell_note()
+        "the experts who answered the question. -- means no answers."
       )),
       col_names = c("Option", multiline_header(headers, width = 10)),
       panels = c("Share ticking the option" = length(table_order), "Sample" = 1)
@@ -196,7 +196,8 @@ section_barriers_criteria <- function(experts, dirs) {
   for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
     group_named <- subset_group(criteria_named, group)
     n_experts <- n_distinct(group_named$resp_uid)
-    if (n_experts < MIN_N) {
+    # Nobody of this version named a criterion: no figure
+    if (n_experts == 0) {
       next
     }
     bars <- group_named %>%

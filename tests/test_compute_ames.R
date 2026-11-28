@@ -149,8 +149,8 @@ check("the fields of the contract are there",
                                        "n_units", "n_experts")) &&
         identical(names(ames$baseline), c("profile", "outcome", "probability", "se", "ci_low_kr",
                                           "ci_high_kr", "n_units", "n_experts")))
-# The terms each change moves, which the output script reads to hide the effects
-# of terms that rest on few experts (2026-11-16); setequal(): the same elements
+# The terms each change moves (2026-11-16; the output script read them to hide
+# the effects of rare terms until 2026-11-24); setequal(): the same elements
 check("moved_terms: the columns each change moves, none for a blank change",
       setequal(names(ames$moved_terms), names(changes_base)) &&
         setequal(ames$moved_terms$income_low, "income_low") &&
@@ -582,7 +582,8 @@ check("and what a profile as a list sets",
             definitions_common$state == "profile" & definitions_common$variable == "age" &
             definitions_common$value == "65"))
 
-# A count below the minimum cell stays blank, and takes the next smallest with it
+# Every count is shown, however small (Max, 2026-11-24; until then a count below
+# MIN_N was blank, with the next smallest)
 results_few <- results_group
 results_few$folder <- other_folder
 results_few$ames <- list()
@@ -590,9 +591,9 @@ results_few$choice_counts[] <- c(500, 200, 100, 50, 5)
 write_results_excel(results_few)
 counts_few <- read_excel(file.path(other_folder, "results.xlsx"), sheet = "choice_counts")
 print(counts_few)
-check("a cell below the minimum and the next smallest are blank",
-      sum(is.na(counts_few$choices)) == 2 && sum(is.na(counts_few$`share (%)`)) == 2 &&
-        !is.na(counts_few$choices[counts_few$outcome == names(results_few$choice_counts)[3]]))
+check("every count and share is shown, a count of 5 too",
+      !anyNA(counts_few$choices) && !anyNA(counts_few$`share (%)`) &&
+        5 %in% counts_few$choices)
 
 # Outside a git repository there is no commit: the overview has a blank there
 results_no_git <- results_few
@@ -1192,8 +1193,8 @@ check("keep_draws = FALSE: no draws saved, the same tables",
         is.null(results_no_draws$ames$no_draws$draws) &&
         identical(results_no_draws$ames$no_draws$table, results_no_draws$ames$with_draws$table))
 
-# The log prints no count below the minimum cell; the table keeps it, as results.rds
-# stays on the secure drive (Max, 2026-11-12)
+# The log and the table print every count, however small (Max, 2026-11-12 for the
+# table, 2026-11-24 for the log)
 experts_five_na <- experts
 experts_five_na$price_a[1:5] <- NA
 messages_five <- character(0)
@@ -1205,8 +1206,8 @@ results_five <- withCallingHandlers(
     invokeRestart("muffleMessage")
   }
 )
-check("the log does not print a count below the minimum cell, the table does",
-      any(grepl("price_a_up (fewer than 10)", messages_five, fixed = TRUE)) &&
+check("the log and the table print a count of 5",
+      any(grepl("price_a_up (5)", messages_five, fixed = TRUE)) &&
         all(results_five$ames$five_na$table$n_experts == n_experts - 5))
 
 # A call where nobody is left out raises no warning (max() of nothing would)

@@ -5,8 +5,8 @@
 #          R/run_cleaning.R)
 # Outputs: in OUTPUT_DIR/test_sections/, removed at the start of a run
 # Checks : every exhibit file exists and has its row in the list, and the other way
-#          round; no German answer and no unescaped percent sign in a table; the
-#          minimum cell; a few numbers against a second computation
+#          round; no German answer and no unescaped percent sign in a table; small
+#          cells are shown; a few numbers against a second computation
 ################################################################################
 # From the project root, in a session with CLAUDECODE=1:
 #   Rscript tests/test_sections.R
@@ -87,7 +87,6 @@ check_run <- function(run, name) {
                            exhibits$file[exhibits$type == "table"])
   n_percent <- 0
   german_found <- character(0)
-  smallest_count <- Inf
   for (table_file in table_files) {
     lines <- readLines(table_file, encoding = "UTF-8")
     n_percent <- n_percent + sum(grepl("(^|[^\\\\])%", lines))
@@ -96,24 +95,10 @@ check_run <- function(run, name) {
         german_found <- c(german_found, paste0(basename(table_file), ": ", word))
       }
     }
-    # A whole number that stands alone in a cell is a count, or a statistic with no
-    # decimals: none of 1 to 9. The test of Q17 has its degrees of freedom, and the
-    # year of training an SD without decimals.
-    if (basename(table_file) != "tab_price_tests_all.tex") {
-      for (line in lines[grepl("&", lines, fixed = TRUE) &
-                           !grepl("Year training", lines, fixed = TRUE)]) {
-        line <- sub("\\\\\\\\$", "", line)
-        row_cells <- trimws(strsplit(line, "&", fixed = TRUE)[[1]])
-        counts <- number_of(row_cells[-1][grepl("^[0-9,]+$", row_cells[-1])])
-        smallest_count <- min(c(smallest_count, counts[counts > 0]))
-      }
-    }
   }
   report(paste0(name, ": percent signs escaped in all tables"), n_percent == 0)
   report(paste0(name, ": no German answer in a table"), length(german_found) == 0,
          paste(german_found, collapse = "; "))
-  report(paste0(name, ": no count below the minimum cell in a table"),
-         smallest_count >= MIN_N, paste("smallest", smallest_count))
 }
 
 # Every German answer of labels.R that is not also an English word or a name
@@ -341,20 +326,30 @@ cells <- table_row(run_criteria, "tab_customer_weights_all.tex",
 report("Q28: the weight of the other criterion",
        abs(number_of(cells[3]) - 100 * (6 / 3) / 12) < 0.051, cells[3])
 
-# Q11c: free text in different spellings, an answer that names no manufacturer, a
-# manufacturer below the minimum cell. A manufacturer is in capitals if more of
-# its answers write it so than with capital first letters, and with capital first
-# letters otherwise, never in an answer's own spelling (2026-11-23): Vaillant 15
-# of 57 (6 against 3 in capitals), BWT 11 (7 in capitals, none Bwt), Wolf 10 (9
-# in small letters and one WoLf, which is not printed). "keine" is in capitals
-# (KEINE 7), which the list of answers without a manufacturer catches in any
-# case. Other: 12 + 9 of 57.
+# Q11c: free text in different spellings, an answer that names no manufacturer,
+# names of fewer than MIN_FREE_TEXT_MENTIONS mentions, which are not printed, as a
+# single answer could be a firm's own name (Max, 2026-11-24), and more names with
+# enough mentions than N_BRANDS_SHOWN, so that the cut puts one into Other. A
+# manufacturer is in capitals if more of its answers write it so than with
+# capital first letters, and with capital first letters otherwise, never in an
+# answer's own spelling (2026-11-23): Vaillant 15 of 138 (6 against 3 in
+# capitals), BWT 11 (7 in capitals, none Bwt), Wolf 10 (9 in small letters and
+# one WoLf, which is not printed), and eight made-up names of 10 mentions each.
+# Of the nine names with 10 the first eight in alphabetical order make the ten
+# with Vaillant and BWT, so Zeta, the last, goes into Other. Buderus (9) and Helio
+# (1) have too few mentions. "keine" is in capitals (KEINE 7), which the list of
+# answers without a manufacturer catches in any case. Other: 12 + 9 + 1 + 10 of
+# 138.
+stopifnot(N_BRANDS_SHOWN == 10, MIN_FREE_TEXT_MENTIONS == 10)
+made_up_brands <- c("Acme", "Bolt", "Calor", "Delta", "Ember", "Flux", "Gamma",
+                    "Zeta")
 brand_answers <- tibble(
-  resp_uid = paste0("expert", 1:61),
+  resp_uid = paste0("expert", 1:142),
   expert_group = factor("HVAC installers", levels = EXPERT_GROUPS),
   brand_top1 = c(rep("vaillant ", 6), rep("Vaillant", 6), rep("VAILLANT", 3),
                  rep("BWT", 7), rep(" bwt", 4), rep("wolf", 9), "WoLf",
-                 rep("KEINE", 7), rep("keine", 5), rep("Buderus", 9), rep(NA, 4))
+                 rep("KEINE", 7), rep("keine", 5), rep("Buderus", 9), "Helio",
+                 rep(made_up_brands, each = 10), rep(NA, 4))
 )
 dirs_brands <- make_dirs("brands")
 run_brands <- list(exhibits = section_market(brand_answers, dirs_brands),
@@ -362,40 +357,47 @@ run_brands <- list(exhibits = section_market(brand_answers, dirs_brands),
 check_run(run_brands, "brands")
 cells <- table_row(run_brands, "tab_market_all.tex", "Vaillant")
 report("Q11c: spellings of one manufacturer come together",
-       number_of(cells[2]) == 57 && abs(number_of(cells[3]) - 100 * 15 / 57) < 0.051,
-       cells[3])
+       number_of(cells[2]) == 138 &&
+         abs(number_of(cells[3]) - 100 * 15 / 138) < 0.051, cells[3])
 cells <- table_row(run_brands, "tab_market_all.tex", "BWT")
 report("Q11c: a manufacturer in capitals stays in capitals",
-       abs(number_of(cells[3]) - 100 * 11 / 57) < 0.051, cells[3])
+       abs(number_of(cells[3]) - 100 * 11 / 138) < 0.051, cells[3])
 cells <- table_row(run_brands, "tab_market_all.tex", "Wolf")
 report("Q11c: otherwise capital first letters, not an answer's own spelling",
-       abs(number_of(cells[3]) - 100 * 10 / 57) < 0.051, cells[3])
+       abs(number_of(cells[3]) - 100 * 10 / 138) < 0.051, cells[3])
+cells <- table_row(run_brands, "tab_market_all.tex", "Gamma")
+report("Q11c: a tie at the cut goes in alphabetical order",
+       abs(number_of(cells[3]) - 100 * 10 / 138) < 0.051, cells[3])
 cells <- table_row(run_brands, "tab_market_all.tex", "Other")
-report("Q11c: no manufacturer, and below the minimum cell, go into Other",
-       abs(number_of(cells[3]) - 100 * 21 / 57) < 0.051, cells[3])
+report("Q11c: no manufacturer, too few mentions and past the ten go into Other",
+       abs(number_of(cells[3]) - 100 * 32 / 138) < 0.051, cells[3])
 lines <- readLines(file.path(run_brands$output_dir, "tables", "tab_market_all.tex"),
                    encoding = "UTF-8")
-report("Q11c: neither is named, nor a spelling that lost",
+report("Q11c: none of them is named, nor a spelling that lost",
        !any(grepl("KEINE", lines, fixed = TRUE)) &&
          !any(grepl("Keine", lines, fixed = TRUE)) &&
          !any(grepl("Buderus", lines, fixed = TRUE)) &&
+         !any(grepl("Helio", lines, fixed = TRUE)) &&
+         !any(grepl("Zeta", lines, fixed = TRUE)) &&
          !any(grepl("VAILLANT", lines, fixed = TRUE)) &&
          !any(grepl("Bwt", lines, fixed = TRUE)) &&
          !any(grepl("WoLf", lines, fixed = TRUE)))
 
-# A histogram draws no bin and no panel below the minimum cell: panel A has one bin
-# of 20 answers, panel B 12 answers, each in a bin of its own
+# A histogram draws every bin, however few answers are in it (Max, 2026-11-24):
+# panel A has one bin of 20 answers, panel B 12 answers, each in a bin of its own
 histogram_values <- tibble(
   panel = factor(c(rep("A", 20), rep("B", 12))),
   value = c(rep(7, 20), seq(1, 60, length.out = 12))
 )
 histogram_plot <- plot_binned_histogram(histogram_values, 5, "Value", n_columns = 1)
-# ggplot_build(): what the figure will draw
-histogram_panels <- ggplot_build(histogram_plot)$layout$layout
-report("histogram: a panel without a bin is left out",
-       nrow(histogram_panels) == 1)
-report("histogram: no figure if no panel is left",
-       is.null(plot_binned_histogram(histogram_values %>% filter(panel == "B"), 5,
+# ggplot_build(): what the figure will draw; data[[1]]: the bars, one row per bin
+histogram_built <- ggplot_build(histogram_plot)
+histogram_bars <- histogram_built$data[[1]]
+report("histogram: both panels, and a bin of one answer is drawn",
+       nrow(histogram_built$layout$layout) == 2 && nrow(histogram_bars) == 13,
+       paste(nrow(histogram_bars), "bars"))
+report("histogram: no figure without values",
+       is.null(plot_binned_histogram(histogram_values %>% filter(panel == "C"), 5,
                                      "Value", n_columns = 1)))
 
 # 6. Sub-samples ---------------------------------------------------------------
@@ -444,7 +446,8 @@ exhibits_no_cost <- section_vignettes(experts_all, no_cost, make_dirs("no_cost")
 report("no cost question: its figure is gone",
        !("investment_cost" %in% exhibits_no_cost$id))
 
-# Small samples: the minimum cell has to hold everywhere, and nothing may break
+# Small samples: nothing is hidden (Max, 2026-11-24), every group with an expert
+# has its exhibits, and nothing may break
 set.seed(20261109)
 for (n_experts in c(5, 12, 40)) {
   # slice_sample(): n rows at random
@@ -459,9 +462,10 @@ for (n_experts in c(5, 12, 40)) {
   group_sizes <- small_experts %>%
     filter(!is.na(expert_group)) %>%
     count(expert_group)
-  groups_too_small <- as.character(group_sizes$expert_group[group_sizes$n < MIN_N])
-  report(paste("sample of", n_experts, ": nothing for a group below the minimum"),
-         !any(small_run$exhibits$group %in% groups_too_small))
+  groups_present <- as.character(group_sizes$expert_group)
+  report(paste("sample of", n_experts, ": every group with an expert has exhibits"),
+         all(groups_present %in% small_run$exhibits$group),
+         paste(setdiff(groups_present, small_run$exhibits$group), collapse = ", "))
 }
 # One group only: no comparison of the groups, no test
 one_group <- experts_all %>%

@@ -29,7 +29,6 @@ section_runs <- function(collected, main_runs, separate_runs, main_model,
   # 1. What the comparisons share ----------------------------------------------
   block_arms <- "A. The arms"
   block_choice <- "B. Gas and oil heating as one outcome or apart"
-  cell_note <- paste0("--: rests on fewer than ", MIN_N, " experts.")
   arm_note <- paste0("The arms are not randomised: the expert's answer on whether ",
                      "district heating is available routes them, and only the arm with ",
                      "the option can recommend it, so the arms compare descriptively.")
@@ -151,7 +150,7 @@ section_runs <- function(collected, main_runs, separate_runs, main_model,
       notes <- paste0(sample_note, " The probability of ",
                       outcome_phrase(arm_outcomes$outcome_label[k]),
                       " in each arm. ", set_note(main_sets[1, ]), association, " ",
-                      model_note, " ", arm_note, " ", cell_note,
+                      model_note, " ", arm_note,
                       " Blank: the change does not apply to them.")
       file_name <- paste0("tab_effects_arms_",
                           slug_of(arm_outcomes$outcome_label[k]), ".tex")

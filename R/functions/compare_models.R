@@ -1129,11 +1129,12 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     for (k in seq_along(level_names)) {
       rows <- level_rows[[k]]
       n_rows <- sum(rows)
-      # The minimum cell: a share rests on at least MIN_N decisions.
-      # colMeans(): the mean of each column.
+      # Every level with a decision, however few (Max, 2026-11-24; until then a
+      # share rested on at least MIN_N decisions). A level of the vignette
+      # attributes has hundreds. colMeans(): the mean of each column.
       observed_share <- rep(NA_real_, length(outcomes))
       predicted_share <- rep(NA_real_, length(outcomes))
-      if (n_rows >= MIN_N) {
+      if (n_rows > 0) {
         observed_share <- colMeans(observed[rows, , drop = FALSE])
         predicted_share <- colMeans(probabilities[rows, , drop = FALSE])
       }
@@ -1606,7 +1607,7 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     cross_validation = add_note(cross_validation_sheet, cv_note),
     absolute_fit = add_note(absolute_fit, paste0(
       "Predicted (model$probabilities) against observed shares of each ",
-      "recommendation, in percent; shares rest on at least ", MIN_N, " decisions. A ",
+      "recommendation, in percent, at every level with a decision. A ",
       "model that contains a dummy fits its cells closely by construction, so a small ",
       "difference shows little. A model's root mean squared difference covers the ",
       "dummies it holds; the decision sheet compares two models on the cells they ",

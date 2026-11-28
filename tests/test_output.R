@@ -6,10 +6,12 @@
 # Outputs: in OUTPUT_DIR/test_output/, removed at the start of a run
 # Checks : every exhibit of the lists exists, and every file is listed; no raw
 #          name of a term or effect in a table; a second run with nothing changed
-#          writes nothing; the minimum cell for effects and for the coefficients
-#          of rare terms and their effects; a missing label stops; a missing model
-#          is left out and named; an own constant's standard error and a
-#          difference between groups against a second computation
+#          writes nothing; nothing is hidden (Max, 2026-11-24): an effect over
+#          few experts, the coefficient of a rare term and its effects, the
+#          constants without their counts, a state with few experts; a missing
+#          label stops; a missing model is left out and named; an own constant's
+#          standard error and a difference between groups against a second
+#          computation
 ################################################################################
 # From the project root, in a session with CLAUDECODE=1, once the estimation
 # scripts ran on the synthetic data (at least the two *_grouped.R):
@@ -161,8 +163,10 @@ run_output(main_runs, separate_runs, "m4pe", models_compared, "m4pe",
 report("a second run with nothing changed writes nothing",
        identical(file.mtime(listed_file), written_before))
 
-# 5. The minimum cell ----------------------------------------------------------
-# (a) An effect over too few experts: chimney sweeps, one change of the main set
+# 5. Nothing is hidden (Max, 2026-11-24) ---------------------------------------
+# Each case below was hidden under the minimum cell until 2026-11-24; each is now
+# shown with its numbers.
+# (a) An effect over 5 experts: chimney sweeps, one change of the main set
 stressed_dir <- copy_runs("few_experts", "m4pe")
 results_file <- file.path(stressed_dir, "district_heating_grouped", "m4pe",
                           "results.rds")
@@ -176,16 +180,32 @@ collected <- collect_results(stressed_dir, "m4pe")
 stressed <- collected$effects %>%
   filter(run == "district_heating_grouped", set == MAIN_AMES,
          profile == "Chimney sweeps", effect == "age_60")
-others <- collected$effects %>%
-  filter(run == "district_heating_grouped", set == MAIN_AMES,
-         profile == "Energy advisers", effect == "age_60")
-report("fewer than 10 experts: too few, and no number left",
-       all(stressed$status == "too few") && all(is.na(stressed$ame)) &&
-         all(is.na(stressed$se)) && all(others$status == "shown"))
+report("an effect over 5 experts: shown, with its numbers and its 5 experts",
+       nrow(stressed) > 0 && all(stressed$status == "shown") &&
+         all(!is.na(stressed$ame)) && all(!is.na(stressed$se)) &&
+         all(stressed$n_experts == 5))
+# The written table of the chimney sweeps: the row of the effect has numbers, no
+# "--", and 5 in its column of experts
+dirs <- list(tables = file.path(stressed_dir, "tables"),
+             figures = file.path(stressed_dir, "figures"),
+             maps = file.path(stressed_dir, "maps"))
+for (folder in dirs) {
+  dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+}
+section_models(collected, "district_heating_grouped", "m4pe", TRUE, "main", dirs,
+               is_main = TRUE)
+sweeps_table <- readLines(file.path(dirs$tables,
+                                    "tab_effects_m4pe_chimney_sweeps.tex"),
+                          encoding = "UTF-8")
+age_label <- latex_text(EFFECT_LABELS$label[EFFECT_LABELS$effect == "age_60"])
+age_line <- sweeps_table[grepl(age_label, sweeps_table, fixed = TRUE)]
+report("the written table: the row over 5 experts has numbers and 5 experts",
+       length(age_line) == 1 && !grepl("--", age_line, fixed = TRUE) &&
+         grepl("&\\s*5\\s*\\\\\\\\", age_line),
+       paste(age_line, collapse = " "))
 
-# (b) A rare term: one coefficient that few experts recommend. Every effect that
-# moves its term is hidden, in every set; without the moved terms, every effect
-# of the model
+# (b) A rare term: one coefficient that 3 experts recommend. Its coefficient and
+# every effect that moves its term are shown.
 results <- readRDS(file.path(OUTPUT_DIR, "district_heating_grouped", "m4pe",
                              "results.rds"))
 rare_dir <- copy_runs("rare_term", "m4pe")
@@ -206,32 +226,42 @@ saveRDS(results, results_file)
 collected <- collect_results(rare_dir, "m4pe")
 rare_coefficient <- collected$coefficients %>%
   filter(run == "district_heating_grouped", parameter == rare_parameter)
-report(paste0("a rare term (", rare_parameter, "): its coefficient is hidden"),
-       rare_coefficient$status == "too few" && is.na(rare_coefficient$estimate))
+report(paste0("a rare term (", rare_parameter, "): its coefficient is shown"),
+       nrow(rare_coefficient) == 1 && rare_coefficient$status == "shown" &&
+         !is.na(rare_coefficient$estimate) && !is.na(rare_coefficient$se))
+moved_terms <- results$ames[[MAIN_AMES]]$moved_terms
 rare_effects <- character(0)
-has_moved_terms <- !is.null(results$ames[[MAIN_AMES]]$moved_terms)
-if (has_moved_terms) {
-  moved_terms <- results$ames[[MAIN_AMES]]$moved_terms
-  for (effect in names(moved_terms)) {
-    if (rare_column %in% moved_terms[[effect]]) {
-      rare_effects <- c(rare_effects, effect)
-    }
+for (effect in names(moved_terms)) {
+  if (rare_column %in% moved_terms[[effect]]) {
+    rare_effects <- c(rare_effects, effect)
   }
-} else {
-  rare_effects <- names(results$ames[[MAIN_AMES]]$changes)
 }
-main_cells <- collected$effects %>%
-  filter(run == "district_heating_grouped", set == MAIN_AMES)
-report(paste0("a rare term: every effect that moves it is hidden",
-              if (has_moved_terms) "" else " (no moved terms: all)"),
-       length(rare_effects) > 0 &&
-         all(main_cells$status[main_cells$effect %in% rare_effects] %in%
-               c("too few", "not applicable")) &&
-         (!has_moved_terms ||
-            any(main_cells$status[!main_cells$effect %in% rare_effects] == "shown")))
-report("a rare term: named on the page Not shown",
-       any(grepl(rare_column, collected$problems$what, fixed = TRUE)) ||
-         !has_moved_terms)
+rare_cells <- collected$effects %>%
+  filter(run == "district_heating_grouped", set == MAIN_AMES,
+         effect %in% rare_effects, status != "not applicable")
+report("a rare term: every effect that moves it is shown, with its numbers",
+       length(rare_effects) > 0 && nrow(rare_cells) > 0 &&
+         all(rare_cells$status == "shown") && all(!is.na(rare_cells$ame)))
+report("a rare term: nothing named as hidden on the page Not shown",
+       !any(grepl("hidden", collected$problems$what, ignore.case = TRUE)))
+
+# (b2) Without the counts of experts (results saved before 2026-11-16): the
+# coefficients, the own constants and the spread of the constants are shown
+no_counts_dir <- copy_runs("no_counts", "m4pe")
+results_file <- file.path(no_counts_dir, "district_heating_grouped", "m4pe",
+                          "results.rds")
+results <- readRDS(results_file)
+results$term_support <- NULL
+results$constant_support <- NULL
+saveRDS(results, results_file)
+collected <- collect_results(no_counts_dir, "m4pe")
+report("without the counts: every coefficient and constant shown",
+       all(collected$coefficients$status == "shown") &&
+         all(!is.na(collected$coefficients$estimate)) &&
+         nrow(collected$own_constants) > 0 &&
+         all(collected$own_constants$status == "shown") &&
+         all(!is.na(collected$own_constants$estimate)) &&
+         all(collected$constants$status == "shown"))
 
 # (c) A missing label stops, and names what to add
 unlabelled_dir <- copy_runs("unlabelled", "m4pe")
@@ -262,8 +292,10 @@ report("a missing model is left out of its comparison and named",
        any(grepl("m6pe", result$problems, fixed = TRUE)) &&
          file.exists(file.path(dirs$tables, "tab_models_specifications.tex")))
 
-# (e) A set by state becomes maps, a state below the minimum cell stays grey. The
-# set is made here from the main set's baseline, as observed_states would be.
+# (e) A set by state becomes maps; a state with 5 experts has its value (Max,
+# 2026-11-24), and a state without an expert (Saarland, left out of the set) is
+# grey, which the note says. The set is made here from the main set's baseline,
+# as observed_states would be.
 states_dir <- copy_runs("states", "m4pe")
 results_file <- file.path(states_dir, "district_heating_grouped", "m4pe",
                           "results.rds")
@@ -272,7 +304,7 @@ state_set <- results$ames[[MAIN_AMES]]
 all_baseline <- state_set$baseline %>%
   filter(profile == ALL_EXPERTS)
 state_rows <- list()
-for (state in names(STATE_LABELS)) {
+for (state in setdiff(names(STATE_LABELS), "Saarland")) {
   state_rows[[state]] <- all_baseline %>%
     mutate(profile = state,
            n_experts = if_else(state == "Bremen", 5, 50),
@@ -296,10 +328,14 @@ result <- section_maps(collected, "district_heating_grouped", "m4pe", "main", di
 bremen <- collected$baselines %>%
   filter(run == "district_heating_grouped", set == "observed_states",
          profile == "Bremen")
-report("a set by state: a map per outcome, a state below the minimum cell is grey",
+report(paste0("a set by state: a map per outcome, a state with 5 experts shown, ",
+              "one without experts grey"),
        nrow(result$exhibits) == length(results$outcomes) &&
          all(file.exists(file.path(states_dir, result$exhibits$file))) &&
-         all(bremen$status == "too few") && all(is.na(bremen$probability)))
+         nrow(bremen) > 0 && all(bremen$status == "shown") &&
+         all(!is.na(bremen$probability)) && all(bremen$n_experts == 5) &&
+         all(grepl("no expert of the sample in the state", result$exhibits$note,
+                   fixed = TRUE)))
 
 # 6. Two numbers against a second computation ----------------------------------
 collected <- collect_results(base_dir, "m4pe")

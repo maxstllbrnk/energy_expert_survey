@@ -8,7 +8,9 @@
 #          figures/fig_price_distribution_<group>.pdf,
 #          fig_price_expectations_<group>.pdf;
 #          maps/map_price_state_gas_all.pdf, map_price_state_hpelec_all.pdf
-# Checks : unknown answers (label_of()); the minimum cell
+# Checks : unknown answers (label_of()). No minimum cell: every bin, bar, share,
+#          test and state is shown, however few answers are behind it (Max,
+#          2026-11-24)
 ################################################################################
 
 # The p-value of the G-test comes from this many simulated tables, because some
@@ -82,8 +84,7 @@ section_prices_beliefs <- function(experts, dirs) {
       "appendix",
       note = paste(
         "Q15: reported prices, cleaned as in the table of the prices. Bins of",
-        PRICE_BINWIDTH, "cent. A bin of fewer than", MIN_N, "answers is not drawn;",
-        "the mean and the median are over all answers."
+        PRICE_BINWIDTH, "cent. The mean and the median are over all answers."
       )
     ))
   }
@@ -129,8 +130,7 @@ section_prices_beliefs <- function(experts, dirs) {
         block, "price_expectations", group, "figure",
         file.path("figures", file_name), "Expected changes of the energy prices",
         if_else(group == ALL_EXPERTS, "main", "appendix"),
-        note = paste(expectation_notes, "A bar of fewer than", MIN_N,
-                     "answers is left out.")
+        note = expectation_notes
       ))
     }
 
@@ -139,15 +139,17 @@ section_prices_beliefs <- function(experts, dirs) {
     for (f in seq_along(FUEL_LABELS)) {
       n_answered[f] <- sum(group_answers$bar == FUEL_LABELS[f])
     }
-    if (max(n_answered) < MIN_N) {
+    # Nobody of this version answered Q17: no table
+    if (max(n_answered) == 0) {
       next
     }
     cells <- tibble(fuel = latex_text(unname(FUEL_LABELS)),
-                    n = if_else(n_answered >= MIN_N, fmt_int(n_answered), "--"))
+                    n = fmt_int(n_answered))
     for (answer_label in EXPECTATION_LABELS) {
+      # A fuel without answers has no shares
       shares <- rep("--", length(FUEL_LABELS))
       for (f in seq_along(FUEL_LABELS)) {
-        if (n_answered[f] >= MIN_N) {
+        if (n_answered[f] > 0) {
           in_bar <- group_answers$segment[group_answers$bar == FUEL_LABELS[f]]
           shares[f] <- fmt_pct(mean(in_bar == answer_label))
         }
@@ -157,7 +159,7 @@ section_prices_beliefs <- function(experts, dirs) {
     file_name <- paste0("tab_price_expectations_", group_slug(group), ".tex")
     table_custom(
       cells, file.path(dirs$tables, file_name),
-      notes = latex_text(paste(expectation_notes, cell_note())),
+      notes = latex_text(paste(expectation_notes, "-- means no answers.")),
       col_names = c("Energy carrier", "N", multiline_header(EXPECTATION_LABELS))
     )
     exhibits <- bind_rows(exhibits, exhibit_row(
@@ -169,8 +171,9 @@ section_prices_beliefs <- function(experts, dirs) {
 
   # 4. Do the groups differ in Q17? --------------------------------------------
   # G-test: do the three groups give the five answers in the same shares? It treats
-  # the answers as unordered. A fuel for which a group has fewer than MIN_N answers
-  # has no test: the comparison would describe too few experts.
+  # the answers as unordered. A fuel for which a group has no answers has no test,
+  # as it would not compare the three groups. Every other fuel is tested, however
+  # few answers a group has (Max, 2026-11-24; until then a group needed MIN_N).
   tested_answers <- expectation_answers %>%
     filter(!is.na(expert_group))
   test_rows <- tibble()
@@ -183,7 +186,7 @@ section_prices_beliefs <- function(experts, dirs) {
     # and groups nobody gave or is in
     counts <- table(droplevels(fuel_answers$expert_group),
                     droplevels(fuel_answers$segment))
-    if (nrow(counts) < length(EXPERT_GROUPS) || min(rowSums(counts)) < MIN_N) {
+    if (nrow(counts) < length(EXPERT_GROUPS)) {
       test_rows <- bind_rows(test_rows, tibble(fuel = fuel_name))
       next
     }
@@ -227,7 +230,7 @@ section_prices_beliefs <- function(experts, dirs) {
         fmt_int(N_SIMULATED_TABLES), "simulated tables with the same totals of",
         "rows and columns. Holm: corrected across the energy carriers. Cramér's V:",
         "strength of the association between group and answer, from 0 (none) to 1.",
-        "-- means fewer than", MIN_N, "answers in a group."
+        "-- means a group without answers for the energy carrier."
       )),
       col_names = c("Energy carrier", "N", "G", "df", "Cramér's V", "p", "p (Holm)")
     )
@@ -263,6 +266,7 @@ section_prices_beliefs <- function(experts, dirs) {
       next
     }
     state_values <- state_means(experts, experts[[column]], digits = 1)
+    # No state with an answer: no map
     if (all(is.na(state_values$value))) {
       next
     }
@@ -277,8 +281,8 @@ section_prices_beliefs <- function(experts, dirs) {
       paste0("Mean reported price by state: ", str_to_lower(FUEL_LABELS[[fuel]])),
       "appendix",
       note = paste0("Q15, mean of the reported prices in cent per kWh by the ",
-                    "state of the firm. A state with fewer than ", MIN_N,
-                    " answers is gray, without a number.")
+                    "state of the firm. A state without answers is gray, without a ",
+                    "number.")
     ))
   }
   exhibits

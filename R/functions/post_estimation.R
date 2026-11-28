@@ -257,7 +257,7 @@ post_estimation <- function(model, est_dir, label = "", n_draws_kr = N_DRAWS_KR,
     date = Sys.Date()
   )
   # How many experts stand behind each coefficient and each group's constants:
-  # counts, not answers, for the minimum cell of the output script
+  # counts, not answers (the output script hid rare ones until 2026-11-24)
   support <- count_term_support(model, results)
   results$term_support <- support$terms
   results$constant_support <- support$constants
@@ -269,13 +269,13 @@ post_estimation <- function(model, est_dir, label = "", n_draws_kr = N_DRAWS_KR,
   results
 }
 
-#' How many experts stand behind each coefficient and each group's constants. The
-#' output script hides a coefficient, and every effect of its term, if fewer than
-#' MIN_N experts have the term in the rows of its technology, or fewer than MIN_N
-#' of them recommended that technology (Claude's proposal, agreed by Max,
-#' 2026-11-16): such a coefficient describes the choices of a few experts. A term
-#' with one coefficient for all technologies counts the experts who chose an
-#' alternative in whose row it is not 0.
+#' How many experts stand behind each coefficient and each group's constants.
+#' From 2026-11-16 to 2026-11-23 the output script hid a coefficient, and every
+#' effect of its term, if fewer than MIN_N experts had the term in the rows of its
+#' technology, or fewer than MIN_N of them recommended that technology; since
+#' 2026-11-24 it shows every coefficient (Max), and the counts stay in
+#' results.rds. A term with one coefficient for all technologies counts the
+#' experts who chose an alternative in whose row it is not 0.
 #'
 #' @param model   fitted model (fit_mixed_logit()), with its data
 #' @param results the results of the model
@@ -581,18 +581,14 @@ write_results_excel <- function(results) {
                                           auto_colwidth = TRUE)
   }
 
-  # A cell below the minimum (docs/data_contract.md) stays blank. A single one
-  # takes the next smallest with it, as the total of the overview would give it
-  # away.
+  # Every count, however small: the workbook stays on the secure drive (Max,
+  # 2026-11-12), and the minimum cell does not apply to it (Max, 2026-11-24).
+  # Until then a count below MIN_N was blank, with the next smallest.
   n_choices <- as.integer(results$choice_counts[outcomes])
-  is_blank <- n_choices < MIN_N
-  if (sum(is_blank) == 1) {
-    is_blank[order(n_choices)[2]] <- TRUE
-  }
   choice_counts <- tibble(
     outcome = outcome_labels[outcomes],
-    choices = if_else(is_blank, NA_integer_, n_choices),
-    "share (%)" = if_else(is_blank, NA_real_, 100 * n_choices / sum(n_choices))
+    choices = n_choices,
+    "share (%)" = 100 * n_choices / sum(n_choices)
   )
   sheets$choice_counts <- readable_sheet(choice_counts, 1)
 

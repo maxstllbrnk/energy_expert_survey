@@ -291,7 +291,7 @@ COLOUR_BAR <- "#2a78d6"         # every single-colour bar and histogram
 COLOUR_BAR_LIGHT <- "#b7d3f6"   # the de-emphasised bars next to it
 COLOUR_INK <- "#52514e"         # text and lines in a figure
 COLOUR_GRID <- "#e1e0d9"
-COLOUR_NOT_SHOWN <- "#f2f1ee"   # a region without enough answers on a map
+COLOUR_NOT_SHOWN <- "#f2f1ee"   # a region without answers on a map
 
 TECHNOLOGY_COLOURS <- c(
   "Heat pump" = "#2a78d6",

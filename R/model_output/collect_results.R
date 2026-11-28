@@ -1,31 +1,21 @@
 ################################################################################
-# collect_results.R — every estimation run in long tables, with their labels
-#                     and the minimum cell applied, for the output script
+# collect_results.R — every estimation run in long tables, with their labels,
+#                     for the output script
 # Inputs : <output_dir>/<run>/run_info.rds, <run>/<model>/results.rds,
 #          <run>/model_comparison/model_comparison.rds and .xlsx
 # Outputs: none; the tables of the sections
-# Checks : every term, effect, set, model and outcome has a label; the minimum
-#          cell, before anything is computed from the cells
+# Checks : every term, effect, set, model and outcome has a label
 ################################################################################
 
 #' Reads every run of the estimation scripts, one results.rds at a time (each
 #' holds the Krinsky-Robb draws of its main set, about 70 MB in a full run), and
 #' keeps the tables the exhibits need.
 #'
-#' The minimum cell (project profile) is applied here, once: a cell that may not
-#' be shown keeps its status and loses its numbers, so that no exhibit can show
-#' it or compute anything from it.
-#'   effects, baselines  over observed experts or answers: fewer than MIN_N
-#'                       experts behind the cell. At a reference expert, an
-#'                       effect rests on the whole sample (Max, 2026-11-16).
-#'   coefficients        fewer than MIN_N experts with the term in the rows of
-#'                       its technology, or fewer than MIN_N of them who
-#'                       recommended it (term_support of results.rds); then
-#'                       every effect that moves the term is hidden too
-#'                       (moved_terms of the set) (Claude's proposal, agreed by
-#'                       Max, 2026-11-16)
-#'   own constants       the same for the experts of the group
-#'   SDs, correlations   hidden with the constants of a technology they involve
+#' The exhibits of the models apply no minimum cell: every coefficient, constant,
+#' effect and probability is shown, however few experts are behind it (Max,
+#' 2026-11-24; until then a cell below MIN_N experts was hidden). A cell's status
+#' is "shown", or "not applicable" for an effect that leaves out every unit.
+#' check_results.R keeps the minimum cell, as its file leaves the secure drive.
 #'
 #' @param output_dir OUTPUT_DIR
 #' @param main_model the model whose main set keeps its Krinsky-Robb draws, for
@@ -107,11 +97,6 @@ collect_results <- function(output_dir, main_model) {
                          outcomes = character(0))
   group_terms <- c("(Intercept)", unname(GROUP_COLUMNS))
   for (run_name in runs$run) {
-    # The models of the run saved before the experts behind each coefficient were
-    # counted (2026-11-16), and the effects hidden for a rare term, each named
-    # once on the page "Not shown"
-    without_support <- character(0)
-    rare_rows <- tibble()
     for (model_folder in list.dirs(file.path(output_dir, run_name),
                                    recursive = FALSE)) {
       results_file <- file.path(model_folder, "results.rds")
@@ -156,7 +141,7 @@ collect_results <- function(output_dir, main_model) {
         position = match(r$outcomes, names(OUTCOME_LABELS))
       ))
 
-      # (b) The coefficients, and the experts behind each (post_estimation())
+      # (b) The coefficients
       model_terms <- coefficient_parts(r)$terms %>%
         left_join(r$coefficient_table, by = "parameter",
                   relationship = "one-to-one")
@@ -164,32 +149,10 @@ collect_results <- function(output_dir, main_model) {
         missing_labels$terms,
         setdiff(model_terms$column, c(group_terms, TERM_LABELS$term))
       )
-      if (is.null(r$term_support)) {
-        without_support <- c(without_support, model_name)
-        model_terms$experts_with_term <- NA_real_
-        model_terms$experts_choosing <- NA_real_
-      } else {
-        model_terms <- model_terms %>%
-          left_join(r$term_support %>%
-                      select(parameter, experts_with_term, experts_choosing),
-                    by = "parameter", relationship = "one-to-one")
-      }
-      # Without the counts, a coefficient counts as resting on few experts: the
-      # rule fails closed, it hides rather than shows (2026-11-16)
-      model_terms <- model_terms %>%
-        mutate(status = if_else(experts_with_term < MIN_N |
-                                  experts_choosing < MIN_N, "too few", "shown",
-                                missing = "too few"))
-      # The columns of make_regressors() with a coefficient that is hidden
-      masked_columns <- unique(model_terms$column[model_terms$status == "too few"])
       coefficients <- bind_rows(coefficients, model_terms %>%
-        mutate(run = run_name, model = model_name,
-               estimate = if_else(status == "shown", estimate, NA_real_),
-               se = if_else(status == "shown", se, NA_real_),
-               z = if_else(status == "shown", z, NA_real_),
-               p = if_else(status == "shown", p, NA_real_)) %>%
+        mutate(run = run_name, model = model_name, status = "shown") %>%
         select(run, model, parameter, column, technology, estimate, se, z, p,
-               experts_with_term, experts_choosing, status))
+               status))
 
       # (c) Each group's own constant: the constant plus the group's shift, or the
       # group's constant in a model with constants by group (the seminar's
@@ -223,28 +186,10 @@ collect_results <- function(output_dir, main_model) {
           estimate <- sum(r$coefficients[parameters])
           # The variance of a sum: the sum of the elements of its covariance
           se <- sqrt(sum(r$vcov[parameters, parameters]))
-          # Shown only with a count of MIN_N experts and more behind it: without
-          # the counts it fails closed, as the coefficients do
-          status <- "too few"
-          if (!is.null(r$constant_support)) {
-            # The row of this group and technology; base R subsetting, as the
-            # loop's names are also the table's column names
-            support <- r$constant_support[
-              r$constant_support$group == group &
-                r$constant_support$technology == technology, ]
-            if (nrow(support) == 1 && support$experts >= MIN_N &&
-                support$experts_choosing >= MIN_N) {
-              status <- "shown"
-            }
-          }
           own_constants <- bind_rows(own_constants, tibble(
             run = run_name, model = model_name, group = group,
-            technology = technology,
-            estimate = if_else(status == "shown", estimate, NA_real_),
-            se = if_else(status == "shown", se, NA_real_),
-            p = if_else(status == "shown", 2 * pnorm(-abs(estimate / se)),
-                        NA_real_),
-            status = status
+            technology = technology, estimate = estimate, se = se,
+            p = 2 * pnorm(-abs(estimate / se)), status = "shown"
           ))
         }
       }
@@ -273,36 +218,10 @@ collect_results <- function(output_dir, main_model) {
           }
         }
       }
-      # Hidden with the constants of a technology they involve: of the group, or
-      # for all experts the constant's own support
-      hidden_constants <- character(0)
-      for (k in seq_len(nrow(constant_rows))) {
-        involved <- c(constant_rows$technology_1[k], constant_rows$technology_2[k])
-        involved <- involved[!is.na(involved)]
-        if (constant_rows$constants_of[k] == ALL_EXPERTS) {
-          hidden <- model_terms %>%
-            filter(column == "(Intercept)", technology %in% involved,
-                   status == "too few")
-        } else {
-          hidden <- own_constants %>%
-            filter(run == run_name, model == model_name,
-                   group == constant_rows$constants_of[k],
-                   technology %in% involved, status == "too few")
-        }
-        if (nrow(hidden) > 0) {
-          hidden_constants <- c(hidden_constants, constant_rows$parameter[k])
-        }
-      }
       constants <- bind_rows(constants, constant_rows %>%
         left_join(r$constant_table %>% select(-type), by = "parameter",
                   relationship = "one-to-one") %>%
-        mutate(run = run_name, model = model_name,
-               status = if_else(parameter %in% hidden_constants, "too few",
-                                "shown"),
-               estimate = if_else(status == "shown", estimate, NA_real_),
-               se = if_else(status == "shown", se, NA_real_),
-               ci_low_kr = if_else(status == "shown", ci_low_kr, NA_real_),
-               ci_high_kr = if_else(status == "shown", ci_high_kr, NA_real_)) %>%
+        mutate(run = run_name, model = model_name, status = "shown") %>%
         select(run, model, parameter, type, constants_of, technology_1,
                technology_2, estimate, se, ci_low_kr, ci_high_kr, status))
 
@@ -361,83 +280,31 @@ collect_results <- function(output_dir, main_model) {
           ))
         }
 
-        # The effects that move a term whose coefficient is hidden. Without the
-        # counts (said once per run, below) or without the moved terms (sets saved
-        # before 2026-11-16), every effect of the set is hidden: the rule fails
-        # closed, as which effects rest on few experts is not known.
-        rare_effects <- character(0)
-        if (is.null(r$term_support)) {
-          rare_effects <- effect_names
-        } else if (!is.null(ames$moved_terms)) {
-          for (effect in names(ames$moved_terms)) {
-            if (any(ames$moved_terms[[effect]] %in% masked_columns)) {
-              rare_effects <- c(rare_effects, effect)
-            }
-          }
-        } else if (length(masked_columns) > 0) {
-          rare_effects <- effect_names
-          problems <- bind_rows(problems, tibble(run = run_name, what = paste0(
-            model_name, ", ", set_name, ": every effect hidden, as the terms each ",
-            "moves are not saved and some terms rest on fewer than ", MIN_N,
-            " experts. Run the estimation script again: compute_ames() adds them ",
-            "without computing again."
-          )))
-        }
-        if (length(rare_effects) > 0 && !is.null(r$term_support) &&
-            !is.null(ames$moved_terms)) {
-          rare_rows <- bind_rows(rare_rows, tibble(
-            model = model_name,
-            columns = paste(masked_columns, collapse = ", "),
-            effects = paste(intersect(effect_names, rare_effects), collapse = ", ")
-          ))
-        }
-
         set_table <- ames$table
         set_baseline <- ames$baseline
-        # Effects saved before 12 November 2026 have no counts: over observed
-        # units, nothing of them can be shown
+        # Effects saved before 12 November 2026 have no counts of experts: their
+        # n_experts stays blank. An effect without a number (one that leaves out
+        # every unit, in a set saved without the counts) does not apply: blank.
         if (!"n_experts" %in% names(set_table)) {
           set_table$n_units <- NA_integer_
           set_table$n_experts <- NA_integer_
           set_baseline$n_units <- NA_integer_
           set_baseline$n_experts <- NA_integer_
         }
-        has_population <- !is.null(ames$population)
         effects <- bind_rows(effects, set_table %>%
           mutate(run = run_name, model = model_name, set = set_name,
-                 status = case_when(
-                   n_units %in% 0 ~ "not applicable",
-                   has_population & is.na(n_experts) ~ "too few",
-                   n_experts < MIN_N ~ "too few",
-                   effect %in% rare_effects ~ "too few",
-                   TRUE ~ "shown"
-                 ),
-                 ame = if_else(status == "shown", ame, NA_real_),
-                 se = if_else(status == "shown", se, NA_real_),
-                 p = if_else(status == "shown", p, NA_real_),
-                 ci_low_kr = if_else(status == "shown", ci_low_kr, NA_real_),
-                 ci_high_kr = if_else(status == "shown", ci_high_kr, NA_real_),
-                 n_experts = if_else(status == "shown", as.numeric(n_experts),
-                                     NA_real_)) %>%
+                 status = if_else(n_units %in% 0 | is.na(ame), "not applicable",
+                                  "shown"),
+                 n_experts = as.numeric(n_experts)) %>%
           select(run, model, set, profile, effect, outcome, ame, se, p, ci_low_kr,
                  ci_high_kr, n_experts, status))
         baselines <- bind_rows(baselines, set_baseline %>%
           mutate(run = run_name, model = model_name, set = set_name,
-                 status = case_when(
-                   has_population & is.na(n_experts) ~ "too few",
-                   n_experts < MIN_N ~ "too few",
-                   TRUE ~ "shown"
-                 ),
-                 probability = if_else(status == "shown", probability, NA_real_),
-                 se = if_else(status == "shown", se, NA_real_),
-                 ci_low_kr = if_else(status == "shown", ci_low_kr, NA_real_),
-                 ci_high_kr = if_else(status == "shown", ci_high_kr, NA_real_),
-                 n_experts = if_else(status == "shown", as.numeric(n_experts),
-                                     NA_real_)) %>%
+                 status = "shown", n_experts = as.numeric(n_experts)) %>%
           select(run, model, set, profile, outcome, probability, se, ci_low_kr,
                  ci_high_kr, n_experts, status))
         # The draws of the main model's main set, for differences and sums that
-        # the sections compute only from cells that are shown
+        # the sections compute from its cells
         if (model_name == main_model && set_name == MAIN_AMES &&
             !is.null(ames$draws)) {
           draws[[paste(run_name, model_name, sep = "|")]] <- ames$draws
@@ -445,30 +312,6 @@ collect_results <- function(output_dir, main_model) {
       }
       # Only the tables are kept: the next results.rds can take its memory
       rm(r)
-    }
-    if (length(without_support) > 0) {
-      problems <- bind_rows(problems, tibble(run = run_name, what = paste0(
-        "The experts behind each coefficient are not saved for ",
-        paste(without_support, collapse = ", "), ", so their coefficients, ",
-        "constants and effects are hidden. Run the estimation script again: ",
-        "post_estimation() adds the counts without estimating again."
-      )))
-    }
-    # One line per group of effects hidden for the same rare terms, with the
-    # models where that happens
-    if (nrow(rare_rows) > 0) {
-      rare_summary <- rare_rows %>%
-        distinct(model, columns, effects) %>%
-        group_by(columns, effects) %>%
-        summarise(models = paste(model, collapse = ", ")) %>%
-        ungroup()
-      for (k in seq_len(nrow(rare_summary))) {
-        problems <- bind_rows(problems, tibble(run = run_name, what = paste0(
-          "Hidden in ", rare_summary$models[k], ", in every set that has them: ",
-          rare_summary$effects[k], ", as they move a term that rests on fewer ",
-          "than ", MIN_N, " experts (", rare_summary$columns[k], ")"
-        )))
-      }
     }
   }
 

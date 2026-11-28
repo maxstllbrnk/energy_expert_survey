@@ -11,7 +11,7 @@
 #          fig_households_<model>_<block>, fig_definitions_<model>_<outcome>,
 #          tab_group_differences_<model>_<group>_vs_<group>
 # Checks : only cells that collect_results() shows; a difference between groups
-#          only where both cells are shown
+#          only where the change applies to both
 ################################################################################
 
 #' The exhibits of one model of one run
@@ -53,7 +53,6 @@ section_models <- function(collected, run_name, model_name, full, placement,
   model_note <- paste0(model_words, ": ", model_row$label,
                        "; a mixed logit with the ", str_to_lower(reference_label),
                        " as reference outcome, standard errors clustered by expert.")
-  cell_note <- paste0("--: rests on fewer than ", MIN_N, " experts.")
   set_rows <- collected$sets %>%
     filter(run == run_name, model == model_name)
   exhibits <- tibble()
@@ -126,8 +125,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
     model_row$n_parameters, " parameters, log-likelihood ",
     signed_text(model_row$log_likelihood, 1), ", McFadden R² ",
     formatC(model_row$mcfadden_r2, format = "f", digits = 3), "; ",
-    fmt_int(model_row$n_draws_model), " Halton draws per expert. ", model_note,
-    " ", cell_note
+    fmt_int(model_row$n_draws_model), " Halton draws per expert. ", model_note
   )
   file_name <- paste0("tab_coefficients_", model_name, ".tex")
   if (table_estimates(cells, file.path(dirs$tables, file_name), notes,
@@ -170,7 +168,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
     "Sample: ", run_row$sample_label, ". Standard deviations of the random ",
     "constants, and the correlations between the constants of the row and of ",
     "the column, with Krinsky-Robb standard errors in parentheses (",
-    fmt_int(model_row$n_draws_kr), " draws). ", model_note, " ", cell_note
+    fmt_int(model_row$n_draws_kr), " draws). ", model_note
   )
   file_name <- paste0("tab_constants_", model_name, ".tex")
   if (table_estimates(cells, file.path(dirs$tables, file_name), notes,
@@ -210,24 +208,25 @@ section_models <- function(collected, run_name, model_name, full, placement,
       mutate(column = outcome_label)
     cells <- effect_cells(profile_effects, profile_baselines)
     cells$column <- factor(cells$column, levels = outcome_levels)
-    # The experts behind each row: the same for every outcome of an effect
+    # The experts behind each row: the same for every outcome of an effect; blank
+    # for a set saved without the counts
     experts <- bind_rows(
       profile_baselines %>% transmute(row_key = "baseline", n_experts, status),
       profile_effects %>% transmute(row_key = effect, n_experts, status)
     ) %>%
       filter(status != "not applicable") %>%
       group_by(row_key) %>%
-      summarise(n_experts = first(n_experts), status = first(status)) %>%
+      summarise(n_experts = first(n_experts)) %>%
       ungroup() %>%
-      mutate(value = if_else(status == "shown", fmt_int(n_experts), "--"))
+      mutate(value = if_else(is.na(n_experts), "", fmt_int(n_experts)))
     association <- association_note(
       profile_effects$block[profile_effects$status != "not applicable"]
     )
     notes <- paste0("Sample: ", run_row$sample_label, " (", profile_name, "). ",
                     set_label, ". ", set_note(main_set), association,
                     " The last column gives ",
-                    "the experts each effect averages over. ", model_note, " ",
-                    cell_note, " Blank: the change does not apply to them.")
+                    "the experts each effect averages over. ", model_note,
+                    " Blank: the change does not apply to them.")
     file_name <- paste0("tab_effects_", model_name, "_",
                         slug_of(profile_name), ".tex")
     if (table_estimates(cells, file.path(dirs$tables, file_name), notes,
@@ -256,8 +255,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
       notes <- paste0("Sample: ", run_row$sample_label, ". ", set_label, ", ",
                       "on the probability of ",
                       outcome_phrase(model_outcomes$outcome_label[k]), ". ",
-                      set_note(main_set), association, " ", model_note, " ",
-                      cell_note,
+                      set_note(main_set), association, " ", model_note,
                       " Blank: the change does not apply to them.")
       file_name <- paste0("tab_effects_", model_name, "_",
                           slug_of(model_outcomes$outcome_label[k]), ".tex")
@@ -336,7 +334,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
     association <- association_note(cells$panel[cells$status != "not applicable"])
     notes <- paste0("Sample: ", run_row$sample_label, " (", core_profiles, "). ",
                     answer_label, ". ", set_note(answer_set[k, ]), association, " ",
-                    model_note, " ", cell_note)
+                    model_note)
     file_name <- paste0("tab_effects_", model_name, "_", answer_set$set[k], "_",
                         slug_of(core_profiles), ".tex")
     if (table_estimates(cells, file.path(dirs$tables, file_name), notes)) {
@@ -460,7 +458,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
                     "probability of each recommendation in percent, over the ",
                     "observed experts of each group, with Krinsky-Robb standard ",
                     "errors in parentheses. ", households_text(household_sets),
-                    " ", model_note, " ", cell_note)
+                    " ", model_note)
     file_name <- paste0("tab_baseline_", model_name, ".tex")
     if (table_estimates(cells, file.path(dirs$tables, file_name), notes,
                         stars = FALSE)) {
@@ -522,7 +520,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
   # 8. Robustness: the differences between the groups --------------------------
   # From the Krinsky-Robb draws of the main set: both groups' effects are
   # averaged at the same draws, so the spread of their difference over the draws
-  # is its standard error. Only where both cells are shown.
+  # is its standard error. Only where the change applies to both groups.
   group_draws <- collected$draws[[paste(run_name, model_name, sep = "|")]]
   pairs <- list(c("HVAC installers", "Energy advisers"),
                 c("Chimney sweeps", "Energy advisers"),
@@ -552,8 +550,6 @@ section_models <- function(collected, run_name, model_name, full, placement,
         status <- "shown"
         if ("not applicable" %in% c(first_cell$status, second_cell$status)) {
           status <- "not applicable"
-        } else if ("too few" %in% c(first_cell$status, second_cell$status)) {
-          status <- "too few"
         }
         estimate <- NA_real_
         se <- NA_real_
@@ -580,9 +576,8 @@ section_models <- function(collected, run_name, model_name, full, placement,
   # (b) Holm's correction over the pairs of each effect and outcome (Claude's
   # proposal, agreed by Max, 2026-11-23), so that a star holds at its level for
   # the three comparisons of a cell together. A pair counts where the change
-  # applies to both groups, also if the minimum cell hides it, as the comparison
-  # is made all the same. p.adjust(): the p-values after the correction, n of
-  # them in the family; a hidden pair has no p-value and counts as the largest.
+  # applies to both groups. p.adjust(): the p-values after the correction, n of
+  # them in the family.
   if (nrow(differences) > 0) {
     differences <- differences %>%
       group_by(effect, column) %>%
@@ -617,9 +612,7 @@ section_models <- function(collected, run_name, model_name, full, placement,
                     "two move together. The stars are after Holm's correction ",
                     "over the three pairs of groups, for each effect and ",
                     "outcome.", association, " ", model_note,
-                    " --: one of the two rests ",
-                    "on fewer than ", MIN_N, " experts. Blank: the change does ",
-                    "not apply to one of the groups.")
+                    " Blank: the change does not apply to one of the groups.")
     file_name <- paste0("tab_group_differences_", model_name, "_",
                         slug_of(pair[1]), "_vs_", slug_of(pair[2]), ".tex")
     if (table_estimates(cells, file.path(dirs$tables, file_name), notes)) {

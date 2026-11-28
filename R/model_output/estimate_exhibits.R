@@ -2,16 +2,14 @@
 # estimate_exhibits.R — what the exhibits of the models share: tables of
 #                       estimates with their standard errors below, figures of
 #                       estimates with their intervals, and the text of notes
-# Inputs : the cells of collect_results(), already labelled, with the minimum
-#          cell applied
+# Inputs : the cells of collect_results(), already labelled
 # Outputs: none; the sections write the files
 # Checks : a cell's status decides what it shows
 ################################################################################
 # Every cell has a status, set once in collect_results():
 #   "shown"           its numbers are shown
-#   "too few"         it rests on fewer than MIN_N experts: "--", no numbers
 #   "not applicable"  the effect leaves out every unit there: blank
-# so that no table or figure can show a cell that the minimum cell hides.
+# The exhibits apply no minimum cell (Max, 2026-11-24).
 
 # 1. Tables of estimates -------------------------------------------------------
 
@@ -75,7 +73,7 @@ table_estimates <- function(cells, file, notes, digits = 1, stars = TRUE,
   }
 
   # (a) The text of every cell: the estimate with its stars, and its standard
-  # error, or "--" and blank
+  # error; blank where the effect does not apply
   estimate_lines <- matrix("", length(row_keys), length(column_keys))
   se_lines <- matrix("", length(row_keys), length(column_keys))
   for (i in seq_len(nrow(cells))) {
@@ -84,9 +82,7 @@ table_estimates <- function(cells, file, notes, digits = 1, stars = TRUE,
     if (is.na(r) || is.na(k)) {
       next
     }
-    if (cells$status[i] == "too few") {
-      estimate_lines[r, k] <- "--"
-    } else if (cells$status[i] == "shown") {
+    if (cells$status[i] == "shown") {
       estimate_lines[r, k] <- fmt_num(cells$estimate[i], digits)
       if (stars) {
         estimate_lines[r, k] <- paste0(estimate_lines[r, k], star_text(cells$p[i]))

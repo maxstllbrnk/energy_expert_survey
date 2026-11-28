@@ -8,10 +8,11 @@
 # Checks : none; step 06 checks the data, tests/selftest.R the N of the overview
 ################################################################################
 # A row says what a rule did: how many answers it saw, changed, set to missing.
-# Aggregates only (docs/data_contract.md): a count of what a rule did may be
-# small, every other statistic rests on at least MIN_N answers, and no minimum
-# or maximum of individual values appears. So the limits of the trimmed tails are
-# not shown: with few answers they are the most extreme answers themselves.
+# Aggregates only (docs/data_contract.md), and no minimum or maximum of individual
+# values appears. So the limits of the trimmed tails are not shown: with few
+# answers they are the most extreme answers themselves. No minimum cell: every
+# count and mean is shown, however few answers are behind it (Max, 2026-11-24;
+# until then a statistic rested on at least MIN_N answers).
 
 # 0. Helpers -------------------------------------------------------------------
 
@@ -22,9 +23,9 @@ report_samples <- list(
   "Completed, with an expert group" = in_reference
 )
 
-#' The mean of the answers, NA below the minimum cell
-mean_min_cell <- function(values) {
-  if (sum(!is.na(values)) < MIN_N) {
+#' The mean of the answers, however few; NA without any (mean() would give NaN)
+mean_of_answers <- function(values) {
+  if (all(is.na(values))) {
     return(NA_real_)
   }
   mean(values, na.rm = TRUE)
@@ -198,20 +199,13 @@ for (group_name in EXPERT_GROUPS) {
     is_q2_answered & n_ticks > 1 & assigned_group == group_name
   ))
 }
-# Who ticked what, and where the rule puts them. A rare combination could point
-# to one firm: those below the minimum cell are pooled within their group.
-rare_combination <- paste0("Combinations of fewer than ", MIN_N, " persons")
+# Who ticked what, and where the rule puts them: every combination, however few
+# ticked it (Max, 2026-11-24; until then those of fewer than MIN_N persons were
+# pooled within their group)
 category_combinations <- tibble(tick_pattern, assigned_group,
                                 is_complete = experts$is_complete) %>%
   filter(is_q2_answered) %>%
-  group_by(tick_pattern, assigned_group) %>%
-  mutate(n_same = n()) %>%
-  ungroup() %>%
-  mutate(category = case_when(
-    n_same < MIN_N ~ rare_combination,
-    tick_pattern == "" ~ "None",
-    TRUE ~ tick_pattern
-  )) %>%
+  mutate(category = if_else(tick_pattern == "", "None", tick_pattern)) %>%
   group_by(category, assigned_group) %>%
   summarise(persons = n(), completed = sum(is_complete)) %>%
   ungroup() %>%
@@ -265,7 +259,7 @@ for (fuel_name in PRICE_FUELS) {
       median = reference$median,
       lower = reference$lower,
       upper = reference$upper,
-      mean_usable = mean_min_cell(price[in_sample]),
+      mean_usable = mean_of_answers(price[in_sample]),
       rule = price_rule
     ))
   }
@@ -288,7 +282,7 @@ for (fuel_name in PRICE_FUELS) {
         sum(answer[in_sample] == answer_level, na.rm = TRUE)
     }
     expectation_row$expects_rise <- sum(rise[in_sample] == 1, na.rm = TRUE)
-    expectation_row$share_rise <- mean_min_cell(rise[in_sample])
+    expectation_row$share_rise <- mean_of_answers(rise[in_sample])
     expectation_row$rule <- paste0(
       "pexp_", fuel_name, "_rise is 1 if the answer is \"",
       paste(PEXP_RISE, collapse = "\" or \""),
@@ -384,7 +378,7 @@ for (question in names(share_questions)) {
       used = n_used,
       set_to_missing = n_answered - n_used,
       blank_set_to_0 = sum(!is.na(filled)) - n_used,
-      mean_share = mean_min_cell(filled),
+      mean_share = mean_of_answers(filled),
       rule = paste0("For a person who gave shares in the question (a total ",
                     "above 0) and none outside 0 to 100: the share, 0 where ",
                     "blank; NA for the others. Used as reported, also if the ",
@@ -410,7 +404,7 @@ for (staircase_name in preference_report$staircase) {
   for (level in 1:5) {
     preference_row[[paste0("levels_", level)]] <- sum(levels_answered == level)
   }
-  preference_row$mean_score <- mean_min_cell(score)
+  preference_row$mean_score <- mean_of_answers(score)
   preference_row$note <- paste0(
     "The score is the midpoint of the cell in (0, 1). whole_branch: went as ",
     "deep as the branch allows. with_stray_answers: answers on a branch never ",
@@ -586,8 +580,7 @@ settings <- tribble(
   "trim_upper_percent", as.character(100 * TRIM_QUANTILES[2]),                "Answers above this quantile of the valid ones are trimmed, for the variables trimmed",
   "survey_year",        as.character(SURVEY_YEAR),                            "Age is this year minus the year of birth",
   "training_min_age",   as.character(TRAINING_MIN_AGE),                       "A training completed before this age is missing",
-  "hdd_year",           as.character(HDD_YEAR),                               "The year of the heating degree days",
-  "min_n",              as.character(MIN_N),                                  "The fewest answers behind a statistic"
+  "hdd_year",           as.character(HDD_YEAR),                               "The year of the heating degree days"
 )
 
 # 14. Variables: a data dictionary ---------------------------------------------

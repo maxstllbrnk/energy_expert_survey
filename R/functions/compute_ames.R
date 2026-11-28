@@ -229,9 +229,10 @@ compute_ames <- function(results, make_regressors, name, at, changes,
   has_design <- all(c("att_build_year", "att_current_heating", "att_heat_demand") %in%
                       names(unit_data))
   # The columns of make_regressors() that the coefficients of the model use.
-  # moved_terms: the columns each change moves for at least one unit, which the
-  # output script reads to hide the effects of terms that rest on few experts
-  # (2026-11-16).
+  # moved_terms: the columns each change moves for at least one unit
+  # (2026-11-16). The output script read them to hide the effects of terms that
+  # rest on few experts until 2026-11-24, when Max dropped that rule; they stay
+  # in the sets.
   term_columns <- setdiff(unique(terms$column), "(Intercept)")
   moved_terms <- list()
   for (effect in effects) {
@@ -664,15 +665,14 @@ compute_ames <- function(results, make_regressors, name, at, changes,
     mutate(n_left_out = n_experts_all - n_experts) %>%
     filter(n_left_out > 0, n_experts > 0)
   if (nrow(left_out) > 0) {
-    # A count below the minimum cell is not printed (project profile)
+    # Every count, however small (Max, 2026-11-24; until then a count below
+    # MIN_N printed as "fewer than 10")
     most_left_out <- left_out %>%
       group_by(effect) %>%
-      summarise(most = max(n_left_out)) %>%
-      mutate(shown = if_else(most < MIN_N, paste("fewer than", MIN_N),
-                             as.character(most)))
+      summarise(most = max(n_left_out))
     message("Model ", results$name, ": effects ", name, ": experts left out of an ",
             "effect, at most: ",
-            paste0(most_left_out$effect, " (", most_left_out$shown, ")",
+            paste0(most_left_out$effect, " (", most_left_out$most, ")",
                    collapse = ", "))
   }
 

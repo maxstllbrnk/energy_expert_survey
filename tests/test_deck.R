@@ -4,7 +4,7 @@
 # Inputs : experts.rds, vignettes.rds, frame.rds of a synthetic run
 # Outputs: in <SECURE_DIR>/output/test deck/ (removed first), a path with a space
 # Checks : every exhibit file exists and is in the list; the numbers of the tables
-#          add up and match a computation by hand; the minimum cell; no German;
+#          add up and match a computation by hand; small cells are shown; no German;
 #          the deck compiles without overfull boxes, also alone, and fails softly;
 #          a sub-sample writes only what applies
 ################################################################################
@@ -53,14 +53,12 @@ messages_of <- function(expression) {
 }
 
 # 1. Small functions ----------------------------------------------------------
+# A rate however few are behind it (Max, 2026-11-24); none without contacts
 stopifnot(
-  is.na(response_rate(9, 100)),
-  is.na(response_rate(10, 29)),
-  all.equal(response_rate(10, 30), 1 / 3),
-  is.na(shown_count(9)),
-  shown_count(10) == 10,
-  is.na(shown_count(10, 29)),
-  shown_count(10, 30) == 10
+  all.equal(response_rate(9, 100), 0.09),
+  all.equal(response_rate(1, 3), 1 / 3),
+  is.na(response_rate(0, 0)),
+  is.na(response_rate(5, NA))
 )
 
 codes <- question_code(QUESTIONNAIRE$label)
@@ -230,29 +228,28 @@ stopifnot(identical(
     fmt_pct(sum(is_hvac & experts$is_complete) / n_no_tonline))
 ))
 
-# The minimum cell of a state, in the group with the smallest cells, the chimney
-# sweeps: a count of answers goes with its rate, and the denominator without
-# t-online addresses with its own minimum
+# Nothing hidden (Max, 2026-11-24), in the group with the smallest cells, the
+# chimney sweeps: every count of a state is shown, and its rate wherever someone
+# was invited. Some states must have fewer than MIN_N completed, or this shows
+# nothing.
 sweeps <- experts %>%
   filter(expert_group == "Chimney sweeps")
 sweep_file <- file.path(tables_dir, "tab_response_state_table_chimney_sweeps.tex")
 sweep_counts <- count_by_state(frame %>% filter(expert_group == "Chimney sweeps"),
                                sweeps)
-n_hidden <- 0
 for (k in seq_len(nrow(sweep_counts))) {
   cells <- table_row(sweep_file, STATE_LABELS[[sweep_counts$state[k]]])
-  is_shown <- sweep_counts$invited[k] >= MIN_CONTACTS &
-    sweep_counts$completed[k] >= MIN_N
-  stopifnot(identical(cells[5] != "--", is_shown),
-            identical(cells[3] != "--", is_shown),
-            identical(cells[6] != "--",
-                      sweep_counts$invited_no_tonline[k] >= MIN_CONTACTS))
-  n_hidden <- n_hidden + as.integer(!is_shown)
+  stopifnot(cells[2] == fmt_int(sweep_counts$started[k]),
+            cells[3] == fmt_int(sweep_counts$completed[k]),
+            cells[6] == fmt_int(sweep_counts$invited_no_tonline[k]),
+            identical(cells[5] == "--", sweep_counts$invited[k] == 0))
 }
-cat("Chimney sweeps: states below the minimum cell, hidden:", n_hidden, "\n")
+n_small <- sum(sweep_counts$completed > 0 & sweep_counts$completed < MIN_N)
+stopifnot(n_small > 0)
+cat("Chimney sweeps: states with 1 to", MIN_N - 1, "completed, shown:", n_small, "\n")
 
-# Item response, in its two halves: no count below the minimum cell, and where the
-# share is hidden, the counts it rests on are too
+# Item response, in its two halves: every count is a number, and a share is
+# missing only where nobody was asked
 for (slug in GROUP_SLUGS) {
   item_lines <- readLines(file.path(tables_dir,
                                     paste0("tab_item_response_", slug, ".tex")),
@@ -264,16 +261,15 @@ for (slug in GROUP_SLUGS) {
     if (length(cells) != 11 || cells[2] == "Reached") next
     for (first_count in c(2, 8)) {
       counts <- cells[first_count:(first_count + 2)]
-      shown <- counts[counts != "--" & counts != ""]
-      stopifnot(all(as.numeric(gsub(",", "", shown)) >= MIN_N))
+      stopifnot(!any(counts == "--"))
       if (cells[first_count + 3] == "--") {
-        stopifnot(all(counts[2:3] == "--"))
+        stopifnot(counts[2] == "0")
       }
     }
   }
 }
 
-# Nobody below the minimum cell among those who stopped at a question, in any version
+# Every count of those who stopped at a question is a number, in any version
 for (slug in GROUP_SLUGS) {
   stop_lines <- readLines(file.path(tables_dir,
                                     paste0("tab_breakoff_question_", slug, ".tex")),
@@ -283,9 +279,7 @@ for (slug in GROUP_SLUGS) {
                                  "\\\\\\\\$"))
     if (length(cells) != 7 || cells[2] == "N") next
     counts <- cells[c(2, 6)]
-    shown <- counts[counts != "--" & counts != ""]
-    numbers <- as.numeric(gsub(",", "", shown))
-    stopifnot(all(numbers == 0 | numbers >= MIN_N))
+    stopifnot(!any(counts == "--"))
   }
 }
 
@@ -517,34 +511,43 @@ stopifnot(!any(str_detect(no_mix_later, "Heating systems installed")),
           !any(str_detect(no_mix_later, "Continuing education")))
 item_row <- table_row(file.path(section_dirs$tables, "tab_item_response_all.tex"),
                       "\\\\quad Q11b Heating systems installed 2025")
-stopifnot(item_row[3] == "--", item_row[4] == "--")
+# Without its columns the answers of Q11b are not known: "--" for answered and the
+# share, while those asked are counted
+stopifnot(item_row[2] != "--", item_row[3] == "--", item_row[4] == "--")
 
 # Without the times: no metadata
 no_times <- experts %>%
   select(-starts_with("time_"))
 stopifnot(nrow(section_completion(no_times, vignettes, section_dirs)) == 0)
 
-# A few break-offs: enough for the comparison in the first blocks, and not for later
-# questions or the groups
+# One break-off is enough for the comparison and the exhibits of who stopped, as
+# nothing is hidden (Max, 2026-11-24); the tests that need two on each side stay
+# blank, and nothing breaks
 breakoff_ids <- experts %>%
   filter(!is_complete, last_question_position >= 1) %>%
   arrange(desc(last_question_position)) %>%
   pull(resp_uid)
-few_breakoffs <- experts %>%
-  filter(is_complete | resp_uid %in% breakoff_ids[seq_len(3 * MIN_N)])
-few_vignettes <- vignettes %>%
-  filter(resp_uid %in% few_breakoffs$resp_uid)
-few_selection <- section_selection(few_breakoffs, few_vignettes, section_dirs)
-stopifnot("selection" %in% few_selection$id,
-          all(file.exists(file.path(test_dir, "sections", few_selection$file))))
+one_breakoff <- experts %>%
+  filter(is_complete | resp_uid %in% breakoff_ids[1])
+one_vignettes <- vignettes %>%
+  filter(resp_uid %in% one_breakoff$resp_uid)
+one_selection <- section_selection(one_breakoff, one_vignettes, section_dirs)
+stopifnot("selection" %in% one_selection$id,
+          all(file.exists(file.path(test_dir, "sections", one_selection$file))))
+one_completion <- section_completion(one_breakoff, one_vignettes, section_dirs)
+stopifnot(length(setdiff(unique(one_completion$id),
+                         c("duration", "vignette_times"))) > 0)
 
-# Too few break-offs: nothing to compare, no break-off exhibits
-too_few <- experts %>%
-  filter(is_complete | resp_uid %in% breakoff_ids[seq_len(MIN_N - 1)])
-too_few_vignettes <- vignettes %>%
-  filter(resp_uid %in% too_few$resp_uid)
-stopifnot(nrow(section_selection(too_few, too_few_vignettes, section_dirs)) == 0)
-too_few_completion <- section_completion(too_few, too_few_vignettes, section_dirs)
-stopifnot(setequal(unique(too_few_completion$id), c("duration", "vignette_times")))
+# No break-off: nothing to compare, no exhibits of who stopped
+no_breakoffs <- experts %>%
+  filter(is_complete)
+no_breakoff_vignettes <- vignettes %>%
+  filter(resp_uid %in% no_breakoffs$resp_uid)
+stopifnot(nrow(section_selection(no_breakoffs, no_breakoff_vignettes,
+                                 section_dirs)) == 0)
+no_breakoff_completion <- section_completion(no_breakoffs, no_breakoff_vignettes,
+                                             section_dirs)
+stopifnot(setequal(unique(no_breakoff_completion$id),
+                   c("duration", "vignette_times")))
 
 cat("Deck, frame and sections: all checks passed\n")

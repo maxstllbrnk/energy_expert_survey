@@ -14,7 +14,7 @@ DECK_BLOCKS <- tribble(
   "0",     "0. Data cleaning",         "Its tables need the cleaning report, and belong to the full sample.",
   "A",     "A. Recruitment",           "Response rates need the sampling frame, which belongs to the full sample.",
   "B",     "B. Survey metadata",       "The sample does not have the meta data of the survey.",
-  "C",     "C. Selection",             paste0("The comparison needs at least ", MIN_N, " completers and ", MIN_N, " break-offs."),
+  "C",     "C. Selection",             "The comparison needs a completer and a break-off.",
   "D",     "D. Experts and firms",     "None of its variables is in the sample.",
   "E",     "E. The market",            "None of its variables is in the sample.",
   "F",     "F. Prices and beliefs",    "None of its variables is in the sample.",
@@ -91,13 +91,11 @@ build_presentation <- function(exhibits = NULL, output_dir, sample_label,
     commit <- "unknown"
   }
   sample_size <- "Number of experts and vignettes not given"
+  # The size of the sample, however small (Max, 2026-11-24)
   if (!is.null(experts) && !is.null(vignettes)) {
-    sample_size <- paste0("Fewer than ", MIN_N, " experts")
-    if (nrow(experts) >= MIN_N) {
-      sample_size <- paste0(fmt_int(nrow(experts)), " experts, ",
-                            fmt_int(nrow(vignettes)), " vignettes, of which ",
-                            fmt_int(sum(!is.na(vignettes$vig_rec))), " answered")
-    }
+    sample_size <- paste0(fmt_int(nrow(experts)), " experts, ",
+                          fmt_int(nrow(vignettes)), " vignettes, of which ",
+                          fmt_int(sum(!is.na(vignettes$vig_rec))), " answered")
   }
   if (!is.null(author)) {
     sample_size <- latex_text(author)
@@ -239,17 +237,35 @@ build_presentation <- function(exhibits = NULL, output_dir, sample_label,
     message("The deck was not compiled, pdflatex is missing. Its source: ", tex_file)
     return(invisible(NA_character_))
   }
-  # Two passes, for the links and the numbers of the frames. status: the exit status
-  # of the program, 0 without errors
+  # Two passes, for the links and the numbers of the frames. stdout and stderr =
+  # TRUE: pdflatex writes its messages to R, which keeps them in console. RStudio
+  # needs that: its R session has no console, so with FALSE pdflatex gets no valid
+  # output and stops at its first line, before it writes its log (MiKTeX: "Bad
+  # file descriptor"; every deck compiled from RStudio failed so, 2026-11-09 to
+  # 2026-11-25). suppressWarnings(): R warns when a program ends with an error,
+  # which the status below says. attr(): the exit status, which R attaches only if
+  # it is not 0
   for (pass in 1:2) {
-    status <- system2("pdflatex",
-                      c("-interaction=nonstopmode", paste0(deck_file, ".tex")),
-                      stdout = FALSE, stderr = FALSE)
+    console <- suppressWarnings(system2(
+      "pdflatex", c("-interaction=nonstopmode", paste0(deck_file, ".tex")),
+      stdout = TRUE, stderr = TRUE
+    ))
+    status <- attr(console, "status")
+    if (is.null(status)) {
+      status <- 0
+    }
   }
   unlink(auxiliary_files)
   if (status != 0 || !file.exists(paste0(deck_file, ".pdf"))) {
-    message("The deck did not compile without errors. See the log: ", log_path,
-            "\nIts source: ", tex_file)
+    if (file.exists(paste0(deck_file, ".log"))) {
+      message("The deck did not compile without errors. See the log: ", log_path,
+              "\nIts source: ", tex_file)
+    } else {
+      # Without a log, only the messages of pdflatex say why. tail(): the last lines
+      message("The deck was not compiled: pdflatex stopped before it wrote its log. ",
+              "Its last messages:\n", paste(tail(console, 10), collapse = "\n"),
+              "\nIts source: ", tex_file)
+    }
     return(invisible(NA_character_))
   }
   pdf_path <- file.path(output_dir, paste0(deck_file, ".pdf"))

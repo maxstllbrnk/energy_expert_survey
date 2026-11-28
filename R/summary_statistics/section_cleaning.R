@@ -6,8 +6,8 @@
 # Checks : none; the report checks its tables
 ################################################################################
 
-#' The tables of the data appendix on what the cleaning did. Counts may be small
-#' (counts of what a rule did); the means respect the minimum cell in the report.
+#' The tables of the data appendix on what the cleaning did. Counts and means are
+#' shown however few answers are behind them (Max, 2026-11-24).
 #' tab_clean_prices.tex needs makecell in the preamble, besides booktabs and
 #' threeparttable.
 #'
@@ -147,7 +147,8 @@ section_cleaning <- function(dirs) {
       "more than ", setting_value("price_valid_factor"), " times above or below ",
       "the median: not usable, counts as not reported. The median is that of the ",
       "persons who completed with an expert group, after the conversions, and ",
-      "applies to everyone. Statistics in cent per kWh. ", cell_note()
+      "applies to everyone. Statistics in cent per kWh. -- in a mean: no usable ",
+      "answers."
     )),
     col_names = c("", fuel_headers),
     panels = price_panels

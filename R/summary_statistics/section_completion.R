@@ -8,7 +8,8 @@
 #          in dirs$tables: tab_breakoff_question_<group>, tab_duration_<group>,
 #          tab_item_response_<group>, tab_meta_<group>
 #          in dirs$maps: map_breakoff_state_<group>
-# Checks : one arm source per person; the minimum cell of docs/data_contract.md
+# Checks : one arm source per person. No minimum cell: every cell is shown, however
+#          few persons are behind it (Max, 2026-11-24)
 ################################################################################
 # A person stops where the last question they answered lies
 # (last_question_position): the page after it is the one they left on. A group comes
@@ -175,7 +176,7 @@ section_completion <- function(experts, vignettes, dirs) {
       filter(!is_complete)
     completers <- group_experts %>%
       filter(is_complete)
-    has_breakoffs <- nrow(breakoffs) >= MIN_N
+    has_breakoffs <- nrow(breakoffs) > 0
     main_if_all <- if_else(group == ALL_EXPERTS, "main", "appendix")
     slug <- group_slug(group)
     group_note <- if_else(group == ALL_EXPERTS, "", paste0(" ", GROUP_KNOWN_NOTE))
@@ -186,7 +187,8 @@ section_completion <- function(experts, vignettes, dirs) {
       survival <- tibble()
       for (line in lines) {
         line_experts <- subset_group(experts, line)
-        if (nrow(line_experts) < MIN_N) {
+        # A line needs a person: a share of nobody does not exist
+        if (nrow(line_experts) == 0) {
           next
         }
         # A completer counts for every question, whichever page came last for them
@@ -255,10 +257,7 @@ section_completion <- function(experts, vignettes, dirs) {
         left_join(section_stops, by = "section", relationship = "one-to-one") %>%
         mutate(n = coalesce(n, 0L),
                share = n / sum(n),
-               # The number only from the minimum cell on
-               label = if_else(n >= MIN_N | n == 0L,
-                               paste0(fmt_num(100 * share, 1), "% (", fmt_int(n), ")"),
-                               paste0(fmt_num(100 * share, 1), "%")),
+               label = paste0(fmt_num(100 * share, 1), "% (", fmt_int(n), ")"),
                section = factor(section, levels = rev(section)))
       plot_sections <- ggplot(stops_by_section, aes(x = share, y = section)) +
         geom_col(fill = COLOUR_BAR, width = 0.7) +
@@ -273,7 +272,7 @@ section_completion <- function(experts, vignettes, dirs) {
                   size = "full")
       sections_note <- paste0(
         "Persons who started and never completed: ", fmt_int(nrow(breakoffs)),
-        "; in brackets their number, from ", MIN_N, " on. A person stops in a section ",
+        "; in brackets their number. A person stops in a section ",
         "if the last question answered lies in it, so they left on the page after it: those ",
         "who answered Q6a last left when the vignettes began.", group_note
       )
@@ -300,12 +299,12 @@ section_completion <- function(experts, vignettes, dirs) {
                share = n / sum(n))
       question_cells <- stops_by_question %>%
         transmute(question = latex_text(question),
-                  n = fmt_int(if_else(n == 0L, 0, shown_count(n))),
+                  n = fmt_int(n),
                   share = fmt_pct(share))
       question_note <- paste0(
         "Persons who started and never completed, by the last question they ",
-        "answered: they left on the page after it. -- means fewer than ", MIN_N,
-        " persons. The share is of all ", fmt_int(nrow(breakoffs)),
+        "answered: they left on the page after it. The share is of all ",
+        fmt_int(nrow(breakoffs)),
         " who never completed.", group_note
       )
       question_column_names <- c("Last question answered", "N", "Share")
@@ -323,15 +322,12 @@ section_completion <- function(experts, vignettes, dirs) {
 
     # 4. The break-off rate by state -------------------------------------------
     if (has_breakoffs && has_columns(group_experts, "bundesland")) {
-      # At least MIN_N completed too: the table of the states hides fewer, and the
-      # rate times the persons who started would give them
+      # Every state where someone started, however few (Max, 2026-11-24)
       state_values <- state_means(group_experts,
                                   as.numeric(!group_experts$is_complete),
-                                  percent = TRUE) %>%
-        mutate(n_completed = round(n * (1 - value)),
-               value = if_else(n >= MIN_CONTACTS & n_completed >= MIN_N,
-                               value, NA_real_))
-      if (any(!is.na(state_values$value))) {
+                                  percent = TRUE)
+      # A map needs a state: nobody may have given a postcode
+      if (nrow(state_values) > 0) {
         plot_map <- plot_state_map(state_values, "Break-off\nrate",
                                    low = MAP_BREAKOFF_LOW, high = MAP_BREAKOFF_HIGH,
                                    legend_labels = label_percent(accuracy = 0.1))
@@ -343,10 +339,9 @@ section_completion <- function(experts, vignettes, dirs) {
           "state, so the rates are low by that much."
         )
         # Grey is explained only where a state is grey
-        if (any(is.na(state_values$value)) ||
-            nrow(state_values) < length(STATE_LABELS)) {
-          map_note <- paste0(map_note, " Grey and \"–\": fewer than ", MIN_CONTACTS,
-                             " started or ", MIN_N, " completed.")
+        if (any(!names(STATE_LABELS) %in% state_values$state)) {
+          map_note <- paste0(map_note, " Grey and \"–\": nobody with a postcode in ",
+                             "the state started.")
         }
         exhibits <- bind_rows(exhibits, exhibit_row(
           block, "breakoff_state", group, "map",
@@ -357,7 +352,8 @@ section_completion <- function(experts, vignettes, dirs) {
     }
 
     # 5. How long the questionnaire took ---------------------------------------
-    if (nrow(completers) >= MIN_N) {
+    # A table of times needs a completer
+    if (nrow(completers) > 0) {
       completer_vignettes <- group_vignettes %>%
         filter(resp_uid %in% completers$resp_uid)
       section_minutes <- question_times(completers, completer_vignettes) %>%
@@ -399,7 +395,8 @@ section_completion <- function(experts, vignettes, dirs) {
         filter(is_complete, !is.na(vig_time))
       for (position in seq_len(N_VIGNETTES)) {
         seconds <- line_vignettes$vig_time[line_vignettes$vig_num == position]
-        if (length(seconds) >= MIN_N) {
+        # A median needs an answer
+        if (length(seconds) > 0) {
           position_times <- bind_rows(position_times, tibble(
             line = line, position = position, seconds = median(seconds)
           ))
@@ -433,7 +430,7 @@ section_completion <- function(experts, vignettes, dirs) {
         paste0(
           "Median seconds on the question of a vignette, by its position in the ",
           "questionnaire, for the persons who completed, so the same persons at ",
-          "every position; a point needs at least ", MIN_N, " answers. Not trimmed."
+          "every position. Not trimmed."
         )
       ))
     }
@@ -468,12 +465,13 @@ section_completion <- function(experts, vignettes, dirs) {
           answered = sum(is_answered & is_asked)
         ))
       }
+      # A share among nobody asked does not exist
       item_cells <- item_response %>%
-        mutate(share = if_else(asked >= MIN_N, answered / asked, NA_real_)) %>%
+        mutate(share = if_else(asked > 0, answered / asked, NA_real_)) %>%
         transmute(question = latex_text(question),
-                  reached = fmt_int(shown_count(reached)),
-                  asked = fmt_int(shown_count(asked)),
-                  answered = fmt_int(shown_count(answered)),
+                  reached = fmt_int(reached),
+                  asked = fmt_int(asked),
+                  answered = fmt_int(answered),
                   share = fmt_pct(share))
       item_note <- paste0(
         "Reached: the last question answered lies at this question or later, or ",
@@ -485,7 +483,8 @@ section_completion <- function(experts, vignettes, dirs) {
         "only if the carbon price is known; Q24a only with other training, and not ",
         "in the soft launch; a staircase may end before its fifth decision. ",
         "Answered: at least one answer on the page, for tick boxes at least one ",
-        "tick. -- means fewer than ", MIN_N, " persons.", group_note
+        "tick. -- means nobody was asked, or the answers are not in the data.",
+        group_note
       )
       item_column_names <- c("Question", "Reached", "Asked", "Answered",
                              "\\makecell{Answered\\\\among asked}")
@@ -512,17 +511,16 @@ section_completion <- function(experts, vignettes, dirs) {
         left_join(arm_sources, by = "resp_uid", relationship = "one-to-one")
       arm_source <- meta_experts$arm_source
 
-      # A row of persons: their number and share, and how many of them completed;
-      # nothing below the minimum cell. The rows without a share are counts of what
-      # the cleaning did, which may be small (Max, 2026-10-29).
+      # A row of persons: their number and share, and how many of them completed,
+      # however few they are (Max, 2026-11-24). The rows without a share are counts
+      # of what the cleaning did.
       meta_row <- function(label, is_in_row) {
         n_row <- sum(is_in_row)
-        is_shown <- n_row >= MIN_N
+        # A share completed among nobody does not exist
         tibble(label = label,
-               persons = fmt_int(shown_count(n_row)),
-               share = fmt_pct(if_else(is_shown, n_row / nrow(meta_experts),
-                                       NA_real_)),
-               completed = fmt_pct(if_else(is_shown,
+               persons = fmt_int(n_row),
+               share = fmt_pct(n_row / nrow(meta_experts)),
+               completed = fmt_pct(if_else(n_row > 0,
                                            mean(meta_experts$is_complete[is_in_row]),
                                            NA_real_)))
       }
@@ -545,7 +543,7 @@ section_completion <- function(experts, vignettes, dirs) {
       meta_note <- paste0(
         "One row per person: of those who started more than once the furthest ",
         "attempt stays. Completed: share among the persons of the row. -- means ",
-        "fewer than ", MIN_N, " persons. The soft launch differs in Q6 (no nationwide ",
+        "nobody in the row. The soft launch differs in Q6 (no nationwide ",
         "answer) and Q7 (a different ranking task).", group_note
       )
       meta_file <- paste0("tab_meta_", slug, ".tex")

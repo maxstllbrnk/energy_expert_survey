@@ -4,7 +4,8 @@
 #          whose profiles are federal states (observed_states in the estimation
 #          scripts)
 # Outputs: in dirs$maps: map_probability_<set>_<outcome>.pdf
-# Checks : a state below the minimum cell is grey (collect_results())
+# Checks : every state with an expert has its value, however few experts it has
+#          (Max, 2026-11-24); a state without one is grey
 ################################################################################
 
 #' Maps of the probability of each recommendation by state, from every set of the
@@ -33,9 +34,9 @@ section_maps <- function(collected, run_name, main_model, placement, dirs) {
   for (set_name in state_sets$set) {
     set_row <- state_sets[state_sets$set == set_name, ]
     for (k in seq_len(nrow(model_outcomes))) {
-      # The states as they are named in the data and on the map; a state below
-      # the minimum cell has no value and stays grey with "–". formatC(): the
-      # number with exactly `digits` decimals
+      # The states as they are named in the data and on the map; a state without
+      # an expert has no value and stays grey with "–". formatC(): the number
+      # with exactly `digits` decimals
       state_values <- collected$baselines %>%
         filter(run == run_name, model == main_model, set == set_name,
                outcome == model_outcomes$outcome[k]) %>%
@@ -44,6 +45,11 @@ section_maps <- function(collected, run_name, main_model, placement, dirs) {
                                          digits = 0), "%"))
       if (all(is.na(state_values$value))) {
         next
+      }
+      grey_note <- ""
+      if (any(!names(STATE_LABELS) %in%
+                state_values$state[!is.na(state_values$value)])) {
+        grey_note <- "Grey and \"–\": no expert of the sample in the state. "
       }
       # One decimal in the legend, as the states may differ by little
       plot <- plot_state_map(state_values, "Probability",
@@ -63,9 +69,9 @@ section_maps <- function(collected, run_name, main_model, placement, dirs) {
                "probability over the experts of each state, each with their own ",
                "characteristics, at this household: ", set_row$household, ". ",
                "The random constants are averaged over, so the map varies only ",
-               "with the experts' measured characteristics. Grey and \"–\": ",
-               "fewer than ", MIN_N, " experts. ", fmt_int(set_row$n_draws),
-               " Halton draws over the random constants.")
+               "with the experts' measured characteristics. ", grey_note,
+               fmt_int(set_row$n_draws), " Halton draws over the random ",
+               "constants.")
       ))
     }
   }
