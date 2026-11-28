@@ -363,7 +363,10 @@ main$meta_startlanguage <- "de"
 main$meta_seed <- sample(1e8, n)
 
 # 9. The vignettes -------------------------------------------------------------
-# The design of the real experiment: 128 combinations, six drawn per expert
+# The design of the real experiment: 128 combinations, of which each questionnaire
+# showed six different ones, drawn uniformly without replacement (Max, 2026-11-28).
+# Until then the simulator drew every row on its own, so that an expert could see
+# a vignette twice
 design <- read_excel(VIGNETTE_FILE) %>%
   mutate(across(everything(), as.character)) %>%
   rename(att_image = bild, att_couple_age = ehepaar_alter, att_income = einkommen,
@@ -381,7 +384,9 @@ vignettes <- main %>%
   transmute(resp_uid, wave, meta_id, target_group, versandrunde, is_softlaunch,
             last_position, true_group, person_number, arm_routed = routed_arm) %>%
   cross_join(tibble(vig_num = 1:6)) %>%
-  mutate(vignette_id = sample(design$vignette_id, n(), replace = TRUE)) %>%
+  group_by(resp_uid) %>%
+  mutate(vignette_id = sample(design$vignette_id, n(), replace = FALSE)) %>%
+  ungroup() %>%
   left_join(design, by = "vignette_id", relationship = "many-to-one")
 
 # The recommendations come from a mixed logit with known parameters: correlated
