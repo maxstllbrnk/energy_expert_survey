@@ -110,8 +110,11 @@ Only `run_summary_statistics()` needs the frame, for the response rates of the f
 One sheet per topic: `overview`, `rules`, `settings`, `waves`, `attempts`, `arms`,
 `expert_groups`, `prices`, `expectations`, `own_heating`, `outliers`, `shares`, `preferences`,
 `geography`, `availability` and `fill_values` (the rule of 95% and the values that fill a blank,
-2026-11-28), `bafa_rows`, `bafa_status` and `bafa_persons` (BAFA's rows by technology, by
-`STATUS`, and the experts they reach, 2026-11-29; `bafa` the day before), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
+2026-11-28), `bafa_rows`, `bafa_status` and `bafa_persons` (BAFA's rows by technology, with
+every row by year of application and of commissioning as `applied_<year>` and
+`in_operation_<year>`, with or without a postcode, which with `without_date_applied` or
+`without_date_in_operation` sum to `rows`; by `STATUS`; and the experts they reach,
+2026-11-29; `bafa` the day before), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
 `data_quality`. `section_cleaning()` reads the `.rds` for the tables of the data appendix.
 
 ## Rules for outputs

@@ -706,6 +706,7 @@ if (!all(file.exists(bafa_paths))) {
 bafa_counts <- tibble(plz = character(0))
 bafa_rows <- tibble()
 bafa_status <- tibble()
+bafa_years <- tibble()
 for (technology in names(BAFA_FILES)) {
   # openxlsx2::wb_load(): the workbook of an .xlsb or .xlsx file, with the data of
   # the named sheet only; it stops if there is no such sheet.
@@ -721,15 +722,17 @@ for (technology in names(BAFA_FILES)) {
   }
   # wb_to_df(): the sheet as a data frame, a column of dates as Date
   rows <- openxlsx2::wb_to_df(workbook, sheet = BAFA_SHEETS[[technology]])
-  missing_columns <- setdiff(c("STATUS", "INBETRIEBNAHMEDATUM", "STANDORT_PLZ"),
-                             names(rows))
+  missing_columns <- setdiff(c("STATUS", "ANTRAGSDATUM", "INBETRIEBNAHMEDATUM",
+                               "STANDORT_PLZ"), names(rows))
   if (length(missing_columns) > 0) {
     stop(BAFA_FILES[[technology]], " lacks the columns ",
          paste(missing_columns, collapse = ", "))
   }
-  if (!inherits(rows$INBETRIEBNAHMEDATUM, "Date")) {
-    stop("INBETRIEBNAHMEDATUM of ", BAFA_FILES[[technology]], " is read as ",
-         class(rows$INBETRIEBNAHMEDATUM)[1], ", not as a date")
+  for (column in c("ANTRAGSDATUM", "INBETRIEBNAHMEDATUM")) {
+    if (!inherits(rows[[column]], "Date")) {
+      stop(column, " of ", BAFA_FILES[[technology]], " is read as ",
+           class(rows[[column]])[1], ", not as a date")
+    }
   }
   # The postcode is a number in some files, which drops the leading 0 (1067 for
   # 01067), and text in others, which can have lost it too. So both are read as
@@ -742,6 +745,7 @@ for (technology in names(BAFA_FILES)) {
   site_plz[is_postcode] <- sprintf("%05d", as.integer(plz_number[is_postcode]))
   # format(): the year of a date, as text
   year_in_operation <- as.integer(format(rows$INBETRIEBNAHMEDATUM, "%Y"))
+  year_applied <- as.integer(format(rows$ANTRAGSDATUM, "%Y"))
   is_counted <- !is.na(site_plz) & year_in_operation %in% BAFA_YEARS
   # Rows with several systems, for the report; solar thermal has no such column
   n_several_systems <- NA_integer_
@@ -752,7 +756,8 @@ for (technology in names(BAFA_FILES)) {
     technology = technology,
     rows = nrow(rows),
     without_postcode = sum(is.na(site_plz)),
-    without_date = sum(is.na(year_in_operation)),
+    without_date_in_operation = sum(is.na(year_in_operation)),
+    without_date_applied = sum(is.na(year_applied)),
     in_operation_before = sum(year_in_operation < min(BAFA_YEARS), na.rm = TRUE),
     in_operation_after = sum(year_in_operation > max(BAFA_YEARS), na.rm = TRUE),
     counted = sum(is_counted),
@@ -768,12 +773,34 @@ for (technology in names(BAFA_FILES)) {
     mutate(technology = technology) %>%
     select(technology, status, rows, counted)
   bafa_status <- bind_rows(bafa_status, status_of_technology)
+  # Every row by the year of its application and by the year it went into
+  # operation, with a postcode or without (Max, 2026-11-29), so that with
+  # without_date_applied, or with without_date_in_operation, they sum to the rows.
+  # The files hold the applications up to 2023, so the years in operation run
+  # into 2024, which the export of July 2024 has only in part.
+  years_of_technology <- bind_rows(
+    tibble(which_date = "applied", year = year_applied),
+    tibble(which_date = "in_operation", year = year_in_operation)
+  ) %>%
+    filter(!is.na(year)) %>%
+    count(which_date, year) %>%
+    mutate(technology = technology)
+  bafa_years <- bind_rows(bafa_years, years_of_technology)
   counts_of_technology <- tibble(plz = site_plz[is_counted]) %>%
     count(plz, name = paste0("bafa_", technology))
   # full_join(): every postcode of either table
   bafa_counts <- bafa_counts %>%
     full_join(counts_of_technology, by = "plz", relationship = "one-to-one")
 }
+# The years as columns of bafa_rows, applied_<year> and then in_operation_<year>,
+# each in order of the year; 0 where a technology has no row in a year
+bafa_years_wide <- bafa_years %>%
+  arrange(which_date, year) %>%
+  mutate(column = paste0(which_date, "_", year)) %>%
+  select(technology, column, n) %>%
+  pivot_wider(names_from = column, values_from = n, values_fill = 0L)
+bafa_rows <- bafa_rows %>%
+  left_join(bafa_years_wide, by = "technology", relationship = "one-to-one")
 check_unique(bafa_counts, "plz")
 bafa_columns <- paste0("bafa_", names(BAFA_FILES))
 # A postcode with rows of one technology and none of another has 0 of that one

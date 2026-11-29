@@ -630,7 +630,9 @@ saveRDS(list(constants = true_constants, beta = true_beta, L = true_L,
 #     some as text of four digits;
 #   - rows without a postcode, or with one that is none (999, 999999,
 #     "unbekannt");
-#   - rows without a date of commissioning, and rows in operation in 2020 or 2024;
+#   - rows without a date of commissioning or of application, and rows in
+#     operation in 2020 or 2024 (applications of 2023 that went into operation
+#     before the export);
 #   - rows whose applicant has another postcode than the site;
 #   - rows with several systems (ANZAHL_ANLAGEN_VN, not in the solar file);
 #   - every 20th geographic postcode without any row, so that experts get 0.
@@ -643,11 +645,15 @@ for (technology in names(BAFA_FILES)) {
   site_plz <- rep(bafa_plz, times = n_of_postcode)
   n_rows <- length(site_plz)
   row_in_file <- seq_len(n_rows)
-  # In operation from July 2020 to June 2024, so that some rows lie outside the
-  # years that count
-  in_operation <- as.Date("2020-07-01") + sample(0:1460, n_rows, replace = TRUE)
-  applied <- in_operation - sample(10:300, n_rows, replace = TRUE)
+  # Applied for in 2021 to 2023 ("Daten bis 2023") and in operation 10 to 400
+  # days later, so that the years in operation run into 2024; the export has only
+  # what was in operation by 2024-07-05 (the filter below). A few rows in
+  # operation in 2020, which the rule leaves out.
+  applied <- as.Date("2021-01-01") + sample(0:1094, n_rows, replace = TRUE)
+  in_operation <- applied + sample(10:400, n_rows, replace = TRUE)
+  in_operation[row_in_file %% 211 == 0] <- as.Date("2020-11-15")
   in_operation[row_in_file %% 97 == 0] <- NA
+  applied[row_in_file %% 101 == 0] <- NA
   applicant_plz <- site_plz
   is_elsewhere <- row_in_file %% 7 == 0
   applicant_plz[is_elsewhere] <- sample(bafa_plz, sum(is_elsewhere), replace = TRUE)
@@ -674,6 +680,8 @@ for (technology in names(BAFA_FILES)) {
     rows$ANTRAGSTELLER_PLZ <- as.numeric(applicant_plz)
   }
   rows$STANDORT_PLZ[row_in_file %% 89 == 0] <- NA
+  rows <- rows %>%
+    filter(is.na(INBETRIEBNAHMEDATUM) | INBETRIEBNAHMEDATUM < as.Date("2024-07-05"))
   sheets <- list()
   sheets[[BAFA_SHEETS[[technology]]]] <- rows
   write_xlsx(sheets, file.path(BAFA_DIR, BAFA_FILES[[technology]]))

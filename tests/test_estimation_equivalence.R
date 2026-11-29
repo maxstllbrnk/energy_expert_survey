@@ -1548,18 +1548,31 @@ for (technology in names(BAFA_FILES)) {
   }
   # readxl reads a date as a date and time; its first four characters are the year
   year <- as.integer(substr(as.character(rows$INBETRIEBNAHMEDATUM), 1, 4))
+  year_applied <- as.integer(substr(as.character(rows$ANTRAGSDATUM), 1, 4))
   is_counted <- !is.na(site) & !is.na(year) & year >= 2021 & year <= 2023
   n_applicant_elsewhere <- n_applicant_elsewhere + sum(is_counted & site != applicant)
   n_several <- NA_integer_
   if (technology != "solar_thermal") {
     n_several <- sum(is_counted & rows$ANZAHL_ANLAGEN_VN > 1)
   }
-  bafa_rows_by_hand <- bind_rows(bafa_rows_by_hand, tibble(
+  row_by_hand <- tibble(
     technology = technology, rows = nrow(rows), without_postcode = sum(is.na(site)),
-    without_date = sum(is.na(year)), in_operation_before = sum(year < 2021, na.rm = TRUE),
+    without_date_in_operation = sum(is.na(year)),
+    without_date_applied = sum(is.na(year_applied)),
+    in_operation_before = sum(year < 2021, na.rm = TRUE),
     in_operation_after = sum(year > 2023, na.rm = TRUE), counted = sum(is_counted),
     counted_with_several_systems = n_several, postcodes = n_distinct(site[is_counted])
-  ))
+  )
+  # Every row by the year of each date, with a postcode or without
+  for (each_year in sort(unique(year_applied[!is.na(year_applied)]))) {
+    row_by_hand[[paste0("applied_", each_year)]] <- sum(year_applied == each_year,
+                                                        na.rm = TRUE)
+  }
+  for (each_year in sort(unique(year[!is.na(year)]))) {
+    row_by_hand[[paste0("in_operation_", each_year)]] <- sum(year == each_year,
+                                                             na.rm = TRUE)
+  }
+  bafa_rows_by_hand <- bind_rows(bafa_rows_by_hand, row_by_hand)
   counts <- tibble(plz = site[is_counted]) %>%
     count(plz, name = paste0("bafa_", technology))
   # full_join(): every postcode of either table
@@ -1567,12 +1580,31 @@ for (technology in names(BAFA_FILES)) {
 }
 cat("Rows with four digits as text:", n_four_digit_text,
     "; with a number below 01001:", n_number_too_small, "\n")
+# A year that one technology lacks has 0 of its rows. str_subset(): the names that
+# match.
+year_columns <- str_subset(names(bafa_rows_by_hand), "^(applied|in_operation)_[0-9]{4}$")
+for (column in year_columns) {
+  bafa_rows_by_hand[[column]] <- coalesce(bafa_rows_by_hand[[column]], 0L)
+}
 cat("BAFA's rows by hand:\n")
 print(bafa_rows_by_hand, width = Inf)
 report_bafa <- readRDS(file.path(REPORT_DIR, "cleaning_report.rds"))$bafa_rows
-stopifnot(isTRUE(all.equal(as.data.frame(report_bafa), as.data.frame(bafa_rows_by_hand))),
+# The columns in the same order on both sides, as the report orders the years
+# itself
+report_sorted <- as.data.frame(report_bafa)[sort(names(report_bafa))]
+by_hand_sorted <- as.data.frame(bafa_rows_by_hand)[sort(names(bafa_rows_by_hand))]
+in_operation_columns <- str_subset(names(report_bafa), "^in_operation_[0-9]{4}$")
+applied_columns <- str_subset(names(report_bafa), "^applied_[0-9]{4}$")
+stopifnot(isTRUE(all.equal(report_sorted, by_hand_sorted)),
+          "in_operation_2024" %in% names(report_bafa),
+          all(report_bafa$in_operation_2024 > 0),
+          all(rowSums(report_bafa[in_operation_columns]) +
+                report_bafa$without_date_in_operation == report_bafa$rows),
+          all(rowSums(report_bafa[applied_columns]) +
+                report_bafa$without_date_applied == report_bafa$rows),
           all(bafa_rows_by_hand$without_postcode > 0),
-          all(bafa_rows_by_hand$without_date > 0),
+          all(bafa_rows_by_hand$without_date_in_operation > 0),
+          all(bafa_rows_by_hand$without_date_applied > 0),
           all(bafa_rows_by_hand$in_operation_before > 0),
           all(bafa_rows_by_hand$in_operation_after > 0),
           all(bafa_rows_by_hand$counted_with_several_systems[1:2] > 0),
