@@ -645,8 +645,8 @@ RESEARCH_TERM_LABELS <- c(
   owner = "Owner or managing director (Q0a)",
   employees = "Employees (Q3)",
   service_area = "Service area (Q6)",
-  private_households = "Private households the main customers (Q7)",
-  carbon_price = "Has heard of the carbon price (Q18)",
+  main_customers = "Private households the main customers (Q7)",
+  carbon_price_heard = "Has heard of the carbon price (Q18)",
   hdd = "Heating degree days of the region"
 )
 # The bands of age of the check of the staircases (Claude's proposal, agreed by

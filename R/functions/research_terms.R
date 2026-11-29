@@ -1,33 +1,34 @@
 ################################################################################
-# research_terms.R — the expert's characteristics of the main model, coded from
-#                    experts.rds for the measures of the answers without a model
-# Inputs : experts (docs/data_contract.md)
+# research_terms.R — the expert's characteristics of the main model, as the
+#                    measures of the answers without a model use them
+# Inputs : experts (docs/data_contract.md); CLEAN_DATA_DIR/reference_values.rds:
+#          availability and arm_values (step 06, section 15)
 # Outputs: none
-# Checks : every answer of a coded question has a coding; the columns exist
+# Checks : every level of a coded question has a coding
 ################################################################################
-# The research terms of the main model (selection note 2.2, Max, 2026-11-28):
-# every characteristic of the expert or the firm asked of every expert, with the
-# codings of the note, and the heating degree days as a control. The balance test
-# of the draw (section_draw.R), the expert part by characteristic
+# The research terms of the main model (selection note 2.2, Max, 2026-11-28), as
+# the estimation scripts build them in make_regressors(): the profession, the
+# heating at home, a course on heat pumps, the prices and the expected changes,
+# heating degree days as a control, and the candidates of the rule of 95%, which
+# enter only if the cleaning found them answered by 95% of the completers in
+# every arm (reference_values$availability). The cleaning codes the candidates
+# (step 06, Session A): is_owner, log_employees, service_area,
+# private_main_customer, heard_carbon_price, education_group. A blank is set to
+# the arm's value of the cleaning (reference_values$arm_values: the mean, or the
+# share of a level, over the arm's completers with a group), as in the models,
+# so that one coding serves the models and the summary statistics (Claude's
+# proposal, agreed by Max, 2026-11-29). The rules for a blank that existed stay:
+# the heating at home has its group "Other or not stated", a blank course counts
+# as no, and a blank price or expectation has a dummy of its own.
+#
+# Here, unlike in the models, each fuel's price and expectation is a
+# characteristic of the expert of its own (the log price and its blank dummy;
+# the expected change in four categories, the two falls together, and a blank
+# dummy), as the measures regress the share of each technology on the expert's
+# characteristics; the models give the technology's own price one coefficient.
+# The balance test of the draw (section_draw.R), the expert part
 # (section_agreement.R) and the comparisons of the arms and of the course
 # (section_arms_course.R) use them.
-#
-# Coded here from the answers, as the cleaning of the run of December (Session A)
-# was not merged when this was written. At the merge with restructure the
-# section reads the research terms and their availability per arm from the
-# cleaning instead, so that one coding serves the models and the summary
-# statistics (Claude's proposal, agreed by Max, 2026-11-29). Until then:
-#   - every candidate of note 2.2 marked "in" or "in, if available" is here, also
-#     one that fails the rule of 95% in an arm;
-#   - Q22 keeps the five levels of dem_education_recoded, as its categories are
-#     not fixed yet;
-#   - the prices and expectations are those of the grouped scripts: gas, heat-pump
-#     electricity, pellets and, with the option only, district heating.
-# Blanks: a blank in a term is set to the mean of the experts passed, a dummy to
-# its share, so that every expert stays (selection note 2.3). The rules for a
-# blank that existed stay: a blank price or expectation has a dummy of its own,
-# the heating at home has its group "Other or not stated", a blank course counts
-# as no.
 
 # The fuels whose prices and expectations enter, by arm, as in the grouped scripts
 RESEARCH_FUELS <- list(fw = c("gas", "hpelec", "pellet", "dh"),
@@ -35,53 +36,64 @@ RESEARCH_FUELS <- list(fw = c("gas", "hpelec", "pellet", "dh"),
 
 #' The research terms of the experts of one arm, one column per regressor
 #'
-#' @param experts one row per expert of one arm, as in experts.rds
-#' @param arm_code "fw" or "nofw": which fuels enter
+#' @param experts          one row per expert of one arm, as in experts.rds
+#' @param arm_code         "fw" or "nofw": which fuels enter, and the arm's values
+#'                         that fill a blank
+#' @param reference_values the cleaning's reference values, with availability and
+#'                         arm_values
 #' @return list: values (tibble: resp_uid and one numeric column per regressor,
-#'   no NA), raw (the same before blanks were set, NA where blank), columns
+#'   no NA), raw (the same before blanks were filled, NA where blank), columns
 #'   (tibble: column, term, label, kind "num" or "dummy"; one row per
 #'   regressor), and n_blank (tibble: term, n_blank, the experts whose blank was
-#'   set to the mean or share). NULL if the sample lacks one of the columns, as
-#'   the sections skip what the data do not have.
-research_terms <- function(experts, arm_code) {
+#'   filled). NULL if the sample lacks one of the columns, as the sections skip
+#'   what the data do not have.
+research_terms <- function(experts, arm_code,
+                           reference_values = readRDS(file.path(
+                             CLEAN_DATA_DIR, "reference_values.rds"
+                           ))) {
+  fuels <- RESEARCH_FUELS[[arm_code]]
   needed <- c("resp_uid", "expert_group", "age", "years_since_training",
-              "dem_education_recoded", "hp_course", "own_heating_group",
-              "resp_is_owner", "firm_employees_clean", "firm_radius_recoded",
-              "cust_rank1", "co2_heard", "hdd",
-              paste0("price_", RESEARCH_FUELS[[arm_code]], "_kwh"),
-              paste0("pexp_", RESEARCH_FUELS[[arm_code]]))
+              "education_group", "hp_course", "own_heating_group", "is_owner",
+              "log_employees", "service_area", "private_main_customer",
+              "heard_carbon_price", "hdd", paste0("price_", fuels, "_kwh"),
+              paste0("pexp_", fuels))
   if (!has_columns(experts, needed)) {
     return(NULL)
   }
+  fill <- reference_values$arm_values[[arm_code]]
+  # The candidates of the rule that pass in every arm, as the estimation scripts
+  # read them
+  passing <- reference_values$availability %>%
+    filter(rule, passes) %>%
+    distinct(candidate) %>%
+    pull(candidate)
 
-  # 1. Answers that a coding has to know ---------------------------------------
+  # 1. Levels that a coding has to know ----------------------------------------
   known <- list(
-    resp_is_owner = c("Ja", "Nein"),
-    co2_heard = c("Ja", "Nein"),
-    dem_education_recoded = names(EDUCATION_LABELS),
-    firm_radius_recoded = names(RADIUS_LABELS),
-    cust_rank1 = names(CUSTOMER_LABELS),
+    service_area = names(fill$service_area),
+    education_group = names(fill$education_group),
     own_heating_group = c("Heat pump", "Other renewable", "Conventional",
                           "Other or not stated")
   )
-  for (fuel in RESEARCH_FUELS[[arm_code]]) {
+  for (fuel in fuels) {
     known[[paste0("pexp_", fuel)]] <- names(EXPECTATION_LABELS)
   }
   for (column in names(known)) {
     answers <- as.character(experts[[column]])
     unknown_answers <- setdiff(answers[!is.na(answers)], known[[column]])
     if (length(unknown_answers) > 0) {
-      stop(column, " has answers without a coding in research_terms(): ",
+      stop(column, " has levels without a coding in research_terms(): ",
            paste(unknown_answers, collapse = ", "))
     }
   }
 
-  # 2. One column per regressor, NA where blank --------------------------------
+  # 2. One column per regressor, NA where blank, with what fills it ------------
   values <- tibble(resp_uid = experts$resp_uid)
   columns <- tibble(column = character(0), term = character(0),
-                    label = character(0))
+                    label = character(0), fill = numeric(0))
   # The profession, against the energy advisers, the reference group of the
-  # models; blank for an expert without a group, whom the models leave out
+  # models; blank for an expert without a group, whom the models leave out, and
+  # filled with the share of the experts passed
   group <- as.character(experts$expert_group)
   values$is_hvac <- if_else(is.na(group), NA_real_,
                             if_else(group == "HVAC installers", 1, 0))
@@ -89,63 +101,73 @@ research_terms <- function(experts, arm_code) {
                              if_else(group == "Chimney sweeps", 1, 0))
   columns <- bind_rows(columns, tibble(
     column = c("is_hvac", "is_sweep"), term = "profession",
-    label = c("HVAC installer", "Chimney sweep")
+    label = c("HVAC installer", "Chimney sweep"),
+    fill = c(mean(values$is_hvac, na.rm = TRUE), mean(values$is_sweep, na.rm = TRUE))
   ))
-  values$age <- experts$age
-  values$years_since_training <- experts$years_since_training
-  columns <- bind_rows(columns, tibble(
-    column = c("age", "years_since_training"),
-    term = c("age", "years_since_training"),
-    label = c("Age (years)", "Years since training")
-  ))
-  # Q22: each level against the first, an apprenticeship
-  education <- as.character(experts$dem_education_recoded)
-  education_levels <- names(EDUCATION_LABELS)[-1]
-  for (k in seq_along(education_levels)) {
-    column <- paste0("education_", k)
-    values[[column]] <- if_else(is.na(education), NA_real_,
-                                if_else(education == education_levels[k], 1, 0))
+  # The candidates of the rule, coded in step 06, filled with the arm's values
+  if ("age" %in% passing) {
+    values$age <- experts$age
+    columns <- bind_rows(columns, tibble(column = "age", term = "age",
+                                         label = "Age (years)", fill = fill$age))
+  }
+  if ("years_since_training" %in% passing) {
+    values$years_since_training <- experts$years_since_training
     columns <- bind_rows(columns, tibble(
-      column = column, term = "education",
-      label = paste("Degree:", EDUCATION_LABELS[[education_levels[k]]])
+      column = "years_since_training", term = "years_since_training",
+      label = "Years since training", fill = fill$years_since_training
     ))
   }
-  values$hp_course <- experts$hp_course
-  # The heating at home, against conventional heating, as in the models
+  if ("education" %in% passing) {
+    # Q22 in two groups (Max, 2026-11-29): a university degree against
+    # vocational training
+    education <- as.character(experts$education_group)
+    values$education_university <- if_else(is.na(education), NA_real_,
+                                           if_else(education == "University degree",
+                                                   1, 0))
+    columns <- bind_rows(columns, tibble(
+      column = "education_university", term = "education",
+      label = "University degree", fill = fill$education_group[["University degree"]]
+    ))
+  }
+  # Always in, with their own rules for a blank: the course and the heating at
+  # home, against conventional heating
   heating <- as.character(experts$own_heating_group)
+  values$hp_course <- experts$hp_course
   values$own_heat_pump <- if_else(heating == "Heat pump", 1, 0)
   values$own_renewable <- if_else(heating == "Other renewable", 1, 0)
   values$own_other_heating <- if_else(heating == "Other or not stated", 1, 0)
   columns <- bind_rows(columns, tibble(
-    column = c("hp_course", "own_heat_pump", "own_renewable",
-               "own_other_heating"),
+    column = c("hp_course", "own_heat_pump", "own_renewable", "own_other_heating"),
     term = c("hp_course", "own_heating", "own_heating", "own_heating"),
     label = c("Course on heat pumps", "Heat pump at home",
               "Other renewable heating at home",
-              "Other or no heating stated at home")
+              "Other or no heating stated at home"),
+    fill = NA_real_
   ))
 
-  # Q15 and Q17 for each fuel: the log price, 0 for a blank, with a dummy for the
-  # blank; the expected change in four categories against no change, the two
-  # falls together, with a dummy for a blank (selection note 2.2)
-  for (fuel in RESEARCH_FUELS[[arm_code]]) {
+  # Q15 and Q17 for each fuel: the log price, a blank at the fuel's mean as in
+  # the models, with a dummy for the blank; the expected change in four
+  # categories against no change, the two falls together, with a dummy for a
+  # blank (selection note 2.2)
+  # setNames(): the mean prices, named by their fuels
+  price_mean <- setNames(reference_values$prices$mean, reference_values$prices$fuel)
+  for (fuel in fuels) {
     price <- experts[[paste0("price_", fuel, "_kwh")]]
-    log_price <- log(price)
-    mean_log_price <- mean(log_price, na.rm = TRUE)
-    if (is.nan(mean_log_price)) {
-      mean_log_price <- 0
-    }
-    values[[paste0("log_price_", fuel)]] <-
-      if_else(is.na(log_price), mean_log_price, log_price)
+    values[[paste0("log_price_", fuel)]] <- log(price)
     values[[paste0("price_na_", fuel)]] <- if_else(is.na(price), 1, 0)
     answer <- as.character(experts[[paste0("pexp_", fuel)]])
-    is_fall <- answer %in% c("mehr als 10% niedriger", "bis zu 10 % niedriger")
-    values[[paste0("fall_", fuel)]] <- if_else(is_fall, 1, 0)
-    values[[paste0("small_rise_", fuel)]] <-
-      if_else(answer %in% "bis zu 10 % höher", 1, 0)
-    values[[paste0("large_rise_", fuel)]] <-
-      if_else(answer %in% "mehr als 10% höher", 1, 0)
-    values[[paste0("expectation_na_", fuel)]] <- if_else(is.na(answer), 1, 0)
+    is_blank_answer <- is.na(answer)
+    values[[paste0("fall_", fuel)]] <- if_else(
+      is_blank_answer, NA_real_,
+      if_else(answer %in% c("mehr als 10% niedriger", "bis zu 10 % niedriger"), 1, 0)
+    )
+    values[[paste0("small_rise_", fuel)]] <- if_else(
+      is_blank_answer, NA_real_, if_else(answer == "bis zu 10 % höher", 1, 0)
+    )
+    values[[paste0("large_rise_", fuel)]] <- if_else(
+      is_blank_answer, NA_real_, if_else(answer == "mehr als 10% höher", 1, 0)
+    )
+    values[[paste0("expectation_na_", fuel)]] <- if_else(is_blank_answer, 1, 0)
     columns <- bind_rows(columns, tibble(
       column = paste0(c("log_price_", "price_na_", "fall_", "small_rise_",
                         "large_rise_", "expectation_na_"), fuel),
@@ -154,74 +176,93 @@ research_terms <- function(experts, arm_code) {
       label = paste0(FUEL_LABELS[[fuel]], ": ",
                      c("log price", "price not reported", "expects a fall",
                        "expects a rise up to 10%", "expects a rise above 10%",
-                       "expectation not reported"))
+                       "expectation not reported")),
+      # A blank's own dummy says it; its categories are then 0, no change
+      fill = c(log(price_mean[[fuel]]), NA_real_, 0, 0, 0, NA_real_)
     ))
   }
 
-  # Q0a, Q3, Q6, Q7, Q18 (selection note 2.2). Q6: "nationwide" joins "up to 100
-  # km"; "offers none" and "other" count as blanks.
-  owner <- as.character(experts$resp_is_owner)
-  values$owner <- if_else(is.na(owner), NA_real_, if_else(owner == "Ja", 1, 0))
-  values$log_employees <- log(1 + experts$firm_employees_clean)
-  radius <- as.character(experts$firm_radius_recoded)
-  radius[radius %in% c("Bietet keine an", "Sonstiges")] <- NA
-  values$radius_50 <- if_else(is.na(radius), NA_real_,
-                              if_else(radius == "bis 50 km", 1, 0))
-  values$radius_100 <- if_else(is.na(radius), NA_real_,
-                               if_else(radius %in% c("bis 100 km", "bundesweit"),
-                                       1, 0))
-  customers <- as.character(experts$cust_rank1)
-  values$private_first <- if_else(is.na(customers), NA_real_,
-                                  if_else(customers == "Privathaushalte", 1, 0))
-  carbon <- as.character(experts$co2_heard)
-  values$carbon_known <- if_else(is.na(carbon), NA_real_,
-                                 if_else(carbon == "Ja", 1, 0))
+  # The other candidates of the rule: Q0a, Q3, Q6 in distance bands against up
+  # to 20 km, Q7, Q18
+  if ("owner" %in% passing) {
+    values$is_owner <- experts$is_owner
+    columns <- bind_rows(columns, tibble(
+      column = "is_owner", term = "owner", label = "Owner or managing director",
+      fill = fill$is_owner
+    ))
+  }
+  if ("employees" %in% passing) {
+    values$log_employees <- experts$log_employees
+    columns <- bind_rows(columns, tibble(
+      column = "log_employees", term = "employees",
+      label = "Employees, log of 1 + employees", fill = fill$log_employees
+    ))
+  }
+  if ("service_area" %in% passing) {
+    area <- as.character(experts$service_area)
+    values$area_50km <- if_else(is.na(area), NA_real_,
+                                if_else(area == "Up to 50 km", 1, 0))
+    values$area_100km <- if_else(is.na(area), NA_real_,
+                                 if_else(area == "Up to 100 km or nationwide", 1, 0))
+    columns <- bind_rows(columns, tibble(
+      column = c("area_50km", "area_100km"), term = "service_area",
+      label = c("Service area up to 50 km", "Service area up to 100 km or nationwide"),
+      fill = c(fill$service_area[["Up to 50 km"]],
+               fill$service_area[["Up to 100 km or nationwide"]])
+    ))
+  }
+  if ("main_customers" %in% passing) {
+    values$private_main_customer <- experts$private_main_customer
+    columns <- bind_rows(columns, tibble(
+      column = "private_main_customer", term = "main_customers",
+      label = "Private households the main customers",
+      fill = fill$private_main_customer
+    ))
+  }
+  if ("carbon_price_heard" %in% passing) {
+    values$heard_carbon_price <- experts$heard_carbon_price
+    columns <- bind_rows(columns, tibble(
+      column = "heard_carbon_price", term = "carbon_price_heard",
+      label = "Has heard of the carbon price", fill = fill$heard_carbon_price
+    ))
+  }
+  # The degree days: a blank at the mean of both arms, as in the models
   values$hdd <- experts$hdd
   columns <- bind_rows(columns, tibble(
-    column = c("owner", "log_employees", "radius_50", "radius_100",
-               "private_first", "carbon_known", "hdd"),
-    term = c("owner", "employees", "service_area", "service_area",
-             "private_households", "carbon_price", "hdd"),
-    label = c("Owner or managing director", "Employees, log of 1 + employees",
-              "Service area up to 50 km", "Service area up to 100 km or more",
-              "Private households the main customers",
-              "Has heard of the carbon price", "Heating degree days")
+    column = "hdd", term = "hdd", label = "Heating degree days",
+    fill = reference_values$hdd$mean
   ))
 
   # The numbers among the columns; the rest are 0/1
   number_columns <- c("age", "years_since_training", "log_employees", "hdd",
-                      paste0("log_price_", RESEARCH_FUELS[[arm_code]]))
+                      paste0("log_price_", fuels))
   columns$kind <- if_else(columns$column %in% number_columns, "num", "dummy")
 
-  # 3. Blanks to the mean or the share ------------------------------------------
-  # One count per term: an expert with a blank in several columns of a term (the
-  # dummies of Q22) counts once. A blank price or expectation is coded already,
-  # by its dummy: the raw values keep it as a blank, in every column of the term,
-  # so that a description counts only who answered.
+  # 3. The blanks filled --------------------------------------------------------
+  # One count per term: an expert with a blank in several columns of a term
+  # counts once. Not counted: the prices and expectations, whose blank has its
+  # own dummy. The raw values keep every blank, so that a description counts
+  # only who answered.
   raw <- values
-  for (fuel in RESEARCH_FUELS[[arm_code]]) {
-    is_blank_price <- raw[[paste0("price_na_", fuel)]] == 1
-    raw[[paste0("log_price_", fuel)]][is_blank_price] <- NA
-    is_blank_expectation <- raw[[paste0("expectation_na_", fuel)]] == 1
-    for (category in c("fall_", "small_rise_", "large_rise_")) {
-      raw[[paste0(category, fuel)]][is_blank_expectation] <- NA
-    }
-  }
   is_blank <- matrix(FALSE, nrow(values), n_distinct(columns$term),
                      dimnames = list(NULL, unique(columns$term)))
   for (k in seq_len(nrow(columns))) {
-    column_values <- values[[columns$column[k]]]
-    is_missing <- is.na(column_values)
-    is_blank[, columns$term[k]] <- is_blank[, columns$term[k]] | is_missing
-    if (any(is_missing)) {
-      fill_value <- mean(column_values, na.rm = TRUE)
-      # Nobody answered: the column carries nothing, as every expert has 0
-      if (is.nan(fill_value)) {
-        fill_value <- 0
-      }
-      values[[columns$column[k]]][is_missing] <- fill_value
+    is_missing <- is.na(values[[columns$column[k]]])
+    if (!any(is_missing)) {
+      next
     }
+    if (!(columns$term[k] %in% c("prices", "expectations"))) {
+      is_blank[, columns$term[k]] <- is_blank[, columns$term[k]] | is_missing
+    }
+    fill_value <- columns$fill[k]
+    # A term no expert passed answered, or a profession nobody has: it carries
+    # nothing, as every expert has the same value
+    if (is.na(fill_value)) {
+      fill_value <- 0
+    }
+    values[[columns$column[k]]][is_missing] <- fill_value
   }
   n_blank <- tibble(term = colnames(is_blank), n_blank = colSums(is_blank))
-  list(values = values, raw = raw, columns = columns, n_blank = n_blank)
+  list(values = values, raw = raw, columns = columns %>% select(-fill),
+       n_blank = n_blank)
 }

@@ -377,8 +377,8 @@ stopifnot(!any(str_detect(exhibits$note, german_words)),
           !any(str_detect(exhibits$caption, german_words)))
 
 # 3.4 The measures of the answers without a model (Session B, 2026-11-28): every
-# block is in the deck, the main exhibits among them, and the deck says that
-# BAFA's installations are not in the data yet
+# block is in the deck, the main exhibits among them, and BAFA's table where the
+# data have its column; otherwise the deck says that it is missing
 new_blocks <- c("K. The vignette draw", "L. Agreement between experts",
                 "M. Slope heterogeneity", "N. The vignettes against behaviour",
                 "O. The staircases", "P. The arms and the course on heat pumps")
@@ -386,8 +386,12 @@ deck_lines <- readLines(deck_file, encoding = "UTF-8")
 stopifnot(all(new_blocks %in% exhibits$block),
           all(c("agreement", "effect_sizes", "slopes", "validation") %in%
                 exhibits$id[exhibits$placement == "main"]),
-          all(paste0("\\section{", latex_text(new_blocks), "}") %in% deck_lines),
-          any(str_detect(deck_lines, "BAFA")))
+          all(paste0("\\section{", latex_text(new_blocks), "}") %in% deck_lines))
+if (BAFA_COLUMN %in% names(experts)) {
+  stopifnot("validation_bafa" %in% exhibits$id)
+} else {
+  stopifnot(any(str_detect(deck_lines, "BAFA")))
+}
 cat("Exhibits of blocks K to P:", sum(exhibits$block %in% new_blocks), "\n")
 
 # 4. The deck alone, on an existing folder ------------------------------------

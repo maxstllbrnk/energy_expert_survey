@@ -29,12 +29,12 @@
 # the correction of the correlation leaves, so that it is a lower bound.
 # Associations: the shares were answered after the vignettes.
 #
-# BAFA's funded heat pumps, which the cleaning of restructure writes since
-# 4a9c1f5 (Session A, Max, 2026-11-29): at the merge this points to one of its
-# columns, bafa_log_heat_pumps at the expert's postcode or
-# bafa_district_heat_pumps_per_building by district. Which one is Max's
-# decision, open; until the merge the name is a placeholder.
-BAFA_COLUMN <- "bafa_hp_installations"
+# BAFA's funded heat pumps, which the cleaning writes (step 06, Session A): the
+# heat pumps per residential building of the expert's district (NUTS 3), which
+# fits the split into region and person and does not grow with the size of a
+# postcode (Max, 2026-11-29). The reference model r2_bafa uses the log count at
+# the postcode instead.
+BAFA_COLUMN <- "bafa_district_heat_pumps_per_building"
 
 #' Block N of the summary statistics: the vignettes against behaviour
 #'
@@ -303,12 +303,12 @@ section_validation <- function(experts, vignettes, dirs) {
     ))
   }
 
-  # 4. BAFA's installations, once they are in the data -----------------------------
-  # The expert's share of heat pumps among the six answers against BAFA's
-  # installations around the expert's postcode: the correlation, and corrected
-  # for the reliability of the vignette share; and the same over the districts,
-  # the districts' shares of heat pump answers against BAFA's mean there,
-  # weighted by the experts of a district, uncorrected.
+  # 4. BAFA's funded heat pumps -----------------------------------------------------
+  # The expert's share of heat pumps among the six answers against BAFA's heat
+  # pumps per residential building of the expert's district: the correlation,
+  # and corrected for the reliability of the vignette share; and the same over
+  # the districts, the districts' shares of heat pump answers against their rate,
+  # weighted by the experts of a district, uncorrected (note 9.3).
   if (BAFA_COLUMN %in% names(experts)) {
     bafa_cells <- tibble()
     for (arm_code in names(ARM_LABELS)) {
@@ -356,15 +356,17 @@ section_validation <- function(experts, vignettes, dirs) {
       table_custom(
         bafa_cells, file.path(dirs$tables, file_name),
         notes = latex_text(paste(
-          "Experts who answered all six vignettes, with BAFA's heat pump",
-          "installations around the postcode of the firm. Correlation: of the",
-          "expert's share of heat pumps among the six answers with BAFA's value;",
-          "corrected: over the root of the reliability of the vignette share",
-          "(see the table of the vignettes against behaviour). Districts: the",
-          "NUTS 3 regions of these experts; their correlation: of the district's",
-          "share of heat pump answers with BAFA's mean value there, weighted by",
-          "the experts, not corrected for the noise of a district's share.",
-          "Associations."
+          "Experts who answered all six vignettes, with a district (NUTS 3) of the",
+          "firm's postcode. BAFA: the heat pumps BAFA funded in the district",
+          "(BEG EM, applications of 2021 to 2023) per residential building of the",
+          "census of 2022. Correlation: of the expert's share of heat pumps among",
+          "the six answers with the district's rate; corrected: over the root of",
+          "the reliability of the vignette share (see the table of the vignettes",
+          "against behaviour). Districts: those of these experts; their",
+          "correlation: of the district's share of heat pump answers with its",
+          "rate, weighted by the experts, not corrected for the noise of a",
+          "district's share. Associations: the funded heat pumps are partly the",
+          "experts' own doing."
         )),
         col_names = c("Arm", "Experts", "Correlation", "Reliability", "Corrected",
                       "Districts", "\\makecell{Correlation\\\\of districts}")
@@ -372,7 +374,7 @@ section_validation <- function(experts, vignettes, dirs) {
       exhibits <- bind_rows(exhibits, exhibit_row(
         block, "validation_bafa", ALL_EXPERTS, "table",
         file.path("tables", file_name),
-        "Do the vignettes predict the heat pumps installed around the expert?",
+        "Do the vignettes predict the heat pumps funded in the expert's district?",
         "main"
       ))
     }

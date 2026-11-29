@@ -201,7 +201,8 @@ new_ids <- c(
   "house_part_nofw", "expert_part_fw", "expert_part_nofw", "region_part",
   "experts_per_region", "answer_counts", "answer_counts_fw", "answer_counts_nofw",
   "vignette_ranking", "slopes", "slope_coefficients_fw", "slope_coefficients_nofw",
-  "validation", "validation_technologies", "staircases", "staircase_age",
+  "validation", "validation_technologies", "validation_bafa", "staircases",
+  "staircase_age",
   "arm_state", "arm_terms", "course"
 )
 expected_ids <- c(expected_ids, new_ids)
@@ -234,7 +235,7 @@ main_ids <- c("experts", "experts_groups", "technology_shares",
               "district_heating_state", "design", "recommendations",
               "recommendations_groups", "arms", "within_expert",
               "within_expert_groups", "agreement", "effect_sizes", "slopes",
-              "validation")
+              "validation", "validation_bafa")
 placed_main <- full %>%
   filter(placement == "main") %>%
   distinct(id) %>%
@@ -442,41 +443,55 @@ cells <- table_row(full_run, "tab_slopes_all.tex", "Left out: the only answer")
 report("answers left out of the slope models are counted",
        number_of(cells[2]) > 0, cells[2])
 
-# The research terms: an answer without a coding stops, and a blank is counted
+# The research terms as the cleaning codes them (step 06): a level without a
+# coding stops; a blank takes the arm's value of the cleaning and is counted; a
+# candidate that fails the rule of 95% stays out. With every candidate passing,
+# so that the checks do not depend on what passes in the synthetic data.
+reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
+all_pass <- reference_values
+all_pass$availability$passes <- TRUE
 odd_experts <- experts_all %>%
   filter(is_complete) %>%
   slice(1:20)
-odd_experts$co2_heard <- as.character(odd_experts$co2_heard)
-odd_experts$co2_heard[1] <- "Weiß nicht"
-odd_message <- tryCatch(research_terms(odd_experts, "fw"), error = conditionMessage)
-report("research terms: an answer without a coding stops",
-       is.character(odd_message) && str_detect(odd_message, "co2_heard"))
+odd_experts$service_area[1] <- "Up to 30 km"
+odd_message <- tryCatch(research_terms(odd_experts, "fw", all_pass),
+                        error = conditionMessage)
+report("research terms: a level without a coding stops",
+       is.character(odd_message) && str_detect(odd_message, "service_area"))
 fw_completers <- experts_all %>%
   filter(is_complete, arm == "fw")
 fw_terms <- research_terms(fw_completers, "fw")
-report("research terms: the blanks of age are counted and set to the mean",
-       fw_terms$n_blank$n_blank[fw_terms$n_blank$term == "age"] ==
-         sum(is.na(fw_completers$age)) &&
-         !anyNA(fw_terms$values$age) &&
-         abs(mean(fw_terms$values$age) - mean(fw_completers$age, na.rm = TRUE)) < 1e-9)
-# The codings of selection note 2.2 on five experts: Q6 "nationwide" joins "up to
-# 100 km", "offers none" and "other" are blanks; Q17's two falls are one, a blank
-# has its dummy and is blank in the raw values of every column of the term
+fw_terms_all <- research_terms(fw_completers, "fw", all_pass)
+blank_age <- is.na(fw_completers$age)
+report("research terms: a blank of age is counted and takes the arm's value",
+       sum(blank_age) > 0 &&
+         fw_terms_all$n_blank$n_blank[fw_terms_all$n_blank$term == "age"] ==
+         sum(blank_age) &&
+         all(abs(fw_terms_all$values$age[blank_age] - all_pass$arm_values$fw$age) < 1e-12),
+       paste(sum(blank_age), "blanks"))
+owner_out <- all_pass
+owner_out$availability$passes[owner_out$availability$candidate == "owner"] <- FALSE
+report("research terms: a candidate that fails the rule of 95% stays out",
+       "is_owner" %in% names(fw_terms_all$values) &&
+         !("is_owner" %in% names(research_terms(fw_completers, "fw", owner_out)$values)))
+# The service area in two dummies against up to 20 km, a blank at the arm's
+# shares; Q17's two falls are one, a blank has its dummy and is blank in the raw
+# values of every column of the term
 coded_experts <- fw_completers %>%
   slice(1:5)
-coded_experts$firm_radius_recoded <- factor(
-  c("bis 20 km", "bis 50 km", "bundesweit", "Bietet keine an", "Sonstiges"),
-  levels = names(RADIUS_LABELS)
-)
+coded_experts$service_area <- c("Up to 20 km", "Up to 50 km",
+                                "Up to 100 km or nationwide", NA, NA)
 coded_experts$pexp_gas <- factor(
   c("mehr als 10% niedriger", "bis zu 10 % niedriger", "ungefähr gleich",
     "mehr als 10% höher", NA),
   levels = names(EXPECTATION_LABELS)
 )
-coded <- research_terms(coded_experts, "fw")
-report("research terms: Q6 nationwide counts as up to 100 km, none and other blank",
-       identical(coded$raw$radius_100, c(0, 0, 1, NA, NA)) &&
-         identical(coded$raw$radius_50, c(0, 1, 0, NA, NA)))
+coded <- research_terms(coded_experts, "fw", all_pass)
+report("research terms: the service area in two dummies, a blank at the arm's share",
+       identical(coded$raw$area_100km, c(0, 0, 1, NA, NA)) &&
+         identical(coded$raw$area_50km, c(0, 1, 0, NA, NA)) &&
+         all(abs(coded$values$area_50km[4:5] -
+                   all_pass$arm_values$fw$service_area[["Up to 50 km"]]) < 1e-12))
 report("research terms: Q17's two falls are one, a blank has its dummy",
        identical(coded$raw$fall_gas, c(1, 1, 0, 0, NA)) &&
          identical(coded$raw$large_rise_gas, c(0, 0, 0, 1, NA)) &&
@@ -508,17 +523,20 @@ report("balance test: the terms of both arms, district heating's too, and the ar
        number_of(str_remove(cells[4], ",.*$")) == n_varying + 1 &&
          anyNA(balance_terms$log_price_dh), cells[4])
 
-# BAFA's installations, once the cleaning merges them (here a made-up column)
-set.seed(20261128)
-bafa_experts <- experts_all
-bafa_experts[[BAFA_COLUMN]] <- runif(nrow(bafa_experts))
-bafa_dirs <- make_dirs("bafa")
-bafa_run <- list(exhibits = section_validation(bafa_experts, vignettes_all, bafa_dirs),
-                 output_dir = bafa_dirs$output_dir)
-check_run(bafa_run, "BAFA")
-report("BAFA: its table once the column is there",
-       "validation_bafa" %in% bafa_run$exhibits$id &&
-         !("validation_bafa" %in% full$id))
+# BAFA's funded heat pumps per building of the district, which the cleaning
+# writes: their table in the full run, none in a sample without the column
+report("BAFA: its table from the cleaning's column",
+       BAFA_COLUMN %in% names(experts_all) && "validation_bafa" %in% full$id)
+no_bafa_dirs <- make_dirs("no_bafa")
+no_bafa_run <- list(
+  exhibits = section_validation(experts_all %>% select(-all_of(BAFA_COLUMN)),
+                                vignettes_all, no_bafa_dirs),
+  output_dir = no_bafa_dirs$output_dir
+)
+check_run(no_bafa_run, "no BAFA")
+report("BAFA: no table without the column",
+       !("validation_bafa" %in% no_bafa_run$exhibits$id) &&
+         "validation" %in% no_bafa_run$exhibits$id)
 
 # 5. What the synthetic data do not have ---------------------------------------
 # Q28 with fewer than three criteria and with a skipped rank. Of 12 experts, 6 name

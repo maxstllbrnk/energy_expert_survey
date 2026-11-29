@@ -39,7 +39,10 @@ run_summary_statistics <- function(experts, vignettes, output_dir, sample_label,
                                   "frame.R", "labels.R", "questionnaire.R",
                                   "research_terms.R", "tables.R")),
     file.path("R", "setup.R"), "config.R",
-    VERSAND_FILE, HDD_FILE, BUNDESLAND_SHP, KREIS_SHP
+    VERSAND_FILE, HDD_FILE, BUNDESLAND_SHP, KREIS_SHP,
+    # which research terms pass the rule of 95%, and what fills their blanks
+    # (research_terms())
+    file.path(CLEAN_DATA_DIR, "reference_values.rds")
   )
   if (!is.null(frame)) {
     input_files <- c(input_files, file.path(REPORT_DIR, "cleaning_report.rds"))

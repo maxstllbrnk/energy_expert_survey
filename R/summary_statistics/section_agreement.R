@@ -484,7 +484,9 @@ section_agreement <- function(experts, vignettes, dirs) {
         blank_text <- "No research term had a blank."
         if (nrow(n_blank) > 0) {
           blank_text <- paste0(
-            "Blanks set to the mean or share of these experts: ",
+            "Blanks set to the arm's value of the cleaning, as in the models (the ",
+            "mean, or the share of a level, over the arm's completers with a ",
+            "group): ",
             paste0(RESEARCH_TERM_LABELS[n_blank$term], " ",
                    fmt_int(n_blank$n_blank), collapse = "; "), "."
           )
@@ -499,10 +501,10 @@ section_agreement <- function(experts, vignettes, dirs) {
           "same experts. Each term: its Shapley value; terms are correlated, so the",
           "values add up to the total and can be negative. Associations, not",
           "causes: all terms but the profession, Q0a, Q3, Q6 and the degree days",
-          "(of the postcode, Q0) were asked after the vignettes. The terms are",
-          "coded here from the answers, the categories",
-          "of Q22 as recoded; the cleaning of the run will code them once for the",
-          "models and this table.", blank_text
+          "(of the postcode, Q0) were asked after the vignettes. The terms as the",
+          "cleaning codes them for the models, those of the rule of 95% only where",
+          "they pass it in both arms; each fuel's price and expected change are",
+          "terms of their own here.", blank_text
         )
       }
       outcome_header <- c(1, length(arm_outcomes))
