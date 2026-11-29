@@ -715,26 +715,32 @@ for (technology in names(BAFA_FILES)) {
 # 13. The census of 2022 -------------------------------------------------------
 # The sheet CSV-Gebäude of the census's regional table, as the cleaning reads it:
 # the official key (_RS) as text, the regional level, the buildings with living
-# space, invented. The Kreise are the BKG's (KREIS_SHP) without Hanau, which the
+# space and the residential buildings, invented. The Kreise are the BKG's (KREIS_SHP) without Hanau, which the
 # census of 2022 counts in the Main-Kinzig-Kreis; around them the country, a
 # state and two municipalities, one with a suppressed cell (".").
 kreis_keys <- st_read(KREIS_SHP, quiet = TRUE) %>%
   st_drop_geometry() %>%
   filter(ARS != "06415") %>%
   pull(ARS)
+# The cleaning reads the residential buildings (GEBAEUDEART_SYS_11), fewer than
+# all buildings with living space (GEBAEUDEART_SYS_1), so a test can tell which
+# one it read
+residential <- round(runif(length(kreis_keys), 20000, 150000))
 census_kreise <- tibble(
   Berichtszeitpunkt = "20220515",
   `_RS` = kreis_keys,
   Name = paste("Kreis", kreis_keys),
   Regionalebene = "Stadtkreis/kreisfreie Stadt/Landkreis",
-  GEBAEUDEART_SYS_1 = as.character(round(runif(length(kreis_keys), 20000, 150000)))
+  GEBAEUDEART_SYS_1 = as.character(residential + round(runif(length(kreis_keys), 100, 2000))),
+  GEBAEUDEART_SYS_11 = as.character(residential)
 )
 census_other <- tibble(
   Berichtszeitpunkt = "20220515",
   `_RS` = c("00", "01", "010010000000", "010020000000"),
   Name = c("Deutschland", "Schleswig-Holstein", "Gemeinde A", "Gemeinde B"),
   Regionalebene = c("Bund", "Land", "Gemeinde", "Gemeinde"),
-  GEBAEUDEART_SYS_1 = c("19957268", "866852", "17984", ".")
+  GEBAEUDEART_SYS_1 = c("19957268", "866852", "17984", "."),
+  GEBAEUDEART_SYS_11 = c("19488974", "847102", "17706", ".")
 )
 dir.create(dirname(CENSUS_FILE), recursive = TRUE, showWarnings = FALSE)
 write_xlsx(list(`CSV-Gebäude` = bind_rows(census_other[1:2, ], census_kreise,

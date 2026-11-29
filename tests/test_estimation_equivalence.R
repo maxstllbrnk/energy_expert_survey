@@ -1698,7 +1698,8 @@ stopifnot(n_zero > 0, n_not_geographic > 0, n_leading_zero > 0,
           isTRUE(all.equal(experts_clean$bafa_log_heat_pumps,
                            log(1 + experts_clean$bafa_heat_pumps))))
 # The heat pumps per building of the expert's district, by hand: the heat pumps
-# of the postcodes of each NUTS3 region, over the census's buildings of the Kreise
+# of the postcodes of each NUTS3 region, over the census's residential buildings
+# of the Kreise
 # in it, the Kreise taken by their five-digit key rather than by their level. The
 # synthetic census lacks Hanau, as the real one does (tests/simulate_data.R,
 # section 13).
@@ -1708,7 +1709,8 @@ kreis_to_nuts <- st_read(KREIS_SHP, quiet = TRUE) %>%
 census_by_hand <- read_excel(CENSUS_FILE, sheet = "CSV-Gebäude") %>%
   filter(nchar(`_RS`) == 5)
 census_by_hand$nuts3 <- kreis_to_nuts$NUTS[match(census_by_hand$`_RS`, kreis_to_nuts$ARS)]
-census_by_hand$buildings <- as.numeric(census_by_hand$GEBAEUDEART_SYS_1)
+# The residential buildings (Max, 2026-11-29)
+census_by_hand$buildings <- as.numeric(census_by_hand$GEBAEUDEART_SYS_11)
 heat_pumps_by_hand <- bafa_by_hand
 heat_pumps_by_hand$nuts3 <- eurostat_plz$nuts3[match(heat_pumps_by_hand$plz, eurostat_plz$plz)]
 expected_rate <- rep(NA_real_, nrow(experts_clean))

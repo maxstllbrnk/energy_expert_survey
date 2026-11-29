@@ -631,7 +631,7 @@ rules <- bind_rows(rules, tibble(
   answers_seen = sum(!is.na(experts$plz)), changed = 0,
   set_to_missing = sum(!is.na(experts$plz) & is.na(experts$nuts3)),
   note = paste0("The heat pumps at the geographic postcodes of the expert's NUTS3 ",
-                "region over the census's buildings with living space there. ",
+                "region over the census's residential buildings there. ",
                 "Missing: no nuts3, as for the degree days (sheet bafa_districts)")
 ))
 
@@ -738,7 +738,7 @@ derived_columns <- tribble(
   "bafa_solar_thermal",     "The same for solar thermal systems",
   "bafa_log_heat_pumps",    "log(1 + bafa_heat_pumps)",
   "bafa_district_heat_pumps", "Heat pumps BAFA funded in the expert's district (NUTS3 region), every row at a geographic postcode there; NA without nuts3",
-  "census_district_buildings", "Buildings with living space in the expert's district, census of 2022 (CENSUS_FILE); NA without nuts3",
+  "census_district_buildings", "Residential buildings (Wohngebäude) in the expert's district, census of 2022 (CENSUS_FILE); NA without nuts3",
   "bafa_district_heat_pumps_per_building", "bafa_district_heat_pumps / census_district_buildings; NA without nuts3",
   "interview_minutes",      "LimeSurvey's total time in minutes; for a break-off, the time until the break-off. Not trimmed: use medians and quartiles",
   "vig_group_cost_time",    "Time on the page of the cost question of the last vignette, in seconds"

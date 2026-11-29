@@ -881,13 +881,15 @@ experts$bafa_log_heat_pumps <- log(1 + experts$bafa_heat_pumps)
 # 2026-11-29), next to the counts at the postcode. The district is the NUTS3
 # region, the Kreis, as for the degree days: BAFA's rows at a geographic postcode
 # go to its region by Eurostat's list, as the experts' postcodes do. The census of
-# 2022 gives the buildings with living space of each Kreis by its official key
+# 2022 gives the residential buildings of each Kreis by its official key
 # (ARS), and the BKG's list of districts (VG2500, KREIS_SHP) gives each key its
 # NUTS3 region. That list is of 2026 and has Hanau apart, a kreisfreie Stadt
 # since 2026-01-01, which the census and NUTS 2024 still count in the
 # Main-Kinzig-Kreis (DE719): the census has no row for Hanau, so DE719 keeps the
-# buildings of the whole Kreis. The buildings are of May 2022, the heat pumps of
-# the applications of 2021 to 2023. Only the heat pumps, as asked.
+# buildings of the whole Kreis. The buildings are the residential buildings
+# (Wohngebäude, GEBAEUDEART_SYS_11; Max, 2026-11-29; until then the same day all
+# buildings with living space), of May 2022; the heat pumps are of the
+# applications of 2021 to 2023. Only the heat pumps, as asked.
 # st_read(), st_drop_geometry(): the table of a shapefile without its shapes
 kreis_nuts <- st_read(KREIS_SHP, quiet = TRUE) %>%
   st_drop_geometry() %>%
@@ -895,7 +897,7 @@ kreis_nuts <- st_read(KREIS_SHP, quiet = TRUE) %>%
 check_unique(kreis_nuts, "ARS")
 census_kreise <- read_excel(CENSUS_FILE, sheet = "CSV-Gebäude", col_types = "text") %>%
   filter(Regionalebene == "Stadtkreis/kreisfreie Stadt/Landkreis") %>%
-  transmute(ars = `_RS`, buildings = GEBAEUDEART_SYS_1)
+  transmute(ars = `_RS`, buildings = GEBAEUDEART_SYS_11)
 # A suppressed cell is a "." in the census; a Kreis without its number stops
 if (!all(str_detect(census_kreise$buildings, "^[0-9]+$"))) {
   stop("The census has no number of buildings for the Kreise ",
