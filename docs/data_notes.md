@@ -63,6 +63,16 @@ The list holds only geographic postcodes. P.O.-box and large-customer postcodes 
 
 24 postcodes are in Eurostat's list but not in GeoNames. Several look miscoded, because Eurostat puts them in a different state than their postcode area: 04728, 04730, 04731 and 04760 (Saxon postcodes) in Nordrhein-Westfalen, 06280 (Sachsen-Anhalt) in Schleswig-Holstein, and 57320 and 57350 (Siegen area) in the Saarland. An expert with one of these gets the Kreis, and so the degree days, of the other state. `nuts3` and `bundesland` can disagree for those and for 22113, 26954, 64754 and four postcodes on a state line. The cleaning report counts the disagreements.
 
+## BAFA's funded heating systems
+
+BAFA's export of 2024-07-05 of the BEG EM (Bundesförderung für effiziente Gebäude, Einzelmaßnahmen), with the funding up to 2023: three files in `BAFA/` on the secure drive, for heat pumps, biomass heating and solar thermal systems (`BAFA_FILES` in `config.R`). Each has one sheet, `<technology> VN` (`BAFA_SHEETS`; step 06 stops if a file has another sheet, which it would not read), with one row per proof of use (Verwendungsnachweis): a building whose system BAFA funded and that was installed and documented. The columns include the dates of application (`ANTRAGSDATUM`) and commissioning (`INBETRIEBNAHMEDATUM`), the postcodes of the site (`STANDORT_PLZ`) and of the applicant (`ANTRAGSTELLER_PLZ`), `STATUS`, the type of applicant and building, the number of systems (`ANZAHL_ANLAGEN_VN`; not in the solar file) and technical details. Licence: TODO.
+
+The files are `.xlsb`, Excel's binary format, which `readxl` cannot read; step 06 reads them with `openxlsx2` (Max, 2026-11-29). The postcode is a number in the heat pump and solar files, which drops the leading 0 of 01067 to 09999, and text in the biomass file. Step 06 reads both as the number they show, and a postcode is a whole number from 01001 to 99998, as for the experts (`03_recode.R`), so text of four digits has lost its leading 0 as a number has. A synthetic run writes `.xlsx` files with the same columns, as R cannot write `.xlsb`.
+
+Step 06 counts, by technology and postcode, the rows that went into operation in 2021 to 2023, at the site's postcode, one per row (Max, 2026-11-29). A geographic postcode without any row gets 0, as BAFA funded no such system there; another postcode (a P.O. box, a large customer) or none gets `NA` (Claude's proposal, open). The postcodes are those of the funding years, while Eurostat's list is of 2025, so a postcode that changed in between can get 0 instead of its count. The sheets `bafa_rows`, `bafa_status` and `bafa_persons` of the cleaning report count what the rules do.
+
+The counts are the funded systems, not all installations: the BEG EM funds measures in existing buildings, not in new ones, and a system installed without funding is not in the files. Where much is built, or where fewer owners apply, they can understate the installations more than elsewhere.
+
 ## Working with renv
 
 `renv` pins every package to an exact version, so that the pipeline gives the same result on any machine and in a year's time. `renv.lock` is the manifest and is committed; the library is private to the machine and is not. `.Rprofile` activates it whenever R starts in this folder.

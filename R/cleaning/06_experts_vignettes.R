@@ -2,7 +2,7 @@
 # 06_experts_vignettes.R — the cleaned data sets every analysis starts from
 # Inputs : survey_main.rds, vignettes_long.rds (CLEAN_DATA_DIR; 05_main.R, or
 #          tests/simulate_data.R in a synthetic run); degree days (HDD_FILE);
-#          BAFA's heat pumps by postcode (BAFA_FILE, secure), if they are there
+#          BAFA's funded heating systems (BAFA_DIR and BAFA_FILES, secure)
 # Outputs: CLEAN_DATA_DIR/experts.rds    one row per person, key resp_uid
 #          CLEAN_DATA_DIR/vignettes.rds  one row per person x vignette, key
 #                                        resp_uid x vig_num
@@ -10,11 +10,12 @@
 #                                        common reference of the estimation
 #                                        scripts
 #          objects for 07_report.R: attempts, attempts_report, availability,
-#          bafa_report, expert_arms, in_reference, outlier_counts,
-#          preference_report, share_questions, share_sums
+#          bafa_persons, bafa_rows, bafa_status, expert_arms, in_reference,
+#          outlier_counts, preference_report, share_questions, share_sums
 # Checks : unique keys; row counts around every join; known answers of Q17, Q20
 #          and the questions of sections 13 and 14; degree days for every region
-#          of an expert; the minimum cell of the reference values
+#          of an expert; BAFA's files, their columns and dates; the minimum cell
+#          of the reference values
 ################################################################################
 # Every data decision of the project is made here, once, for every analysis:
 #   1. one row per person (Max, 2026-11-09)
@@ -35,7 +36,8 @@
 #  12. courses on heat pumps (Max, 2026-11-14)
 #  13. the research terms of the main model: owner, employees, service area, main
 #      customers, the carbon price, education (Max, 2026-11-28)
-#  14. the terms of the reference models: barriers, criteria, BAFA (2026-11-28)
+#  14. the terms of the reference models: barriers, criteria (2026-11-28), BAFA
+#      (Max, 2026-11-29)
 #  15. which candidates are available, and the values that fill a blank (Max,
 #      2026-11-28)
 # What depends on a sample or a model stays in the estimation scripts: centring,
@@ -208,6 +210,11 @@ CATEGORY_LEVELS <- list(
   education_group = unique(EDUCATION_GROUPS),
   main_criterion = unique(CRITERION_KINDS)
 )
+# A system BAFA funded counts at the expert's postcode if it went into operation
+# in these years (INBETRIEBNAHMEDATUM; Max, 2026-11-29): the stock of the BEG EM's
+# funding of heating, from its start in 2021 until the funding of new heating
+# moved to KfW in 2024
+BAFA_YEARS <- 2021:2023
 
 # 1. One row per person --------------------------------------------------------
 # survey_main has one row per started questionnaire. A person who starts twice
@@ -648,9 +655,8 @@ experts <- experts %>%
 #                        them), or not reached
 #   main_criterion       Q28: the kind of the criterion ranked first
 #                        (CRITERION_KINDS); NA if blank
-#   bafa_heat_pumps      BAFA's heat pumps at the expert's postcode (BAFA_FILE),
-#   bafa_log_heat_pumps  and log(1 + that number); NA without a valid postcode
-#                        or one BAFA's list lacks
+#   bafa_heat_pumps      BAFA's funded heat pumps at the expert's postcode (below),
+#   bafa_log_heat_pumps  and log(1 + that number), the term of the reference model
 for (topic in names(BARRIER_COUNTS)) {
   option_columns <- paste0("barr_", topic, "_", names(BARRIER_LABELS))
   answers <- character(0)
@@ -677,45 +683,129 @@ if (length(unknown_answers) > 0) {
 }
 experts$main_criterion <- unname(CRITERION_KINDS[criteria])
 
-# BAFA's data are due on 29 or 30 November 2026 (config.R). Until they are there,
-# the cleaning goes on without them, and the reference model with BAFA stops in
-# the estimation scripts. read_csv(): a comma-separated file.
-has_bafa <- file.exists(BAFA_FILE)
-n_bafa_rows_without_plz <- NA_integer_
-if (has_bafa) {
-  bafa <- read_csv(BAFA_FILE, col_types = cols(plz = col_character(),
-                                               heat_pumps = col_double()))
-  # A row without a postcode ("not assignable") would match every expert without
-  # one, as left_join() matches NA to NA, so it goes, and is counted
-  n_bafa_rows_without_plz <- sum(is.na(bafa$plz))
-  bafa <- bafa %>%
-    filter(!is.na(plz))
-  check_unique(bafa, "plz")
-  experts <- experts %>%
-    left_join(bafa %>% transmute(plz, bafa_heat_pumps = heat_pumps),
-              by = "plz", relationship = "many-to-one", na_matches = "never")
-  stopifnot(nrow(experts) == n_experts)
-} else {
-  message("No BAFA data at ", BAFA_FILE, ": bafa_heat_pumps is NA")
-  experts$bafa_heat_pumps <- NA_real_
+# BAFA's funded heating systems (config.R): one row per proof of use, a building
+# whose heat pump, biomass or solar thermal system BAFA funded and that was
+# installed and documented. Counted by technology at the expert's postcode (Max,
+# 2026-11-29): one per row, also where ANZAHL_ANLAGEN_VN counts several systems;
+# if it went into operation (INBETRIEBNAHMEDATUM) in BAFA_YEARS (section 0); at
+# its site (STANDORT_PLZ), not at the applicant's address. Claude's reasons, not
+# checked on the data: one building is one decision, as in the vignettes; a proof
+# of use comes soon after the commissioning, so these years are nearly complete in
+# the export of July 2024, while by the date of application the applications of
+# late 2023 installed after the export would be missing.
+# A geographic postcode (in Eurostat's list, plz_in_nuts_list) without a row has
+# no funded system of the technology, so 0 (Claude's proposal, 2026-11-29, open).
+# Another postcode without a row, and no postcode, give NA, which the estimation
+# scripts set to the arm's mean (section 15), as for the degree days.
+bafa_paths <- file.path(BAFA_DIR, BAFA_FILES)
+if (!all(file.exists(bafa_paths))) {
+  stop("BAFA's files are missing in ", BAFA_DIR, ": ",
+       paste(BAFA_FILES[!file.exists(bafa_paths)], collapse = ", "),
+       "\nFix BAFA_DIR or BAFA_FILES in config.R.")
+}
+bafa_counts <- tibble(plz = character(0))
+bafa_rows <- tibble()
+bafa_status <- tibble()
+for (technology in names(BAFA_FILES)) {
+  # openxlsx2::wb_load(): the workbook of an .xlsb or .xlsx file, with the data of
+  # the named sheet only; it stops if there is no such sheet.
+  # wb_get_sheet_names(): every sheet of the workbook. Another sheet would hold
+  # rows that are not read, as where an export runs past Excel's 1,048,576 rows,
+  # so it stops the cleaning.
+  workbook <- openxlsx2::wb_load(file.path(BAFA_DIR, BAFA_FILES[[technology]]),
+                                 sheet = BAFA_SHEETS[[technology]])
+  sheets <- openxlsx2::wb_get_sheet_names(workbook)
+  if (length(sheets) != 1) {
+    stop(BAFA_FILES[[technology]], " has the sheets ", paste(sheets, collapse = ", "),
+         ", of which only ", BAFA_SHEETS[[technology]], " would be read")
+  }
+  # wb_to_df(): the sheet as a data frame, a column of dates as Date
+  rows <- openxlsx2::wb_to_df(workbook, sheet = BAFA_SHEETS[[technology]])
+  missing_columns <- setdiff(c("STATUS", "INBETRIEBNAHMEDATUM", "STANDORT_PLZ"),
+                             names(rows))
+  if (length(missing_columns) > 0) {
+    stop(BAFA_FILES[[technology]], " lacks the columns ",
+         paste(missing_columns, collapse = ", "))
+  }
+  if (!inherits(rows$INBETRIEBNAHMEDATUM, "Date")) {
+    stop("INBETRIEBNAHMEDATUM of ", BAFA_FILES[[technology]], " is read as ",
+         class(rows$INBETRIEBNAHMEDATUM)[1], ", not as a date")
+  }
+  # The postcode is a number in some files, which drops the leading 0 (1067 for
+  # 01067), and text in others, which can have lost it too. So both are read as
+  # the number they show, and a postcode is a whole number from 01001 to 99998, as
+  # for the experts (03_recode.R). Anything else is no postcode.
+  plz_number <- suppressWarnings(as.numeric(rows$STANDORT_PLZ))
+  is_postcode <- coalesce(plz_number >= 1001 & plz_number <= 99998 &
+                            plz_number == floor(plz_number), FALSE)
+  site_plz <- rep(NA_character_, nrow(rows))
+  site_plz[is_postcode] <- sprintf("%05d", as.integer(plz_number[is_postcode]))
+  # format(): the year of a date, as text
+  year_in_operation <- as.integer(format(rows$INBETRIEBNAHMEDATUM, "%Y"))
+  is_counted <- !is.na(site_plz) & year_in_operation %in% BAFA_YEARS
+  # Rows with several systems, for the report; solar thermal has no such column
+  n_several_systems <- NA_integer_
+  if ("ANZAHL_ANLAGEN_VN" %in% names(rows)) {
+    n_several_systems <- sum(is_counted & rows$ANZAHL_ANLAGEN_VN > 1, na.rm = TRUE)
+  }
+  bafa_rows <- bind_rows(bafa_rows, tibble(
+    technology = technology,
+    rows = nrow(rows),
+    without_postcode = sum(is.na(site_plz)),
+    without_date = sum(is.na(year_in_operation)),
+    in_operation_before = sum(year_in_operation < min(BAFA_YEARS), na.rm = TRUE),
+    in_operation_after = sum(year_in_operation > max(BAFA_YEARS), na.rm = TRUE),
+    counted = sum(is_counted),
+    counted_with_several_systems = n_several_systems,
+    postcodes = n_distinct(site_plz[is_counted])
+  ))
+  # STATUS's codes are not documented yet, so the report shows them
+  status_of_technology <- tibble(status = as.character(rows$STATUS),
+                                 is_counted = is_counted) %>%
+    group_by(status) %>%
+    summarise(rows = n(), counted = sum(is_counted)) %>%
+    ungroup() %>%
+    mutate(technology = technology) %>%
+    select(technology, status, rows, counted)
+  bafa_status <- bind_rows(bafa_status, status_of_technology)
+  counts_of_technology <- tibble(plz = site_plz[is_counted]) %>%
+    count(plz, name = paste0("bafa_", technology))
+  # full_join(): every postcode of either table
+  bafa_counts <- bafa_counts %>%
+    full_join(counts_of_technology, by = "plz", relationship = "one-to-one")
+}
+check_unique(bafa_counts, "plz")
+bafa_columns <- paste0("bafa_", names(BAFA_FILES))
+# A postcode with rows of one technology and none of another has 0 of that one
+for (column in bafa_columns) {
+  bafa_counts[[column]] <- coalesce(bafa_counts[[column]], 0L)
+}
+experts <- experts %>%
+  left_join(bafa_counts, by = "plz", relationship = "many-to-one")
+stopifnot(nrow(experts) == n_experts)
+is_geographic <- coalesce(experts$plz_in_nuts_list, FALSE)
+for (column in bafa_columns) {
+  experts[[column]] <- if_else(is.na(experts[[column]]) & is_geographic, 0L,
+                               experts[[column]])
 }
 experts$bafa_log_heat_pumps <- log(1 + experts$bafa_heat_pumps)
-bafa_report <- tibble(
-  item = c("Persons", "With a valid postcode", "Matched to BAFA's list",
-           "Valid postcode not in BAFA's list",
-           "Rows of BAFA's list without a postcode, left out"),
-  persons = c(nrow(experts), sum(!is.na(experts$plz)),
-              sum(!is.na(experts$bafa_heat_pumps)),
-              sum(!is.na(experts$plz) & is.na(experts$bafa_heat_pumps)),
-              n_bafa_rows_without_plz),
-  completed = c(sum(experts$is_complete),
-                sum(experts$is_complete & !is.na(experts$plz)),
-                sum(experts$is_complete & !is.na(experts$bafa_heat_pumps)),
-                sum(experts$is_complete & !is.na(experts$plz) &
-                      is.na(experts$bafa_heat_pumps)),
-                NA_integer_)
-)
-print(bafa_report)
+bafa_persons <- tibble(item = c("Persons", "With a valid postcode",
+                                "With a geographic postcode",
+                                "At a postcode with a counted row",
+                                "No funded heat pump at the postcode (0)",
+                                "Without a count (NA)"))
+in_subset <- list(persons = rep(TRUE, nrow(experts)), completed = experts$is_complete)
+for (subset in names(in_subset)) {
+  keep <- in_subset[[subset]]
+  bafa_persons[[subset]] <- c(sum(keep), sum(keep & !is.na(experts$plz)),
+                              sum(keep & is_geographic),
+                              sum(keep & experts$plz %in% bafa_counts$plz),
+                              sum(keep & experts$bafa_heat_pumps %in% 0),
+                              sum(keep & is.na(experts$bafa_heat_pumps)))
+}
+print(bafa_rows, width = Inf)
+print(bafa_status, n = Inf)
+print(bafa_persons)
 
 # 15. Availability, and the values that fill a blank --------------------------
 # A candidate enters the main model if it was asked of every expert, not routed,
@@ -762,12 +852,9 @@ print(availability %>%
 # models get the same. Over the arm's completers with a group, which is the
 # estimation sample of the arm. The estimation scripts fill the blanks in
 # make_regressors(), as they centre the degree days; blanks_in_sample above says
-# how many values each fills. BAFA only if its data are there.
+# how many values each fills.
 FILLED_BLANKS <- c("the arm's mean", "the arm's share", "the arm's shares")
 filled_variables <- CANDIDATES$variable[CANDIDATES$blank %in% FILLED_BLANKS]
-if (!has_bafa) {
-  filled_variables <- setdiff(filled_variables, "bafa_log_heat_pumps")
-}
 arm_values <- list()
 for (arm_name in levels(experts$arm)) {
   in_arm_sample <- in_reference & experts$arm %in% arm_name
@@ -814,10 +901,7 @@ check_unique(vignettes, c("resp_uid", "vig_num"))
 # values that fill a blank (section 15).
 covariate_variables <- c("age", "years_since_training", "hp_share_installed",
                          "hp_share_recommended", "log_employees", "tp_score",
-                         "risk_score", unname(BARRIER_COUNTS))
-if (has_bafa) {
-  covariate_variables <- c(covariate_variables, "bafa_log_heat_pumps")
-}
+                         "risk_score", unname(BARRIER_COUNTS), "bafa_log_heat_pumps")
 reference_covariates <- list()
 for (variable in covariate_variables) {
   values <- experts[[variable]][in_reference]
@@ -843,7 +927,6 @@ reference_values <- list(
   availability = availability,
   availability_share = AVAILABILITY_SHARE,
   arm_values = arm_values,
-  has_bafa = has_bafa,
   n_experts = sum(in_reference),
   date = Sys.Date()
 )

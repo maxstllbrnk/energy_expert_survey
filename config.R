@@ -15,6 +15,8 @@
 #                limesurvey-syntax/                       and the syntax files
 #              260909_cleaned_energy_expert_survey_data/  R/run_cleaning.R
 #              260915_scraped_data/                       the sampling frame
+#              BAFA/                                      BAFA's funded heating
+#                                                         systems
 #              output/                                    all output
 #              output_quick/                              a quick run's output
 #   DROPBOX  DROPBOX_DIR. Non-sensitive inputs only (public_data_dropbox/):
@@ -72,12 +74,25 @@ CLEAN_DATA_DIR <- file.path(SECURE_DIR, "260909_cleaned_energy_expert_survey_dat
 # rates.
 FRAME_FILE <- file.path(SECURE_DIR, "260915_scraped_data",
                         "260513_allexperts_unique_PLZ.rds")
-# BAFA's heat pumps by postcode, for the reference model "main + BAFA" (selection
-# note, 4.5). On the secure drive with the raw data (Max, 2026-11-28). TODO: the
-# file's name, its columns and its licence, once the data are there (due 29 or 30
-# November). Until then R/cleaning/06_experts_vignettes.R reads one row per
-# postcode, columns plz and heat_pumps, and goes on without it if it is missing.
-BAFA_FILE <- file.path(RAW_DIR, "bafa", "bafa_heat_pumps_plz.csv")
+# BAFA's funded heating systems of the BEG EM (Bundesförderung für effiziente
+# Gebäude, Einzelmaßnahmen), for the reference model "main + BAFA" (selection note,
+# 4.5): one file per technology, one sheet, one row per proof of use
+# (Verwendungsnachweis), BAFA's export of 2024-07-05 with the funding up to 2023. On
+# the secure drive in the folder BAFA (Max, 2026-11-29). TODO: the licence.
+# openxlsx2 reads their binary format, .xlsb, which readxl cannot (Max,
+# 2026-11-29). A synthetic run has .xlsx files instead, as R cannot write .xlsb.
+BAFA_DIR <- file.path(SECURE_DIR, "BAFA")
+BAFA_FILES <- c(
+  heat_pumps = "2024-07-05  BEGEM_Wärmepumpe_Daten_bis_2023.xlsb",
+  biomass = "2024-07-05  BEGEM_Biomasse_Daten_bis_2023.xlsb",
+  solar_thermal = "2024-07-05  BEGEM_Solar_Daten_bis_2023.xlsb"
+)
+# The one sheet of each file
+BAFA_SHEETS <- c(heat_pumps = "Wärmepumpe VN", biomass = "Biomasse VN",
+                 solar_thermal = "Solar VN")
+if (USE_SYNTHETIC_DATA) {
+  BAFA_FILES <- sub("[.]xlsb$", ".xlsx", BAFA_FILES)
+}
 
 # All output, one folder per estimation script (R/estimation/), plus the cleaning
 # and the summary statistics of the full sample

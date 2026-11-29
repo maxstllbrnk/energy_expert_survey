@@ -24,7 +24,7 @@
 #           whether year × demand enters (README, "How models are compared").
 #   pass 2  on the final main model, with year × demand if the test adopts it:
 #           the slope model (r2_slopes), the reference models with BAFA's heat
-#           pumps (r2_bafa, once their data are there), the time and risk
+#           pumps (r2_bafa), the time and risk
 #           preferences (r2_preferences) and the barriers and criteria
 #           (r2_views), and the final main model without the fastest and the
 #           slowest 5% (r2_trimmed); and the sets of effects that r1_yd and
@@ -186,7 +186,6 @@ covariates <- reference_values$covariates
 # models in this arm: the arm's mean, or the arm's share of each level (step 06,
 # section 15; selection note 2.3)
 fill <- reference_values$arm_values$fw
-has_bafa <- reference_values$has_bafa
 # Q17 in four categories, the two falls together, against "ungefähr gleich", not
 # centred (Max, 2026-11-14). The answers exactly as in the data (note "10%" against
 # "10 %").
@@ -309,8 +308,8 @@ make_regressors <- function(states) {
   # (c) The terms of the reference models (selection note 4.5), filled and
   # centred the same way: the staircase scores of patience and risk tolerance;
   # the barriers ticked for each kind of heating; the customers' main criterion,
-  # technical or future-proof against a cost; BAFA's heat pumps at the postcode,
-  # in logs, if their data are there
+  # technical or future-proof against a cost; the heat pumps BAFA funded at the
+  # postcode, in logs
   states <- states %>%
     mutate(
       tp_score_c = coalesce(tp_score, fill$tp_score) - covariates$tp_score$mean,
@@ -330,12 +329,9 @@ make_regressors <- function(states) {
         fill$main_criterion[["Future-proof"]]
       )
     )
-  states$bafa_log_heat_pumps_c <- NA_real_
-  if (has_bafa) {
-    states$bafa_log_heat_pumps_c <- coalesce(states$bafa_log_heat_pumps,
-                                             fill$bafa_log_heat_pumps) -
-      covariates$bafa_log_heat_pumps$mean
-  }
+  states$bafa_log_heat_pumps_c <- coalesce(states$bafa_log_heat_pumps,
+                                           fill$bafa_log_heat_pumps) -
+    covariates$bafa_log_heat_pumps$mean
 
   # (d) The slope model (selection note 4.4): every attribute of the design x the
   # profession, against the energy advisers
@@ -500,11 +496,8 @@ at_neutral <- list(
   barriers_dh = covariates$barriers_dh$mean,
   barriers_conventional = covariates$barriers_conventional$mean,
   main_criterion = "Cost",
-  bafa_log_heat_pumps = NA_real_
+  bafa_log_heat_pumps = covariates$bafa_log_heat_pumps$mean
 )
-if (has_bafa) {
-  at_neutral$bafa_log_heat_pumps <- covariates$bafa_log_heat_pumps$mean
-}
 
 # Each change sets `to` and, if it does not start from `at`, `from`
 attribute_changes <- list(
@@ -674,16 +667,14 @@ reference_changes <- list(
                                to = list(main_criterion = "Technical")),
     criterion_future_proof = list(from = list(main_criterion = "Cost"),
                                   to = list(main_criterion = "Future-proof"))
-  )
-)
-if (has_bafa) {
-  reference_changes$bafa <- list(
+  ),
+  bafa = list(
     bafa_heat_pumps = list(
       from = list(bafa_log_heat_pumps = covariates$bafa_log_heat_pumps$q25),
       to = list(bafa_log_heat_pumps = covariates$bafa_log_heat_pumps$q75)
     )
   )
-}
+)
 
 # The households of the effects over the observed experts: the reference vignette
 # and three others (Max, 2026-11-12). The three others carry only the changes of
@@ -894,27 +885,19 @@ if (run_pass == 2) {
 
   # The reference models (selection note 4.5): the final main model and one
   # group of terms it leaves out. The main model stays as it is, whatever they
-  # show. Without BAFA's data (due on 29 or 30 November) r2_bafa is left out, so
-  # that the others run: once the data are in BAFA_FILE (config.R), run
-  # R/run_cleaning.R and this pass again, which loads the other models, as their
-  # terms do not change.
+  # show.
   terms_bafa <- "bafa_log_heat_pumps_c"
   terms_preferences <- c("tp_score_c", "risk_score_c")
   terms_views <- c("barriers_renewable_c", "barriers_dh_c",
                    "barriers_conventional_c", "criterion_technical",
                    "criterion_future_proof")
-  if (has_bafa) {
-    m_r2_bafa <- fit_mixed_logit(
-      "r2_bafa", mixed_logit_formula(generic_r2, c(specific_final, terms_bafa)),
-      choice_data, reference, est_dir, start_from = m_final
-    )
-    results_r2_bafa <- post_estimation(
-      m_r2_bafa, est_dir, label = "The final main model and BAFA's heat pumps"
-    )
-  } else {
-    message("No BAFA data yet (BAFA_FILE in config.R): r2_bafa is left out of ",
-            "this run")
-  }
+  m_r2_bafa <- fit_mixed_logit(
+    "r2_bafa", mixed_logit_formula(generic_r2, c(specific_final, terms_bafa)),
+    choice_data, reference, est_dir, start_from = m_final
+  )
+  results_r2_bafa <- post_estimation(
+    m_r2_bafa, est_dir, label = "The final main model and the heat pumps BAFA funded"
+  )
   m_r2_preferences <- fit_mixed_logit(
     "r2_preferences",
     mixed_logit_formula(generic_r2, c(specific_final, terms_preferences)),
@@ -993,22 +976,20 @@ if (run_pass == 1) {
   main_model <- "r2"
 } else {
   results_of_model <- list(r2_slopes = results_r2_slopes,
+                           r2_bafa = results_r2_bafa,
                            r2_preferences = results_r2_preferences,
                            r2_views = results_r2_views,
                            r2_trimmed = results_r2_trimmed)
-  sets_of_model <- list(r2_slopes = MAIN_AMES, r2_preferences = MAIN_AMES,
-                        r2_views = MAIN_AMES, r2_trimmed = MAIN_AMES)
+  sets_of_model <- list(r2_slopes = MAIN_AMES, r2_bafa = MAIN_AMES,
+                        r2_preferences = MAIN_AMES, r2_views = MAIN_AMES,
+                        r2_trimmed = MAIN_AMES)
   changes_of_model <- list(
     r2_slopes = changes_r2,
+    r2_bafa = c(changes_r2, reference_changes$bafa),
     r2_preferences = c(changes_r2, reference_changes$preferences),
     r2_views = c(changes_r2, reference_changes$views),
     r2_trimmed = changes_r2
   )
-  if (has_bafa) {
-    results_of_model$r2_bafa <- results_r2_bafa
-    sets_of_model$r2_bafa <- MAIN_AMES
-    changes_of_model$r2_bafa <- c(changes_r2, reference_changes$bafa)
-  }
   main_model <- NA_character_
   # The models the test adopts get the sets they still lack, and the main model
   # its probabilities by state
@@ -1145,6 +1126,7 @@ if (run_pass == 1) {
 } else {
   # r2_trimmed, on its own sample, with an empty list: its validity, no test
   blocks_pass_2 <- list(
+    r2_bafa = list("Reference: BAFA" = list(bafa = terms_bafa)),
     r2_preferences = list("Reference: time and risk preferences" = list(
       time_preference = "tp_score_c", risk_preference = "risk_score_c"
     )),
@@ -1155,9 +1137,6 @@ if (run_pass == 1) {
     )),
     r2_trimmed = list()
   )
-  if (has_bafa) {
-    blocks_pass_2$r2_bafa <- list("Reference: BAFA" = list(bafa = terms_bafa))
-  }
   comparison <- compare_models(
     est_dir,
     tests = tribble(

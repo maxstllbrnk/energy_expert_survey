@@ -543,7 +543,7 @@ MODEL_LABELS <- c(
   r2_yd = "Main model + year × demand",
   r2_slopes = "Main model + attribute × profession",
   r2_trimmed = "Main model without the fastest and slowest 5%",
-  r2_bafa = "Main model + BAFA's heat pumps",
+  r2_bafa = "Main model + heat pumps funded by BAFA",
   r2_preferences = "Main model + time and risk preferences",
   r2_views = "Main model + barriers and criteria"
 )
@@ -553,9 +553,9 @@ MODEL_CODES_NOTE <- paste(
   "random constants; r2, the main model, adds every characteristic of the expert",
   "that was asked of all and answered by at least 95%; _yd adds year × demand;",
   "r2_slopes adds attribute × profession, r2_trimmed leaves out the fastest and",
-  "the slowest 5%, and r2_bafa, r2_preferences and r2_views add BAFA's heat",
-  "pumps, the time and risk preferences, and the barriers and criteria to the",
-  "final main model."
+  "the slowest 5%, and r2_bafa, r2_preferences and r2_views add the heat pumps",
+  "BAFA funded at the expert's postcode in 2021 to 2023, the time and risk",
+  "preferences, and the barriers and criteria to the final main model."
 )
 TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
   ~term,                     ~label,                                          ~panel,
@@ -574,7 +574,7 @@ TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
   "barriers_conventional_c", "Barriers to conventional heating ticked",       "The expert",
   "criterion_technical",     "Customers' main criterion technical",           "The expert",
   "criterion_future_proof",  "Customers' main criterion future-proof",        "The expert",
-  "bafa_log_heat_pumps_c",   "BAFA's heat pumps at the postcode (log of 1 + number)", "The expert"
+  "bafa_log_heat_pumps_c",   "Heat pumps funded by BAFA at the postcode (log of 1 + number)", "The expert"
 ))
 # The slope model: each attribute of the design × the profession, against the
 # energy advisers, in the panel of the household. The attributes as in the
@@ -605,5 +605,5 @@ EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
   "barriers_conventional",  "Barriers to conventional heating",         "The expert",  "barriers",
   "criterion_technical",    "Customers' main criterion technical",      "The expert",  "",
   "criterion_future_proof", "Customers' main criterion future-proof",   "The expert",  "",
-  "bafa_heat_pumps",        "BAFA's heat pumps at the postcode",        "The expert",  "log of 1 + heat pumps"
+  "bafa_heat_pumps",        "Heat pumps funded by BAFA at the postcode", "The expert", "log of 1 + funded heat pumps"
 ))

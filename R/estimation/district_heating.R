@@ -109,7 +109,6 @@ covariates <- reference_values$covariates
 # models in this arm: the arm's mean, or the arm's share of each level (step 06,
 # section 15; selection note 2.3)
 fill <- reference_values$arm_values$fw
-has_bafa <- reference_values$has_bafa
 # Q17 in four categories, the two falls together, against "ungefähr gleich", not
 # centred (Max, 2026-11-14). The answers exactly as in the data (note "10%" against
 # "10 %").
@@ -233,8 +232,8 @@ make_regressors <- function(states) {
   # (c) The terms of the reference models (selection note 4.5), filled and
   # centred the same way: the staircase scores of patience and risk tolerance;
   # the barriers ticked for each kind of heating; the customers' main criterion,
-  # technical or future-proof against a cost; BAFA's heat pumps at the postcode,
-  # in logs, if their data are there. No model of this script uses them; they are
+  # technical or future-proof against a cost; the heat pumps BAFA funded at the
+  # postcode, in logs. No model of this script uses them; they are
   # here so that the regressors stay those of district_heating_grouped.R.
   states <- states %>%
     mutate(
@@ -255,12 +254,9 @@ make_regressors <- function(states) {
         fill$main_criterion[["Future-proof"]]
       )
     )
-  states$bafa_log_heat_pumps_c <- NA_real_
-  if (has_bafa) {
-    states$bafa_log_heat_pumps_c <- coalesce(states$bafa_log_heat_pumps,
-                                             fill$bafa_log_heat_pumps) -
-      covariates$bafa_log_heat_pumps$mean
-  }
+  states$bafa_log_heat_pumps_c <- coalesce(states$bafa_log_heat_pumps,
+                                           fill$bafa_log_heat_pumps) -
+    covariates$bafa_log_heat_pumps$mean
 
   # (d) The slope model (selection note 4.4): every attribute of the design x the
   # profession, against the energy advisers
@@ -425,11 +421,8 @@ at_neutral <- list(
   barriers_dh = covariates$barriers_dh$mean,
   barriers_conventional = covariates$barriers_conventional$mean,
   main_criterion = "Cost",
-  bafa_log_heat_pumps = NA_real_
+  bafa_log_heat_pumps = covariates$bafa_log_heat_pumps$mean
 )
-if (has_bafa) {
-  at_neutral$bafa_log_heat_pumps <- covariates$bafa_log_heat_pumps$mean
-}
 
 # Each change sets `to` and, if it does not start from `at`, `from`
 attribute_changes <- list(

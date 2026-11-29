@@ -614,11 +614,16 @@ for (topic in names(BARRIER_COUNTS)) {
   ))
 }
 rules <- bind_rows(rules, tibble(
-  rule = "BAFA's heat pumps at the postcode", new_column = "bafa_heat_pumps",
+  rule = "BAFA's funded systems at the postcode (step 06, section 14)",
+  new_column = "bafa_heat_pumps, bafa_biomass, bafa_solar_thermal",
   answers_seen = sum(!is.na(experts$plz)), changed = 0,
   set_to_missing = sum(!is.na(experts$plz) & is.na(experts$bafa_heat_pumps)),
-  note = if_else(has_bafa, "Missing: a valid postcode BAFA's list lacks",
-                 "No BAFA data in this run: all missing")
+  note = paste0("The rows of BAFA's files in operation in ",
+                paste(range(BAFA_YEARS), collapse = " to "),
+                " at the site's postcode; 0 at a geographic postcode without ",
+                "any. Missing: a valid postcode that is not geographic (P.O. box, ",
+                "large customer) and has no row (sheets bafa_rows, bafa_status, ",
+                "bafa_persons)")
 ))
 
 # 12b. Availability, and the values that fill a blank (step 06, section 15) -----
@@ -660,7 +665,7 @@ settings <- tribble(
   "training_min_age",   as.character(TRAINING_MIN_AGE),                       "A training completed before this age is missing",
   "hdd_year",           as.character(HDD_YEAR),                               "The year of the heating degree days",
   "availability_share", as.character(AVAILABILITY_SHARE),                     "A candidate enters the main model if this share of the completers of each arm answered it",
-  "bafa",               if_else(has_bafa, "merged", "not there"),             "BAFA's heat pumps by postcode (BAFA_FILE)"
+  "bafa_years",         paste(range(BAFA_YEARS), collapse = " to "),          "A system BAFA funded counts if it went into operation in these years (INBETRIEBNAHMEDATUM)"
 )
 
 # 14. Variables: a data dictionary ---------------------------------------------
@@ -720,7 +725,9 @@ derived_columns <- tribble(
   "barriers_dh",            "Q19b: the same for district heating",
   "barriers_conventional",  "Q19c: the same for conventional heating",
   "main_criterion",         "Q28: the criterion ranked first, as a cost, a technical one, or future-proof; NA if blank",
-  "bafa_heat_pumps",        "BAFA's heat pumps at the expert's postcode (BAFA_FILE); NA without a valid postcode, one BAFA's list lacks, or without BAFA's data",
+  "bafa_heat_pumps",        "Heat pumps BAFA funded at the expert's postcode, one per proof of use, at the site's postcode, in operation in BAFA_YEARS; 0 at a geographic postcode without any, NA at another postcode without any or without a postcode",
+  "bafa_biomass",           "The same for biomass heating",
+  "bafa_solar_thermal",     "The same for solar thermal systems",
   "bafa_log_heat_pumps",    "log(1 + bafa_heat_pumps)",
   "interview_minutes",      "LimeSurvey's total time in minutes; for a break-off, the time until the break-off. Not trimmed: use medians and quartiles",
   "vig_group_cost_time",    "Time on the page of the cost question of the last vignette, in seconds"
@@ -818,7 +825,9 @@ cleaning_report <- list(
   geography = geography,
   availability = availability_sheet,
   fill_values = fill_values,
-  bafa = bafa_report
+  bafa_rows = bafa_rows,
+  bafa_status = bafa_status,
+  bafa_persons = bafa_persons
 )
 # exists(): whether the raw stage made this table in this run. A synthetic run
 # has none of them.

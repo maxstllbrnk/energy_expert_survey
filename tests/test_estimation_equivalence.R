@@ -1207,7 +1207,7 @@ script_objects <- function(script, loops_of = character(0)) {
   wanted <- c("alternatives", "reference", "reference_values",
               "prices", "price_mean", "price_q25", "price_q75", "hdd_mean",
               "heating_group_share", "covariates", "expectation_category",
-              "fill", "has_bafa", "attribute_terms",
+              "fill", "attribute_terms",
               "make_regressors", "at_neutral", "attribute_changes",
               "price_changes", "expectation_changes", "fall_changes",
               "expert_changes",
@@ -1518,21 +1518,84 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
               nrow(objects_grouped$experts) - length(left_out_by_hand))
 }
 
-# BAFA's heat pumps merged by postcode (step 06, section 14), by hand from the
-# synthetic file; some valid postcodes are not in it, so that this count is not 0
-bafa_file <- read_csv(BAFA_FILE, col_types = cols(plz = col_character(),
-                                                  heat_pumps = col_double()))
-# The file's row without a postcode matches nobody, also no expert without one
-# (match() would pair NA with NA, so it goes here as in the cleaning)
-n_bafa_rows_without_plz <- sum(is.na(bafa_file$plz))
-bafa_file <- bafa_file %>%
-  filter(!is.na(plz))
-bafa_by_hand <- bafa_file$heat_pumps[match(experts_clean$plz, bafa_file$plz)]
-n_not_in_bafa <- sum(!is.na(experts_clean$plz) & is.na(experts_clean$bafa_heat_pumps))
-cat("Experts with a valid postcode that BAFA's list lacks:", n_not_in_bafa,
-    "; rows of the list without a postcode:", n_bafa_rows_without_plz, "\n")
-stopifnot(identical(bafa_by_hand, experts_clean$bafa_heat_pumps), n_not_in_bafa > 0,
-          n_bafa_rows_without_plz > 0,
+# BAFA's funded systems at the postcode (step 06, section 14), by hand from the
+# synthetic files, read here with readxl rather than openxlsx2. Each rule has
+# rows that set it off (tests/simulate_data.R, section 12), and the counters of
+# the cleaning report are those found here.
+bafa_by_hand <- tibble(plz = character(0))
+bafa_rows_by_hand <- tibble()
+n_applicant_elsewhere <- 0
+n_four_digit_text <- 0
+n_number_too_small <- 0
+for (technology in names(BAFA_FILES)) {
+  rows <- read_excel(file.path(BAFA_DIR, BAFA_FILES[[technology]]),
+                     sheet = BAFA_SHEETS[[technology]])
+  # A number has lost the leading 0, and so has text of four digits; a postcode
+  # runs from 01001 to 99998
+  if (is.numeric(rows$STANDORT_PLZ)) {
+    site <- if_else(rows$STANDORT_PLZ >= 1001 & rows$STANDORT_PLZ <= 99998,
+                    sprintf("%05d", as.integer(rows$STANDORT_PLZ)), NA_character_)
+    applicant <- sprintf("%05d", as.integer(rows$ANTRAGSTELLER_PLZ))
+    n_number_too_small <- n_number_too_small + sum(rows$STANDORT_PLZ < 1001, na.rm = TRUE)
+  } else {
+    site <- case_when(str_detect(rows$STANDORT_PLZ, "^[0-9]{5}$") ~ rows$STANDORT_PLZ,
+                      str_detect(rows$STANDORT_PLZ, "^[0-9]{4}$") ~
+                        paste0("0", rows$STANDORT_PLZ),
+                      TRUE ~ NA_character_)
+    applicant <- rows$ANTRAGSTELLER_PLZ
+    n_four_digit_text <- n_four_digit_text +
+      sum(str_detect(rows$STANDORT_PLZ, "^[0-9]{4}$"), na.rm = TRUE)
+  }
+  # readxl reads a date as a date and time; its first four characters are the year
+  year <- as.integer(substr(as.character(rows$INBETRIEBNAHMEDATUM), 1, 4))
+  is_counted <- !is.na(site) & !is.na(year) & year >= 2021 & year <= 2023
+  n_applicant_elsewhere <- n_applicant_elsewhere + sum(is_counted & site != applicant)
+  n_several <- NA_integer_
+  if (technology != "solar_thermal") {
+    n_several <- sum(is_counted & rows$ANZAHL_ANLAGEN_VN > 1)
+  }
+  bafa_rows_by_hand <- bind_rows(bafa_rows_by_hand, tibble(
+    technology = technology, rows = nrow(rows), without_postcode = sum(is.na(site)),
+    without_date = sum(is.na(year)), in_operation_before = sum(year < 2021, na.rm = TRUE),
+    in_operation_after = sum(year > 2023, na.rm = TRUE), counted = sum(is_counted),
+    counted_with_several_systems = n_several, postcodes = n_distinct(site[is_counted])
+  ))
+  counts <- tibble(plz = site[is_counted]) %>%
+    count(plz, name = paste0("bafa_", technology))
+  # full_join(): every postcode of either table
+  bafa_by_hand <- full_join(bafa_by_hand, counts, by = "plz")
+}
+cat("Rows with four digits as text:", n_four_digit_text,
+    "; with a number below 01001:", n_number_too_small, "\n")
+cat("BAFA's rows by hand:\n")
+print(bafa_rows_by_hand, width = Inf)
+report_bafa <- readRDS(file.path(REPORT_DIR, "cleaning_report.rds"))$bafa_rows
+stopifnot(isTRUE(all.equal(as.data.frame(report_bafa), as.data.frame(bafa_rows_by_hand))),
+          all(bafa_rows_by_hand$without_postcode > 0),
+          all(bafa_rows_by_hand$without_date > 0),
+          all(bafa_rows_by_hand$in_operation_before > 0),
+          all(bafa_rows_by_hand$in_operation_after > 0),
+          all(bafa_rows_by_hand$counted_with_several_systems[1:2] > 0),
+          is.na(bafa_rows_by_hand$counted_with_several_systems[3]),
+          n_applicant_elsewhere > 0, n_four_digit_text > 0, n_number_too_small > 0)
+# Each expert: the count at the postcode, 0 at a geographic postcode without a
+# row, NA otherwise
+is_geographic <- coalesce(experts_clean$plz_in_nuts_list, FALSE)
+for (technology in names(BAFA_FILES)) {
+  column <- paste0("bafa_", technology)
+  expected <- coalesce(bafa_by_hand[[column]], 0L)[match(experts_clean$plz,
+                                                         bafa_by_hand$plz)]
+  expected[is.na(expected) & is_geographic] <- 0L
+  stopifnot(identical(expected, experts_clean[[column]]))
+}
+n_zero <- sum(experts_clean$bafa_heat_pumps %in% 0)
+n_not_geographic <- sum(!is.na(experts_clean$plz) & is.na(experts_clean$bafa_heat_pumps))
+n_leading_zero <- sum(str_detect(experts_clean$plz, "^0") &
+                        experts_clean$bafa_heat_pumps > 0, na.rm = TRUE)
+cat("Experts with 0 heat pumps at their postcode:", n_zero,
+    "; with a postcode that is not geographic, NA:", n_not_geographic,
+    "; at a postcode 0xxxx with heat pumps:", n_leading_zero, "\n")
+stopifnot(n_zero > 0, n_not_geographic > 0, n_leading_zero > 0,
           all(is.na(experts_clean$bafa_heat_pumps[is.na(experts_clean$plz)])),
           isTRUE(all.equal(experts_clean$bafa_log_heat_pumps,
                            log(1 + experts_clean$bafa_heat_pumps))))

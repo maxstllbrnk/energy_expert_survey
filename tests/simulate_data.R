@@ -9,7 +9,8 @@
 #              with invented values
 #            FRAME_FILE   a sampling frame with invented e-mail addresses
 #            truth.rds    the parameters behind the recommendations
-#            BAFA_FILE    heat pumps by postcode, invented
+#            BAFA_DIR     BAFA's funded systems, one row per proof of use,
+#                         invented
 # Checks : none; this is test code
 ################################################################################
 # From the project root, in a session with CLAUDECODE=1:
@@ -618,19 +619,65 @@ saveRDS(list(constants = true_constants, beta = true_beta, L = true_L,
              note = "Prices centred at gas 12, electricity 28 (over COP 3), district heating 14, oil 11, pellets 8; hybrid half gas, half heat pump."),
         file.path(SECURE_DIR, "truth.rds"))
 
-# 12. BAFA's heat pumps by postcode --------------------------------------------
-# In the format the cleaning assumes until the real file is there (config.R,
-# BAFA_FILE): one row per postcode, plz and heat_pumps. Every 20th geographic
-# postcode is missing, so that some experts have no match (2026-11-28). Drawn
-# last, so that no answer above changes.
+# 12. BAFA's funded heating systems --------------------------------------------
+# One file per technology, as in BAFA's export (Max's made-up files of
+# 2026-11-29): one sheet, one row per proof of use, the columns the cleaning
+# reads and a few more; the postcode a number in the heat pump and the solar file
+# and text in the biomass file. As .xlsx, as R cannot write BAFA's .xlsb
+# (config.R). Drawn last, so that no answer above changes. Rows that set off each
+# rule of step 06, section 14:
+#   - postcodes 0xxxx, whose leading 0 a number drops, and in the biomass file
+#     some as text of four digits;
+#   - rows without a postcode, or with one that is none (999, 999999,
+#     "unbekannt");
+#   - rows without a date of commissioning, and rows in operation in 2020 or 2024;
+#   - rows whose applicant has another postcode than the site;
+#   - rows with several systems (ANZAHL_ANLAGEN_VN, not in the solar file);
+#   - every 20th geographic postcode without any row, so that experts get 0.
 bafa_plz <- sort(unique(geographic_plz$plz))
 bafa_plz <- bafa_plz[seq_along(bafa_plz) %% 20 != 0]
-bafa <- tibble(plz = bafa_plz, heat_pumps = rpois(length(bafa_plz), 25))
-# A row without a postcode, as aggregates often have ("not assignable"): the
-# cleaning leaves it out, so that it matches no expert without a postcode
-bafa <- bind_rows(bafa, tibble(plz = NA_character_, heat_pumps = 999))
-dir.create(dirname(BAFA_FILE), recursive = TRUE, showWarnings = FALSE)
-write_csv(bafa, BAFA_FILE)
+rows_per_postcode <- c(heat_pumps = 6, biomass = 2, solar_thermal = 1)
+dir.create(BAFA_DIR, recursive = TRUE, showWarnings = FALSE)
+for (technology in names(BAFA_FILES)) {
+  n_of_postcode <- rpois(length(bafa_plz), rows_per_postcode[[technology]])
+  site_plz <- rep(bafa_plz, times = n_of_postcode)
+  n_rows <- length(site_plz)
+  row_in_file <- seq_len(n_rows)
+  # In operation from July 2020 to June 2024, so that some rows lie outside the
+  # years that count
+  in_operation <- as.Date("2020-07-01") + sample(0:1460, n_rows, replace = TRUE)
+  applied <- in_operation - sample(10:300, n_rows, replace = TRUE)
+  in_operation[row_in_file %% 97 == 0] <- NA
+  applicant_plz <- site_plz
+  is_elsewhere <- row_in_file %% 7 == 0
+  applicant_plz[is_elsewhere] <- sample(bafa_plz, sum(is_elsewhere), replace = TRUE)
+  rows <- tibble(
+    ANTRAGSDATUM = applied,
+    ANTRAGSBERECHTIGUNG = "Privatperson",
+    STATUS = sample(c("3", "A3"), n_rows, replace = TRUE, prob = c(.7, .3)),
+    INBETRIEBNAHMEDATUM = in_operation,
+    GEBAEUDEART = "WOHNGEBAEUDE"
+  )
+  if (technology != "solar_thermal") {
+    rows$ANZAHL_ANLAGEN_VN <- if_else(row_in_file %% 31 == 0, 2 + row_in_file %% 2, 1)
+  }
+  if (technology == "biomass") {
+    rows$STANDORT_PLZ <- site_plz
+    is_four_digits <- str_detect(site_plz, "^0") & row_in_file %% 3 == 0
+    rows$STANDORT_PLZ[is_four_digits] <- str_remove(site_plz[is_four_digits], "^0")
+    rows$STANDORT_PLZ[row_in_file %% 113 == 0] <- "unbekannt"
+    rows$ANTRAGSTELLER_PLZ <- applicant_plz
+  } else {
+    rows$STANDORT_PLZ <- as.numeric(site_plz)
+    rows$STANDORT_PLZ[row_in_file %% 113 == 0] <- 999999
+    rows$STANDORT_PLZ[row_in_file %% 127 == 0] <- 999
+    rows$ANTRAGSTELLER_PLZ <- as.numeric(applicant_plz)
+  }
+  rows$STANDORT_PLZ[row_in_file %% 89 == 0] <- NA
+  sheets <- list()
+  sheets[[BAFA_SHEETS[[technology]]]] <- rows
+  write_xlsx(sheets, file.path(BAFA_DIR, BAFA_FILES[[technology]]))
+}
 
 message("Synthetic data in ", SECURE_DIR, ": ", nrow(survey_main), " questionnaires, ",
         sum(!is.na(vignettes_long$vig_rec)), " recommendations")
