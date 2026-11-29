@@ -199,7 +199,7 @@ make_regressors <- function(states) {
   # 2026-11-28). The continuous ones then 0 at the mean of both arms, as before:
   # the years since training and age in tens of years, employees in logs. The
   # dummies of a category against its first level: the service area up to 20 km,
-  # education an apprenticeship or no degree. coalesce(): the first value that is
+  # education vocational training. coalesce(): the first value that is
   # not NA, here the answer, else the fill.
   states <- states %>%
     mutate(
@@ -207,10 +207,6 @@ make_regressors <- function(states) {
                                          fill$years_since_training) -
                                   covariates$years_since_training$mean) / 10,
       expert_age_c = (coalesce(age, fill$age) - covariates$age$mean) / 10,
-      education_master = coalesce(
-        if_else(education_group == "Master craftsman or technician", 1, 0),
-        fill$education_group[["Master craftsman or technician"]]
-      ),
       education_university = coalesce(
         if_else(education_group == "University degree", 1, 0),
         fill$education_group[["University degree"]]
@@ -406,7 +402,7 @@ at_neutral <- list(
   service_area = "Up to 20 km",
   private_main_customer = 0,
   heard_carbon_price = 0,
-  education_group = "Apprenticeship or no degree",
+  education_group = "Vocational training",
   tp_score = covariates$tp_score$mean,
   risk_score = covariates$risk_score$mean,
   barriers_renewable = covariates$barriers_renewable$mean,
@@ -527,12 +523,8 @@ research_changes <- list(
     )
   ),
   education = list(
-    education_master = list(
-      from = list(education_group = "Apprenticeship or no degree"),
-      to = list(education_group = "Master craftsman or technician")
-    ),
     education_university = list(
-      from = list(education_group = "Apprenticeship or no degree"),
+      from = list(education_group = "Vocational training"),
       to = list(education_group = "University degree")
     )
   ),
@@ -619,7 +611,7 @@ terms_heating_at_home <- c("own_heat_pump", "own_renewable", "own_other_heating"
 research_terms_of_candidate <- list(
   age = "expert_age_c",
   years_since_training = "years_since_training_c",
-  education = c("education_master", "education_university"),
+  education = "education_university",
   owner = "is_owner",
   employees = "log_employees_c",
   service_area = c("area_50km", "area_100km"),

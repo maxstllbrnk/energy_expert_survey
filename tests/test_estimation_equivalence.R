@@ -1399,7 +1399,7 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
   # to one script that is not carried over to the other shows
   columns_december <- c("own_renewable", "own_other_heating", "hp_course",
                         "built_2000_x_demand_70", "expects_rise_large", "expects_fall",
-                        "years_since_training_c", "expert_age_c", "education_master",
+                        "years_since_training_c", "expert_age_c",
                         "education_university", "is_owner", "log_employees_c",
                         "area_50km", "area_100km", "private_main_customer",
                         "heard_carbon_price", "tp_score_c", "risk_score_c",
@@ -1525,7 +1525,7 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
 # sheets of the cleaning report are those found here.
 eurostat_plz <- read_delim(PLZ_NUTS3_FILE, delim = ";",
                            col_types = cols(.default = col_character())) %>%
-  transmute(plz = str_remove_all(CODE, "'"))
+  transmute(plz = str_remove_all(CODE, "'"), nuts3 = str_remove_all(NUTS3, "'"))
 state_lookup <- read_csv(PLZ_LOOKUP_FILE, col_types = cols(.default = col_character()))
 bafa_by_hand <- tibble(plz = character(0))
 bafa_rows_by_hand <- tibble()
@@ -1697,6 +1697,34 @@ stopifnot(n_zero > 0, n_not_geographic > 0, n_leading_zero > 0,
           all(is.na(experts_clean$bafa_heat_pumps[!is_geographic])),
           isTRUE(all.equal(experts_clean$bafa_log_heat_pumps,
                            log(1 + experts_clean$bafa_heat_pumps))))
+# The heat pumps per building of the expert's district, by hand: the heat pumps
+# of the postcodes of each NUTS3 region, over the census's buildings of the Kreise
+# in it, the Kreise taken by their five-digit key rather than by their level. The
+# synthetic census lacks Hanau, as the real one does (tests/simulate_data.R,
+# section 13).
+kreis_to_nuts <- st_read(KREIS_SHP, quiet = TRUE) %>%
+  st_drop_geometry() %>%
+  select(ARS, NUTS)
+census_by_hand <- read_excel(CENSUS_FILE, sheet = "CSV-Gebäude") %>%
+  filter(nchar(`_RS`) == 5)
+census_by_hand$nuts3 <- kreis_to_nuts$NUTS[match(census_by_hand$`_RS`, kreis_to_nuts$ARS)]
+census_by_hand$buildings <- as.numeric(census_by_hand$GEBAEUDEART_SYS_1)
+heat_pumps_by_hand <- bafa_by_hand
+heat_pumps_by_hand$nuts3 <- eurostat_plz$nuts3[match(heat_pumps_by_hand$plz, eurostat_plz$plz)]
+expected_rate <- rep(NA_real_, nrow(experts_clean))
+for (k in which(!is.na(experts_clean$nuts3))) {
+  region <- experts_clean$nuts3[k]
+  heat_pumps <- sum(heat_pumps_by_hand$bafa_heat_pumps[heat_pumps_by_hand$nuts3 %in% region],
+                    na.rm = TRUE)
+  expected_rate[k] <- heat_pumps / sum(census_by_hand$buildings[census_by_hand$nuts3 %in% region])
+}
+cat("Experts with a district's rate:", sum(!is.na(expected_rate)),
+    "; Kreise of the synthetic census:", nrow(census_by_hand), "\n")
+stopifnot(isTRUE(all.equal(expected_rate,
+                           experts_clean$bafa_district_heat_pumps_per_building)),
+          !("06415" %in% census_by_hand$`_RS`), nrow(census_by_hand) == 400,
+          sum(!is.na(expected_rate)) > 0,
+          any(is.na(experts_clean$nuts3) & !is.na(experts_clean$plz)))
 
 # 8. term_changes() of old 01_run_term_effects.R against the script's changes ----
 # (4pe) and (6pe) of R/estimation/district_heating.R as the full run had them

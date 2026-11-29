@@ -38,11 +38,12 @@ before not completed, then the highest page, then the one started first.
 | `service_area` | chr | Q6 in distance bands: `Up to 20 km`, `Up to 50 km`, `Up to 100 km or nationwide` ("bundesweit" joins up to 100 km, as the soft launch did not offer it); `NA` if blank, "Bietet keine an" or other free text |
 | `private_main_customer` | dbl | Q7: 1 if private households are ranked first, 0 if another customer group is, `NA` if blank (the soft launch's "weiß nicht" is `NA`) |
 | `heard_carbon_price` | dbl | Q18: 1 if the expert has heard of the carbon price on heating fuels, 0 if not, `NA` if blank |
-| `education_group` | chr | Q22 in three groups (Max, 2026-11-28): `Apprenticeship or no degree`, `Master craftsman or technician`, `University degree`; `NA` if blank or free text that the recode could not map |
+| `education_group` | chr | Q22 in two groups (Max, 2026-11-29; three from 2026-11-28 to 29): `Vocational training` (no degree, an apprenticeship, a master craftsman or technician) or `University degree`; `NA` if blank or free text that the recode could not map |
 | `barriers_renewable`, `barriers_dh`, `barriers_conventional` | dbl | Q19a to c: the number of barriers ticked, without "I see no barriers"; `NA` if the page was submitted without any tick, or not reached (for a reference model; Claude's proposal, 2026-11-28, open) |
 | `main_criterion` | chr | Q28: the criterion ranked first, as `Cost` (long-run total cost, investment cost, subsidies), `Technical` (enough heat in cold weather, feasibility, durability, quick installation) or `Future-proof`; `NA` if blank (for a reference model; Claude's proposal, 2026-11-28, open) |
 | `bafa_heat_pumps`, `bafa_biomass`, `bafa_solar_thermal` | int | BAFA's funded systems at the expert's postcode, by technology (`BAFA_DIR`, on the secure drive; Max, 2026-11-29): every row of BAFA's proofs of use (applications of 2021 to 2023, whatever the year in operation), one per funded building, at the site's postcode (`STANDORT_PLZ`); only at a geographic postcode (`plz_in_nuts_list`), with 0 there without any row; `NA` at any other postcode, also where BAFA has rows at it, or without a postcode (Claude's proposals, 2026-11-29, open) |
 | `bafa_log_heat_pumps` | dbl | log(1 + `bafa_heat_pumps`), the term of the reference model `r2_bafa` (Claude's proposal, 2026-11-28, open) |
+| `bafa_district_heat_pumps`, `census_district_buildings`, `bafa_district_heat_pumps_per_building` | int, dbl, dbl | The expert's district, its NUTS3 region (Max, 2026-11-29): BAFA's heat pumps at its geographic postcodes, the buildings with living space of the census of 2022 (`CENSUS_FILE`), and their ratio; `NA` without `nuts3`, as for the degree days. In no model |
 
 The answers of `survey_main` by block: `firm_*` (Q0 to Q6a, with `plz`, `bundesland`,
 `nuts3`, `firm_radius_recoded`), `resp_*`, `price_<fuel>`, `pexp_<fuel>`, `co2_*`, `mix25_*`,
@@ -115,7 +116,8 @@ One sheet per topic: `overview`, `rules`, `settings`, `waves`, `attempts`, `arms
 postcode, a blank year for the rows without that date), `bafa_status`, `bafa_states` (the
 rows whose state is not their postcode's, by pair of states), `bafa_dates` (the forms of the
 dates in text that could not be read, a digit as 9 and a letter as a) and `bafa_persons` (the experts
-they reach; all 2026-11-29, `bafa` the day before), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
+they reach; all 2026-11-29, `bafa` the day before), `bafa_districts` (the heat pumps per building
+of the districts), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
 `data_quality`. `section_cleaning()` reads the `.rds` for the tables of the data appendix.
 
 ## Rules for outputs

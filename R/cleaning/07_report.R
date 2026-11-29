@@ -591,12 +591,13 @@ rules <- bind_rows(
          new_column = "heard_carbon_price",
          answers_seen = sum(!is.na(experts$co2_heard)), changed = 0,
          set_to_missing = 0, note = "1 if Ja, 0 if Nein; a blank stays NA"),
-  tibble(rule = "Education in three groups (Q22)", new_column = "education_group",
+  tibble(rule = "Education in two groups (Q22)", new_column = "education_group",
          answers_seen = sum(!is.na(experts$dem_education_recoded)),
-         changed = sum(experts$dem_education_recoded %in% "Kein Abschluss"),
+         changed = sum(experts$education_group %in% "Vocational training"),
          set_to_missing = sum(experts$dem_education_recoded %in% "Sonstiges"),
-         note = paste0("Changed: no degree joins the apprenticeship. Missing: ",
-                       "free text the recode could not map")),
+         note = paste0("Changed: no degree, an apprenticeship and a master ",
+                       "craftsman or technician form vocational training. ",
+                       "Missing: free text the recode could not map")),
   tibble(rule = "Main criterion in three kinds (Q28)", new_column = "main_criterion",
          answers_seen = sum(!is.na(experts$crit_rank1)), changed = 0,
          set_to_missing = 0, note = "A cost, a technical one, or future-proof")
@@ -623,6 +624,15 @@ rules <- bind_rows(rules, tibble(
                 "any. Missing: a valid postcode that is not geographic (P.O. box, ",
                 "large customer), with rows or without (sheets bafa_rows, bafa_years, ",
                 "bafa_status, bafa_states, bafa_persons)")
+))
+rules <- bind_rows(rules, tibble(
+  rule = "BAFA's heat pumps per building of the district (step 06, section 14)",
+  new_column = "bafa_district_heat_pumps_per_building",
+  answers_seen = sum(!is.na(experts$plz)), changed = 0,
+  set_to_missing = sum(!is.na(experts$plz) & is.na(experts$nuts3)),
+  note = paste0("The heat pumps at the geographic postcodes of the expert's NUTS3 ",
+                "region over the census's buildings with living space there. ",
+                "Missing: no nuts3, as for the degree days (sheet bafa_districts)")
 ))
 
 # 12b. Availability, and the values that fill a blank (step 06, section 15) -----
@@ -718,7 +728,7 @@ derived_columns <- tribble(
   "service_area",           "Q6 in distance bands: up to 20 km, up to 50 km, up to 100 km or nationwide; NA if blank, offers none, or other free text",
   "private_main_customer",  "Q7: 1 if private households are ranked first, 0 if another customer group is; NA if blank",
   "heard_carbon_price",     "Q18: 1 if the expert has heard of the carbon price on heating fuels, 0 if not; NA if blank",
-  "education_group",        "Q22 in three groups: apprenticeship or no degree, master craftsman or technician, university degree; NA if blank or other free text",
+  "education_group",        "Q22 in two groups: vocational training (no degree, an apprenticeship, a master craftsman or technician) or a university degree; NA if blank or other free text",
   "barriers_renewable",     "Q19a: the number of barriers to renewable heating ticked, without \"I see no barriers\"; NA if the page was submitted without any tick, or not reached",
   "barriers_dh",            "Q19b: the same for district heating",
   "barriers_conventional",  "Q19c: the same for conventional heating",
@@ -727,6 +737,9 @@ derived_columns <- tribble(
   "bafa_biomass",           "The same for biomass heating",
   "bafa_solar_thermal",     "The same for solar thermal systems",
   "bafa_log_heat_pumps",    "log(1 + bafa_heat_pumps)",
+  "bafa_district_heat_pumps", "Heat pumps BAFA funded in the expert's district (NUTS3 region), every row at a geographic postcode there; NA without nuts3",
+  "census_district_buildings", "Buildings with living space in the expert's district, census of 2022 (CENSUS_FILE); NA without nuts3",
+  "bafa_district_heat_pumps_per_building", "bafa_district_heat_pumps / census_district_buildings; NA without nuts3",
   "interview_minutes",      "LimeSurvey's total time in minutes; for a break-off, the time until the break-off. Not trimmed: use medians and quartiles",
   "vig_group_cost_time",    "Time on the page of the cost question of the last vignette, in seconds"
 )
@@ -828,7 +841,8 @@ cleaning_report <- list(
   bafa_status = bafa_status,
   bafa_states = bafa_states,
   bafa_dates = bafa_dates,
-  bafa_persons = bafa_persons
+  bafa_persons = bafa_persons,
+  bafa_districts = bafa_districts
 )
 # exists(): whether the raw stage made this table in this run. A synthetic run
 # has none of them.

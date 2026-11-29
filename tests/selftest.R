@@ -252,8 +252,7 @@ checks <- add_check(checks, "the service area and education take their groups",
                     all(experts$service_area %in% c("Up to 20 km", "Up to 50 km",
                                                     "Up to 100 km or nationwide", NA)) &&
                       all(experts$education_group %in%
-                            c("Apprenticeship or no degree",
-                              "Master craftsman or technician", "University degree", NA)))
+                            c("Vocational training", "University degree", NA)))
 checks <- add_check(checks, "log_employees is log(1 + firm_employees_clean)",
                     isTRUE(all.equal(experts$log_employees,
                                      log(1 + experts$firm_employees_clean))))
@@ -282,6 +281,10 @@ for (column in c("bafa_heat_pumps", "bafa_biomass", "bafa_solar_thermal")) {
   bafa_counts_ok <- bafa_counts_ok && all(experts[[column]] >= 0, na.rm = TRUE) &&
     identical(is.na(experts[[column]]), !is_geographic)
 }
+rate <- experts$bafa_district_heat_pumps_per_building
+checks <- add_check(checks, "the district's heat pumps per building are 0 or more, NA exactly without nuts3",
+                    all(rate >= 0, na.rm = TRUE) &&
+                      identical(is.na(rate), is.na(experts$nuts3)))
 checks <- add_check(checks, "BAFA's counts are 0 or more, NA exactly without a geographic postcode",
                     bafa_counts_ok,
                     paste(sum(experts$bafa_heat_pumps %in% 0),

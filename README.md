@@ -12,7 +12,7 @@ SECURE_DIR <- "I:/.../energy_experts_survey/wave_1_2026"
 DROPBOX_DIR <- "C:/Users/<you>/Dropbox/Heating Transition/analysis_survey"
 ```
 
-`SECURE_DIR` holds `260909_raw_energy_expert_survey_data/` (the raw exports, with `limesurvey-syntax/`), `260909_cleaned_energy_expert_survey_data/`, `260915_scraped_data/` (the sampling frame), `BAFA/` (BAFA's funded heating systems, `docs/data_notes.md`) and `output/`.
+`SECURE_DIR` holds `260909_raw_energy_expert_survey_data/` (the raw exports, with `limesurvey-syntax/`), `260909_cleaned_energy_expert_survey_data/`, `260915_scraped_data/` (the sampling frame), `BAFA/` (BAFA's funded heating systems, `docs/data_notes.md`), `census/` (the census of 2022's buildings by region) and `output/`.
 
 | | Holds | Shared with |
 |---|---|---|
@@ -122,7 +122,7 @@ On a model with 113 parameters and 1,500 simulated experts, on an 8-core laptop,
 | Q19a to c barriers, Q28 customers' criteria | out; a reference model | the number of barriers ticked for each kind of heating; the kind of the criterion ranked first: a cost, a technical one, or future-proof (which criterion is which kind: Claude's proposal, open) |
 | Q20 heating at home | in | four groups |
 | Q21 year of birth | in | age |
-| Q22 highest degree | in, if available | three groups: apprenticeship or no degree, master craftsman or technician, university degree; free text that cannot be mapped counts as a blank (Max, 2026-11-28) |
+| Q22 highest degree | in, if available | a university degree against vocational training (no degree, an apprenticeship, a master craftsman or technician), one dummy; free text that cannot be mapped counts as a blank (Max, 2026-11-29; until then three groups, but an apprenticeship or no degree held about 1% of the completers in arm fw and 2% in nofw) |
 | Q23 year training was completed | in | years since training |
 | Q24 continuing education | in | a course on heat pumps in the last three years |
 | Q0 postcode | not a characteristic | place enters as heating degree days, a control beyond the registration |

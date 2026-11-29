@@ -17,6 +17,7 @@
 #              260915_scraped_data/                       the sampling frame
 #              BAFA/                                      BAFA's funded heating
 #                                                         systems
+#              census/                                    the census of 2022
 #              output/                                    all output
 #              output_quick/                              a quick run's output
 #   DROPBOX  DROPBOX_DIR. Non-sensitive inputs only (public_data_dropbox/):
@@ -90,6 +91,11 @@ BAFA_FILES <- c(
 # The one sheet of each file
 BAFA_SHEETS <- c(heat_pumps = "Wärmepumpe VN", biomass = "Biomasse VN",
                  solar_thermal = "Solar VN")
+# The census of 2022 (Zensus 2022, Gebäude- und Wohnungszählung, 15 May 2022),
+# for BAFA's heat pumps per building of the expert's district (Max, 2026-11-29):
+# the published regional table of buildings and dwellings, read from its sheet
+# CSV-Gebäude. On the secure drive in the folder census. TODO: the licence.
+CENSUS_FILE <- file.path(SECURE_DIR, "census", "Regionaltabelle_Gebaeude_Wohnungen.xlsx")
 if (USE_SYNTHETIC_DATA) {
   BAFA_FILES <- sub("[.]xlsb$", ".xlsx", BAFA_FILES)
 }

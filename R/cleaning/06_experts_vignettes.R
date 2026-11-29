@@ -2,7 +2,8 @@
 # 06_experts_vignettes.R — the cleaned data sets every analysis starts from
 # Inputs : survey_main.rds, vignettes_long.rds (CLEAN_DATA_DIR; 05_main.R, or
 #          tests/simulate_data.R in a synthetic run); degree days (HDD_FILE);
-#          BAFA's funded heating systems (BAFA_DIR and BAFA_FILES, secure)
+#          BAFA's funded heating systems (BAFA_DIR and BAFA_FILES, secure); the
+#          census of 2022 (CENSUS_FILE, secure); the BKG's districts (KREIS_SHP)
 # Outputs: CLEAN_DATA_DIR/experts.rds    one row per person, key resp_uid
 #          CLEAN_DATA_DIR/vignettes.rds  one row per person x vignette, key
 #                                        resp_uid x vig_num
@@ -10,8 +11,8 @@
 #                                        common reference of the estimation
 #                                        scripts
 #          objects for 07_report.R: attempts, attempts_report, availability,
-#          bafa_dates, bafa_persons, bafa_rows, bafa_states, bafa_status,
-#          bafa_years,
+#          bafa_dates, bafa_districts, bafa_persons, bafa_rows, bafa_states,
+#          bafa_status, bafa_years,
 #          expert_arms, in_reference, outlier_counts, preference_report,
 #          share_questions, share_sums
 # Checks : unique keys; row counts around every join; known answers of Q17, Q20
@@ -130,15 +131,18 @@ SERVICE_AREA_BANDS <- c(
   "bis 100 km" = "Up to 100 km or nationwide",
   "bundesweit" = "Up to 100 km or nationwide"
 )
-# Q22 in three groups (Max, 2026-11-28): no degree joins the apprenticeship, the
-# lowest level; "Sonstiges", free text that 03_recode.R could not map, is not
-# named here, so it counts as a blank
+# Q22 in two groups, one dummy (Max, 2026-11-29): a university degree against
+# vocational training, which takes no degree, an apprenticeship and a master
+# craftsman or technician. From 2026-11-28 to 29 three groups, with an
+# apprenticeship or no degree apart, but on the real data that group held about
+# 1% of the completers in arm fw and 2% in nofw, too few to carry a coefficient
+# per technology. "Sonstiges", free text that 03_recode.R could not map, is not
+# named here, so it counts as a blank.
 EDUCATION_GROUPS <- c(
-  "Kein Abschluss" = "Apprenticeship or no degree",
+  "Kein Abschluss" = "Vocational training",
   "Abgeschlossene Lehre oder vergleichbarer Abschluss an einer Berufsschule" =
-    "Apprenticeship or no degree",
-  "Meister, Techniker oder vergleichbarer Abschluss" =
-    "Master craftsman or technician",
+    "Vocational training",
+  "Meister, Techniker oder vergleichbarer Abschluss" = "Vocational training",
   "Hochschulabschluss (Bachelor, Master, Diplom, Magister, Staatsexamen, Promotion)" =
     "University degree"
 )
@@ -606,7 +610,7 @@ experts <- experts %>%
 #                          NA since 02_read_stack.R
 #   heard_carbon_price     Q18: 1 if the expert has heard of the carbon price on
 #                          heating fuels, 0 if not
-#   education_group        Q22 in three groups (EDUCATION_GROUPS)
+#   education_group        Q22 in two groups (EDUCATION_GROUPS)
 # A level that the codings do not know would count as a blank, so it stops.
 known_answers <- list(
   resp_is_owner = c("Ja", "Nein"),
@@ -702,17 +706,20 @@ experts$main_criterion <- unname(CRITERION_KINDS[criteria])
 # since 2021 to 2023, or wrong); the rows whose state in BAFA's file is not the
 # state of their postcode (a wrong postcode or a wrong state; a postcode in two
 # states is left out); and the geographic postcodes without any row.
-bafa_inputs <- c(file.path(BAFA_DIR, BAFA_FILES), PLZ_NUTS3_FILE, PLZ_LOOKUP_FILE)
+bafa_inputs <- c(file.path(BAFA_DIR, BAFA_FILES), PLZ_NUTS3_FILE, PLZ_LOOKUP_FILE,
+                 CENSUS_FILE, KREIS_SHP)
 if (!all(file.exists(bafa_inputs))) {
   stop("These inputs are missing: ",
        paste(bafa_inputs[!file.exists(bafa_inputs)], collapse = ", "),
-       "\nFix BAFA_DIR, BAFA_FILES, PLZ_NUTS3_FILE or PLZ_LOOKUP_FILE in config.R.")
+       "\nFix BAFA_DIR, BAFA_FILES, PLZ_NUTS3_FILE, PLZ_LOOKUP_FILE, CENSUS_FILE ",
+       "or KREIS_SHP in config.R.")
 }
 # The two lists of postcodes, read as 03_recode.R reads them for the experts: a
 # deliberate copy of its few lines, so a change to one goes to the other too
 geographic_plz <- read_delim(PLZ_NUTS3_FILE, delim = ";",
                              col_types = cols(.default = col_character())) %>%
-  transmute(plz = str_remove_all(CODE, "'"))
+  transmute(plz = str_remove_all(CODE, "'"), nuts3 = str_remove_all(NUTS3, "'"))
+check_unique(geographic_plz, "plz")
 plz_lookup <- read_csv(PLZ_LOOKUP_FILE, col_types = cols(
   plz = col_character(), bl_code = col_character(), bundesland = col_character(),
   n_states = col_integer(), share = col_double(), n_places = col_integer()
@@ -869,6 +876,82 @@ for (column in bafa_columns) {
                                NA_integer_)
 }
 experts$bafa_log_heat_pumps <- log(1 + experts$bafa_heat_pumps)
+
+# The heat pumps BAFA funded per building of the expert's district (Max,
+# 2026-11-29), next to the counts at the postcode. The district is the NUTS3
+# region, the Kreis, as for the degree days: BAFA's rows at a geographic postcode
+# go to its region by Eurostat's list, as the experts' postcodes do. The census of
+# 2022 gives the buildings with living space of each Kreis by its official key
+# (ARS), and the BKG's list of districts (VG2500, KREIS_SHP) gives each key its
+# NUTS3 region. That list is of 2026 and has Hanau apart, a kreisfreie Stadt
+# since 2026-01-01, which the census and NUTS 2024 still count in the
+# Main-Kinzig-Kreis (DE719): the census has no row for Hanau, so DE719 keeps the
+# buildings of the whole Kreis. The buildings are of May 2022, the heat pumps of
+# the applications of 2021 to 2023. Only the heat pumps, as asked.
+# st_read(), st_drop_geometry(): the table of a shapefile without its shapes
+kreis_nuts <- st_read(KREIS_SHP, quiet = TRUE) %>%
+  st_drop_geometry() %>%
+  distinct(ARS, NUTS)
+check_unique(kreis_nuts, "ARS")
+census_kreise <- read_excel(CENSUS_FILE, sheet = "CSV-Gebäude", col_types = "text") %>%
+  filter(Regionalebene == "Stadtkreis/kreisfreie Stadt/Landkreis") %>%
+  transmute(ars = `_RS`, buildings = GEBAEUDEART_SYS_1)
+# A suppressed cell is a "." in the census; a Kreis without its number stops
+if (!all(str_detect(census_kreise$buildings, "^[0-9]+$"))) {
+  stop("The census has no number of buildings for the Kreise ",
+       paste(census_kreise$ars[!str_detect(census_kreise$buildings, "^[0-9]+$")],
+             collapse = ", "))
+}
+census_kreise$buildings <- as.numeric(census_kreise$buildings)
+check_unique(census_kreise, "ars")
+census_kreise <- census_kreise %>%
+  left_join(kreis_nuts, by = c("ars" = "ARS"), relationship = "one-to-one")
+if (any(is.na(census_kreise$NUTS))) {
+  stop("Kreise of the census that the BKG's list lacks: ",
+       paste(census_kreise$ars[is.na(census_kreise$NUTS)], collapse = ", "))
+}
+district_buildings <- census_kreise %>%
+  group_by(nuts3 = NUTS) %>%
+  summarise(census_district_buildings = sum(buildings)) %>%
+  ungroup()
+district_heat_pumps <- bafa_counts %>%
+  inner_join(geographic_plz, by = "plz", relationship = "one-to-one") %>%
+  group_by(nuts3) %>%
+  summarise(bafa_district_heat_pumps = sum(bafa_heat_pumps)) %>%
+  ungroup()
+districts <- district_buildings %>%
+  left_join(district_heat_pumps, by = "nuts3", relationship = "one-to-one") %>%
+  mutate(bafa_district_heat_pumps = coalesce(bafa_district_heat_pumps, 0L),
+         bafa_district_heat_pumps_per_building = bafa_district_heat_pumps /
+           census_district_buildings)
+regions_without_buildings <- setdiff(geographic_plz$nuts3, districts$nuts3)
+if (length(regions_without_buildings) > 0) {
+  stop("NUTS3 regions of Eurostat's list without the census's buildings: ",
+       paste(regions_without_buildings, collapse = ", "))
+}
+experts <- experts %>%
+  left_join(districts, by = "nuts3", relationship = "many-to-one")
+stopifnot(nrow(experts) == n_experts,
+          identical(is.na(experts$bafa_district_heat_pumps_per_building),
+                    is.na(experts$nuts3)))
+bafa_districts <- tibble(
+  item = c("Kreise of the census", "NUTS3 regions with the census's buildings",
+           "Heat pumps placed in a NUTS3 region",
+           "Heat pumps per building, Germany",
+           "Heat pumps per building across the regions: 25th percentile",
+           "Heat pumps per building across the regions: median",
+           "Heat pumps per building across the regions: 75th percentile",
+           "Persons with a district's rate", "Completers with a district's rate"),
+  value = c(nrow(census_kreise), nrow(districts),
+            sum(districts$bafa_district_heat_pumps),
+            sum(districts$bafa_district_heat_pumps) /
+              sum(districts$census_district_buildings),
+            quantile(districts$bafa_district_heat_pumps_per_building,
+                     c(0.25, 0.5, 0.75), names = FALSE),
+            sum(!is.na(experts$bafa_district_heat_pumps_per_building)),
+            sum(experts$is_complete &
+                  !is.na(experts$bafa_district_heat_pumps_per_building)))
+)
 bafa_persons <- tibble(item = c("Persons", "With a valid postcode",
                                 "With a geographic postcode",
                                 "At a postcode with a counted row",
@@ -894,6 +977,7 @@ print(bafa_years, n = Inf)
 print(bafa_status, n = Inf)
 print(bafa_dates, n = Inf)
 print(bafa_persons)
+print(bafa_districts)
 
 # 15. Availability, and the values that fill a blank --------------------------
 # A candidate enters the main model if it was asked of every expert, not routed,
