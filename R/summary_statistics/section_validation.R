@@ -29,9 +29,11 @@
 # the correction of the correlation leaves, so that it is a lower bound.
 # Associations: the shares were answered after the vignettes.
 #
-# BAFA's heat pump installations (Session A merges them by postcode in the
-# cleaning, from 2026-11-30): the expert-level column it will write. Its name is
-# Claude's placeholder, open: align it at the merge.
+# BAFA's funded heat pumps, which the cleaning of restructure writes since
+# 4a9c1f5 (Session A, Max, 2026-11-29): at the merge this points to one of its
+# columns, bafa_log_heat_pumps at the expert's postcode or
+# bafa_district_heat_pumps_per_building by district. Which one is Max's
+# decision, open; until the merge the name is a placeholder.
 BAFA_COLUMN <- "bafa_hp_installations"
 
 #' Block N of the summary statistics: the vignettes against behaviour

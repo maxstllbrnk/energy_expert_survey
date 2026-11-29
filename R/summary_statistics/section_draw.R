@@ -12,11 +12,11 @@
 # replacement from the 128 of the design (Max, 2026-11-28). The checks of the
 # draw (heterogeneity note, section 0): how often each vignette was drawn and
 # answered, that no expert saw one twice, and a balance test of the attributes
-# on the research terms, the profession and the arm. Two more (Claude's
-# proposals, open): whether an expert left a vignette unanswered and answered a
-# later one, which the measures of the answers do not expect; and A1 among
-# those who answered (note, section 2): whether a house predicts that an expert
-# stops at it.
+# on the research terms, the profession and the arm. Two more: whether an
+# expert left a vignette unanswered and answered a later one, which the measures
+# of the answers do not expect (Claude's proposal, open); and A1 among those who
+# answered (note, section 2), whether a house predicts that an expert stops at
+# it (Claude's proposal, agreed by Max, 2026-11-29).
 #
 # The test of equal counts. Pearson's chi-squared of the counts over the
 # vignettes of the design against an equal count. An expert's vignettes are not

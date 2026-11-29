@@ -572,7 +572,8 @@ RESEARCH_TERM_LABELS <- c(
   carbon_price = "Has heard of the carbon price (Q18)",
   hdd = "Heating degree days of the region"
 )
-# The bands of age of the check of the staircases (Claude's proposal, open)
+# The bands of age of the check of the staircases (Claude's proposal, agreed by
+# Max, 2026-11-29)
 AGE_BAND_LABELS <- c("Under 40", "40 to 49", "50 to 59", "60 and older")
 
 # Colours: the two parts of a recommendation, the observed counts against the

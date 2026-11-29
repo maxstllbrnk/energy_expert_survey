@@ -13,9 +13,10 @@
 # (section_arms_course.R) use them.
 #
 # Coded here from the answers, as the cleaning of the run of December (Session A)
-# was not merged when this was written. Claude's proposal, open: once the cleaning
-# writes the research terms and their availability per arm, read them from there,
-# so that one coding serves the models and the summary statistics. Until then:
+# was not merged when this was written. At the merge with restructure the
+# section reads the research terms and their availability per arm from the
+# cleaning instead, so that one coding serves the models and the summary
+# statistics (Claude's proposal, agreed by Max, 2026-11-29). Until then:
 #   - every candidate of note 2.2 marked "in" or "in, if available" is here, also
 #     one that fails the rule of 95% in an arm;
 #   - Q22 keeps the five levels of dem_education_recoded, as its categories are

@@ -110,7 +110,8 @@ section_staircases <- function(experts, dirs) {
   ))
 
   # 2. The scores by age (all experts) -------------------------------------------
-  # Bands of age (Claude's proposal, open), and the slope of the score per ten
+  # Bands of age (Claude's proposal, agreed by Max, 2026-11-29), and the slope
+  # of the score per ten
   # years, robust to heteroskedasticity (each expert a cluster of one)
   if (!("age" %in% names(completers)) || all(is.na(completers$age))) {
     return(exhibits)

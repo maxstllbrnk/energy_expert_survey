@@ -42,7 +42,8 @@
 # treated the copies as two experts would pair them and inflate agreement
 # (Claude's proposal, open). The interval: the estimate plus or minus 1.96
 # bootstrap standard errors, on the variance for a standard deviation (Claude's
-# proposal, open).
+# proposal, agreed by Max, 2026-11-29; r-reviewer had suggested percentile
+# intervals).
 
 # The bootstrap: replicates, and the seed, set right before each draw of the
 # replicates (project profile). Fewer in a synthetic run, which only tests the
@@ -117,6 +118,10 @@ replicate_standard_errors <- function(replicates) {
 #'   expert answered a vignette twice
 prepare_answers <- function(experts, vignettes, arm_code, regressions = TRUE) {
   # 1. The answers of the arm --------------------------------------------------
+  # Every answered vignette of the sample, also of an expert who stopped later;
+  # the expert part takes every expert with a group and two answers or more,
+  # blanks of the terms set to their mean (Claude's proposal, agreed by Max,
+  # 2026-11-29; r-reviewer had suggested the completers alone)
   answered <- vignettes %>%
     filter(!is.na(vig_rec), vig_arm == arm_code)
   if (n_distinct(answered$resp_uid) < 2) {
@@ -137,7 +142,8 @@ prepare_answers <- function(experts, vignettes, arm_code, regressions = TRUE) {
   label_of(answered$vig_rec, TECHNOLOGY_LABELS, "recommendation")
 
   # The outcomes: those of the main run, with the gas and the oil heating as one,
-  # and the seven answers as registered. District heating where it is an option,
+  # and the seven answers as registered, in the agreement table only (Claude's
+  # proposal, agreed by Max, 2026-11-29). District heating where it is an option,
   # or where an answer has it.
   answer <- as.character(answered$vig_rec)
   is_option <- names(TECHNOLOGY_LABELS) != "Fernwärme" | arm_code == "fw"
