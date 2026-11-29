@@ -10,7 +10,8 @@
 #                                        common reference of the estimation
 #                                        scripts
 #          objects for 07_report.R: attempts, attempts_report, availability,
-#          bafa_persons, bafa_rows, bafa_states, bafa_status, bafa_years,
+#          bafa_dates, bafa_persons, bafa_rows, bafa_states, bafa_status,
+#          bafa_years,
 #          expert_arms, in_reference, outlier_counts, preference_report,
 #          share_questions, share_sums
 # Checks : unique keys; row counts around every join; known answers of Q17, Q20
@@ -721,6 +722,8 @@ bafa_rows <- tibble()
 bafa_status <- tibble()
 bafa_years <- tibble()
 bafa_states <- tibble()
+bafa_dates <- tibble(technology = character(0), column = character(0),
+                     form = character(0), rows = integer(0))
 for (technology in names(BAFA_FILES)) {
   # openxlsx2::wb_load(): the workbook of an .xlsb or .xlsx file, with the data of
   # the named sheet only; it stops if there is no such sheet.
@@ -742,10 +745,33 @@ for (technology in names(BAFA_FILES)) {
     stop(BAFA_FILES[[technology]], " lacks the columns ",
          paste(missing_columns, collapse = ", "))
   }
+  # A date column comes as Date. Where some of its cells are text, openxlsx2 reads
+  # the whole column as text: a date cell as 2022-01-05, a text cell as written.
+  # Both that form and a German date (05.01.2022) are read, from the first ten
+  # characters; anything else counts as no date, as the dates only sort the rows
+  # into years for the report. bafa_dates shows the forms that could not be read,
+  # a digit as 9 and a letter as a, so that no value itself is shown (Claude's
+  # proposal, 2026-11-29, open).
   for (column in c("ANTRAGSDATUM", "INBETRIEBNAHMEDATUM")) {
-    if (!inherits(rows[[column]], "Date")) {
+    values <- rows[[column]]
+    if (is.character(values)) {
+      first_ten <- substr(trimws(values), 1, 10)
+      dates <- coalesce(as.Date(first_ten, format = "%Y-%m-%d"),
+                        as.Date(first_ten, format = "%d.%m.%Y"))
+      is_unread <- !is.na(values) & trimws(values) != "" & is.na(dates)
+      message(column, " of ", BAFA_FILES[[technology]], " is text: ",
+              sum(!is.na(dates)), " values read as dates, ", sum(is_unread), " not")
+      forms <- str_replace_all(str_replace_all(values[is_unread], "[0-9]", "9"),
+                               "[[:alpha:]]", "a")
+      dates_of_technology <- tibble(form = forms) %>%
+        count(form, name = "rows") %>%
+        mutate(technology = technology, column = column) %>%
+        select(technology, column, form, rows)
+      bafa_dates <- bind_rows(bafa_dates, dates_of_technology)
+      rows[[column]] <- dates
+    } else if (!inherits(values, "Date")) {
       stop(column, " of ", BAFA_FILES[[technology]], " is read as ",
-           class(rows[[column]])[1], ", not as a date")
+           class(values)[1], ", neither as dates nor as text")
     }
   }
   # The postcode is a number in some files, which drops the leading 0 (1067 for
@@ -866,6 +892,7 @@ for (subset in names(in_subset)) {
 print(bafa_rows, width = Inf)
 print(bafa_years, n = Inf)
 print(bafa_status, n = Inf)
+print(bafa_dates, n = Inf)
 print(bafa_persons)
 
 # 15. Availability, and the values that fill a blank --------------------------

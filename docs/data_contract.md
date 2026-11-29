@@ -113,7 +113,8 @@ One sheet per topic: `overview`, `rules`, `settings`, `waves`, `attempts`, `arms
 2026-11-28), `bafa_rows` (BAFA's rows by technology, with how well their postcodes match),
 `bafa_years` (every row by year of application and year in operation, with or without a
 postcode, a blank year for the rows without that date), `bafa_status`, `bafa_states` (the
-rows whose state is not their postcode's, by pair of states) and `bafa_persons` (the experts
+rows whose state is not their postcode's, by pair of states), `bafa_dates` (the forms of the
+dates in text that could not be read, a digit as 9 and a letter as a) and `bafa_persons` (the experts
 they reach; all 2026-11-29, `bafa` the day before), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
 `data_quality`. `section_cleaning()` reads the `.rds` for the tables of the data appendix.
 

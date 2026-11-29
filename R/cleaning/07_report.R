@@ -827,6 +827,7 @@ cleaning_report <- list(
   bafa_years = bafa_years,
   bafa_status = bafa_status,
   bafa_states = bafa_states,
+  bafa_dates = bafa_dates,
   bafa_persons = bafa_persons
 )
 # exists(): whether the raw stage made this table in this run. A synthetic run

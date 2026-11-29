@@ -632,6 +632,8 @@ saveRDS(list(constants = true_constants, beta = true_beta, L = true_L,
 #     "unbekannt");
 #   - sites at the postcode of a P.O. box, and at postcodes in no list, and a
 #     state that is not the postcode's in a few rows;
+#   - in the biomass file, the date of application as text, partly German, partly
+#     unreadable;
 #   - rows without a date of commissioning or of application, and rows in
 #     operation in 2020 or 2024 (applications of 2023 that went into operation
 #     before the export), for the years of the report;
@@ -682,6 +684,13 @@ for (technology in names(BAFA_FILES)) {
     rows$ANZAHL_ANLAGEN_VN <- if_else(row_in_file %% 31 == 0, 2 + row_in_file %% 2, 1)
   }
   if (technology == "biomass") {
+    # The date of application as text, as in BAFA's real biomass file
+    # (2026-11-29): as a date cell reads (2022-01-05), every 5th as a German date,
+    # every 199th as a word
+    rows$ANTRAGSDATUM <- format(applied, "%Y-%m-%d")
+    is_german <- row_in_file %% 5 == 0 & !is.na(applied)
+    rows$ANTRAGSDATUM[is_german] <- format(applied[is_german], "%d.%m.%Y")
+    rows$ANTRAGSDATUM[row_in_file %% 199 == 0] <- "unbekannt"
     rows$STANDORT_PLZ <- site_plz
     is_four_digits <- str_detect(site_plz, "^0") & row_in_file %% 3 == 0
     rows$STANDORT_PLZ[is_four_digits] <- str_remove(site_plz[is_four_digits], "^0")

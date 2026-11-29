@@ -1531,6 +1531,7 @@ bafa_by_hand <- tibble(plz = character(0))
 bafa_rows_by_hand <- tibble()
 bafa_years_by_hand <- tibble()
 bafa_states_by_hand <- tibble()
+bafa_dates_by_hand <- tibble()
 n_applicant_elsewhere <- 0
 n_four_digit_text <- 0
 n_number_too_small <- 0
@@ -1555,7 +1556,27 @@ for (technology in names(BAFA_FILES)) {
   }
   # readxl reads a date as a date and time; its first four characters are the year
   year <- as.integer(substr(as.character(rows$INBETRIEBNAHMEDATUM), 1, 4))
-  year_applied <- as.integer(substr(as.character(rows$ANTRAGSDATUM), 1, 4))
+  if (is.character(rows$ANTRAGSDATUM)) {
+    # Text: the year of 2022-01-05 or of 05.01.2022; anything else is no date, and
+    # its form (a digit as 9, a letter as a) is what the report shows
+    applied_text <- rows$ANTRAGSDATUM
+    year_applied <- as.integer(case_when(
+      str_detect(applied_text, "^[0-9]{4}-[0-9]{2}-[0-9]{2}") ~ substr(applied_text, 1, 4),
+      str_detect(applied_text, "^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}") ~
+        str_extract(applied_text, "[0-9]{4}"),
+      TRUE ~ NA_character_
+    ))
+    is_unread <- !is.na(applied_text) & is.na(year_applied)
+    forms <- gsub("[[:alpha:]]", "a", gsub("[0-9]", "9", applied_text[is_unread]))
+    for (each_form in sort(unique(forms))) {
+      bafa_dates_by_hand <- bind_rows(bafa_dates_by_hand, tibble(
+        technology = technology, column = "ANTRAGSDATUM", form = each_form,
+        rows = sum(forms == each_form)
+      ))
+    }
+  } else {
+    year_applied <- as.integer(substr(as.character(rows$ANTRAGSDATUM), 1, 4))
+  }
   is_counted <- !is.na(site)
   n_applicant_elsewhere <- n_applicant_elsewhere + sum(is_counted & site != applicant)
   n_several <- NA_integer_
@@ -1624,6 +1645,9 @@ stopifnot(isTRUE(all.equal(as.data.frame(report$bafa_rows),
                            as.data.frame(bafa_years_by_hand))),
           isTRUE(all.equal(as.data.frame(report_states),
                            as.data.frame(bafa_states_by_hand))),
+          isTRUE(all.equal(as.data.frame(report$bafa_dates),
+                           as.data.frame(bafa_dates_by_hand))),
+          nrow(bafa_dates_by_hand) > 0,
           all(bafa_rows_by_hand$without_postcode > 0),
           all(bafa_rows_by_hand$at_po_box_or_large_customer > 0),
           all(bafa_rows_by_hand$at_postcode_in_no_list > 0),
