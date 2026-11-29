@@ -554,8 +554,9 @@ MODEL_CODES_NOTE <- paste(
   "that was asked of all and answered by at least 95%; _yd adds year × demand;",
   "r2_slopes adds attribute × profession, r2_trimmed leaves out the fastest and",
   "the slowest 5%, and r2_bafa, r2_preferences and r2_views add the heat pumps",
-  "BAFA funded at the expert's postcode in 2021 to 2023, the time and risk",
-  "preferences, and the barriers and criteria to the final main model."
+  "BAFA funded at the expert's postcode on applications of 2021 to 2023, the",
+  "time and risk preferences, and the barriers and criteria to the final main",
+  "model."
 )
 TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
   ~term,                     ~label,                                          ~panel,

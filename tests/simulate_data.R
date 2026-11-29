@@ -630,14 +630,18 @@ saveRDS(list(constants = true_constants, beta = true_beta, L = true_L,
 #     some as text of four digits;
 #   - rows without a postcode, or with one that is none (999, 999999,
 #     "unbekannt");
+#   - sites at the postcode of a P.O. box, and at postcodes in no list, and a
+#     state that is not the postcode's in a few rows;
 #   - rows without a date of commissioning or of application, and rows in
 #     operation in 2020 or 2024 (applications of 2023 that went into operation
-#     before the export);
+#     before the export), for the years of the report;
 #   - rows whose applicant has another postcode than the site;
 #   - rows with several systems (ANZAHL_ANLAGEN_VN, not in the solar file);
 #   - every 20th geographic postcode without any row, so that experts get 0.
 bafa_plz <- sort(unique(geographic_plz$plz))
 bafa_plz <- bafa_plz[seq_along(bafa_plz) %% 20 != 0]
+# Postcodes from 01001 to 99998 that neither list knows
+unknown_plz <- setdiff(sprintf("%05d", 1001:99998), c(plz_lookup$plz, plz_nuts3$plz))
 rows_per_postcode <- c(heat_pumps = 6, biomass = 2, solar_thermal = 1)
 dir.create(BAFA_DIR, recursive = TRUE, showWarnings = FALSE)
 for (technology in names(BAFA_FILES)) {
@@ -648,7 +652,7 @@ for (technology in names(BAFA_FILES)) {
   # Applied for in 2021 to 2023 ("Daten bis 2023") and in operation 10 to 400
   # days later, so that the years in operation run into 2024; the export has only
   # what was in operation by 2024-07-05 (the filter below). A few rows in
-  # operation in 2020, which the rule leaves out.
+  # operation in 2020, which cannot be under the BEG EM.
   applied <- as.Date("2021-01-01") + sample(0:1094, n_rows, replace = TRUE)
   in_operation <- applied + sample(10:400, n_rows, replace = TRUE)
   in_operation[row_in_file %% 211 == 0] <- as.Date("2020-11-15")
@@ -657,6 +661,16 @@ for (technology in names(BAFA_FILES)) {
   applicant_plz <- site_plz
   is_elsewhere <- row_in_file %% 7 == 0
   applicant_plz[is_elsewhere] <- sample(bafa_plz, sum(is_elsewhere), replace = TRUE)
+  # BAFA's state is that of the site, and the next state in every 163rd row; then
+  # the site becomes a P.O. box in every 151st row, and a postcode in no list in
+  # every 157th
+  state <- plz_lookup$bundesland[match(site_plz, plz_lookup$plz)]
+  is_wrong_state <- row_in_file %% 163 == 0
+  state[is_wrong_state] <- state_levels[match(state[is_wrong_state], state_levels) %% 16 + 1]
+  is_po_box <- row_in_file %% 151 == 0
+  site_plz[is_po_box] <- sample(po_box_plz, sum(is_po_box), replace = TRUE)
+  is_unknown <- row_in_file %% 157 == 0
+  site_plz[is_unknown] <- sample(unknown_plz, sum(is_unknown), replace = TRUE)
   rows <- tibble(
     ANTRAGSDATUM = applied,
     ANTRAGSBERECHTIGUNG = "Privatperson",
@@ -680,6 +694,7 @@ for (technology in names(BAFA_FILES)) {
     rows$ANTRAGSTELLER_PLZ <- as.numeric(applicant_plz)
   }
   rows$STANDORT_PLZ[row_in_file %% 89 == 0] <- NA
+  rows$BUNDESLAND_NAME <- state
   rows <- rows %>%
     filter(is.na(INBETRIEBNAHMEDATUM) | INBETRIEBNAHMEDATUM < as.Date("2024-07-05"))
   sheets <- list()

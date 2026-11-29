@@ -1519,11 +1519,18 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
 }
 
 # BAFA's funded systems at the postcode (step 06, section 14), by hand from the
-# synthetic files, read here with readxl rather than openxlsx2. Each rule has
-# rows that set it off (tests/simulate_data.R, section 12), and the counters of
-# the cleaning report are those found here.
+# synthetic files, read here with readxl rather than openxlsx2. Every row with a
+# postcode counts, whatever its years (Max, 2026-11-29). Each rule and each
+# counter has rows that set it off (tests/simulate_data.R, section 12), and the
+# sheets of the cleaning report are those found here.
+eurostat_plz <- read_delim(PLZ_NUTS3_FILE, delim = ";",
+                           col_types = cols(.default = col_character())) %>%
+  transmute(plz = str_remove_all(CODE, "'"))
+state_lookup <- read_csv(PLZ_LOOKUP_FILE, col_types = cols(.default = col_character()))
 bafa_by_hand <- tibble(plz = character(0))
 bafa_rows_by_hand <- tibble()
+bafa_years_by_hand <- tibble()
+bafa_states_by_hand <- tibble()
 n_applicant_elsewhere <- 0
 n_four_digit_text <- 0
 n_number_too_small <- 0
@@ -1549,86 +1556,121 @@ for (technology in names(BAFA_FILES)) {
   # readxl reads a date as a date and time; its first four characters are the year
   year <- as.integer(substr(as.character(rows$INBETRIEBNAHMEDATUM), 1, 4))
   year_applied <- as.integer(substr(as.character(rows$ANTRAGSDATUM), 1, 4))
-  is_counted <- !is.na(site) & !is.na(year) & year >= 2021 & year <= 2023
+  is_counted <- !is.na(site)
   n_applicant_elsewhere <- n_applicant_elsewhere + sum(is_counted & site != applicant)
   n_several <- NA_integer_
   if (technology != "solar_thermal") {
     n_several <- sum(is_counted & rows$ANZAHL_ANLAGEN_VN > 1)
   }
-  row_by_hand <- tibble(
+  # The postcode in the two lists, and its state where it lies in one state only
+  lookup_row <- match(site, state_lookup$plz)
+  in_eurostat <- site %in% eurostat_plz$plz
+  in_lookup <- !is.na(lookup_row)
+  other_state <- is_counted &
+    coalesce(as.numeric(state_lookup$n_states[lookup_row]) == 1, FALSE) &
+    coalesce(rows$BUNDESLAND_NAME != state_lookup$bundesland[lookup_row], FALSE)
+  bafa_rows_by_hand <- bind_rows(bafa_rows_by_hand, tibble(
     technology = technology, rows = nrow(rows), without_postcode = sum(is.na(site)),
-    without_date_in_operation = sum(is.na(year)),
-    without_date_applied = sum(is.na(year_applied)),
-    in_operation_before = sum(year < 2021, na.rm = TRUE),
-    in_operation_after = sum(year > 2023, na.rm = TRUE), counted = sum(is_counted),
-    counted_with_several_systems = n_several, postcodes = n_distinct(site[is_counted])
-  )
-  # Every row by the year of each date, with a postcode or without
-  for (each_year in sort(unique(year_applied[!is.na(year_applied)]))) {
-    row_by_hand[[paste0("applied_", each_year)]] <- sum(year_applied == each_year,
-                                                        na.rm = TRUE)
+    counted = sum(is_counted), counted_with_several_systems = n_several,
+    postcodes = n_distinct(site[is_counted]),
+    at_geographic_postcode = sum(is_counted & in_eurostat),
+    at_po_box_or_large_customer = sum(is_counted & in_lookup & !in_eurostat),
+    at_postcode_in_no_list = sum(is_counted & !in_lookup & !in_eurostat),
+    state_differs = sum(other_state),
+    geographic_postcodes_without_row = sum(!(eurostat_plz$plz %in% site))
+  ))
+  # Every row by the year of each date, a blank year for the rows without it
+  for (each_year in sort(unique(c(year_applied, year)), na.last = TRUE)) {
+    if (is.na(each_year)) {
+      n_applied <- sum(is.na(year_applied))
+      n_in_operation <- sum(is.na(year))
+    } else {
+      n_applied <- sum(year_applied %in% each_year)
+      n_in_operation <- sum(year %in% each_year)
+    }
+    bafa_years_by_hand <- bind_rows(bafa_years_by_hand, tibble(
+      technology = technology, year = each_year, applied = n_applied,
+      in_operation = n_in_operation
+    ))
   }
-  for (each_year in sort(unique(year[!is.na(year)]))) {
-    row_by_hand[[paste0("in_operation_", each_year)]] <- sum(year == each_year,
-                                                             na.rm = TRUE)
-  }
-  bafa_rows_by_hand <- bind_rows(bafa_rows_by_hand, row_by_hand)
+  bafa_states_by_hand <- bind_rows(bafa_states_by_hand, tibble(
+    technology = technology, bafa_state = rows$BUNDESLAND_NAME[other_state],
+    postcode_state = state_lookup$bundesland[lookup_row][other_state]
+  ))
   counts <- tibble(plz = site[is_counted]) %>%
     count(plz, name = paste0("bafa_", technology))
   # full_join(): every postcode of either table
   bafa_by_hand <- full_join(bafa_by_hand, counts, by = "plz")
 }
+bafa_states_by_hand <- bafa_states_by_hand %>%
+  count(technology, bafa_state, postcode_state, name = "rows")
 cat("Rows with four digits as text:", n_four_digit_text,
     "; with a number below 01001:", n_number_too_small, "\n")
-# A year that one technology lacks has 0 of its rows. str_subset(): the names that
-# match.
-year_columns <- str_subset(names(bafa_rows_by_hand), "^(applied|in_operation)_[0-9]{4}$")
-for (column in year_columns) {
-  bafa_rows_by_hand[[column]] <- coalesce(bafa_rows_by_hand[[column]], 0L)
-}
 cat("BAFA's rows by hand:\n")
 print(bafa_rows_by_hand, width = Inf)
-report_bafa <- readRDS(file.path(REPORT_DIR, "cleaning_report.rds"))$bafa_rows
-# The columns in the same order on both sides, as the report orders the years
-# itself
-report_sorted <- as.data.frame(report_bafa)[sort(names(report_bafa))]
-by_hand_sorted <- as.data.frame(bafa_rows_by_hand)[sort(names(bafa_rows_by_hand))]
-in_operation_columns <- str_subset(names(report_bafa), "^in_operation_[0-9]{4}$")
-applied_columns <- str_subset(names(report_bafa), "^applied_[0-9]{4}$")
-stopifnot(isTRUE(all.equal(report_sorted, by_hand_sorted)),
-          "in_operation_2024" %in% names(report_bafa),
-          all(report_bafa$in_operation_2024 > 0),
-          all(rowSums(report_bafa[in_operation_columns]) +
-                report_bafa$without_date_in_operation == report_bafa$rows),
-          all(rowSums(report_bafa[applied_columns]) +
-                report_bafa$without_date_applied == report_bafa$rows),
+report <- readRDS(file.path(REPORT_DIR, "cleaning_report.rds"))
+# The pairs of states in one order on both sides
+report_states <- report$bafa_states %>%
+  arrange(technology, bafa_state, postcode_state)
+bafa_states_by_hand <- bafa_states_by_hand %>%
+  arrange(technology, bafa_state, postcode_state)
+years_with_date <- report$bafa_years %>%
+  filter(!is.na(year))
+years_without_date <- report$bafa_years %>%
+  filter(is.na(year))
+stopifnot(isTRUE(all.equal(as.data.frame(report$bafa_rows),
+                           as.data.frame(bafa_rows_by_hand))),
+          isTRUE(all.equal(as.data.frame(report$bafa_years),
+                           as.data.frame(bafa_years_by_hand))),
+          isTRUE(all.equal(as.data.frame(report_states),
+                           as.data.frame(bafa_states_by_hand))),
           all(bafa_rows_by_hand$without_postcode > 0),
-          all(bafa_rows_by_hand$without_date_in_operation > 0),
-          all(bafa_rows_by_hand$without_date_applied > 0),
-          all(bafa_rows_by_hand$in_operation_before > 0),
-          all(bafa_rows_by_hand$in_operation_after > 0),
+          all(bafa_rows_by_hand$at_po_box_or_large_customer > 0),
+          all(bafa_rows_by_hand$at_postcode_in_no_list > 0),
+          all(bafa_rows_by_hand$state_differs > 0),
+          all(bafa_rows_by_hand$geographic_postcodes_without_row > 0),
           all(bafa_rows_by_hand$counted_with_several_systems[1:2] > 0),
           is.na(bafa_rows_by_hand$counted_with_several_systems[3]),
+          all(years_with_date$in_operation[years_with_date$year == 2024] > 0),
+          all(years_with_date$in_operation[years_with_date$year == 2020] > 0),
+          nrow(years_without_date) == length(BAFA_FILES),
+          all(years_without_date$applied > 0), all(years_without_date$in_operation > 0),
           n_applicant_elsewhere > 0, n_four_digit_text > 0, n_number_too_small > 0)
-# Each expert: the count at the postcode, 0 at a geographic postcode without a
-# row, NA otherwise
+# Each expert: the count at a geographic postcode, 0 there without a row, NA at
+# any other postcode, also where BAFA's file has rows at it
 is_geographic <- coalesce(experts_clean$plz_in_nuts_list, FALSE)
 for (technology in names(BAFA_FILES)) {
   column <- paste0("bafa_", technology)
   expected <- coalesce(bafa_by_hand[[column]], 0L)[match(experts_clean$plz,
                                                          bafa_by_hand$plz)]
-  expected[is.na(expected) & is_geographic] <- 0L
+  expected <- if_else(is_geographic, coalesce(expected, 0L), NA_integer_)
   stopifnot(identical(expected, experts_clean[[column]]))
 }
 n_zero <- sum(experts_clean$bafa_heat_pumps %in% 0)
 n_not_geographic <- sum(!is.na(experts_clean$plz) & is.na(experts_clean$bafa_heat_pumps))
 n_leading_zero <- sum(str_detect(experts_clean$plz, "^0") &
                         experts_clean$bafa_heat_pumps > 0, na.rm = TRUE)
+# At a geographic postcode with 0 of all three, by hand from the counts
+n_zero_all_three <- sum(is_geographic & experts_clean$bafa_heat_pumps %in% 0 &
+                          experts_clean$bafa_biomass %in% 0 &
+                          experts_clean$bafa_solar_thermal %in% 0)
+n_zero_all_three_report <- report$bafa_persons$persons[
+  report$bafa_persons$item == "At a geographic postcode without any row (0 of all three)"
+]
+n_po_box_with_rows <- sum(!is_geographic & experts_clean$plz %in% bafa_by_hand$plz)
+n_po_box_with_rows_report <- report$bafa_persons$persons[
+  report$bafa_persons$item == "At a postcode that is not geographic, with rows (NA)"
+]
 cat("Experts with 0 heat pumps at their postcode:", n_zero,
     "; with a postcode that is not geographic, NA:", n_not_geographic,
-    "; at a postcode 0xxxx with heat pumps:", n_leading_zero, "\n")
+    "; of those at a postcode where BAFA has rows:", n_po_box_with_rows,
+    "; at a postcode 0xxxx with heat pumps:", n_leading_zero,
+    "; at a geographic postcode with 0 of all three:", n_zero_all_three, "\n")
 stopifnot(n_zero > 0, n_not_geographic > 0, n_leading_zero > 0,
-          all(is.na(experts_clean$bafa_heat_pumps[is.na(experts_clean$plz)])),
+          n_po_box_with_rows > 0,
+          identical(n_po_box_with_rows, n_po_box_with_rows_report),
+          n_zero_all_three > 0, identical(n_zero_all_three, n_zero_all_three_report),
+          all(is.na(experts_clean$bafa_heat_pumps[!is_geographic])),
           isTRUE(all.equal(experts_clean$bafa_log_heat_pumps,
                            log(1 + experts_clean$bafa_heat_pumps))))
 

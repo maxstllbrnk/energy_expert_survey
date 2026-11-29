@@ -10,8 +10,9 @@
 #                                        common reference of the estimation
 #                                        scripts
 #          objects for 07_report.R: attempts, attempts_report, availability,
-#          bafa_persons, bafa_rows, bafa_status, expert_arms, in_reference,
-#          outlier_counts, preference_report, share_questions, share_sums
+#          bafa_persons, bafa_rows, bafa_states, bafa_status, bafa_years,
+#          expert_arms, in_reference, outlier_counts, preference_report,
+#          share_questions, share_sums
 # Checks : unique keys; row counts around every join; known answers of Q17, Q20
 #          and the questions of sections 13 and 14; degree days for every region
 #          of an expert; BAFA's files, their columns and dates; the minimum cell
@@ -210,11 +211,6 @@ CATEGORY_LEVELS <- list(
   education_group = unique(EDUCATION_GROUPS),
   main_criterion = unique(CRITERION_KINDS)
 )
-# A system BAFA funded counts at the expert's postcode if it went into operation
-# in these years (INBETRIEBNAHMEDATUM; Max, 2026-11-29): the stock of the BEG EM's
-# funding of heating, from its start in 2021 until the funding of new heating
-# moved to KfW in 2024
-BAFA_YEARS <- 2021:2023
 
 # 1. One row per person --------------------------------------------------------
 # survey_main has one row per started questionnaire. A person who starts twice
@@ -684,29 +680,47 @@ if (length(unknown_answers) > 0) {
 experts$main_criterion <- unname(CRITERION_KINDS[criteria])
 
 # BAFA's funded heating systems (config.R): one row per proof of use, a building
-# whose heat pump, biomass or solar thermal system BAFA funded and that was
-# installed and documented. Counted by technology at the expert's postcode (Max,
-# 2026-11-29): one per row, also where ANZAHL_ANLAGEN_VN counts several systems;
-# if it went into operation (INBETRIEBNAHMEDATUM) in BAFA_YEARS (section 0); at
-# its site (STANDORT_PLZ), not at the applicant's address. Claude's reasons, not
-# checked on the data: one building is one decision, as in the vignettes; a proof
-# of use comes soon after the commissioning, so these years are nearly complete in
-# the export of July 2024, while by the date of application the applications of
-# late 2023 installed after the export would be missing.
-# A geographic postcode (in Eurostat's list, plz_in_nuts_list) without a row has
-# no funded system of the technology, so 0 (Claude's proposal, 2026-11-29, open).
-# Another postcode without a row, and no postcode, give NA, which the estimation
-# scripts set to the arm's mean (section 15), as for the degree days.
-bafa_paths <- file.path(BAFA_DIR, BAFA_FILES)
-if (!all(file.exists(bafa_paths))) {
-  stop("BAFA's files are missing in ", BAFA_DIR, ": ",
-       paste(BAFA_FILES[!file.exists(bafa_paths)], collapse = ", "),
-       "\nFix BAFA_DIR or BAFA_FILES in config.R.")
+# whose heat pump, biomass or solar thermal system BAFA funded on an application
+# of 2021 to 2023 and that was installed and documented by the export of July
+# 2024. Counted by technology at the expert's postcode (Max, 2026-11-29): every
+# row, whatever the year it went into operation, which runs into 2024; one per
+# row, also where ANZAHL_ANLAGEN_VN counts several systems (one building, one
+# decision, as in the vignettes: Claude's reason); at its site (STANDORT_PLZ), not
+# at the applicant's address. A system whose proof of use came after the export is
+# missing.
+# An expert gets a count only at a geographic postcode (in Eurostat's list,
+# plz_in_nuts_list), and 0 there without a row, as BAFA funded no such system
+# there. Another postcode (a P.O. box, a large customer) and no postcode give NA,
+# also where BAFA's file has rows at it, which can only be wrong postcodes, as no
+# building stands there (Claude's proposals, 2026-11-29, open). The estimation
+# scripts set NA to the arm's mean (section 15), as for the degree days.
+# How well BAFA's postcodes match, for the report (Max, 2026-11-29): of the rows
+# counted, those at a geographic postcode of 2025 (Eurostat's list, as for the
+# experts), at one that only the lookup of states knows (a P.O. box or a large
+# customer, where no building stands), and at one that neither knows (changed
+# since 2021 to 2023, or wrong); the rows whose state in BAFA's file is not the
+# state of their postcode (a wrong postcode or a wrong state; a postcode in two
+# states is left out); and the geographic postcodes without any row.
+bafa_inputs <- c(file.path(BAFA_DIR, BAFA_FILES), PLZ_NUTS3_FILE, PLZ_LOOKUP_FILE)
+if (!all(file.exists(bafa_inputs))) {
+  stop("These inputs are missing: ",
+       paste(bafa_inputs[!file.exists(bafa_inputs)], collapse = ", "),
+       "\nFix BAFA_DIR, BAFA_FILES, PLZ_NUTS3_FILE or PLZ_LOOKUP_FILE in config.R.")
 }
+# The two lists of postcodes, read as 03_recode.R reads them for the experts: a
+# deliberate copy of its few lines, so a change to one goes to the other too
+geographic_plz <- read_delim(PLZ_NUTS3_FILE, delim = ";",
+                             col_types = cols(.default = col_character())) %>%
+  transmute(plz = str_remove_all(CODE, "'"))
+plz_lookup <- read_csv(PLZ_LOOKUP_FILE, col_types = cols(
+  plz = col_character(), bl_code = col_character(), bundesland = col_character(),
+  n_states = col_integer(), share = col_double(), n_places = col_integer()
+))
 bafa_counts <- tibble(plz = character(0))
 bafa_rows <- tibble()
 bafa_status <- tibble()
 bafa_years <- tibble()
+bafa_states <- tibble()
 for (technology in names(BAFA_FILES)) {
   # openxlsx2::wb_load(): the workbook of an .xlsb or .xlsx file, with the data of
   # the named sheet only; it stops if there is no such sheet.
@@ -723,7 +737,7 @@ for (technology in names(BAFA_FILES)) {
   # wb_to_df(): the sheet as a data frame, a column of dates as Date
   rows <- openxlsx2::wb_to_df(workbook, sheet = BAFA_SHEETS[[technology]])
   missing_columns <- setdiff(c("STATUS", "ANTRAGSDATUM", "INBETRIEBNAHMEDATUM",
-                               "STANDORT_PLZ"), names(rows))
+                               "STANDORT_PLZ", "BUNDESLAND_NAME"), names(rows))
   if (length(missing_columns) > 0) {
     stop(BAFA_FILES[[technology]], " lacks the columns ",
          paste(missing_columns, collapse = ", "))
@@ -746,24 +760,41 @@ for (technology in names(BAFA_FILES)) {
   # format(): the year of a date, as text
   year_in_operation <- as.integer(format(rows$INBETRIEBNAHMEDATUM, "%Y"))
   year_applied <- as.integer(format(rows$ANTRAGSDATUM, "%Y"))
-  is_counted <- !is.na(site_plz) & year_in_operation %in% BAFA_YEARS
+  is_counted <- !is.na(site_plz)
   # Rows with several systems, for the report; solar thermal has no such column
   n_several_systems <- NA_integer_
   if ("ANZAHL_ANLAGEN_VN" %in% names(rows)) {
     n_several_systems <- sum(is_counted & rows$ANZAHL_ANLAGEN_VN > 1, na.rm = TRUE)
   }
+  # How the postcodes match (above)
+  is_geographic_plz <- site_plz %in% geographic_plz$plz
+  in_lookup <- site_plz %in% plz_lookup$plz
+  in_lookup_row <- match(site_plz, plz_lookup$plz)
+  state_of_plz <- plz_lookup$bundesland[in_lookup_row]
+  in_one_state <- plz_lookup$n_states[in_lookup_row] %in% 1
+  is_other_state <- is_counted & in_one_state & !is.na(rows$BUNDESLAND_NAME) &
+    rows$BUNDESLAND_NAME != state_of_plz
   bafa_rows <- bind_rows(bafa_rows, tibble(
     technology = technology,
     rows = nrow(rows),
-    without_postcode = sum(is.na(site_plz)),
-    without_date_in_operation = sum(is.na(year_in_operation)),
-    without_date_applied = sum(is.na(year_applied)),
-    in_operation_before = sum(year_in_operation < min(BAFA_YEARS), na.rm = TRUE),
-    in_operation_after = sum(year_in_operation > max(BAFA_YEARS), na.rm = TRUE),
+    without_postcode = sum(!is_counted),
     counted = sum(is_counted),
     counted_with_several_systems = n_several_systems,
-    postcodes = n_distinct(site_plz[is_counted])
+    postcodes = n_distinct(site_plz[is_counted]),
+    at_geographic_postcode = sum(is_counted & is_geographic_plz),
+    at_po_box_or_large_customer = sum(is_counted & in_lookup & !is_geographic_plz),
+    at_postcode_in_no_list = sum(is_counted & !in_lookup & !is_geographic_plz),
+    state_differs = sum(is_other_state),
+    geographic_postcodes_without_row = sum(!(geographic_plz$plz %in% site_plz))
   ))
+  # The pairs of states behind state_differs: a whole state there would be a
+  # spelling, scattered rows wrong postcodes
+  states_of_technology <- tibble(bafa_state = rows$BUNDESLAND_NAME[is_other_state],
+                                 postcode_state = state_of_plz[is_other_state]) %>%
+    count(bafa_state, postcode_state, name = "rows") %>%
+    mutate(technology = technology) %>%
+    select(technology, bafa_state, postcode_state, rows)
+  bafa_states <- bind_rows(bafa_states, states_of_technology)
   # STATUS's codes are not documented yet, so the report shows them
   status_of_technology <- tibble(status = as.character(rows$STATUS),
                                  is_counted = is_counted) %>%
@@ -774,17 +805,22 @@ for (technology in names(BAFA_FILES)) {
     select(technology, status, rows, counted)
   bafa_status <- bind_rows(bafa_status, status_of_technology)
   # Every row by the year of its application and by the year it went into
-  # operation, with a postcode or without (Max, 2026-11-29), so that with
-  # without_date_applied, or with without_date_in_operation, they sum to the rows.
-  # The files hold the applications up to 2023, so the years in operation run
-  # into 2024, which the export of July 2024 has only in part.
-  years_of_technology <- bind_rows(
-    tibble(which_date = "applied", year = year_applied),
-    tibble(which_date = "in_operation", year = year_in_operation)
-  ) %>%
-    filter(!is.na(year)) %>%
-    count(which_date, year) %>%
-    mutate(technology = technology)
+  # operation, with a postcode or without, one row per year (Max, 2026-11-29). A
+  # blank year counts the rows without that date, so that each column sums to the
+  # rows. The applications end in 2023, the years in operation run into 2024,
+  # which the export of July 2024 has only in part.
+  applied_by_year <- tibble(year = year_applied) %>%
+    count(year, name = "applied")
+  in_operation_by_year <- tibble(year = year_in_operation) %>%
+    count(year, name = "in_operation")
+  # full_join() matches the two blank years too, as both count rows without a date
+  years_of_technology <- applied_by_year %>%
+    full_join(in_operation_by_year, by = "year", relationship = "one-to-one") %>%
+    mutate(technology = technology,
+           applied = coalesce(applied, 0L),
+           in_operation = coalesce(in_operation, 0L)) %>%
+    arrange(year) %>%
+    select(technology, year, applied, in_operation)
   bafa_years <- bind_rows(bafa_years, years_of_technology)
   counts_of_technology <- tibble(plz = site_plz[is_counted]) %>%
     count(plz, name = paste0("bafa_", technology))
@@ -792,15 +828,6 @@ for (technology in names(BAFA_FILES)) {
   bafa_counts <- bafa_counts %>%
     full_join(counts_of_technology, by = "plz", relationship = "one-to-one")
 }
-# The years as columns of bafa_rows, applied_<year> and then in_operation_<year>,
-# each in order of the year; 0 where a technology has no row in a year
-bafa_years_wide <- bafa_years %>%
-  arrange(which_date, year) %>%
-  mutate(column = paste0(which_date, "_", year)) %>%
-  select(technology, column, n) %>%
-  pivot_wider(names_from = column, values_from = n, values_fill = 0L)
-bafa_rows <- bafa_rows %>%
-  left_join(bafa_years_wide, by = "technology", relationship = "one-to-one")
 check_unique(bafa_counts, "plz")
 bafa_columns <- paste0("bafa_", names(BAFA_FILES))
 # A postcode with rows of one technology and none of another has 0 of that one
@@ -812,13 +839,15 @@ experts <- experts %>%
 stopifnot(nrow(experts) == n_experts)
 is_geographic <- coalesce(experts$plz_in_nuts_list, FALSE)
 for (column in bafa_columns) {
-  experts[[column]] <- if_else(is.na(experts[[column]]) & is_geographic, 0L,
-                               experts[[column]])
+  experts[[column]] <- if_else(is_geographic, coalesce(experts[[column]], 0L),
+                               NA_integer_)
 }
 experts$bafa_log_heat_pumps <- log(1 + experts$bafa_heat_pumps)
 bafa_persons <- tibble(item = c("Persons", "With a valid postcode",
                                 "With a geographic postcode",
                                 "At a postcode with a counted row",
+                                "At a geographic postcode without any row (0 of all three)",
+                                "At a postcode that is not geographic, with rows (NA)",
                                 "No funded heat pump at the postcode (0)",
                                 "Without a count (NA)"))
 in_subset <- list(persons = rep(TRUE, nrow(experts)), completed = experts$is_complete)
@@ -827,10 +856,15 @@ for (subset in names(in_subset)) {
   bafa_persons[[subset]] <- c(sum(keep), sum(keep & !is.na(experts$plz)),
                               sum(keep & is_geographic),
                               sum(keep & experts$plz %in% bafa_counts$plz),
+                              sum(keep & is_geographic &
+                                    !(experts$plz %in% bafa_counts$plz)),
+                              sum(keep & !is_geographic &
+                                    experts$plz %in% bafa_counts$plz),
                               sum(keep & experts$bafa_heat_pumps %in% 0),
                               sum(keep & is.na(experts$bafa_heat_pumps)))
 }
 print(bafa_rows, width = Inf)
+print(bafa_years, n = Inf)
 print(bafa_status, n = Inf)
 print(bafa_persons)
 

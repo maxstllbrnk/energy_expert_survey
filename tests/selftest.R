@@ -274,15 +274,15 @@ for (arm_name in c("fw", "nofw")) {
   checks <- add_check(checks, paste("a value for every blank of arm", arm_name),
                       all(filled %in% names(arm_values)))
 }
-# BAFA's counts (step 06, section 14): 0 at a geographic postcode without a row,
-# so NA only at another postcode or without one
+# BAFA's counts (step 06, section 14): a count at a geographic postcode, 0 there
+# without a row, NA exactly at any other postcode or without one
 is_geographic <- coalesce(experts$plz_in_nuts_list, FALSE)
 bafa_counts_ok <- TRUE
 for (column in c("bafa_heat_pumps", "bafa_biomass", "bafa_solar_thermal")) {
   bafa_counts_ok <- bafa_counts_ok && all(experts[[column]] >= 0, na.rm = TRUE) &&
-    !any(is.na(experts[[column]]) & is_geographic)
+    identical(is.na(experts[[column]]), !is_geographic)
 }
-checks <- add_check(checks, "BAFA's counts are 0 or more, NA only without a geographic postcode",
+checks <- add_check(checks, "BAFA's counts are 0 or more, NA exactly without a geographic postcode",
                     bafa_counts_ok,
                     paste(sum(experts$bafa_heat_pumps %in% 0),
                           "experts at a postcode without a funded heat pump"))

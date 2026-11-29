@@ -41,7 +41,7 @@ before not completed, then the highest page, then the one started first.
 | `education_group` | chr | Q22 in three groups (Max, 2026-11-28): `Apprenticeship or no degree`, `Master craftsman or technician`, `University degree`; `NA` if blank or free text that the recode could not map |
 | `barriers_renewable`, `barriers_dh`, `barriers_conventional` | dbl | Q19a to c: the number of barriers ticked, without "I see no barriers"; `NA` if the page was submitted without any tick, or not reached (for a reference model; Claude's proposal, 2026-11-28, open) |
 | `main_criterion` | chr | Q28: the criterion ranked first, as `Cost` (long-run total cost, investment cost, subsidies), `Technical` (enough heat in cold weather, feasibility, durability, quick installation) or `Future-proof`; `NA` if blank (for a reference model; Claude's proposal, 2026-11-28, open) |
-| `bafa_heat_pumps`, `bafa_biomass`, `bafa_solar_thermal` | int | BAFA's funded systems at the expert's postcode, by technology (`BAFA_DIR`, on the secure drive; Max, 2026-11-29): the rows of BAFA's proofs of use, one per funded building, at the site's postcode (`STANDORT_PLZ`), in operation in 2021 to 2023 (`BAFA_YEARS`); 0 at a geographic postcode (`plz_in_nuts_list`) without any row, `NA` at another postcode without one, or without a postcode (Claude's proposal, 2026-11-29, open) |
+| `bafa_heat_pumps`, `bafa_biomass`, `bafa_solar_thermal` | int | BAFA's funded systems at the expert's postcode, by technology (`BAFA_DIR`, on the secure drive; Max, 2026-11-29): every row of BAFA's proofs of use (applications of 2021 to 2023, whatever the year in operation), one per funded building, at the site's postcode (`STANDORT_PLZ`); only at a geographic postcode (`plz_in_nuts_list`), with 0 there without any row; `NA` at any other postcode, also where BAFA has rows at it, or without a postcode (Claude's proposals, 2026-11-29, open) |
 | `bafa_log_heat_pumps` | dbl | log(1 + `bafa_heat_pumps`), the term of the reference model `r2_bafa` (Claude's proposal, 2026-11-28, open) |
 
 The answers of `survey_main` by block: `firm_*` (Q0 to Q6a, with `plz`, `bundesland`,
@@ -110,11 +110,11 @@ Only `run_summary_statistics()` needs the frame, for the response rates of the f
 One sheet per topic: `overview`, `rules`, `settings`, `waves`, `attempts`, `arms`,
 `expert_groups`, `prices`, `expectations`, `own_heating`, `outliers`, `shares`, `preferences`,
 `geography`, `availability` and `fill_values` (the rule of 95% and the values that fill a blank,
-2026-11-28), `bafa_rows`, `bafa_status` and `bafa_persons` (BAFA's rows by technology, with
-every row by year of application and of commissioning as `applied_<year>` and
-`in_operation_<year>`, with or without a postcode, which with `without_date_applied` or
-`without_date_in_operation` sum to `rows`; by `STATUS`; and the experts they reach,
-2026-11-29; `bafa` the day before), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
+2026-11-28), `bafa_rows` (BAFA's rows by technology, with how well their postcodes match),
+`bafa_years` (every row by year of application and year in operation, with or without a
+postcode, a blank year for the rows without that date), `bafa_status`, `bafa_states` (the
+rows whose state is not their postcode's, by pair of states) and `bafa_persons` (the experts
+they reach; all 2026-11-29, `bafa` the day before), `variables`. The raw stage adds `raw_checks`, `harmonisation`, `recodes` and
 `data_quality`. `section_cleaning()` reads the `.rds` for the tables of the data appendix.
 
 ## Rules for outputs
