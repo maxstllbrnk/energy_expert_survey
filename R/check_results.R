@@ -2,8 +2,9 @@
 # check_results.R — a text summary of every estimation run: the models, their
 #                   fit, the comparison and every set of effects
 # Inputs : OUTPUT_DIR/<folder>/<model>/results.rds and
-#          OUTPUT_DIR/<folder>/model_comparison/model_comparison.rds, for every
-#          folder that holds a model (QUICK_RUN in config.R picks output_quick/)
+#          OUTPUT_DIR/<folder>/<comparison>/model_comparison.rds (model_comparison/,
+#          comparison_pass_1/ and _2/), for every folder that holds a model;
+#          OUTPUT_DIR/pooled_tests/ (QUICK_RUN in config.R picks output_quick/)
 # Outputs: OUTPUT_DIR/check_results.txt, the same as the console
 # Checks : aggregates only. A number that rests on fewer than MIN_N experts, and
 #          a count below MIN_N, print as "<10", and such cells enter no
@@ -319,12 +320,26 @@ tryCatch({
             sep = "\n")
       })
 
-      section("6. Model comparison: the rule's proposals", {
-        comparison_file <- file.path(est_dir, "model_comparison",
-                                     "model_comparison.rds")
-        if (!file.exists(comparison_file)) {
-          cat("   No model_comparison.rds\n")
-        } else {
+      # Every comparison of the folder: model_comparison/ of the first rule, and
+      # since the run of December 2026 comparison_pass_1/ and comparison_pass_2/,
+      # whose proposals read "not deciding", as the pooled test decides (section
+      # at the end). Test statistics rest on the whole sample, so they are shown.
+      comparison_folders <- character(0)
+      for (subfolder in list.dirs(est_dir, recursive = FALSE, full.names = FALSE)) {
+        if (file.exists(file.path(est_dir, subfolder, "model_comparison.rds"))) {
+          comparison_folders <- c(comparison_folders, subfolder)
+        }
+      }
+      if (length(comparison_folders) == 0) {
+        cat("\n-- 6. Model comparison: no model_comparison.rds\n")
+      }
+      for (comparison_folder in comparison_folders) {
+        section(paste0("6. Model comparison, ", comparison_folder,
+                       ": the tests, the rule's proposals, the cross-validation ",
+                       "and the Wald tests"), {
+          comparison_file <- file.path(est_dir, comparison_folder,
+                                       "model_comparison.rds")
+          comparison <- readRDS(comparison_file)
           # file.mtime(): when a file was last written
           newest_model <- max(file.mtime(file.path(est_dir, model_names,
                                                    "results.rds")))
@@ -332,14 +347,14 @@ tryCatch({
               format(file.mtime(comparison_file), "%Y-%m-%d %H:%M"),
               "; newest results.rds", format(newest_model, "%Y-%m-%d %H:%M"),
               "\n")
-          decision <- readRDS(comparison_file)$decision
+          decision <- comparison$decision
           # any_of(): the columns of this list that the sheet has
           decision_shown <- decision %>%
             select(any_of(c("question", "smaller", "larger", "verdict_validity",
                             "proposal", "final_decision", "lr", "df",
-                            "p_robust", "p_robust_holm", "lr_fresh_mean",
-                            "lr_fresh_sd", "critical_value", "delta_bic",
-                            "cv_gain_per_expert", "cv_paired_se",
+                            "p_robust", "p_robust_holm", "mean_weight",
+                            "lr_fresh_mean", "lr_fresh_sd", "critical_value",
+                            "delta_bic", "cv_gain_per_expert", "cv_paired_se",
                             "ame_rows_moved", "ame_largest_change_pp",
                             "ame_added_largest_pp")))
           # Three significant digits, small p-values as 1.2e-05
@@ -349,13 +364,45 @@ tryCatch({
                                                   format = "g", digits = 3)
             }
           }
-          print_table(decision_shown)
+          if (nrow(decision) > 0) {
+            print_table(decision_shown)
+          }
           for (i in seq_len(nrow(decision))) {
             cat(strwrap(paste0(decision$question[i], " ", decision$reason[i]),
                         width = 150, indent = 3, exdent = 5), sep = "\n")
           }
-        }
-      })
+          validity <- comparison$validity %>%
+            select(any_of(c("model", "code", "scaled_gradient", "condition_number",
+                            "gap_to_nested", "valid", "why")))
+          cat("   Validity of the models compared:\n")
+          print_table(validity)
+          # The pairs of the cross-validation: means over the held-out experts
+          cv <- comparison$cross_validation
+          if ("row_type" %in% names(cv)) {
+            cat("   Cross-validation:\n")
+            print_table(cv %>%
+                          select(any_of(c("row_type", "item", "experts",
+                                          "folds_converged", "fold_restarts",
+                                          "held_out_per_expert", "gain_per_expert",
+                                          "paired_se", "gain_in_se", "favours",
+                                          "usable"))))
+          }
+          blocks <- comparison$block_tests
+          if ("block" %in% names(blocks)) {
+            cat("   Wald tests of the blocks (p_holm: within the family):\n")
+            blocks_shown <- blocks %>%
+              select(any_of(c("model", "family", "block", "df", "statistic", "p",
+                              "p_holm", "rejects_after_holm")))
+            for (column in c("statistic", "p", "p_holm")) {
+              if (column %in% names(blocks_shown)) {
+                blocks_shown[[column]] <- formatC(blocks_shown[[column]],
+                                                  format = "g", digits = 3)
+              }
+            }
+            print_table(blocks_shown)
+          }
+        })
+      }
 
       # Every set of effects of every model, in one table each. Only the rows
       # that may be shown enter a comparison between rows (section 12).
@@ -727,6 +774,44 @@ tryCatch({
         }
         print_table(agreement)
       })
+    })
+  }
+
+  # 4. The tests pooled over the arms (R/run_pooled_tests.R) -------------------
+  # The run of December 2026 (Max, 2026-11-28): year × demand enters if the test of
+  # pass 1 rejects; the slope model's test of pass 2 is a result. Test statistics
+  # over both arms' whole samples, so shown as they are.
+  pooled_dir <- file.path(OUTPUT_DIR, "pooled_tests")
+  pooled_files <- character(0)
+  if (dir.exists(pooled_dir)) {
+    pooled_files <- list.files(pooled_dir, pattern = "^pooled_tests_.*\\.rds$",
+                               full.names = TRUE)
+  }
+  cat("\n\n==================== pooled tests ====================\n")
+  if (length(pooled_files) == 0) {
+    cat("No pooled tests\n")
+  }
+  for (pooled_file in pooled_files) {
+    guarded(failure = "These pooled tests could not be shown:", code = {
+      pooled <- readRDS(pooled_file)
+      cat("\n--", pooled$folder, "of the arms, written",
+          format(file.mtime(pooled_file), "%Y-%m-%d %H:%M"), "\n")
+      tests_shown <- pooled$tests %>%
+        select(question, smaller, larger, all_valid, lr, df, p_robust,
+               p_classical, critical_value, mean_weight, lr_noise_sd,
+               near_critical_value, rejects, verdict)
+      for (column in c("lr", "p_robust", "p_classical", "critical_value",
+                       "mean_weight", "lr_noise_sd")) {
+        tests_shown[[column]] <- formatC(tests_shown[[column]], format = "g",
+                                         digits = 4)
+      }
+      print_table(tests_shown)
+      for (i in seq_len(nrow(pooled$tests))) {
+        cat(strwrap(paste0(pooled$tests$smaller[i], " against ",
+                           pooled$tests$larger[i], ", by arm: ",
+                           pooled$tests$by_arm[i]),
+                    width = 150, indent = 3, exdent = 5), sep = "\n")
+      }
     })
   }
 }, finally = {

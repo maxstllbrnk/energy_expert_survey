@@ -9,6 +9,9 @@
 #              with invented values
 #            FRAME_FILE   a sampling frame with invented e-mail addresses
 #            truth.rds    the parameters behind the recommendations
+#            BAFA_DIR     BAFA's funded systems, one row per proof of use,
+#                         invented
+#            CENSUS_FILE  the census's buildings by Kreis, invented
 # Checks : none; this is test code
 ################################################################################
 # From the project root, in a session with CLAUDECODE=1:
@@ -125,6 +128,12 @@ main <- main %>%
   )
 
 main$resp_is_owner <- blank_unless(draw_factor(n, c("Ja", "Nein"), c(.8, .2)), reached("time_resp_is_owner"))
+# Blanks among those who reached a question, also completers, for the research
+# terms of the run of December 2026, whose blanks are set to the arm's mean (selection
+# note 2.3): in fixed rows, without a random draw, so that every other answer keeps
+# its draws (2026-11-28). The same for Q3, Q6, Q7, Q18 and Q22 below.
+is_blank_research <- seq_len(n) %% 61 == 5
+main$resp_is_owner[is_blank_research] <- NA
 main$resp_role <- blank_unless(rep("Mitarbeiter", n), reached("time_resp_role") & coalesce(main$resp_is_owner == "Nein", FALSE))
 
 # Q2, several ticks possible. A few experts submit the page without any tick, a few
@@ -163,12 +172,29 @@ answered_advice <- coalesce(main$firm_cat_energyadvice == "Ja" | main$firm_cat_c
 
 main$firm_employees <- blank_unless(round(exp(rnorm(n, 1.2, 1.1))), reached("time_firm_employees"))
 main$firm_employees[sample(n, 3)] <- 250000
+main$firm_employees[seq_len(n) %% 61 == 6] <- NA
 main$firm_revenue <- blank_unless(draw_factor(n, names(REVENUE_LABELS)), reached("time_firm_revenue"))
 radius_levels <- c("bis 20 km", "bis 50 km", "bis 100 km", "bundesweit")
 main$firm_radius <- blank_unless(draw_factor(n, radius_levels, c(.2, .4, .3, .1)), reached("time_firm_radius"))
 main$firm_radius_other <- NA_character_
+# Q6 in fixed rows: a blank, "gar nicht" in the free text (03_recode.R reads it as
+# "Bietet keine an") and other free text ("Sonstiges"); the last two count as blanks
+# in the research term (selection note 2.2)
+is_radius_none <- seq_len(n) %% 101 == 7 & !is.na(main$firm_radius)
+is_radius_other <- seq_len(n) %% 101 == 8 & !is.na(main$firm_radius)
+main$firm_radius[seq_len(n) %% 101 == 9] <- NA
+main$firm_radius[is_radius_none | is_radius_other] <- NA
+main$firm_radius_other[is_radius_none] <- "gar nicht"
+main$firm_radius_other[is_radius_other] <- "regional unterschiedlich"
 main$firm_radius_recoded <- factor(as.character(main$firm_radius), levels = names(RADIUS_LABELS))
-main$firm_radius_recode_source <- if_else(is.na(main$firm_radius), "no_answer", "original")
+main$firm_radius_recoded[is_radius_none] <- "Bietet keine an"
+main$firm_radius_recoded[is_radius_other] <- "Sonstiges"
+main$firm_radius_recode_source <- case_when(
+  is_radius_none ~ "mapped",
+  is_radius_other ~ "other_unmapped",
+  is.na(main$firm_radius) ~ "no_answer",
+  TRUE ~ "original"
+)
 main$firm_dh_in_area <- blank_unless(
   draw_factor(n, names(DISTRICT_HEATING_LABELS), c(.6, .15, .2, .05)),
   reached("time_firm_dh_in_area")
@@ -198,6 +224,7 @@ for (fuel in names(FUEL_LABELS)) {
   )
 }
 main$co2_heard <- blank_unless(draw_factor(n, c("Ja", "Nein"), c(.85, .15)), reached("time_co2_heard"))
+main$co2_heard[seq_len(n) %% 61 == 10] <- NA
 is_at_co2_estimate <- reached("time_co2_est") & coalesce(main$co2_heard == "Ja", FALSE)
 main$co2_est_low <- blank_unless(round(rnorm(n, 45, 15)), is_at_co2_estimate)
 main$co2_est_high <- blank_unless(round(main$co2_est_low + abs(rnorm(n, 15, 10))), is_at_co2_estimate)
@@ -293,6 +320,12 @@ for (topic in names(barrier_items)) {
     )
   }
 }
+# Q19a submitted without any tick, not even "I see no barriers", in fixed rows: a
+# blank in the count of barriers of the reference model (2026-11-28)
+is_no_tick_q19 <- seq_len(n) %% 43 == 11 & reached(barrier_items$ren)
+for (option in names(BARRIER_LABELS)) {
+  main[[paste0("barr_ren_", option)]][is_no_tick_q19] <- "Nicht Gewählt"
+}
 for (rank_number in 1:6) {
   main[[paste0("cust_rank", rank_number)]] <- factor(NA, levels = names(CUSTOMER_LABELS))
 }
@@ -310,24 +343,47 @@ for (i in which(reached("time_crit_rank"))) {
   main$crit_rank2[i] <- ranked[2]
   main$crit_rank3[i] <- ranked[3]
 }
+# Q7 left blank, in fixed rows: by 2% everywhere and by one in eight of those Q6a
+# routes to the arm without district heating, so that Q7 fails the rule of 95% in
+# that arm and leaves the main model of both arms (selection note 2.2), which the
+# synthetic run then shows. Q28 left blank by 2%. (2026-11-28)
+is_routed_nofw <- as.integer(main$firm_dh_in_area) %in% 3:4
+is_blank_q7 <- seq_len(n) %% 50 == 9 | (is_routed_nofw & seq_len(n) %% 8 == 3)
+main$cust_rank1[is_blank_q7] <- NA
+main$cust_rank2[is_blank_q7] <- NA
+is_blank_q28 <- seq_len(n) %% 47 == 12
+for (rank_number in 1:3) {
+  main[[paste0("crit_rank", rank_number)]][is_blank_q28] <- NA
+}
 
 birth_year <- round(rnorm(n, 1970, 11))
 birth_year[sample(n, 8)] <- sample(c(65, 72, -1957, 197, 19700), 8, replace = TRUE)
-main$dem_birthyear <- blank_unless(birth_year, reached("time_dem_birthyear") & runif(n) > .05)
+main$dem_birthyear <- blank_unless(birth_year, reached("time_dem_birthyear") & runif(n) > .02)
 # Training completed some 15 to 35 years after birth; for four persons before the
 # age of 15, which the cleaning sets to missing (Max, 2026-11-14)
 training_year <- pmin(birth_year + round(rnorm(n, 24, 4)), 2026)
 too_young <- sample(n, 4)
 training_year[too_young] <- birth_year[too_young] + 10
 training_year[sample(n, 6)] <- sample(c(95, 88, 1, 20255), 6, replace = TRUE)
-main$dem_training_year <- blank_unless(training_year, reached("time_dem_training_year") & runif(n) > .05)
+main$dem_training_year <- blank_unless(training_year, reached("time_dem_training_year") & runif(n) > .02)
 main$dem_education <- blank_unless(
   draw_factor(n, c("Kein Abschluss", names(EDUCATION_LABELS)[1:3]), c(.01, .3, .3, .39)),
   reached("time_dem_education")
 )
 main$dem_education_other <- NA_character_
+# Q22 in fixed rows: a blank, and free text that 03_recode.R cannot map
+# ("Sonstiges"), which counts as a blank in the research term (Max, 2026-11-28)
+is_education_other <- seq_len(n) %% 59 == 13 & !is.na(main$dem_education)
+main$dem_education[seq_len(n) %% 113 == 14] <- NA
+main$dem_education[is_education_other] <- NA
+main$dem_education_other[is_education_other] <- "Abitur"
 main$dem_education_recoded <- factor(as.character(main$dem_education), levels = names(EDUCATION_LABELS))
-main$dem_education_recode_source <- if_else(is.na(main$dem_education), "no_answer", "original")
+main$dem_education_recoded[is_education_other] <- "Sonstiges"
+main$dem_education_recode_source <- case_when(
+  is_education_other ~ "other_unmapped",
+  is.na(main$dem_education) ~ "no_answer",
+  TRUE ~ "original"
+)
 for (topic in names(TRAINING_LABELS)) {
   main[[topic]] <- blank_unless(draw_factor(n, c("Ja", "Nein"), c(.4, .6)), reached("time_cpd"))
 }
@@ -480,6 +536,12 @@ vignettes_long <- v %>%
            TRUE ~ "routed from Q6a"
          ),
          arm_conflict = FALSE)
+# An answered vignette without a response time, in fixed rows: the model without
+# the fastest and the slowest 5% keeps such an expert, and counts them (2026-11-28)
+is_without_time <- seq_len(nrow(vignettes_long)) %% 401 == 17 &
+  !is.na(vignettes_long$vig_rec)
+vignettes_long$vig_time[is_without_time] <- NA
+vignettes_long$vig_group_time[is_without_time] <- NA
 
 # The cost question follows the last vignette
 vignettes_long <- vignettes_long %>%
@@ -557,6 +619,133 @@ saveRDS(list(constants = true_constants, beta = true_beta, L = true_L,
              price = true_price_coefficient, expects_rise = true_rise_coefficient,
              note = "Prices centred at gas 12, electricity 28 (over COP 3), district heating 14, oil 11, pellets 8; hybrid half gas, half heat pump."),
         file.path(SECURE_DIR, "truth.rds"))
+
+# 12. BAFA's funded heating systems --------------------------------------------
+# One file per technology, as in BAFA's export (Max's made-up files of
+# 2026-11-29): one sheet, one row per proof of use, the columns the cleaning
+# reads and a few more; the postcode a number in the heat pump and the solar file
+# and text in the biomass file. As .xlsx, as R cannot write BAFA's .xlsb
+# (config.R). Drawn last, so that no answer above changes. Rows that set off each
+# rule of step 06, section 14:
+#   - postcodes 0xxxx, whose leading 0 a number drops, and in the biomass file
+#     some as text of four digits;
+#   - rows without a postcode, or with one that is none (999, 999999,
+#     "unbekannt");
+#   - sites at the postcode of a P.O. box, and at postcodes in no list, and a
+#     state that is not the postcode's in a few rows;
+#   - in the biomass file, the date of application as text, partly German, partly
+#     unreadable;
+#   - rows without a date of commissioning or of application, and rows in
+#     operation in 2020 or 2024 (applications of 2023 that went into operation
+#     before the export), for the years of the report;
+#   - rows whose applicant has another postcode than the site;
+#   - rows with several systems (ANZAHL_ANLAGEN_VN, not in the solar file);
+#   - every 20th geographic postcode without any row, so that experts get 0.
+bafa_plz <- sort(unique(geographic_plz$plz))
+bafa_plz <- bafa_plz[seq_along(bafa_plz) %% 20 != 0]
+# Postcodes from 01001 to 99998 that neither list knows
+unknown_plz <- setdiff(sprintf("%05d", 1001:99998), c(plz_lookup$plz, plz_nuts3$plz))
+rows_per_postcode <- c(heat_pumps = 6, biomass = 2, solar_thermal = 1)
+dir.create(BAFA_DIR, recursive = TRUE, showWarnings = FALSE)
+for (technology in names(BAFA_FILES)) {
+  n_of_postcode <- rpois(length(bafa_plz), rows_per_postcode[[technology]])
+  site_plz <- rep(bafa_plz, times = n_of_postcode)
+  n_rows <- length(site_plz)
+  row_in_file <- seq_len(n_rows)
+  # Applied for in 2021 to 2023 ("Daten bis 2023") and in operation 10 to 400
+  # days later, so that the years in operation run into 2024; the export has only
+  # what was in operation by 2024-07-05 (the filter below). A few rows in
+  # operation in 2020, which cannot be under the BEG EM.
+  applied <- as.Date("2021-01-01") + sample(0:1094, n_rows, replace = TRUE)
+  in_operation <- applied + sample(10:400, n_rows, replace = TRUE)
+  in_operation[row_in_file %% 211 == 0] <- as.Date("2020-11-15")
+  in_operation[row_in_file %% 97 == 0] <- NA
+  applied[row_in_file %% 101 == 0] <- NA
+  applicant_plz <- site_plz
+  is_elsewhere <- row_in_file %% 7 == 0
+  applicant_plz[is_elsewhere] <- sample(bafa_plz, sum(is_elsewhere), replace = TRUE)
+  # BAFA's state is that of the site, and the next state in every 163rd row; then
+  # the site becomes a P.O. box in every 151st row, and a postcode in no list in
+  # every 157th
+  state <- plz_lookup$bundesland[match(site_plz, plz_lookup$plz)]
+  is_wrong_state <- row_in_file %% 163 == 0
+  state[is_wrong_state] <- state_levels[match(state[is_wrong_state], state_levels) %% 16 + 1]
+  is_po_box <- row_in_file %% 151 == 0
+  site_plz[is_po_box] <- sample(po_box_plz, sum(is_po_box), replace = TRUE)
+  is_unknown <- row_in_file %% 157 == 0
+  site_plz[is_unknown] <- sample(unknown_plz, sum(is_unknown), replace = TRUE)
+  rows <- tibble(
+    ANTRAGSDATUM = applied,
+    ANTRAGSBERECHTIGUNG = "Privatperson",
+    STATUS = sample(c("3", "A3"), n_rows, replace = TRUE, prob = c(.7, .3)),
+    INBETRIEBNAHMEDATUM = in_operation,
+    GEBAEUDEART = "WOHNGEBAEUDE"
+  )
+  if (technology != "solar_thermal") {
+    rows$ANZAHL_ANLAGEN_VN <- if_else(row_in_file %% 31 == 0, 2 + row_in_file %% 2, 1)
+  }
+  if (technology == "biomass") {
+    # The date of application as text, as in BAFA's real biomass file
+    # (2026-11-29): as a date cell reads (2022-01-05), every 5th as a German date,
+    # every 199th as a word
+    rows$ANTRAGSDATUM <- format(applied, "%Y-%m-%d")
+    is_german <- row_in_file %% 5 == 0 & !is.na(applied)
+    rows$ANTRAGSDATUM[is_german] <- format(applied[is_german], "%d.%m.%Y")
+    rows$ANTRAGSDATUM[row_in_file %% 199 == 0] <- "unbekannt"
+    rows$STANDORT_PLZ <- site_plz
+    is_four_digits <- str_detect(site_plz, "^0") & row_in_file %% 3 == 0
+    rows$STANDORT_PLZ[is_four_digits] <- str_remove(site_plz[is_four_digits], "^0")
+    rows$STANDORT_PLZ[row_in_file %% 113 == 0] <- "unbekannt"
+    rows$ANTRAGSTELLER_PLZ <- applicant_plz
+  } else {
+    rows$STANDORT_PLZ <- as.numeric(site_plz)
+    rows$STANDORT_PLZ[row_in_file %% 113 == 0] <- 999999
+    rows$STANDORT_PLZ[row_in_file %% 127 == 0] <- 999
+    rows$ANTRAGSTELLER_PLZ <- as.numeric(applicant_plz)
+  }
+  rows$STANDORT_PLZ[row_in_file %% 89 == 0] <- NA
+  rows$BUNDESLAND_NAME <- state
+  rows <- rows %>%
+    filter(is.na(INBETRIEBNAHMEDATUM) | INBETRIEBNAHMEDATUM < as.Date("2024-07-05"))
+  sheets <- list()
+  sheets[[BAFA_SHEETS[[technology]]]] <- rows
+  write_xlsx(sheets, file.path(BAFA_DIR, BAFA_FILES[[technology]]))
+}
+
+# 13. The census of 2022 -------------------------------------------------------
+# The sheet CSV-Gebäude of the census's regional table, as the cleaning reads it:
+# the official key (_RS) as text, the regional level, the buildings with living
+# space and the residential buildings, invented. The Kreise are the BKG's (KREIS_SHP) without Hanau, which the
+# census of 2022 counts in the Main-Kinzig-Kreis; around them the country, a
+# state and two municipalities, one with a suppressed cell (".").
+kreis_keys <- st_read(KREIS_SHP, quiet = TRUE) %>%
+  st_drop_geometry() %>%
+  filter(ARS != "06415") %>%
+  pull(ARS)
+# The cleaning reads the residential buildings (GEBAEUDEART_SYS_11), fewer than
+# all buildings with living space (GEBAEUDEART_SYS_1), so a test can tell which
+# one it read
+residential <- round(runif(length(kreis_keys), 20000, 150000))
+census_kreise <- tibble(
+  Berichtszeitpunkt = "20220515",
+  `_RS` = kreis_keys,
+  Name = paste("Kreis", kreis_keys),
+  Regionalebene = "Stadtkreis/kreisfreie Stadt/Landkreis",
+  GEBAEUDEART_SYS_1 = as.character(residential + round(runif(length(kreis_keys), 100, 2000))),
+  GEBAEUDEART_SYS_11 = as.character(residential)
+)
+census_other <- tibble(
+  Berichtszeitpunkt = "20220515",
+  `_RS` = c("00", "01", "010010000000", "010020000000"),
+  Name = c("Deutschland", "Schleswig-Holstein", "Gemeinde A", "Gemeinde B"),
+  Regionalebene = c("Bund", "Land", "Gemeinde", "Gemeinde"),
+  GEBAEUDEART_SYS_1 = c("19957268", "866852", "17984", "."),
+  GEBAEUDEART_SYS_11 = c("19488974", "847102", "17706", ".")
+)
+dir.create(dirname(CENSUS_FILE), recursive = TRUE, showWarnings = FALSE)
+write_xlsx(list(`CSV-Gebäude` = bind_rows(census_other[1:2, ], census_kreise,
+                                          census_other[3:4, ])),
+           CENSUS_FILE)
 
 message("Synthetic data in ", SECURE_DIR, ": ", nrow(survey_main), " questionnaires, ",
         sum(!is.na(vignettes_long$vig_rec)), " recommendations")

@@ -5,7 +5,9 @@
 #                     diagnostics
 # Inputs : a fitted model (fit_mixed_logit())
 # Outputs: <est_dir>/<name>/results.rds, aggregates only
-#          (docs/results_contract.md); <est_dir>/<name>/results.xlsx, to read
+#          (docs/results_contract.md); <est_dir>/<name>/results.xlsx, to read;
+#          <est_dir>/<name>/scores.rds, each expert's scores, which stays next to
+#          model.rds
 # Checks : the fast likelihood reproduces mlogit's at the estimates; the Hessian
 #          is positive definite
 ################################################################################
@@ -60,6 +62,15 @@ post_estimation <- function(model, est_dir, label = "", n_draws_kr = N_DRAWS_KR,
         saved_results$term_support <- support$terms
         saved_results$constant_support <- support$constants
         saveRDS(saved_results, results_file)
+      }
+      # Results saved before each expert's scores were kept (2026-11-28) get them
+      # now: one evaluation of the likelihood, no estimation
+      scores_file <- file.path(model_dir, "scores.rds")
+      if (!file.exists(scores_file) ||
+          !identical(readRDS(scores_file)$fingerprint, fingerprint)) {
+        prepared <- prepare_likelihood(model)
+        at_estimates <- simulated_likelihood(theta_hat, prepared)
+        save_scores(prepared, at_estimates, fingerprint, scores_file)
       }
       refresh_workbook(saved_results)
       return(saved_results)
@@ -261,12 +272,36 @@ post_estimation <- function(model, est_dir, label = "", n_draws_kr = N_DRAWS_KR,
   support <- count_term_support(model, results)
   results$term_support <- support$terms
   results$constant_support <- support$constants
+  save_scores(prepared, at_estimates, fingerprint,
+              file.path(model_dir, "scores.rds"))
   saveRDS(results, results_file)
   write_results_excel(results)
   minutes <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
   message("Model ", name, ": results written to ", model_dir, " (",
           round(minutes, 1), " minutes)")
   results
+}
+
+#' Each expert's scores at the estimates, for a sandwich over two models: the
+#' variance of a quantity that combines them, such as the share of R1's variance
+#' of the constants that R2 explains, needs each expert's scores of both models
+#' stacked, as the two share the experts (heterogeneity note, section 0; Max,
+#' 2026-11-28). With the inverse Hessians of results.rds, the joint covariance
+#' matrix is G / (G - 1) H^-1 B H^-1 with H block-diagonal and B the sum over
+#' experts of the outer products of the stacked scores. Its diagonal blocks are each
+#' model's own vcov. Not an aggregate, so the file stays next to model.rds.
+#'
+#' @param prepared     prepare_likelihood() of the model
+#' @param at_estimates simulated_likelihood() at the estimates, with scores
+#' @param fingerprint  of the results, so that a later run can tell stale scores
+#' @param scores_file  where to save
+#' @return nothing; writes a list: experts (resp_uid, in the order of the rows),
+#'   scores (experts x coefficients, the derivatives of the log-likelihood),
+#'   fingerprint
+save_scores <- function(prepared, at_estimates, fingerprint, scores_file) {
+  saveRDS(list(experts = prepared$experts, scores = at_estimates$scores,
+               fingerprint = fingerprint),
+          scores_file)
 }
 
 #' How many experts stand behind each coefficient and each group's constants.

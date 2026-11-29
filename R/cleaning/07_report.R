@@ -563,8 +563,100 @@ rules <- bind_rows(
               note = paste0("Answers, not persons. Changed: a blank becomes 0, ",
                             "not among the answers seen. Missing: the answers of ",
                             "a person whose shares are all 0 or include one ",
-                            "outside 0 to 100"))
+                            "outside 0 to 100")),
+  # The research terms and the terms of the reference models (step 06, sections
+  # 13 and 14; 2026-11-28). A blank stays NA here; the estimation scripts fill it
+  # with the value of the sheet fill_values, and the sheet availability counts
+  # how many values that is.
+  tibble(rule = "Owner or managing director (Q0a)", new_column = "is_owner",
+         answers_seen = sum(!is.na(experts$resp_is_owner)), changed = 0,
+         set_to_missing = 0, note = "1 if Ja, 0 if Nein; a blank stays NA"),
+  tibble(rule = "Employees in logs (Q3)", new_column = "log_employees",
+         answers_seen = sum(!is.na(experts$firm_employees)), changed = 0,
+         set_to_missing = sum(!is.na(experts$firm_employees) &
+                                is.na(experts$log_employees)),
+         note = "log(1 + firm_employees_clean). Missing: removed by the outlier rule"),
+  tibble(rule = "Service area in distance bands (Q6)", new_column = "service_area",
+         answers_seen = sum(!is.na(experts$firm_radius_recoded)),
+         changed = sum(experts$firm_radius_recoded %in% "bundesweit"),
+         set_to_missing = sum(experts$firm_radius_recoded %in%
+                                c("Bietet keine an", "Sonstiges")),
+         note = paste0("Changed: \"bundesweit\" joins up to 100 km. Missing: ",
+                       "offers none, or other free text")),
+  tibble(rule = "Private households ranked first (Q7)",
+         new_column = "private_main_customer",
+         answers_seen = sum(!is.na(experts$cust_rank1)), changed = 0,
+         set_to_missing = 0, note = "1 if private households are ranked first, else 0"),
+  tibble(rule = "Has heard of the carbon price (Q18)",
+         new_column = "heard_carbon_price",
+         answers_seen = sum(!is.na(experts$co2_heard)), changed = 0,
+         set_to_missing = 0, note = "1 if Ja, 0 if Nein; a blank stays NA"),
+  tibble(rule = "Education in two groups (Q22)", new_column = "education_group",
+         answers_seen = sum(!is.na(experts$dem_education_recoded)),
+         changed = sum(experts$education_group %in% "Vocational training"),
+         set_to_missing = sum(experts$dem_education_recoded %in% "Sonstiges"),
+         note = paste0("Changed: no degree, an apprenticeship and a master ",
+                       "craftsman or technician form vocational training. ",
+                       "Missing: free text the recode could not map")),
+  tibble(rule = "Main criterion in three kinds (Q28)", new_column = "main_criterion",
+         answers_seen = sum(!is.na(experts$crit_rank1)), changed = 0,
+         set_to_missing = 0, note = "A cost, a technical one, or future-proof")
 )
+for (topic in names(BARRIER_COUNTS)) {
+  option_columns <- paste0("barr_", topic, "_", names(BARRIER_LABELS))
+  is_shown <- rowSums(!is.na(experts[option_columns])) > 0
+  rules <- bind_rows(rules, tibble(
+    rule = paste0("Barriers counted (Q19, ", topic, ")"),
+    new_column = BARRIER_COUNTS[[topic]],
+    answers_seen = sum(is_shown), changed = 0,
+    set_to_missing = sum(is_shown & is.na(experts[[BARRIER_COUNTS[[topic]]]])),
+    note = paste0("The barriers ticked, \"I see no barriers\" not counted. ",
+                  "Missing: the page submitted without any tick")
+  ))
+}
+rules <- bind_rows(rules, tibble(
+  rule = "BAFA's funded systems at the postcode (step 06, section 14)",
+  new_column = "bafa_heat_pumps, bafa_biomass, bafa_solar_thermal",
+  answers_seen = sum(!is.na(experts$plz)), changed = 0,
+  set_to_missing = sum(!is.na(experts$plz) & is.na(experts$bafa_heat_pumps)),
+  note = paste0("Every row of BAFA's files at the site's postcode, whatever the ",
+                "year it went into operation; 0 at a geographic postcode without ",
+                "any. Missing: a valid postcode that is not geographic (P.O. box, ",
+                "large customer), with rows or without (sheets bafa_rows, bafa_years, ",
+                "bafa_status, bafa_states, bafa_persons)")
+))
+rules <- bind_rows(rules, tibble(
+  rule = "BAFA's heat pumps per building of the district (step 06, section 14)",
+  new_column = "bafa_district_heat_pumps_per_building",
+  answers_seen = sum(!is.na(experts$plz)), changed = 0,
+  set_to_missing = sum(!is.na(experts$plz) & is.na(experts$nuts3)),
+  note = paste0("The heat pumps at the geographic postcodes of the expert's NUTS3 ",
+                "region over the census's residential buildings there. ",
+                "Missing: no nuts3, as for the degree days (sheet bafa_districts)")
+))
+
+# 12b. Availability, and the values that fill a blank (step 06, section 15) -----
+availability_sheet <- availability %>%
+  select(candidate, question, variable, arm, completers, answered,
+         share_answered, passes_in_arm, passes, rule, blank, blanks_in_sample) %>%
+  mutate(note = c(paste0(
+    "A candidate with rule TRUE enters the main model if at least ",
+    100 * AVAILABILITY_SHARE, "% of the completers of each arm answered it ",
+    "(passes). blanks_in_sample: the completers of the arm with a group, the ",
+    "estimation sample, whose blank the estimation scripts fill with the value ",
+    "of the sheet fill_values"), rep(NA_character_, n() - 1)))
+fill_values <- tibble()
+for (arm_name in names(arm_values)) {
+  for (variable in names(arm_values[[arm_name]])) {
+    value <- arm_values[[arm_name]][[variable]]
+    level <- names(value)
+    if (is.null(level)) {
+      level <- NA_character_
+    }
+    fill_values <- bind_rows(fill_values, tibble(arm = arm_name, variable = variable,
+                                                 level = level, value = unname(value)))
+  }
+}
 
 # 13. The settings of this run, for section_cleaning() and the reader ----------
 settings <- tribble(
@@ -580,7 +672,8 @@ settings <- tribble(
   "trim_upper_percent", as.character(100 * TRIM_QUANTILES[2]),                "Answers above this quantile of the valid ones are trimmed, for the variables trimmed",
   "survey_year",        as.character(SURVEY_YEAR),                            "Age is this year minus the year of birth",
   "training_min_age",   as.character(TRAINING_MIN_AGE),                       "A training completed before this age is missing",
-  "hdd_year",           as.character(HDD_YEAR),                               "The year of the heating degree days"
+  "hdd_year",           as.character(HDD_YEAR),                               "The year of the heating degree days",
+  "availability_share", as.character(AVAILABILITY_SHARE),                     "A candidate enters the main model if this share of the completers of each arm answered it"
 )
 
 # 14. Variables: a data dictionary ---------------------------------------------
@@ -630,6 +723,23 @@ derived_columns <- tribble(
   "hp_share_installed",     "HVAC installers: mix25_hp_filled, the heat pumps' share of the systems installed in 2025 (Q11b); NA for the other groups and without an answer",
   "hp_share_recommended",   "Energy advisers and chimney sweeps: adv_share_hp_filled, the heat pumps' share of the recommendations of the last year (Q10b); NA for HVAC installers and without an answer",
   "hp_course",              "1 if the expert completed a course on heat pumps, or as an electrician for heat pumps, in the last three years (Q24); a blank counts as no",
+  "is_owner",               "Q0a: 1 if owner or managing director of the firm, 0 if not; NA if blank",
+  "log_employees",          "Q3: log(1 + firm_employees_clean); NA if blank or removed by the outlier rule",
+  "service_area",           "Q6 in distance bands: up to 20 km, up to 50 km, up to 100 km or nationwide; NA if blank, offers none, or other free text",
+  "private_main_customer",  "Q7: 1 if private households are ranked first, 0 if another customer group is; NA if blank",
+  "heard_carbon_price",     "Q18: 1 if the expert has heard of the carbon price on heating fuels, 0 if not; NA if blank",
+  "education_group",        "Q22 in two groups: vocational training (no degree, an apprenticeship, a master craftsman or technician) or a university degree; NA if blank or other free text",
+  "barriers_renewable",     "Q19a: the number of barriers to renewable heating ticked, without \"I see no barriers\"; NA if the page was submitted without any tick, or not reached",
+  "barriers_dh",            "Q19b: the same for district heating",
+  "barriers_conventional",  "Q19c: the same for conventional heating",
+  "main_criterion",         "Q28: the criterion ranked first, as a cost, a technical one, or future-proof; NA if blank",
+  "bafa_heat_pumps",        "Heat pumps BAFA funded on applications of 2021 to 2023 at the expert's postcode, one per proof of use, at the site's postcode, whatever the year in operation; 0 at a geographic postcode without any, NA at any other postcode (P.O. box, large customer) or without a postcode",
+  "bafa_biomass",           "The same for biomass heating",
+  "bafa_solar_thermal",     "The same for solar thermal systems",
+  "bafa_log_heat_pumps",    "log(1 + bafa_heat_pumps)",
+  "bafa_district_heat_pumps", "Heat pumps BAFA funded in the expert's district (NUTS3 region), every row at a geographic postcode there; NA without nuts3",
+  "census_district_buildings", "Residential buildings (Wohngebäude) in the expert's district, census of 2022 (CENSUS_FILE); NA without nuts3",
+  "bafa_district_heat_pumps_per_building", "bafa_district_heat_pumps / census_district_buildings; NA without nuts3",
   "interview_minutes",      "LimeSurvey's total time in minutes; for a break-off, the time until the break-off. Not trimmed: use medians and quartiles",
   "vig_group_cost_time",    "Time on the page of the cost question of the last vignette, in seconds"
 )
@@ -723,7 +833,16 @@ cleaning_report <- list(
   outliers = outlier_sheet,
   shares = shares_sheet,
   preferences = preferences_sheet,
-  geography = geography
+  geography = geography,
+  availability = availability_sheet,
+  fill_values = fill_values,
+  bafa_rows = bafa_rows,
+  bafa_years = bafa_years,
+  bafa_status = bafa_status,
+  bafa_states = bafa_states,
+  bafa_dates = bafa_dates,
+  bafa_persons = bafa_persons,
+  bafa_districts = bafa_districts
 )
 # exists(): whether the raw stage made this table in this run. A synthetic run
 # has none of them.
