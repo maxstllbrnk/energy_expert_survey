@@ -413,8 +413,9 @@ agreement_core <- function(prepared, weights, registered = FALSE) {
   # counted once as well, every answer weighted by one over the expert's answers.
   # Pairs of answers would count an expert with more answers more, and where
   # experts with fewer answers (break-offs) lean otherwise, the two averages
-  # would differ by a term in the share times that lean (Claude's correction of
-  # 2026-11-30, open; r-reviewer). pmax(): 1 where an expert has no answer.
+  # would differ by a term in the share times that lean (Claude's correction,
+  # found by r-reviewer, agreed by Max, 2026-11-30). pmax(): 1 where an expert
+  # has no answer.
   per_answer <- weight_two / pmax(prepared$n_answers, 1)
   counts_once <- M * per_answer
   answer_once <- per_answer[prepared$answer_expert]
@@ -525,7 +526,8 @@ answer_measures <- function(prepared, weights) {
   # regions by the product of their experts, so a large region whose share
   # differs from the arm's moved the two benchmarks apart by twice the share
   # times its deviation, which could make the part negative, or larger for the
-  # states than for the districts (Claude's correction, open).
+  # states than for the districts (Claude's correction, agreed by Max,
+  # 2026-11-30).
   for (level in names(prepared$region)) {
     region <- prepared$region[[level]]
     # The regions with two different experts drawn (rowsum(): per region)
