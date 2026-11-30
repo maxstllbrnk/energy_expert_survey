@@ -328,8 +328,12 @@ report("p-value of the balance of an attribute",
 # (1/3 + 1/3 + 0) / 3 = 2/9. The same expert, two houses: A 1 pair of 3, B 0 of
 # 1, C 1 of 1, D 0 of 1: (1/3 + 0 + 1 + 0) / 4 = 1/3. Chance: of the 30 pairs of
 # answers of different experts, 5 agree on the heat pump and 5 on gas, 10/30 =
-# 1/3; the 9 pairs at one house hold 5 agreeing ones, so of the 21 at two
-# different houses 5 agree, 5/21. Fleiss' kappa: (5/9 - 1/3) / (1 - 1/3) = 1/3.
+# 1/3. Chance at two different houses, the benchmark of the same expert, counts
+# each expert once, every answer weighted by one over the expert's answers (A
+# 1/3, the others 1/2): the pairs of A with B, C or D, 4 each at two different
+# houses of weight 1/6, hold 1 agreeing pair each; B-C, B-D and C-D, 3 each of
+# weight 1/4, hold 0, 1 and 1. (3/6 + 2/4) / (12/6 + 9/4) = 4/17. Fleiss' kappa:
+# (5/9 - 1/3) / (1 - 1/3) = 1/3.
 design_attributes <- unique(DESIGN_LEVELS$attribute)
 design_rows <- vignettes_all %>%
   filter(vignette_id %in% 1:3) %>%
@@ -363,8 +367,8 @@ report("agreement by hand: the same expert, two houses",
        abs(sum(hand_core$expert) - 1 / 3) < 1e-12, sum(hand_core$expert))
 report("agreement by hand: chance",
        abs(sum(hand_core$chance) - 1 / 3) < 1e-12, sum(hand_core$chance))
-report("agreement by hand: chance at two different houses",
-       abs(sum(hand_core$chance_houses) - 5 / 21) < 1e-12)
+report("agreement by hand: chance at two different houses, each expert once",
+       abs(sum(hand_core$chance_houses) - 4 / 17) < 1e-12, sum(hand_core$chance_houses))
 report("agreement by hand: Fleiss' kappa",
        abs(hand_measures[["agreement.kappa_house"]] - 1 / 3) < 1e-12)
 # A bootstrap replicate that draws A twice and D never: the two copies of A never
@@ -385,6 +389,72 @@ hand_run <- list(
 )
 cells <- table_row(hand_run, "tab_agreement_all.tex", "Two experts, the same house")
 report("agreement by hand: the table", cells[2] == fmt_pct(5 / 9), cells[2])
+
+# The region's part (note 8.6) against a sum over every pair of answers: each
+# answer as its deviation from the arm's share among the experts in a district
+# with two experts or more; per district, the mean product of the pairs of two of
+# its experts at two different houses; their average with each expert counted
+# once, less the mean product of any two of these experts at two different
+# houses. Forty experts of the arm with district heating: one without a
+# district, one alone in a district, and the others in four districts of unequal
+# size, under the weights of a bootstrap replicate: two experts drawn twice, who
+# never pair with their copies, and two not drawn, one of whom leaves the other
+# expert of a two-expert district alone.
+region_ids <- vignettes_all %>%
+  filter(vig_arm == "fw", !is.na(vig_rec)) %>%
+  distinct(resp_uid) %>%
+  slice(1:40) %>%
+  pull(resp_uid)
+region_experts <- tibble(
+  resp_uid = region_ids,
+  nuts3 = c(NA, "DE110", rep("DE111", 19), rep("DE112", 10), rep("DE113", 6),
+            rep("DE114", 2), "DE115"),
+  bundesland = "Baden-Württemberg"
+)
+region_answers <- vignettes_all %>%
+  filter(resp_uid %in% region_ids, vig_arm == "fw", !is.na(vig_rec))
+region_prepared <- prepare_answers(region_experts, region_answers, "fw",
+                                   regressions = FALSE)
+# setNames(): the weights named by the experts
+weight_of <- setNames(rep(1, 40), region_ids)
+weight_of[region_ids[c(5, 25)]] <- 2
+weight_of[region_ids[c(3, 38)]] <- 0
+region_weights <- unname(weight_of[region_prepared$expert_ids])
+region_measures <- answer_measures(region_prepared, region_weights)
+# One row and column per answer: its expert, house and district; only the
+# experts drawn in a district with two of them drawn
+answer_expert <- region_prepared$answer_expert
+answer_vignette <- region_prepared$answer_vignette
+expert_district <- region_prepared$region$district
+drawn_per_district <- tabulate(expert_district[region_weights > 0 & expert_district > 0])
+used_districts <- which(drawn_per_district >= 2)
+expert_weight <- region_weights * (expert_district %in% used_districts)
+answer_district <- expert_district[answer_expert]
+answer_weight <- expert_weight[answer_expert]
+shares <- colSums(region_prepared$Y * answer_weight) / sum(answer_weight)
+deviations <- region_prepared$Y - matrix(shares, nrow = nrow(region_prepared$Y),
+                                         ncol = length(shares), byrow = TRUE)
+# outer(): every answer against every answer
+pair_weight <- outer(answer_weight, answer_weight) *
+  outer(answer_expert, answer_expert, "!=") *
+  outer(answer_vignette, answer_vignette, "!=")
+expected_var_b <- numeric(length(shares))
+for (k in seq_along(shares)) {
+  products <- outer(deviations[, k], deviations[, k]) * pair_weight
+  weighted_means <- 0
+  for (d in used_districts) {
+    in_d <- outer(answer_district == d, answer_district == d, "&")
+    weighted_means <- weighted_means + sum(expert_weight[expert_district == d]) *
+      sum(products[in_d]) / sum(pair_weight[in_d])
+  }
+  expected_var_b[k] <- weighted_means / sum(expert_weight) -
+    sum(products) / sum(pair_weight)
+}
+got_var_b <- region_measures[paste0("var_b_district.", region_prepared$outcomes)]
+# signif(): the largest difference, to two digits
+report("region's part: against a sum over every pair of answers",
+       length(used_districts) == 3 && all(abs(got_var_b - expected_var_b) < 1e-12),
+       paste(signif(max(abs(got_var_b - expected_var_b)), 2)))
 
 # The check of the draw catches a vignette shown twice: an expert of the arm
 # with district heating who answered all six gets the vignette of position 1
@@ -497,6 +567,39 @@ report("research terms: Q17's two falls are one, a blank has its dummy",
          identical(coded$raw$large_rise_gas, c(0, 0, 0, 1, NA)) &&
          identical(coded$values$fall_gas, c(1, 1, 0, 0, 0)) &&
          identical(coded$values$expectation_na_gas, c(0, 0, 0, 0, 1)))
+# A question the expert never reached is blank in the raw values, which the
+# descriptions use, while the values keep the models' coding of a blank: experts
+# who stopped before Q15, so before Q17, Q24 and Q20 too
+price_position <- QUESTIONNAIRE$position[QUESTIONNAIRE$item == "time_price"]
+stopped_early <- experts_all %>%
+  filter(!is_complete, !is.na(arm), last_question_position < price_position)
+stopped_terms <- research_terms(stopped_early, "fw", all_pass)
+coded_columns <- c("hp_course", "own_heat_pump", "own_other_heating", "price_na_gas",
+                   "expectation_na_gas")
+not_reached_blank <- TRUE
+for (column in coded_columns) {
+  not_reached_blank <- not_reached_blank && all(is.na(stopped_terms$raw[[column]])) &&
+    !anyNA(stopped_terms$values[[column]])
+}
+report("research terms: a question not reached is blank in the raw values only",
+       nrow(stopped_early) > 0 && not_reached_blank &&
+         identical(fw_terms_all$raw$hp_course, fw_terms_all$values$hp_course),
+       paste(nrow(stopped_early), "experts"))
+# Each column follows its own question: experts who submitted Q17 and stopped
+# before Q24 keep their price and expectation dummies in the raw values, while
+# the course and the heating at home are blank
+q17_position <- QUESTIONNAIRE$position[QUESTIONNAIRE$item == "time_pexp"]
+q24_position <- QUESTIONNAIRE$position[QUESTIONNAIRE$item == "time_cpd"]
+stopped_between <- experts_all %>%
+  filter(!is_complete, !is.na(arm), last_question_position >= q17_position,
+         last_question_position < q24_position, is.na(cpd_hp), is.na(own_heating))
+between_terms <- research_terms(stopped_between, "fw", all_pass)
+report("research terms: each column blank only before its own question",
+       nrow(stopped_between) > 0 && !anyNA(between_terms$raw$price_na_gas) &&
+         !anyNA(between_terms$raw$expectation_na_gas) &&
+         all(is.na(between_terms$raw$hp_course)) &&
+         all(is.na(between_terms$raw$own_heat_pump)),
+       paste(nrow(stopped_between), "experts"))
 # The district heating price enters only where it is an option: in the balance
 # test of both arms it is a regressor, 0 in the arm without it
 nofw_terms <- research_terms(experts_all %>% filter(is_complete, arm == "nofw"),
@@ -505,10 +608,11 @@ report("research terms: no district heating price without the option",
        !any(c("log_price_dh", "price_na_dh") %in% names(nofw_terms$values)) &&
          all(c("log_price_dh", "price_na_dh") %in% names(fw_terms$values)))
 # A second count of its regressors: the terms of both arms, 0 where an arm has
-# none, those that vary, and the arm
+# none, those that vary, and the arm; completers only (Max, 2026-11-30)
 cells <- table_row(full_run, "tab_draw_balance_all.tex", "Age of the couple")
 balance_answers <- vignettes_all %>%
-  filter(!is.na(vig_rec), !is.na(vig_arm), !is.na(expert_group))
+  filter(!is.na(vig_rec), !is.na(vig_arm), !is.na(expert_group),
+         resp_uid %in% experts_all$resp_uid[experts_all$is_complete])
 balance_terms <- tibble()
 for (arm_code in c("fw", "nofw")) {
   arm_experts <- experts_all %>%
@@ -522,6 +626,28 @@ for (column in setdiff(names(balance_terms), "resp_uid")) {
 report("balance test: the terms of both arms, district heating's too, and the arm",
        number_of(str_remove(cells[4], ",.*$")) == n_varying + 1 &&
          anyNA(balance_terms$log_price_dh), cells[4])
+# The expert part (block L) takes the completers with a group and two answers or
+# more (Max, 2026-11-30)
+fw_prepared <- prepare_answers(experts_all, vignettes_all, "fw")
+expected_in_sample <- vignettes_all %>%
+  filter(!is.na(vig_rec), vig_arm == "fw") %>%
+  count(resp_uid) %>%
+  filter(n >= 2) %>%
+  inner_join(experts_all %>% select(resp_uid, is_complete, expert_group),
+             by = "resp_uid", relationship = "one-to-one") %>%
+  filter(is_complete, !is.na(expert_group))
+report("expert part: completers only",
+       sum(fw_prepared$expert$in_sample) == nrow(expected_in_sample) &&
+         nrow(expected_in_sample) < sum(fw_prepared$n_answers >= 2),
+       paste(sum(fw_prepared$expert$in_sample), "experts"))
+# The break-offs who answered a vignette are left out of the balance test
+answered_with_group <- vignettes_all %>%
+  filter(!is.na(vig_rec), !is.na(vig_arm), !is.na(expert_group))
+cells <- table_row(full_run, "tab_draw_balance_all.tex", "Experts")
+report("balance test: completers only",
+       number_of(cells[2]) == n_distinct(balance_answers$resp_uid) &&
+         n_distinct(balance_answers$resp_uid) < n_distinct(answered_with_group$resp_uid),
+       cells[2])
 
 # BAFA's funded heat pumps per building of the district, which the cleaning
 # writes: their table in the full run, none in a sample without the column

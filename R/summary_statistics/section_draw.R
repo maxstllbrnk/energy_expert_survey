@@ -233,13 +233,24 @@ section_draw <- function(experts, vignettes, dirs) {
   ))
 
   # 3. The balance of the attributes on the expert -----------------------------
-  # The answered vignettes of the experts with a group: each dummy of an
+  # The answered vignettes of the completers with a group: each dummy of an
   # attribute on the research terms (with the profession) and the arm, clustered
   # by expert, F test of all of them with G - 1 degrees of freedom. The research
   # terms of each arm, blanks set to the arm's mean (research_terms()); a term
   # that only one arm has (the district heating price) is 0 in the other.
+  # Completers only (Max, 2026-11-30): a break-off has every question after the
+  # vignettes blank, and the models' coding of a blank (a price or an
+  # expectation not reported, no course, the heating at home not stated) would
+  # flag that the expert stopped, after the vignettes were drawn. Without
+  # is_complete (a sample built by hand), every expert counts.
   answered <- drawn %>%
     filter(!is.na(vig_rec), !is.na(expert_group))
+  if ("is_complete" %in% names(experts)) {
+    # coalesce(): not complete where is_complete is NA
+    completers <- experts$resp_uid[coalesce(experts$is_complete, FALSE)]
+    answered <- answered %>%
+      filter(resp_uid %in% completers)
+  }
   terms <- tibble()
   for (arm_code in arms_here) {
     arm_experts <- experts %>%
@@ -321,7 +332,8 @@ section_draw <- function(experts, vignettes, dirs) {
       table_custom(
         balance_cells, file.path(dirs$tables, file_name),
         notes = latex_text(paste(
-          "Answered vignettes of the experts with a group,", arm_text, "F: the",
+          "Answered vignettes of the completers with a group,", arm_text,
+          "F: the",
           "test that none of them predicts the level, with G - 1 degrees of",
           "freedom of the denominator; balanced, as the draw makes it, means a",
           "large p. Share: of the answered vignettes with the level. The p-values",

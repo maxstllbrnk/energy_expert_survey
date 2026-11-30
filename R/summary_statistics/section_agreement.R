@@ -188,7 +188,9 @@ section_agreement <- function(experts, vignettes, dirs) {
       "expert saw a house twice. Chance: pairs of answers of different experts;",
       "its second line, the benchmark of the same expert, only those at two",
       "different houses, as each expert's vignettes are drawn without",
-      "replacement. The excess over chance is the variance of the house effects",
+      "replacement, and of the experts with two answers or more, each counted",
+      "once, as in the same expert's line. The excess over chance is the",
+      "variance of the house effects",
       "and of the expert effects, summed over the technologies. Share of the",
       "variance: of the sum over the technologies of p(1 - p); the house's share",
       "is Fleiss' kappa. As registered: with the seven answers. 95% interval:",
@@ -476,7 +478,8 @@ section_agreement <- function(experts, vignettes, dirs) {
           "no house built in 2000 has oil heating or was never renovated, so the",
           "Shapley values add up to the total and can be negative. The rest:",
           "interactions of the attributes and the curvature of probabilities near 0",
-          "and 1."
+          "and 1. Where the house effects of a technology vary little, the shares",
+          "of their small variance are imprecise, and their intervals wide."
         )
       } else {
         n_blank <- part$object$n_blank %>%
@@ -494,7 +497,8 @@ section_agreement <- function(experts, vignettes, dirs) {
         part_note <- paste(
           "The share of each technology among an expert's answers regressed on the",
           "research terms of the main model (selection note 2.2), one row per",
-          "expert with a group and two answers or more. As the six houses are",
+          "completer with a group and two answers or more, as a break-off's later",
+          "questions are all blank. As the six houses are",
           "drawn at random, the fitted values describe how the expert effect varies",
           "with the terms. All research terms: their variance over the experts,",
           "less its noise, as a share of the variance of the expert effects of the",
@@ -552,6 +556,7 @@ section_agreement <- function(experts, vignettes, dirs) {
     }
     cells <- measure_table(entries, arms_here)
     sample_rows <- tibble(label = c("Experts with a district",
+                                    "Experts in a district with two or more",
                                     "Districts with an expert",
                                     "Districts with two experts or more",
                                     "Experts per district, mean"))
@@ -561,7 +566,9 @@ section_agreement <- function(experts, vignettes, dirs) {
         experts_per_region <- tabulate(region[region > 0])
         experts_per_region <- experts_per_region[experts_per_region > 0]
         sample_rows[[paste(arm_code, level)]] <- c(
-          fmt_int(sum(region > 0)), fmt_int(length(experts_per_region)),
+          fmt_int(sum(region > 0)),
+          fmt_int(sum(experts_per_region[experts_per_region >= 2])),
+          fmt_int(length(experts_per_region)),
           fmt_int(sum(experts_per_region >= 2)),
           fmt_num(mean(experts_per_region), 1)
         )
@@ -573,13 +580,16 @@ section_agreement <- function(experts, vignettes, dirs) {
     table_custom(
       bind_rows(cells, sample_rows), file.path(dirs$tables, file_name),
       notes = latex_text(paste(
-        sample_note, "The region's part of the expert effect, in percent of the",
-        "variance of the expert effects (note 8.6): two different experts of one",
-        "region at two different houses share only the region; two experts of",
-        "different regions share nothing. The excess of the first pairs' agreement",
-        "over the second's is the variance of the region's mean expert effect.",
-        "Experts with a region only. District: the NUTS 3 region of the firm's",
-        "postcode; state: the federal state, as a check. The district is where",
+        sample_note, "The region's part of the expert effect: the variance of the",
+        "region's mean expert effect over the experts, in percent of the variance",
+        "of the expert effects of the same experts. Two different experts of one",
+        "region at two different houses share only the region. Each answer as its",
+        "deviation from the arm's share: the mean product of such pairs in each",
+        "region, averaged over the regions with each expert counted once, less",
+        "that of any two experts at two different houses. Experts in a region with",
+        "two experts or more only, as a region of one has no pair. District: the",
+        "NUTS 3 region of the firm's postcode; state: the federal state, as a",
+        "check. The district is where",
         "the firm sits, not where its customers live; with few experts per",
         "district the estimate is noisy; what experts of a region share, such as",
         "a training centre or the mix of groups, counts as place. In the sample",
@@ -588,7 +598,7 @@ section_agreement <- function(experts, vignettes, dirs) {
       col_names = c("", rep(c("District", "State"), length(arms_here))),
       header = c(" " = 1, region_header),
       panels = c("Region's part of the expert effect" = 2 * (length(outcomes_here) + 1),
-                 "Sample" = 4)
+                 "Sample" = 5)
     )
     exhibits <- bind_rows(exhibits, exhibit_row(
       block, "region_part", ALL_EXPERTS, "table", file.path("tables", file_name),

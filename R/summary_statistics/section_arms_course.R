@@ -77,10 +77,12 @@ section_arms_course <- function(experts, dirs) {
           "Experts by arm, also those who stopped before the vignettes; N: those",
           "who answered. The research terms of the main model (selection note",
           "2.2) as answered, blanks left out, which the main model sets to the",
-          "arm's mean; where the models code a blank themselves, as they do: a",
-          "blank course counts as none, and the heating at home not stated is a",
-          "group of its own. Log prices of the kWh in cent, of those who reported",
-          "one. The arm follows from Q6a and is not randomised.", cell_note()
+          "arm's mean; where the models code a blank themselves, as they do among",
+          "those who reached the question: a blank course counts as none, the",
+          "heating at home not stated is a group of its own, and a blank price or",
+          "expectation is not reported. Log prices of the kWh in cent, of those",
+          "who reported one. The arm follows from Q6a and is not randomised.",
+          cell_note()
         ),
         by = "arm_label", stats = c("n", "mean", "sd")
       )

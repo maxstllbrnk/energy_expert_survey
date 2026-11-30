@@ -118,10 +118,10 @@ replicate_standard_errors <- function(replicates) {
 #'   expert answered a vignette twice
 prepare_answers <- function(experts, vignettes, arm_code, regressions = TRUE) {
   # 1. The answers of the arm --------------------------------------------------
-  # Every answered vignette of the sample, also of an expert who stopped later;
-  # the expert part takes every expert with a group and two answers or more,
-  # blanks of the terms set to their mean (Claude's proposal, agreed by Max,
-  # 2026-11-29; r-reviewer had suggested the completers alone)
+  # Every answered vignette of the sample, also of an expert who stopped later
+  # (Claude's proposal, agreed by Max, 2026-11-29); the expert part takes the
+  # completers with a group and two answers or more, blanks of the terms set to
+  # their mean (Max, 2026-11-30; see section 4)
   answered <- vignettes %>%
     filter(!is.na(vig_rec), vig_arm == arm_code)
   if (n_distinct(answered$resp_uid) < 2) {
@@ -180,7 +180,8 @@ prepare_answers <- function(experts, vignettes, arm_code, regressions = TRUE) {
   # without one. any_of(): the columns the sample has.
   info <- tibble(resp_uid = expert_ids) %>%
     left_join(experts %>%
-                select(resp_uid, any_of(c("expert_group", "nuts3", "bundesland"))),
+                select(resp_uid, any_of(c("expert_group", "nuts3", "bundesland",
+                                          "is_complete"))),
               by = "resp_uid", relationship = "one-to-one")
   group <- rep(NA_character_, n_experts)
   if ("expert_group" %in% names(info)) {
@@ -291,12 +292,21 @@ prepare_answers <- function(experts, vignettes, arm_code, regressions = TRUE) {
 
   # 4. The expert part: the research terms -------------------------------------
   # The share of each outcome among the expert's answers on the research terms,
-  # one row per expert with a group and two answers or more, the experts of the
-  # expert effect. Its noise correction as for the house, the variance of the
-  # coefficients clustered by expert, which is one row each here. The terms of
-  # these experts only, so that a blank is set to their mean and counted among
-  # them; 0 for the other experts, who have no weight there.
-  in_sample <- !is.na(group) & n_answers >= 2
+  # one row per completer with a group and two answers or more. Completers only
+  # (Max, 2026-11-30; from 2026-11-29 every expert who answered two vignettes): a
+  # break-off has every question after the vignettes blank, and the models'
+  # coding of a blank (a price or an expectation not reported, no course, the
+  # heating at home not stated) would flag that the expert stopped. Its noise
+  # correction as for the house, the variance of the coefficients clustered by
+  # expert, which is one row each here. The terms of these experts only, so that
+  # a blank is set to their mean and counted among them; 0 for the other
+  # experts, who have no weight there. Without is_complete (a sample built by
+  # hand), every expert counts as a completer.
+  is_completer <- rep(TRUE, n_experts)
+  if ("is_complete" %in% names(info)) {
+    is_completer <- coalesce(info$is_complete, FALSE)
+  }
+  in_sample <- !is.na(group) & n_answers >= 2 & is_completer
   terms <- research_terms(experts %>%
                             filter(resp_uid %in% expert_ids[in_sample]), arm_code)
   if (!is.null(terms) && sum(in_sample) > 2) {
@@ -393,12 +403,28 @@ agreement_core <- function(prepared, weights, registered = FALSE) {
   same_house_pairs <- sum(pairs_v)
   same_house_agree <- colSums(agree_vj)
   chance <- all_agree / all_pairs
-  chance_houses <- (all_agree - same_house_agree) / (all_pairs - same_house_pairs)
   p <- colSums(weighted_counts) / sum(weighted_answers)
 
-  # The same expert, two different houses: the experts with two answers or more
+  # The same expert, two different houses: the experts with two answers or more,
+  # each counted once
   weight_two <- weights * (prepared$n_answers >= 2)
   expert <- colSums(Q * weight_two) / sum(weight_two)
+  # Its benchmark: two of these experts at two different houses, each expert
+  # counted once as well, every answer weighted by one over the expert's answers.
+  # Pairs of answers would count an expert with more answers more, and where
+  # experts with fewer answers (break-offs) lean otherwise, the two averages
+  # would differ by a term in the share times that lean (Claude's correction of
+  # 2026-11-30, open; r-reviewer). pmax(): 1 where an expert has no answer.
+  per_answer <- weight_two / pmax(prepared$n_answers, 1)
+  counts_once <- M * per_answer
+  answer_once <- per_answer[prepared$answer_expert]
+  pairs_once <- sum(weight_two)^2 - sum(weight_two^2)
+  agree_once <- colSums(counts_once)^2 - colSums(counts_once^2)
+  house_pairs_once <- sum(rowsum(answer_once, prepared$answer_vignette)^2 -
+                            rowsum(answer_once^2, prepared$answer_vignette))
+  house_agree_once <- colSums(rowsum(Y * answer_once, prepared$answer_vignette)^2 -
+                                rowsum(Y * answer_once^2, prepared$answer_vignette))
+  chance_houses <- (agree_once - house_agree_once) / (pairs_once - house_pairs_once)
 
   var_y <- p - chance
   var_h <- house - chance
@@ -484,35 +510,69 @@ answer_measures <- function(prepared, weights) {
 
   # 3. Region and person (note 8.6) --------------------------------------------
   # Two different experts of one region at two different houses share the
-  # region's part b of the expert effect; two of different regions do not. The
-  # difference of their shares of agreeing pairs is Var(b), and Var(b) over
-  # Var(a) the region's part of the expert effect, among the experts with a
-  # region. As the b of the regions are deviations from the arm's mean, two
-  # experts of different regions share a little negative covariance, which makes
-  # the difference overstate Var(b) by about the sum of the squared shares of the
-  # regions times their b: little for the districts, more for the states. Pairs
-  # within a region weight it by its pairs of experts.
+  # region's part b of the expert effect. With each answer taken as its
+  # deviation from the arm's share, the mean product of such pairs in region r
+  # is b_r squared plus the covariance of two different houses; the mean product
+  # of any two experts at two different houses is that covariance alone, as the
+  # deviations of all experts sum to 0. Averaged over the regions with each
+  # expert counted once, the difference is the variance of b over the experts,
+  # Var(b), and Var(b) over Var(a) of the same experts is the region's part of
+  # the expert effect (Max, 2026-11-30). Only experts in a region with two
+  # experts or more, as a region of one expert has no pair. This departs from
+  # note 8.6, which takes two experts of different regions as the benchmark, and
+  # from the code until 2026-11-30, which did so without centring the answers:
+  # pairs within a region weight it by its pairs of experts, pairs of two
+  # regions by the product of their experts, so a large region whose share
+  # differs from the arm's moved the two benchmarks apart by twice the share
+  # times its deviation, which could make the part negative, or larger for the
+  # states than for the districts (Claude's correction, open).
   for (level in names(prepared$region)) {
     region <- prepared$region[[level]]
-    weights_r <- weights * (region > 0)
+    # The regions with two different experts drawn (rowsum(): per region)
+    drawn_per_region <- rowsum(1 * (weights > 0 & region > 0), region)[, 1]
+    two_or_more <- as.numeric(names(drawn_per_region))[drawn_per_region >= 2 &
+                                                         names(drawn_per_region) != "0"]
+    weights_r <- weights * (region %in% two_or_more)
     core_r <- agreement_core(prepared, weights_r)
-    weighted_answers <- weights_r * prepared$n_answers
-    weighted_counts <- prepared$M * weights_r
-    region_pairs <- sum(rowsum(weighted_answers, region)^2 -
-                          rowsum(weighted_answers^2, region))
-    region_agree <- colSums(rowsum(weighted_counts, region)^2 -
-                              rowsum(weighted_counts^2, region))
-    # ... less the pairs of one region at one house
+    # Each answer, and each expert's count of each outcome, as its deviation
+    # from the arm's shares among these experts. matrix(byrow = TRUE): the
+    # shares repeated in every row; outer(): answers times shares.
+    centred <- prepared$Y - matrix(core_r$p, nrow = nrow(prepared$Y),
+                                   ncol = length(core_r$p), byrow = TRUE)
+    centred_counts <- (prepared$M - outer(prepared$n_answers, core_r$p)) * weights_r
     answer_weight <- weights_r[prepared$answer_expert]
+    centred_answers <- centred * answer_weight
+    centred_squares <- centred^2 * answer_weight^2
+    # Sums of products over pairs of different experts, as in agreement_core():
+    # the square of a sum less the sum of the squares. All experts, and one
+    # house ...
+    all_products <- colSums(centred_counts)^2 - colSums(centred_counts^2)
+    house_products <- colSums(rowsum(centred_answers, prepared$answer_vignette)^2 -
+                                rowsum(centred_squares, prepared$answer_vignette))
+    any_two <- (all_products - house_products) /
+      (core_r$all_pairs - core_r$same_house_pairs)
+    # ... and per region, all its pairs less those at one house. A cell is a
+    # region at a house, numbered region x (houses + 1) + house, so %/% gives
+    # its region back. One row per region, in the order of the region numbers.
+    weighted_answers <- weights_r * prepared$n_answers
+    region_products <- rowsum(centred_counts, region)^2 -
+      rowsum(centred_counts^2, region)
+    region_pairs <- rowsum(weighted_answers, region)^2 -
+      rowsum(weighted_answers^2, region)
     cell <- prepared$cell[[level]]
-    cell_pairs <- sum(rowsum(answer_weight, cell)^2 - rowsum(answer_weight^2, cell))
-    cell_agree <- colSums(rowsum(prepared$Y * answer_weight, cell)^2 -
-                            rowsum(prepared$Y * answer_weight^2, cell))
-    same_pairs <- region_pairs - cell_pairs
-    same_agree <- region_agree - cell_agree
-    other_pairs <- core_r$all_pairs - core_r$same_house_pairs - same_pairs
-    other_agree <- core_r$all_agree - core_r$same_house_agree - same_agree
-    var_b <- same_agree / same_pairs - other_agree / other_pairs
+    cell_region <- sort(unique(cell)) %/% (length(prepared$vignette_ids) + 1)
+    cell_products <- rowsum(rowsum(centred_answers, cell)^2 -
+                              rowsum(centred_squares, cell), cell_region)
+    cell_pairs <- rowsum(rowsum(answer_weight, cell)^2 -
+                           rowsum(answer_weight^2, cell), cell_region)
+    row_of <- match(rownames(region_products), rownames(cell_products))
+    same_pairs <- region_pairs[, 1] - cell_pairs[row_of, 1]
+    same_products <- region_products - cell_products[row_of, , drop = FALSE]
+    experts_in <- rowsum(weights_r, region)[, 1]
+    is_used <- rownames(region_products) %in% two_or_more & same_pairs > 0
+    region_mean <- same_products[is_used, , drop = FALSE] / same_pairs[is_used]
+    var_b <- colSums(region_mean * experts_in[is_used]) / sum(experts_in[is_used]) -
+      any_two
     out[[paste0("var_b_", level)]] <- var_b
     out[[paste0("share_b_", level)]] <- var_b / core_r$var_a
     out[[paste0("pooled_b_", level)]] <- sum(var_b) / sum(core_r$var_a)

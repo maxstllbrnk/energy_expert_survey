@@ -244,6 +244,41 @@ research_terms <- function(experts, arm_code,
   # own dummy. The raw values keep every blank, so that a description counts
   # only who answered.
   raw <- values
+  # A question the expert never reached is blank in the raw values, which the
+  # descriptions use, also where the models code a blank themselves (the course,
+  # the heating at home, the dummies of a blank price or expectation): the
+  # descriptions count only who reached the question (Max, 2026-11-30), while the
+  # values keep the coding of the cleaning (a blank course counts as no, also
+  # for an expert who never saw Q24; Max, 2026-11-14). Reached: completed,
+  # submitted the question's page, or answered it, as in the cleaning for Q20.
+  if (has_columns(experts, c("is_complete", "last_question_position"))) {
+    question_of <- c(hp_course = "time_cpd", own_heat_pump = "time_dem_own_heating",
+                     own_renewable = "time_dem_own_heating",
+                     own_other_heating = "time_dem_own_heating")
+    for (fuel in fuels) {
+      question_of[paste0(c("log_price_", "price_na_"), fuel)] <- "time_price"
+      question_of[paste0(c("fall_", "small_rise_", "large_rise_", "expectation_na_"),
+                         fuel)] <- "time_pexp"
+    }
+    # The answer columns of each question, where the sample has them
+    answer_columns <- list(
+      time_cpd = c("cpd_hp", "cpd_hp_electrician"),
+      time_dem_own_heating = "own_heating",
+      time_price = paste0("price_", fuels, "_kwh"),
+      time_pexp = paste0("pexp_", fuels)
+    )
+    for (column in names(question_of)) {
+      item <- question_of[[column]]
+      position <- QUESTIONNAIRE$position[QUESTIONNAIRE$item == item]
+      # coalesce(): not reached where a value is NA
+      reached <- coalesce(experts$is_complete, FALSE) |
+        coalesce(experts$last_question_position >= position, FALSE)
+      for (answer_column in intersect(answer_columns[[item]], names(experts))) {
+        reached <- reached | !is.na(experts[[answer_column]])
+      }
+      raw[[column]][!reached] <- NA
+    }
+  }
   is_blank <- matrix(FALSE, nrow(values), n_distinct(columns$term),
                      dimnames = list(NULL, unique(columns$term)))
   for (k in seq_len(nrow(columns))) {
