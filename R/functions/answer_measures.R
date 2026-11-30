@@ -54,6 +54,17 @@ AGREEMENT_SEED <- 20261128
 GAS_OR_OIL <- "Gas- oder Ölheizung"
 # qnorm(): the quantile of the standard normal, 1.96 for a 95% interval
 INTERVAL_Z <- qnorm(0.975)
+# The tables show a share of a variance of effects (the house part, the expert
+# part, the region's part) only where that variance is at least SHARE_MIN_SE of
+# its standard errors above 0. Nearer 0, a bootstrap replicate can put the
+# variance close to 0, where a share of it has no bound, and one such replicate
+# makes the standard error, and so the interval, of the share meaningless. Of 999
+# replicates the lowest lies about 3.1 standard errors below the estimate, so at
+# 4 every replicate keeps about a fifth of the variance (Max, 2026-11-30: a share
+# of a variance too close to 0 is shown as "--"). The threshold is Claude's
+# proposal, open: 3 still let a synthetic case at 3.2 through with an interval of
+# thousands of percent.
+SHARE_MIN_SE <- 4
 
 #' The levels of the design that are not the reference, one 0/1 column each, as
 #' in the models
@@ -578,6 +589,9 @@ answer_measures <- function(prepared, weights) {
     out[[paste0("var_b_", level)]] <- var_b
     out[[paste0("share_b_", level)]] <- var_b / core_r$var_a
     out[[paste0("pooled_b_", level)]] <- sum(var_b) / sum(core_r$var_a)
+    # What the shares divide by, for the tables' rule (SHARE_MIN_SE)
+    out[[paste0("region_var_a_", level)]] <- core_r$var_a
+    out[[paste0("region_var_a_pooled_", level)]] <- sum(core_r$var_a)
   }
 
   # 4. The house part by attribute (note 8.6) ----------------------------------
@@ -628,6 +642,8 @@ answer_measures <- function(prepared, weights) {
   if (!is.null(expert)) {
     weights_g <- weights * expert$in_sample
     core_g <- agreement_core(prepared, weights_g)
+    # What the shares divide by, for the tables' rule (SHARE_MIN_SE)
+    out$expert_part_var_a <- core_g$var_a
     total <- sum(weights_g)
     for (j in seq_along(outcomes)) {
       parts <- rep(NA_real_, length(expert$terms) + 2)

@@ -75,9 +75,21 @@ section_agreement <- function(experts, vignettes, dirs) {
   # "pct" a probability or share in percent; "sd" the root of a variance, in
   # percentage points; "num" a number with three decimals. Empty where the arm
   # does not have the measure (district heating without the option).
-  measure_cells <- function(arm_code, name, kind) {
+  # denominator: for a share of a variance of effects, the name of that
+  # variance; "--" where it is less than SHARE_MIN_SE of its standard errors
+  # above 0, or has no standard error (it fails closed)
+  measure_cells <- function(arm_code, name, kind, denominator = NA_character_) {
     if (!(name %in% names(results[[arm_code]]$estimate))) {
       return(c("", ""))
+    }
+    if (!is.na(denominator)) {
+      # unname(x[name]): NA where the arm has no such measure
+      variance <- unname(results[[arm_code]]$estimate[denominator])
+      variance_se <- unname(results[[arm_code]]$se[denominator])
+      if (is.na(variance) || is.na(variance_se) ||
+          variance < SHARE_MIN_SE * variance_se) {
+        return(c("--", ""))
+      }
     }
     estimate <- results[[arm_code]]$estimate[[name]]
     se <- results[[arm_code]]$se[[name]]
@@ -107,8 +119,12 @@ section_agreement <- function(experts, vignettes, dirs) {
 
   # A table of measures: one row per key with a cell per column and arm, the
   # intervals on the line below, or in a column next to each estimate.
-  # entries: row (the key, in the order of the table), label, column, name, kind
+  # entries: row (the key, in the order of the table), label, column, name, kind,
+  # and for a share of a variance of effects denominator (see measure_cells())
   measure_table <- function(entries, arms, interval_column = FALSE) {
+    if (!("denominator" %in% names(entries))) {
+      entries$denominator <- NA_character_
+    }
     columns <- unique(entries$column)
     cells <- tibble()
     for (row_k in unique(entries$row)) {
@@ -121,7 +137,8 @@ section_agreement <- function(experts, vignettes, dirs) {
             filter(row == row_k, column == column_k)
           values <- c("", "")
           if (nrow(entry) == 1) {
-            values <- measure_cells(arm_code, entry$name, entry$kind)
+            values <- measure_cells(arm_code, entry$name, entry$kind,
+                                    entry$denominator)
           }
           row_estimate[[paste(arm_code, column_k)]] <- values[1]
           if (interval_column) {
@@ -438,15 +455,18 @@ section_agreement <- function(experts, vignettes, dirs) {
   for (arm_code in arms_here) {
     prepared <- results[[arm_code]]$prepared
     arm_outcomes <- prepared$outcomes
+    # denominator: the variance each column's shares divide by
     parts <- list(
       house = list(object = prepared$house, id = "house_part",
                    caption = "What about the house matters?",
                    total = "Main effects of all attributes",
-                   rest = "Interactions and curvature"),
+                   rest = "Interactions and curvature", denominator = "var_h.",
+                   effects = "house effects"),
       expert = list(object = prepared$expert, id = "expert_part",
                     caption = "What about the expert matters?",
                     total = "All research terms",
-                    rest = "Not explained by the research terms")
+                    rest = "Not explained by the research terms",
+                    denominator = "expert_part_var_a.", effects = "expert effects")
     )
     for (part_name in names(parts)) {
       part <- parts[[part_name]]
@@ -461,7 +481,7 @@ section_agreement <- function(experts, vignettes, dirs) {
           row = row_labels, label = row_labels,
           column = outcome_label,
           name = paste0(prefix, c("all", part$object$labels, "rest")),
-          kind = "pct"
+          kind = "pct", denominator = paste0(part$denominator, outcome_label)
         ))
       }
       cells <- measure_table(entries, arm_code)
@@ -519,7 +539,9 @@ section_agreement <- function(experts, vignettes, dirs) {
         cells, file.path(dirs$tables, file_name),
         notes = latex_text(paste(
           "Answered vignettes of the arm.", part_note,
-          "In percent of the variance.", interval_note
+          "In percent of the variance. -- : the variance of the", part$effects,
+          "of the technology is within", SHARE_MIN_SE, "bootstrap standard errors",
+          "of 0, or below, too close to 0 for its parts to be told.", interval_note
         )),
         col_names = c("", multiline_header(arm_outcomes, width = 12)),
         header = outcome_header,
@@ -546,12 +568,17 @@ section_agreement <- function(experts, vignettes, dirs) {
     entries <- tibble()
     for (outcome_label in c(outcomes_here, "All recommendations")) {
       names_k <- paste0(c("share_b_district.", "share_b_state."), outcome_label)
+      denominators_k <- paste0(c("region_var_a_district.", "region_var_a_state."),
+                               outcome_label)
       if (outcome_label == "All recommendations") {
         names_k <- c("pooled_b_district", "pooled_b_state")
+        denominators_k <- c("region_var_a_pooled_district",
+                            "region_var_a_pooled_state")
       }
       entries <- bind_rows(entries, tibble(
         row = outcome_label, label = outcome_label,
-        column = c("district", "state"), name = names_k, kind = "pct"
+        column = c("district", "state"), name = names_k, kind = "pct",
+        denominator = denominators_k
       ))
     }
     cells <- measure_table(entries, arms_here)
@@ -592,8 +619,10 @@ section_agreement <- function(experts, vignettes, dirs) {
         "check. The district is where",
         "the firm sits, not where its customers live; with few experts per",
         "district the estimate is noisy; what experts of a region share, such as",
-        "a training centre or the mix of groups, counts as place. In the sample",
-        "panel the columns are the district and the state.", interval_note
+        "a training centre or the mix of groups, counts as place. -- : the",
+        "variance of the expert effects is within", SHARE_MIN_SE, "bootstrap",
+        "standard errors of 0, or below. In the sample panel the columns are",
+        "the district and the state.", interval_note
       )),
       col_names = c("", rep(c("District", "State"), length(arms_here))),
       header = c(" " = 1, region_header),

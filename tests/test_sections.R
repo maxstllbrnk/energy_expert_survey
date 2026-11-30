@@ -456,6 +456,90 @@ report("region's part: against a sum over every pair of answers",
        length(used_districts) == 3 && all(abs(got_var_b - expected_var_b) < 1e-12),
        paste(signif(max(abs(got_var_b - expected_var_b)), 2)))
 
+# The case that set the old estimator off (Session A, 2026-11-30): one district
+# of 300 experts who recommend a heat pump with 80% and pellets otherwise, and
+# 150 districts of 2 experts at 50%, every expert six different vignettes of the
+# design. With each expert counted once, half and half, the regions' means vary
+# by 0.25 x 0.3^2 = 0.0225 for each of the two outcomes, 0.045 in all. The
+# uncentred pairs of the regions pooled, as until 2026-11-30, weight the large
+# district by the square of its experts: 0.8^2 + 0.2^2 = 0.68 within the regions
+# against 0.5 between them, about 0.18.
+design_all <- vignettes_all %>%
+  select(vignette_id, starts_with("att_")) %>%
+  distinct()
+big_small_experts <- tibble(
+  resp_uid = paste0("R", 1:600),
+  nuts3 = c(rep("BIG", 300), paste0("S", rep(1:150, each = 2))),
+  p_heat_pump = c(rep(0.8, 300), rep(0.5, 300))
+)
+set.seed(20261130)
+big_small_answers <- tibble()
+for (k in seq_len(nrow(big_small_experts))) {
+  is_heat_pump <- runif(N_VIGNETTES) < big_small_experts$p_heat_pump[k]
+  big_small_answers <- bind_rows(big_small_answers, tibble(
+    resp_uid = big_small_experts$resp_uid[k],
+    vignette_id = sample(design_all$vignette_id, N_VIGNETTES),
+    vig_rec = if_else(is_heat_pump, "Wärmepumpe", "Pelletheizung")
+  ))
+}
+big_small_answers <- big_small_answers %>%
+  mutate(vig_arm = factor("fw", levels = c("nofw", "fw")),
+         vig_rec = factor(vig_rec, levels = names(TECHNOLOGY_LABELS))) %>%
+  left_join(design_all, by = "vignette_id", relationship = "many-to-one")
+big_small <- prepare_answers(big_small_experts, big_small_answers, "fw",
+                             regressions = FALSE)
+big_small_measures <- answer_measures(big_small, rep(1, 600))
+big_small_var_b <- sum(big_small_measures[paste0("var_b_district.",
+                                                 big_small$outcomes)])
+# The old estimator, for the record: the agreeing pairs within the regions at two
+# different houses, pooled, against those of two regions
+big_small_core <- agreement_core(big_small, rep(1, 600))
+big_small_region <- big_small$region$district
+big_small_cell <- big_small$cell$district
+big_small_answer <- rep(1, length(big_small$answer_expert))
+old_same_pairs <- sum(rowsum(big_small$n_answers, big_small_region)^2 -
+                        rowsum(big_small$n_answers^2, big_small_region)) -
+  sum(rowsum(big_small_answer, big_small_cell)^2 -
+        rowsum(big_small_answer, big_small_cell))
+old_same_agree <- sum(rowsum(big_small$M, big_small_region)^2 -
+                        rowsum(big_small$M^2, big_small_region)) -
+  sum(rowsum(big_small$Y, big_small_cell)^2 - rowsum(big_small$Y, big_small_cell))
+old_other_pairs <- big_small_core$all_pairs - big_small_core$same_house_pairs -
+  old_same_pairs
+old_other_agree <- sum(big_small_core$all_agree) -
+  sum(big_small_core$same_house_agree) - old_same_agree
+old_var_b <- old_same_agree / old_same_pairs - old_other_agree / old_other_pairs
+report("region's part: the case sets the pooled uncentred pairs off",
+       old_var_b > 0.1, round(old_var_b, 3))
+report("region's part: regions of unequal size give their variance",
+       abs(big_small_var_b - 0.045) < 0.012, round(big_small_var_b, 4))
+
+# A share of a variance too close to 0 is "--" (Max, 2026-11-30): with a
+# threshold no variance meets, every share of the house part, the expert part
+# and the regions is "--"; with the default, the expert part shows a share (the
+# synthetic house effects are too small to)
+share_min_se <- SHARE_MIN_SE
+SHARE_MIN_SE <- 1e9
+strict_dirs <- make_dirs("share_threshold")
+strict_run <- list(exhibits = section_agreement(experts_all, vignettes_all,
+                                                strict_dirs),
+                   output_dir = strict_dirs$output_dir)
+SHARE_MIN_SE <- share_min_se
+for (strict_table in c("tab_house_part_fw_all.tex", "tab_expert_part_fw_all.tex",
+                       "tab_region_part_all.tex")) {
+  row_label <- c(tab_house_part_fw_all.tex = "Main effects of all attributes",
+                 tab_expert_part_fw_all.tex = "All research terms",
+                 tab_region_part_all.tex = "All recommendations")[[strict_table]]
+  # The row must be found: all() of nothing is TRUE
+  cells <- table_row(strict_run, strict_table, row_label)
+  report(paste("a share of a variance too close to 0 is --:", strict_table),
+         length(cells) > 1 && all(cells[-1] == "--"),
+         paste(cells[-1], collapse = " "))
+}
+cells <- table_row(full_run, "tab_expert_part_fw_all.tex", "All research terms")
+report("the default threshold shows a share of the expert part",
+       any(grepl("[0-9]", cells[-1])), paste(cells[-1], collapse = " "))
+
 # The check of the draw catches a vignette shown twice: an expert of the arm
 # with district heating who answered all six gets the vignette of position 1
 # again at position 2, with its attributes. The counter of the table must show
