@@ -40,10 +40,10 @@
 # expert drawn k times with weight k. Two copies of one expert never form a pair,
 # as the estimate never pairs an expert with themselves; a bootstrap that
 # treated the copies as two experts would pair them and inflate agreement
-# (Claude's proposal, open). The interval: the estimate plus or minus 1.96
-# bootstrap standard errors, on the variance for a standard deviation (Claude's
-# proposal, agreed by Max, 2026-11-29; r-reviewer had suggested percentile
-# intervals).
+# (Claude's proposal, agreed by Max, 2026-11-30). The interval: the estimate
+# plus or minus 1.96 bootstrap standard errors, on the variance for a standard
+# deviation (Claude's proposal, agreed by Max, 2026-11-29; r-reviewer had
+# suggested percentile intervals).
 
 # The bootstrap: replicates, and the seed, set right before each draw of the
 # replicates (project profile). Fewer in a synthetic run, which only tests the
@@ -236,7 +236,8 @@ prepare_answers <- function(experts, vignettes, arm_code, regressions = TRUE) {
   # the vignette's answers: its coefficients are those of the vignettes' shares
   # regressed with equal weights, as in answer_measures(). The correction is
   # computed here once and held fixed in every bootstrap replicate, which leaves
-  # out its own sampling error, a second-order term (Claude's proposal, open).
+  # out its own sampling error, a second-order term (Claude's proposal, agreed
+  # by Max, 2026-11-30).
   dummies <- attribute_dummies(vignette_levels)
   X_v <- dummies$values
   dummy_levels <- dummies$dummy_levels

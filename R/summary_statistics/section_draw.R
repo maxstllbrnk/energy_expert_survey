@@ -14,9 +14,9 @@
 # answered, that no expert saw one twice, and a balance test of the attributes
 # on the research terms, the profession and the arm. Two more: whether an
 # expert left a vignette unanswered and answered a later one, which the measures
-# of the answers do not expect (Claude's proposal, open); and A1 among those who
-# answered (note, section 2), whether a house predicts that an expert stops at
-# it (Claude's proposal, agreed by Max, 2026-11-29).
+# of the answers do not expect (Claude's proposal, agreed by Max, 2026-11-30);
+# and A1 among those who answered (note, section 2), whether a house predicts
+# that an expert stops at it (Claude's proposal, agreed by Max, 2026-11-29).
 #
 # The test of equal counts. Pearson's chi-squared of the counts over the
 # vignettes of the design against an equal count. An expert's vignettes are not
@@ -24,8 +24,9 @@
 # covariances -s/(V - 1), with s = sum_i p_i (1 - p_i), p_i = T_i / V, T_i the
 # vignettes of expert i and V those of the design. So the statistic is c times a
 # chi-squared with V - 1 degrees of freedom, c = s / E V / (V - 1), E the
-# expected count: 122/127 with six vignettes each (Claude's derivation, open;
-# r-reviewer's simulation of 2026-11-28 rejected 5.3% at 5%).
+# expected count: 122/127 with six vignettes each (Claude's derivation, agreed
+# by Max, 2026-11-30; r-reviewer's simulation of 2026-11-28 rejected 5.3% of
+# the time at 5%).
 
 #' Block K of the summary statistics: the draw of the vignettes
 #'
