@@ -131,6 +131,9 @@ collect_results <- function(output_dir, main_model) {
         start_from = as.character(start_from),
         minutes = as.numeric(r$diagnostics$minutes_estimation),
         sample_hash = r$sample_hash,
+        # The estimates the results stand on, which the measures of R1 and R2
+        # must share to be shown (section_heterogeneity(), 2026-12-01)
+        fingerprint = if (is.null(r$fingerprint)) NA_character_ else r$fingerprint,
         # file.mtime(): when the file was last written
         written = file.mtime(results_file)
       ))

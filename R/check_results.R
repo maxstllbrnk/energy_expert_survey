@@ -4,7 +4,8 @@
 # Inputs : OUTPUT_DIR/<folder>/<model>/results.rds and
 #          OUTPUT_DIR/<folder>/<comparison>/model_comparison.rds (model_comparison/,
 #          comparison_pass_1/ and _2/), for every folder that holds a model;
-#          OUTPUT_DIR/pooled_tests/ (QUICK_RUN in config.R picks output_quick/)
+#          OUTPUT_DIR/pooled_tests/; OUTPUT_DIR/<folder>/heterogeneity/
+#          (QUICK_RUN in config.R picks output_quick/)
 # Outputs: OUTPUT_DIR/check_results.txt, the same as the console
 # Checks : aggregates only. A number that rests on fewer than MIN_N experts, and
 #          a count below MIN_N, print as "<10", and such cells enter no
@@ -812,6 +813,43 @@ tryCatch({
                            pooled$tests$by_arm[i]),
                     width = 150, indent = 3, exdent = 5), sep = "\n")
       }
+    })
+  }
+
+  # 5. The measures of R1 and R2 (R/run_heterogeneity.R) ------------------------
+  # The spread of each model's constants per technology and pair, and the shares
+  # of it a larger model's terms explain (2026-12-01): functions of the
+  # coefficients and the constants, and variances over the whole estimation
+  # sample, so shown as they are. Each characteristic's part and the probability
+  # of superiority stay in the exhibits.
+  cat("\n\n== The measures of R1 and R2 ==\n")
+  for (folder in folders) {
+    measures_file <- file.path(OUTPUT_DIR, folder, "heterogeneity",
+                               "heterogeneity.rds")
+    if (!file.exists(measures_file)) {
+      cat("\n--", folder, ": no measures of R1 and R2\n")
+      next
+    }
+    guarded(failure = "These measures could not be shown:", code = {
+      measures <- readRDS(measures_file)
+      cat("\n--", folder, ", written", format(file.mtime(measures_file),
+                                               "%Y-%m-%d %H:%M"), "\n")
+      print_table(measures$comparisons)
+      spread_shown <- measures$spread %>%
+        filter(measure %in% c("sd", "p90_p10", "mor", "mor_house", "icc",
+                              "share_house", "share_expert", "pair_sd",
+                              "sum_pairs_technologies", "sum_pairs"))
+      explained_shown <- measures$explained %>%
+        filter(measure %in% c("var_smaller", "var_larger", "share_residual",
+                              "share_direct", "share_within"))
+      for (column in c("estimate", "ci_low", "ci_high")) {
+        spread_shown[[column]] <- formatC(spread_shown[[column]], format = "g",
+                                          digits = 4)
+        explained_shown[[column]] <- formatC(explained_shown[[column]],
+                                             format = "g", digits = 4)
+      }
+      print_table(spread_shown)
+      print_table(explained_shown)
     })
   }
 }, finally = {

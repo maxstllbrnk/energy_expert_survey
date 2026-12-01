@@ -3,7 +3,8 @@
 #                maps of every model, the models of a run compared, and the runs
 #                compared, each folder with a deck to check them
 # Inputs : OUTPUT_DIR/<estimation folder>/: run_info.rds, <model>/results.rds,
-#          model_comparison/ (aggregates only; no model.rds is read)
+#          model_comparison/, heterogeneity/heterogeneity.rds (aggregates only;
+#          no model.rds is read); OUTPUT_DIR/pooled_tests/, for the final models
 # Outputs: OUTPUT_DIR/exhibits/<estimation folder>/ and exhibits/across_runs/:
 #          tables/, figures/, maps/, exhibits.csv, exhibits.pdf;
 #          exhibits/numbers.tex, exhibits/log.txt
@@ -26,18 +27,33 @@ source(file.path("R", "setup.R"))
 # oil heating apart, compared with them
 main_runs <- c(fw = "district_heating_grouped", nofw = "no_district_heating_grouped")
 separate_runs <- c(fw = "district_heating", nofw = "no_district_heating")
-# The main specification (Max, 2026-11-23): (4pe) with steps 1, 2, 6 and 7 of the
-# expert's covariates, in both arms; (4pe) until then (Max, 2026-10-29). Every
-# exhibit in every run.
-main_model <- "m4pe_s"
-full_models <- main_model
+# The main specification of the run of December 2026: the registered R2, with
+# year × demand if the pooled test of pass 1 adopts it (selection note, 3.1;
+# README, "How models are compared"), and R1 to match. final_models() reads the
+# verdict from the test's file, as pass 2 of the estimation scripts does, so
+# that no verdict is written into the code. Until the run of December 2026 the
+# main model was m4pe_s, (4pe) with steps 1, 2, 6 and 7 of the expert's
+# covariates (Max, 2026-11-23), and (4pe) before that (Max, 2026-10-29). R1
+# gets every exhibit too, as the measures of R1 rest on it (Claude's proposal,
+# agreed by Max, 2026-12-01).
+final <- final_models()
+main_model <- final[["r2"]]
+full_models <- c(main_model, final[["r1"]])
 # The comparisons within a run, each a table of models and their effects side by
-# side; a model that a run does not have is left out there ((6pe) in arm nofw).
-# The first is also the table of the arms side by side. The specifications build
-# up to the main model, and (6pe) stands next to (4pe), whose constants it splits
-# by group (Claude's proposal, 2026-11-23, open; until then (6pe) closed the
-# specifications).
+# side; a model that a run does not have is left out there. The first is also
+# the table of the arms side by side. The run of December 2026 (Claude's
+# proposal, agreed by Max, 2026-12-01): R1 and the main model; the four models of the one
+# test of pass 1; the main model and its reference models (selection note, 4.5);
+# the main model and the slope model (4.4). The model without the fastest and
+# the slowest 5% stands on another sample, so it joins no comparison. The models
+# of the full run of November stay as they were compared then: the
+# specifications build up to m4pe_s, and (6pe) stands next to (4pe), whose
+# constants it splits by group (Claude's proposal, 2026-11-23, open).
 models_compared <- list(
+  main = c(final[["r1"]], main_model),
+  year_x_demand = c("r1", "r1_yd", "r2", "r2_yd"),
+  reference_models = c(main_model, "r2_bafa", "r2_preferences", "r2_views"),
+  slopes = c(main_model, "r2_slopes"),
   specifications = c("m4", "m4p", "m4pe", "m4pe_s"),
   covariances = c("m4pe", "m6pe"),
   steps = c("m4pe", paste0("m4pe_", 1:8))

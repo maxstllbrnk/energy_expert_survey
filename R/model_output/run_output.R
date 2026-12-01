@@ -2,7 +2,8 @@
 # run_output.R — the exhibits of the models: every run with its models and
 #                their comparison, the comparisons across runs, the numbers
 #                for the text, and a deck per folder to check them
-# Inputs : every estimation folder of the output folder (collect_results())
+# Inputs : every estimation folder of the output folder (collect_results()),
+#          and its measures of R1 and R2 (heterogeneity/heterogeneity.rds)
 # Outputs: <output_dir>/exhibits/<run>/ and exhibits/across_runs/: tables/,
 #          figures/, maps/, exhibits.csv, exhibits.pdf; exhibits/numbers.tex,
 #          exhibits/log.txt, exhibits/fingerprint.rds
@@ -17,7 +18,8 @@ RUN_DECK_BLOCKS <- tribble(
   "B",     "B. Robustness of the main model's effects",  "The main set of the main model has no saved draws, and no second definition of an effect.",
   "C",     "C. The models compared",                     "No comparison of the settings has two models in this run.",
   "D",     "D. Every other model",                       "The run has no other model.",
-  "E",     "E. Maps",                                    "No set of effects by state (observed_states) for the main model."
+  "E",     "E. Maps",                                    "No set of effects by state (observed_states) for the main model.",
+  "F",     "F. How much the experts differ (R1, R2)",    "No measures of R1 and R2: run R/run_heterogeneity.R after the estimation scripts."
 )
 ACROSS_DECK_BLOCKS <- tribble(
   ~letter, ~block,                                             ~reason,
@@ -59,11 +61,14 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
   }
 
   # 2. Nothing changed? --------------------------------------------------------
-  # What the exhibits depend on: every results.rds, comparison and run_info.rds,
-  # the code that writes them, the map and the settings. tools::md5sum(): a
-  # fingerprint of a file; rlang::hash(): of any object.
+  # What the exhibits depend on: every results.rds, comparison, run_info.rds and
+  # measure of R1 and R2 (heterogeneity.rds, since 2026-12-01), the code that
+  # writes them, the map and the settings. tools::md5sum(): a fingerprint of a
+  # file; rlang::hash(): of any object.
   input_files <- list.files(
-    output_dir, pattern = "^(results\\.rds|model_comparison\\.(rds|xlsx)|run_info\\.rds)$",
+    output_dir,
+    pattern = paste0("^(results\\.rds|model_comparison\\.(rds|xlsx)|run_info\\.rds|",
+                     "heterogeneity\\.rds)$"),
     recursive = TRUE, full.names = TRUE
   )
   code_files <- c(
@@ -155,8 +160,12 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
                              if (is_main_run) "main" else "appendix", dirs)
       exhibits <- bind_rows(exhibits, result$exhibits)
       problems <- c(problems, result$problems)
+      result <- section_heterogeneity(collected, run_name, main_model, is_main_run,
+                                      output_dir, dirs)
+      exhibits <- bind_rows(exhibits, result$exhibits)
+      problems <- c(problems, result$problems)
 
-      # The deck in the order of the blocks, A to E; arrange() keeps the order of
+      # The deck in the order of the blocks, A to F; arrange() keeps the order of
       # the exhibits within a block
       if (nrow(exhibits) > 0) {
         exhibits <- exhibits %>%

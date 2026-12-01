@@ -649,6 +649,28 @@ RESEARCH_TERM_LABELS <- c(
   carbon_price_heard = "Has heard of the carbon price (Q18)",
   hdd = "Heating degree days of the region"
 )
+# The terms the reference models add (selection note, 4.5), for the measures of
+# R/run_heterogeneity.R, which name each characteristic as RESEARCH_TERM_LABELS
+# does. Apart from RESEARCH_TERM_LABELS, whose order sets the rows of the
+# measures of the answers.
+REFERENCE_TERM_LABELS <- c(
+  bafa = "Heat pumps funded by BAFA at the postcode",
+  preferences = "Time and risk preferences",
+  views = "Barriers (Q19) and customers' criteria (Q28)"
+)
+# The outcomes in a word, for the columns of a table with one column per outcome
+# that a slide must hold (the measures of R/run_heterogeneity.R); its rows keep
+# OUTCOME_LABELS
+OUTCOME_LABELS_SHORT <- c(
+  "Wärmepumpe" = "Heat pump",
+  "Pelletheizung" = "Pellet",
+  "Hybridheizung" = "Hybrid",
+  "Gas- oder Ölheizung" = "Gas/oil",
+  "Gasheizung" = "Gas",
+  "Ölheizung" = "Oil",
+  "Fernwärme" = "District",
+  "Keine Empfehlung" = "None"
+)
 # The bands of age of the check of the staircases (Claude's proposal, agreed by
 # Max, 2026-11-29)
 AGE_BAND_LABELS <- c("Under 40", "40 to 49", "50 to 59", "60 and older")
