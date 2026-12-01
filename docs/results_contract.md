@@ -5,7 +5,8 @@
 ```text
 <OUTPUT_DIR>/
   cleaning/                         cleaning_report.xlsx, cleaning_report.rds, codebook
-  full_sample/summary_statistics/   everything, including response rates and the deck
+  full_sample/summary_statistics/   everyone who started: everything, including response rates and the deck
+  main_sample/summary_statistics/   the experts of the models, both arms pooled (Max, 2026-12-01)
   district_heating/                 one folder per estimation script
     summary_statistics/             tables/ figures/ maps/ exhibits.csv summary_statistics.pdf fingerprint.rds
     m4pe/                           model.rds  results.rds  results.xlsx  scores.rds  cross_validation.rds

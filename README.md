@@ -23,9 +23,11 @@ DROPBOX_DIR <- "C:/Users/<you>/Dropbox/Heating Transition/analysis_survey"
 ```text
 wave_1_2026/output/                  on the secure drive
   cleaning/                          cleaning_report.xlsx, codebook
-  full_sample/summary_statistics/    all summary statistics, with response rates
+  full_sample/summary_statistics/    everyone who started: all summary statistics, with response rates
+  main_sample/summary_statistics/    the experts of the models, both arms: the sample the paper describes
   district_heating/                  one folder per estimation script
-    summary_statistics/              tables/  figures/  maps/  summary_statistics.pdf
+    summary_statistics/              tables/  figures/  maps/  summary_statistics.pdf, this arm's sample
+    heterogeneity/                   R/run_heterogeneity.R: the measures of R1 and R2
     m4pe/                            model.rds  results.rds  results.xlsx
     m6pe/                            one folder per model
     model_comparison/                model_comparison.xlsx  model_comparison.rds
@@ -45,14 +47,15 @@ wave_1_2026/output/                  on the secure drive
 renv::restore()                                  # once per computer
 source("R/run_cleaning.R")                       # raw exports to experts.rds, vignettes.rds, the report
 source("tests/selftest.R")                       # checks on the result
-source("R/run_summary_statistics.R")             # the full sample, with response rates
+source("R/run_summary_statistics.R")             # the full sample, with response rates, and the main sample
 source("R/estimation/district_heating_grouped.R")     # main run, arm fw: sample, summary statistics, models, comparison
 source("R/estimation/no_district_heating_grouped.R")  # main run, arm nofw
 source("R/run_pooled_tests.R")                   # the tests of both arms pooled: whether year × demand enters
 source("R/estimation/district_heating.R")        # the registered choice set, gas and oil heating apart, arm fw
 source("R/estimation/no_district_heating.R")     # the same for arm nofw
-source("R/check_results.R")                      # a text summary of every run, to share for checking
+source("R/run_heterogeneity.R")                  # the measures of R1 and R2, from the saved models
 source("R/run_output.R")                         # the exhibits of the models: tables, figures, maps, decks
+source("R/check_results.R")                      # a text summary of every run, to share for checking
 ```
 
 **The run of December 2026** (selection note, section 5; Max, 2026-11-28) goes in two passes, set by `run_pass` at the top of the two grouped scripts, so that each pass can be started on its own:
@@ -224,9 +227,10 @@ Tables are LaTeX fragments: numbers with N, mean, SD and quartiles, answers with
 config.R                       the roots, every path, the survey's constants
 R/setup.R                      packages, figure settings, sources all functions
 R/run_cleaning.R               step 1, runs R/cleaning/
-R/run_summary_statistics.R     step 2, the full sample
+R/run_summary_statistics.R     step 2, the full sample and the main sample
 R/estimation/                  step 3, one script per data set; these are the files to edit
 R/run_pooled_tests.R           after each pass of the run of December 2026, the tests of both arms pooled
+R/run_heterogeneity.R          after the estimation scripts, the measures of R1 and R2 from the saved models
 R/check_results.R              after a run, a text summary of every estimation folder, to share
 R/run_output.R                 step 4, the exhibits of the models for the paper; settings at the top
 R/model_output/                the functions of the output script
