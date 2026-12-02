@@ -821,7 +821,10 @@ tryCatch({
   # of it a larger model's terms explain (2026-12-01): functions of the
   # coefficients and the constants, and variances over the whole estimation
   # sample, so shown as they are. Each characteristic's part and the probability
-  # of superiority stay in the exhibits.
+  # of superiority stay in the exhibits. With them the two checks of the
+  # estimation error, neither taken off (2026-12-02): mor_house_bias, the bias
+  # of the house MOR in log-odds, and variance_error_share, the share of each
+  # pair's variance of the leanings that is estimation error.
   cat("\n\n== The measures of R1 and R2 ==\n")
   for (folder in folders) {
     measures_file <- file.path(OUTPUT_DIR, folder, "heterogeneity",
@@ -836,9 +839,11 @@ tryCatch({
                                                "%Y-%m-%d %H:%M"), "\n")
       print_table(measures$comparisons)
       spread_shown <- measures$spread %>%
-        filter(measure %in% c("sd", "p90_p10", "mor", "mor_house", "or_demand",
-                              "icc", "share_house", "share_expert", "pair_sd",
-                              "sum_pairs_technologies", "sum_pairs"))
+        filter(measure %in% c("sd", "p90_p10", "mor", "mor_house",
+                              "mor_house_bias", "or_demand", "icc",
+                              "share_house", "share_expert", "pair_sd",
+                              "variance_error_share", "sum_pairs_technologies",
+                              "sum_pairs"))
       explained_shown <- measures$explained %>%
         filter(measure %in% c("var_smaller", "var_larger", "share_residual",
                               "share_direct", "share_within"))

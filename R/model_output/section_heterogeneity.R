@@ -137,7 +137,15 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
   for (model_name in unique(spread$model)) {
     model_rows <- spread %>%
       filter(model == model_name)
-    placement <- if (is_main_run && model_name %in% headline_models) "main" else "appendix"
+    # Measures saved before 2026-12-02 hold the house MOR with the per-pair
+    # correction of 2026-12-01, not as estimated: without mor_house_bias it
+    # shows "--", as a missing demand OR does, until R/run_heterogeneity.R runs
+    # again (fails closed)
+    if (!any(model_rows$measure == "mor_house_bias")) {
+      model_rows <- model_rows %>%
+        filter(measure != "mor_house")
+    }
+    placement <-if (is_main_run && model_name %in% headline_models) "main" else "appendix"
     model_note <- paste0(model_title(model_name), ": ", MODEL_LABELS[[model_name]],
                          ".")
     n_draws <- collected$models$n_draws_kr[
@@ -162,7 +170,8 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
     # readings as odds, the house's yardsticks (all of the design's houses, and
     # one feature, the heat demand; Max, 2026-12-02) and the ICC. Two lines per
     # technology: the estimates, then their intervals. Measures saved before the
-    # demand OR show "--" for it until R/run_heterogeneity.R runs again.
+    # demand OR, or before the house MOR as estimated, show "--" for it until
+    # R/run_heterogeneity.R runs again.
     readings <- list(
       sd = two_digits, p90_p10 = fmt_ratio, mor = fmt_ratio,
       mor_house = fmt_ratio, or_demand = fmt_signed_ratio, icc = two_digits
@@ -186,7 +195,8 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
       "house, exp(2.56 SD). MOR: the median of that ratio over pairs of experts ",
       "drawn at random, exp(0.95 SD); P90/P10 and the MOR read the same SD. ",
       "House MOR: the median ratio of one expert's odds at two houses of the ",
-      "design, with the noise of the coefficients taken off. Demand OR: one ",
+      "design. The MOR and the house MOR are as estimated, both somewhat too ",
+      "large by the estimation error of the coefficients. Demand OR: one ",
       "expert's odds at a house built in 1970 with 200 kWh/m² (not renovated) over ",
       "those at the same house with 70 kWh/m² (fully renovated), exp(b_200 - ",
       "b_70); above 1, the technology gains against the ",

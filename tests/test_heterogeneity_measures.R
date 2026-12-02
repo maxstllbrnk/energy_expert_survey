@@ -8,8 +8,10 @@
 #          SD; a technology against the reference is its pair with the
 #          reference; the sum over pairs; the shares of house, expert and noise
 #          add to 1; the Shapley parts add to share (b)); the SDs equal those of
-#          results.rds; the house MOR recomputed with its noise taken off, and
-#          the demand OR, signed; the unit of the probability of superiority; the
+#          results.rds; the house MOR recomputed as estimated, with its bias
+#          from the draws, which larger draws make larger; the share of a
+#          variance that is estimation error, against its first-order term; the
+#          demand OR, signed; the unit of the probability of superiority; the
 #          variance of the shift, computed again from the utilities; the saved
 #          measures are loaded when nothing changed; the stops for a larger model
 #          that adds nothing, stands on another sample, adds a term of the house,
@@ -170,30 +172,121 @@ shapley_sums <- measures$characteristics %>%
              by = c("technology" = "technology_1"))
 check(max(abs(shapley_sums$total - shapley_sums$share_direct)) < 1e-10,
       "the Shapley parts add to share (b)")
-# (i) The house MOR of R1, recomputed: over every pair of houses, the difference
-# of x'beta with its noise taken off its square; never above the MOR without the
-# correction
+# (i) The house MOR of R1, recomputed as estimated: the median over every pair
+# of houses of |x_v'beta - x_w'beta|; and its bias, kept apart, the mean of that
+# median over the Krinsky-Robb draws less the median at the estimate (Max,
+# 2026-12-02)
 results_r1 <- readRDS(file.path(test_dir, "r1_yd", "results.rds"))
 houses <- heterogeneity_data(readRDS(file.path(test_dir, "r2_yd", "model.rds")),
                              results_r1,
                              readRDS(file.path(test_dir, "r2_yd", "results.rds")))$houses
 house_pairs <- combn(nrow(houses), 2)
-for (technology in setdiff(results_r1$outcomes, reference)) {
+draws_r1 <- results_r1$theta_draws
+colnames(draws_r1) <- names(results_r1$coefficients)
+technologies_r1 <- setdiff(results_r1$outcomes, reference)
+for (technology in technologies_r1) {
   parameters <- paste0(colnames(houses), ":", technology)
   has_coefficient <- parameters %in% names(results_r1$coefficients)
   differences <- houses[house_pairs[1, ], has_coefficient, drop = FALSE] -
     houses[house_pairs[2, ], has_coefficient, drop = FALSE]
   beta <- results_r1$coefficients[parameters[has_coefficient]]
-  V <- results_r1$vcov[parameters[has_coefficient], parameters[has_coefficient]]
-  difference <- as.numeric(differences %*% beta)
-  noise <- rowSums((differences %*% V) * differences)
-  corrected <- exp(median(sqrt(pmax(difference^2 - noise, 0))))
-  uncorrected <- exp(median(abs(difference)))
-  ours <- spread$estimate[spread$model == "r1_yd" & spread$measure == "mor_house" &
-                            spread$technology_1 == technology]
-  check(abs(ours - corrected) < 1e-10 && ours <= uncorrected,
-        paste("the house MOR corrected for noise,", technology))
+  at_estimate <- median(abs(as.numeric(differences %*% beta)))
+  over_draws <- numeric(nrow(draws_r1))
+  for (s in seq_len(nrow(draws_r1))) {
+    beta_draw <- draws_r1[s, parameters[has_coefficient]]
+    over_draws[s] <- median(abs(as.numeric(differences %*% beta_draw)))
+  }
+  bias <- mean(over_draws) - at_estimate
+  ours <- spread %>%
+    filter(model == "r1_yd", measure == "mor_house", technology_1 == technology)
+  ours_bias <- spread %>%
+    filter(model == "r1_yd", measure == "mor_house_bias",
+           technology_1 == technology)
+  check(abs(ours$estimate - exp(at_estimate)) < 1e-10 &&
+          abs(ours_bias$estimate - bias) < 1e-10,
+        paste("the house MOR as estimated, and its bias from the draws,",
+              technology))
 }
+# (i1) As if the coefficients were estimated less precisely: their standard
+# errors and the draws' errors around the estimate tripled. The bias of the
+# house MOR and the share of a variance that is estimation error must both
+# grow, so that neither is stuck at 0 (project profile).
+results_wide <- results_r1
+results_wide$vcov <- 9 * results_r1$vcov
+estimate_rows <- matrix(results_r1$coefficients, nrow(draws_r1),
+                        length(results_r1$coefficients), byrow = TRUE)
+results_wide$theta_draws <- estimate_rows + 3 * (results_r1$theta_draws - estimate_rows)
+spread_wide <- spread_measures(results_wide, houses, "r1_wide")
+for (measure_name in c("mor_house_bias", "variance_error_share")) {
+  narrow <- spread %>%
+    filter(model == "r1_yd", measure == measure_name, technology_2 == reference)
+  wide <- spread_wide %>%
+    filter(measure == measure_name, technology_2 == reference)
+  joined <- inner_join(narrow, wide, by = "technology_1",
+                       suffix = c("_narrow", "_wide"))
+  check(nrow(joined) == length(technologies_r1) &&
+          all(joined$estimate_wide > joined$estimate_narrow) &&
+          all(joined$estimate_wide > 0),
+        paste(measure_name, "grows with wider draws"))
+}
+# (i3) The share of each technology's variance that is estimation error: the
+# sum of the variances of the elements of L in the technology's row, over the
+# variance; and the draws, whose mean of the variance less its value at the
+# estimate is that same term, agree with it up to their chance (four standard
+# errors of their mean)
+random_names <- results_r1$random$name
+for (technology in technologies_r1) {
+  i <- which(results_r1$random$technology == technology)
+  row_parameters <- paste0("chol.", random_names[seq_len(i)], ":", random_names[i])
+  row_parameters <- row_parameters[row_parameters %in% names(results_r1$coefficients)]
+  first_order <- sum(diag(results_r1$vcov[row_parameters, row_parameters,
+                                          drop = FALSE]))
+  variance <- constants_covariance(results_r1$coefficients,
+                                   results_r1)[technology, technology]
+  over_draws <- numeric(nrow(draws_r1))
+  for (s in seq_len(nrow(draws_r1))) {
+    over_draws[s] <- constants_covariance(draws_r1[s, ],
+                                          results_r1)[technology, technology]
+  }
+  chance <- sd(over_draws) / sqrt(length(over_draws))
+  ours <- spread %>%
+    filter(model == "r1_yd", measure == "variance_error_share",
+           technology_1 == technology, technology_2 == reference)
+  check(nrow(ours) == 1 && ours$estimate > 0 &&
+          abs(ours$estimate - first_order / variance) < 1e-10 &&
+          abs(mean(over_draws) - variance - first_order) < 4 * chance,
+        paste("the variance's estimation error, its first-order term and the draws,",
+              technology))
+}
+# (i4) Every pair of outcomes, two technologies included: the draws agree with
+# the share up to their chance, as in (i3)
+Sigma_hat <- constants_covariance(results_r1$coefficients, results_r1)
+Sigma_draws <- list()
+for (s in seq_len(nrow(draws_r1))) {
+  Sigma_draws[[s]] <- constants_covariance(draws_r1[s, ], results_r1)
+}
+pair_rows <- spread %>%
+  filter(model == "r1_yd", measure == "variance_error_share")
+far_pairs <- character(0)
+for (m in seq_len(nrow(pair_rows))) {
+  a <- pair_rows$technology_1[m]
+  b <- pair_rows$technology_2[m]
+  variance <- Sigma_hat[a, a] + Sigma_hat[b, b] - 2 * Sigma_hat[a, b]
+  over_draws <- numeric(nrow(draws_r1))
+  for (s in seq_len(nrow(draws_r1))) {
+    over_draws[s] <- Sigma_draws[[s]][a, a] + Sigma_draws[[s]][b, b] -
+      2 * Sigma_draws[[s]][a, b]
+  }
+  chance <- sd(over_draws) / sqrt(length(over_draws))
+  gap <- mean(over_draws) - variance - pair_rows$estimate[m] * variance
+  if (abs(gap) >= 4 * chance) {
+    far_pairs <- c(far_pairs, paste(a, "-", b))
+  }
+}
+check(nrow(pair_rows) == nrow(outcome_pairs(results_r1$outcomes)) &&
+        length(far_pairs) == 0,
+      paste("the variance's estimation error of every pair agrees with the draws",
+            paste(far_pairs, collapse = ", ")))
 # (i2) The demand OR of R1, recomputed from the two coefficients of the heat
 # demand: signed, exp(b_200 - b_70), with no correction for noise (Max,
 # 2026-12-02); its interval holds the estimate

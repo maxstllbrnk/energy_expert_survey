@@ -24,9 +24,9 @@
 #   ICC        sigma_j^2 / (sigma_j^2 + pi^2/3)
 #   house      Var(x_v' beta_j) over the houses of the design, and the house MOR,
 #              the median of exp|x_v' beta_j - x_w' beta_j| over every pair of
-#              two houses, each pair's noise taken off (Max, 2026-12-01); with
-#              sigma_j^2 and pi^2/3, the shares of the house,
-#              the expert and the noise (McKelvey and Zavoina 1975)
+#              two houses, as estimated (below); with sigma_j^2 and pi^2/3, the
+#              shares of the house, the expert and the noise (McKelvey and
+#              Zavoina 1975)
 #   demand OR  one expert's odds at a house built in 1970 with 200 kWh/m² (not
 #              renovated) over those at the same house with 70 kWh/m² (fully
 #              renovated), exp(b_200 - b_70): one feature of the house, the heat
@@ -67,8 +67,19 @@
 # regressors and V that of the coefficients (Kline, Saggio and Sølvsten 2020).
 # A draw adds the same noise once more, so each draw subtracts tr(S V) twice,
 # and the draws centre on the estimate (Claude's proposal, agreed by Max,
-# 2026-12-01). The house MOR takes each pair's noise off its square in the same
-# way (Max, 2026-12-01). Every term the larger model adds counts among what
+# 2026-12-01). The MORs, the house MOR and the expert's, and the SDs of the
+# constants are reported as estimated, as is usual, so that the house and the
+# expert are compared alike; both MORs are somewhat too large by the estimation
+# error. How much is kept as a check, not taken off: mor_house_bias, the mean of
+# the log house MOR over the Krinsky-Robb draws less its value at the estimate
+# (a parametric bootstrap), and variance_error_share, per pair of outcomes, the
+# first-order estimation error in the variance of the pair's leanings as a
+# share of it (Claude's proposal, agreed by Max, 2026-12-02). From 2026-12-01 to
+# 2026-12-02 each pair of houses had (x_v - x_w)'V(x_v - x_w) taken off its
+# square, with a floor at 0 (Max, 2026-12-01): a root of a corrected square is
+# too small where the difference is large against its error, and the floor sets
+# many pairs to 0, so in a simulation the median fell below the truth by more
+# than the bias it removed. Every term the larger model adds counts among what
 # explains, whether asked before or after the vignettes, the degree days
 # included (Max, 2026-12-01).
 
@@ -305,7 +316,8 @@ heterogeneity_data <- function(model, results_small, results_large) {
 #' @param model_name the model
 #' @return tibble: model, measure, technology_1, technology_2 (the reference for
 #'   a technology against it; NA for the sum over all pairs), estimate, ci_low,
-#'   ci_high
+#'   ci_high; the two diagnostics, mor_house_bias and variance_error_share, have
+#'   NA for ci_low and ci_high
 spread_measures <- function(results, houses, model_name) {
   # 1. What the measures need --------------------------------------------------
   outcomes <- results$outcomes
@@ -323,16 +335,12 @@ spread_measures <- function(results, houses, model_name) {
   houses_centred <- scale(houses, scale = FALSE)
   S_houses <- crossprod(houses_centred) / nrow(houses)
   # The house MOR compares two houses: for every pair v, w, the difference of
-  # their attributes. Its estimate (x_v - x_w)'beta is noisier than the true
-  # difference by (x_v - x_w)'V(x_v - x_w) in its square, which is taken off
-  # each pair's square, as tr(S V) off the variance (Max, 2026-12-01: corrected
-  # for noise). combn(n, 2): every pair of 1, ..., n, one column each.
+  # their attributes. combn(n, 2): every pair of 1, ..., n, one column each.
   house_pairs <- combn(nrow(houses), 2)
   house_parameters <- list()
   house_values <- list()
   house_differences <- list()
   correction <- c()
-  pair_noise <- list()
   for (technology in technologies) {
     parameters <- paste0(colnames(houses), ":", technology)
     has_coefficient <- parameters %in% names(results$coefficients)
@@ -346,7 +354,34 @@ spread_measures <- function(results, houses, model_name) {
     differences <- house_values[[technology]][house_pairs[1, ], , drop = FALSE] -
       house_values[[technology]][house_pairs[2, ], , drop = FALSE]
     house_differences[[technology]] <- differences
-    pair_noise[[technology]] <- rowSums((differences %*% V_house) * differences)
+  }
+  # The estimation error in the variance of each pair of leanings (step 4). With
+  # Sigma = L L', that variance is the sum over the columns k of L of
+  # (L_ak - L_bk)^2, so to first order it is too large by the sum of
+  # Var(L_ak - L_bk), from the covariance matrix of the elements of L. The
+  # reference has no row in L. L[row, k] is "chol.<name k>:<name row>", as in
+  # constants_covariance().
+  random_names <- results$random$name
+  random_row <- match(outcomes, results$random$technology)
+  pair_error <- numeric(nrow(pairs))
+  for (m in seq_len(nrow(pairs))) {
+    row_a <- random_row[pairs$a[m]]
+    row_b <- random_row[pairs$b[m]]
+    for (k in seq_along(random_names)) {
+      weights <- c()
+      if (!is.na(row_a) && k <= row_a) {
+        weights[paste0("chol.", random_names[k], ":", random_names[row_a])] <- 1
+      }
+      if (!is.na(row_b) && k <= row_b) {
+        weights[paste0("chol.", random_names[k], ":", random_names[row_b])] <- -1
+      }
+      weights <- weights[names(weights) %in% names(results$coefficients)]
+      if (length(weights) > 0) {
+        V_elements <- results$vcov[names(weights), names(weights), drop = FALSE]
+        pair_error[m] <- pair_error[m] +
+          as.numeric(t(weights) %*% V_elements %*% weights)
+      }
+    }
   }
   # The demand OR: the two coefficients of DEMAND_YARDSTICK. A model without
   # both terms has no demand OR.
@@ -379,14 +414,11 @@ spread_measures <- function(results, houses, model_name) {
       values[paste0("mor", key)] <- exp(sqrt(2) * z_75 * sd)
       values[paste0("icc", key)] <- variance / (variance + noise)
       values[paste0("var_house", key)] <- var_house
-      # The house MOR: the median over every pair of houses of the ratio of one
-      # expert's odds, from each pair's difference with its noise taken off; a
-      # pair whose difference is within the noise counts as no difference.
-      # pmax(): the larger of the two, value by value.
+      # The house MOR, as estimated (header): the median over every pair of
+      # houses of the ratio of one expert's odds, the larger over the smaller
       difference <- as.numeric(house_differences[[technology]] %*%
                                  theta[house_parameters[[technology]]])
-      square <- pmax(difference^2 - times_noise * pair_noise[[technology]], 0)
-      values[paste0("mor_house", key)] <- exp(median(sqrt(square)))
+      values[paste0("mor_house", key)] <- exp(median(abs(difference)))
       if (!is.null(demand_parameters[[technology]])) {
         change <- theta[[demand_parameters[[technology]][2]]] -
           theta[[demand_parameters[[technology]][1]]]
@@ -429,11 +461,38 @@ spread_measures <- function(results, houses, model_name) {
   for (s in seq_len(nrow(draws))) {
     draw_values[s, ] <- measures_at(draws[s, ], times_noise = 2)
   }
+  colnames(draw_values) <- names(estimate)
 
-  # 4. One row per measure -----------------------------------------------------
+  # 4. How large the estimation error is, not taken off (header) ----------------
+  # (a) The house MOR: a draw is the estimate plus a second error of the same
+  # kind, so the mean of the log house MOR over the draws less its value at the
+  # estimate estimates its bias, in log-odds, kept as mor_house_bias
+  diagnostics <- tibble()
+  for (technology in technologies) {
+    column <- paste0("mor_house|", technology, "|", reference)
+    bias <- mean(log(draw_values[, column])) - log(estimate[[column]])
+    diagnostics <- bind_rows(diagnostics, tibble(
+      model = model_name, measure = "mor_house_bias", technology_1 = technology,
+      technology_2 = reference, estimate = bias, ci_low = NA_real_,
+      ci_high = NA_real_
+    ))
+  }
+  # (b) The estimation error in the variance of each pair of leanings (step 1),
+  # as a share of the estimated variance
+  for (m in seq_len(nrow(pairs))) {
+    column <- paste0("pair_sd|", outcomes[pairs$a[m]], "|", outcomes[pairs$b[m]])
+    diagnostics <- bind_rows(diagnostics, tibble(
+      model = model_name, measure = "variance_error_share",
+      technology_1 = outcomes[pairs$a[m]], technology_2 = outcomes[pairs$b[m]],
+      estimate = pair_error[m] / estimate[[column]]^2, ci_low = NA_real_,
+      ci_high = NA_real_
+    ))
+  }
+
+  # 5. One row per measure -----------------------------------------------------
   # str_split_fixed(): the parts of each name between the "|", one column each
   parts <- str_split_fixed(names(estimate), fixed("|"), 3)
-  tibble(
+  measures <- tibble(
     model = model_name,
     measure = parts[, 1],
     technology_1 = parts[, 2],
@@ -441,9 +500,10 @@ spread_measures <- function(results, houses, model_name) {
     technology_2 = na_if(parts[, 3], ""),
     estimate = unname(estimate),
     # apply(m, 2, f): f applied to each column, i.e. over the draws
-    ci_low = apply(draw_values, 2, quantile, probs = 0.025, na.rm = TRUE),
-    ci_high = apply(draw_values, 2, quantile, probs = 0.975, na.rm = TRUE)
+    ci_low = unname(apply(draw_values, 2, quantile, probs = 0.025, na.rm = TRUE)),
+    ci_high = unname(apply(draw_values, 2, quantile, probs = 0.975, na.rm = TRUE))
   )
+  bind_rows(measures, diagnostics)
 }
 
 #' What the terms of a larger model predict of the spread of a smaller one: the
