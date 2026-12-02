@@ -7,7 +7,8 @@
 #          tab_heating_context_groups_all.tex;
 #          figures/fig_own_heating_<group>.pdf;
 #          maps/map_district_heating_state_all.pdf, map_degree_days_all.pdf
-# Checks : unknown answers (label_of(), summary_exhibits()); the join of the map
+# Checks : unknown answers (label_of(), summary_exhibits()); the join of the map.
+#          No minimum cell (Max, 2026-11-24)
 ################################################################################
 
 #' The heating context of the experts. own_heating is NA for an expert who stopped
@@ -52,7 +53,8 @@ section_heating_context <- function(experts, dirs) {
     for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
       answers <- subset_group(experts, group)$own_heating
       answers <- answers[!is.na(answers)]
-      if (length(answers) < MIN_N) {
+      # Without an answer the shares are not defined
+      if (length(answers) == 0) {
         next
       }
       # Every answer keeps its row, also one nobody in this version gave
@@ -105,8 +107,8 @@ section_heating_context <- function(experts, dirs) {
         note = paste0(
           "Q6a: share of the experts of a state, by the postcode of the firm, who ",
           "answer that district heating is available in their service area, among ",
-          "all who answered, also those who do not know. A state with fewer than ",
-          MIN_N, " answers is gray, without a number."
+          "all who answered, also those who do not know. A state without an ",
+          "answer is gray, without a number."
         )
       ))
     }

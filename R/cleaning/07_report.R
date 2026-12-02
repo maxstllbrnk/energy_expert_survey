@@ -8,10 +8,11 @@
 # Checks : none; step 06 checks the data, tests/selftest.R the N of the overview
 ################################################################################
 # A row says what a rule did: how many answers it saw, changed, set to missing.
-# Aggregates only (docs/data_contract.md): a count of what a rule did may be
-# small, every other statistic rests on at least MIN_N answers, and no minimum
-# or maximum of individual values appears. So the limits of the trimmed tails are
-# not shown: with few answers they are the most extreme answers themselves.
+# Aggregates only (docs/data_contract.md), and no minimum or maximum of individual
+# values appears. So the limits of the trimmed tails are not shown: with few
+# answers they are the most extreme answers themselves. No minimum cell: every
+# count and mean is shown, however few answers are behind it (Max, 2026-11-24;
+# until then a statistic rested on at least MIN_N answers).
 
 # 0. Helpers -------------------------------------------------------------------
 
@@ -22,9 +23,9 @@ report_samples <- list(
   "Completed, with an expert group" = in_reference
 )
 
-#' The mean of the answers, NA below the minimum cell
-mean_min_cell <- function(values) {
-  if (sum(!is.na(values)) < MIN_N) {
+#' The mean of the answers, however few; NA without any (mean() would give NaN)
+mean_of_answers <- function(values) {
+  if (all(is.na(values))) {
     return(NA_real_)
   }
   mean(values, na.rm = TRUE)
@@ -198,20 +199,13 @@ for (group_name in EXPERT_GROUPS) {
     is_q2_answered & n_ticks > 1 & assigned_group == group_name
   ))
 }
-# Who ticked what, and where the rule puts them. A rare combination could point
-# to one firm: those below the minimum cell are pooled within their group.
-rare_combination <- paste0("Combinations of fewer than ", MIN_N, " persons")
+# Who ticked what, and where the rule puts them: every combination, however few
+# ticked it (Max, 2026-11-24; until then those of fewer than MIN_N persons were
+# pooled within their group)
 category_combinations <- tibble(tick_pattern, assigned_group,
                                 is_complete = experts$is_complete) %>%
   filter(is_q2_answered) %>%
-  group_by(tick_pattern, assigned_group) %>%
-  mutate(n_same = n()) %>%
-  ungroup() %>%
-  mutate(category = case_when(
-    n_same < MIN_N ~ rare_combination,
-    tick_pattern == "" ~ "None",
-    TRUE ~ tick_pattern
-  )) %>%
+  mutate(category = if_else(tick_pattern == "", "None", tick_pattern)) %>%
   group_by(category, assigned_group) %>%
   summarise(persons = n(), completed = sum(is_complete)) %>%
   ungroup() %>%
@@ -265,7 +259,7 @@ for (fuel_name in PRICE_FUELS) {
       median = reference$median,
       lower = reference$lower,
       upper = reference$upper,
-      mean_usable = mean_min_cell(price[in_sample]),
+      mean_usable = mean_of_answers(price[in_sample]),
       rule = price_rule
     ))
   }
@@ -288,7 +282,7 @@ for (fuel_name in PRICE_FUELS) {
         sum(answer[in_sample] == answer_level, na.rm = TRUE)
     }
     expectation_row$expects_rise <- sum(rise[in_sample] == 1, na.rm = TRUE)
-    expectation_row$share_rise <- mean_min_cell(rise[in_sample])
+    expectation_row$share_rise <- mean_of_answers(rise[in_sample])
     expectation_row$rule <- paste0(
       "pexp_", fuel_name, "_rise is 1 if the answer is \"",
       paste(PEXP_RISE, collapse = "\" or \""),
@@ -343,6 +337,10 @@ for (k in seq_len(nrow(outlier_counts))) {
     reversed_rule <- paste0(" Then a range whose lower end lies above its upper ",
                             "end: both missing.")
   }
+  if (variable_name == "dem_training_year") {
+    reversed_rule <- paste0(" Then a training completed before the age of ",
+                            TRAINING_MIN_AGE, ": missing.")
+  }
   outlier_sheet <- bind_rows(outlier_sheet, tibble(
     variable = variable_name, label = OUTLIER_LABELS[[variable_name]],
     new_column = paste0(variable_name, "_clean"), impossible_if = impossible_text,
@@ -350,6 +348,7 @@ for (k in seq_len(nrow(outlier_counts))) {
     answered = outlier_counts$answered[k],
     impossible = outlier_counts$impossible[k],
     trimmed = outlier_counts$trimmed[k], reversed = outlier_counts$reversed[k],
+    too_young = outlier_counts$too_young[k],
     used = outlier_counts$used[k],
     rule = paste0("Answers ", impossible_text, ": impossible.", reversed_rule,
                   " ", trim_rule)
@@ -379,7 +378,7 @@ for (question in names(share_questions)) {
       used = n_used,
       set_to_missing = n_answered - n_used,
       blank_set_to_0 = sum(!is.na(filled)) - n_used,
-      mean_share = mean_min_cell(filled),
+      mean_share = mean_of_answers(filled),
       rule = paste0("For a person who gave shares in the question (a total ",
                     "above 0) and none outside 0 to 100: the share, 0 where ",
                     "blank; NA for the others. Used as reported, also if the ",
@@ -405,7 +404,7 @@ for (staircase_name in preference_report$staircase) {
   for (level in 1:5) {
     preference_row[[paste0("levels_", level)]] <- sum(levels_answered == level)
   }
-  preference_row$mean_score <- mean_min_cell(score)
+  preference_row$mean_score <- mean_of_answers(score)
   preference_row$note <- paste0(
     "The score is the midpoint of the cell in (0, 1). whole_branch: went as ",
     "deep as the branch allows. with_stray_answers: answers on a branch never ",
@@ -525,9 +524,32 @@ rules <- bind_rows(
   outlier_sheet %>%
     transmute(rule = "Outlier rule", new_column,
               answers_seen = answered, changed = 0,
-              set_to_missing = impossible + trimmed + reversed,
+              set_to_missing = impossible + trimmed + reversed + too_young,
               note = paste0("Missing: impossible, in the ", 100 * TRIM_QUANTILES[1],
-                            "% tails, or a reversed range")),
+                            "% tails, a reversed range, or a training before the ",
+                            "age of ", TRAINING_MIN_AGE)),
+  tibble(rule = "Heating at home in four groups", new_column = "own_heating_group",
+         answers_seen = nrow(experts), changed = 0, set_to_missing = 0,
+         note = paste0("Heat pump; other renewable (pellets, district heating, ",
+                       "hybrid); conventional (gas, oil); other or not stated, ",
+                       "also who never saw Q20")),
+  tibble(rule = "Heat pump share of the expert's group (Q11b, Q10b)",
+         new_column = "hp_share_installed, hp_share_recommended",
+         answers_seen = sum(!is.na(experts$expert_group)), changed = 0,
+         set_to_missing = sum(!is.na(experts$expert_group) &
+                                is.na(experts$hp_share_installed) &
+                                is.na(experts$hp_share_recommended)),
+         note = paste0("Installed (Q11b) for HVAC installers, recommended (Q10b) ",
+                       "for advisers and sweeps. Missing: with a group, but not ",
+                       "the share of its question")),
+  tibble(rule = "Course on heat pumps (Q24)", new_column = "hp_course",
+         answers_seen = sum(!is.na(experts$cpd_hp) |
+                              !is.na(experts$cpd_hp_electrician)),
+         changed = sum(is.na(experts$cpd_hp) & is.na(experts$cpd_hp_electrician)),
+         set_to_missing = 0,
+         note = paste0("1: a course on heat pumps or as an electrician for heat ",
+                       "pumps in the last three years. Changed: both blank, ",
+                       "counted as no")),
   shares_sheet %>%
     group_by(question) %>%
     summarise(answers_seen = sum(answered), changed = sum(blank_set_to_0),
@@ -541,8 +563,100 @@ rules <- bind_rows(
               note = paste0("Answers, not persons. Changed: a blank becomes 0, ",
                             "not among the answers seen. Missing: the answers of ",
                             "a person whose shares are all 0 or include one ",
-                            "outside 0 to 100"))
+                            "outside 0 to 100")),
+  # The research terms and the terms of the reference models (step 06, sections
+  # 13 and 14; 2026-11-28). A blank stays NA here; the estimation scripts fill it
+  # with the value of the sheet fill_values, and the sheet availability counts
+  # how many values that is.
+  tibble(rule = "Owner or managing director (Q0a)", new_column = "is_owner",
+         answers_seen = sum(!is.na(experts$resp_is_owner)), changed = 0,
+         set_to_missing = 0, note = "1 if Ja, 0 if Nein; a blank stays NA"),
+  tibble(rule = "Employees in logs (Q3)", new_column = "log_employees",
+         answers_seen = sum(!is.na(experts$firm_employees)), changed = 0,
+         set_to_missing = sum(!is.na(experts$firm_employees) &
+                                is.na(experts$log_employees)),
+         note = "log(1 + firm_employees_clean). Missing: removed by the outlier rule"),
+  tibble(rule = "Service area in distance bands (Q6)", new_column = "service_area",
+         answers_seen = sum(!is.na(experts$firm_radius_recoded)),
+         changed = sum(experts$firm_radius_recoded %in% "bundesweit"),
+         set_to_missing = sum(experts$firm_radius_recoded %in%
+                                c("Bietet keine an", "Sonstiges")),
+         note = paste0("Changed: \"bundesweit\" joins up to 100 km. Missing: ",
+                       "offers none, or other free text")),
+  tibble(rule = "Private households ranked first (Q7)",
+         new_column = "private_main_customer",
+         answers_seen = sum(!is.na(experts$cust_rank1)), changed = 0,
+         set_to_missing = 0, note = "1 if private households are ranked first, else 0"),
+  tibble(rule = "Has heard of the carbon price (Q18)",
+         new_column = "heard_carbon_price",
+         answers_seen = sum(!is.na(experts$co2_heard)), changed = 0,
+         set_to_missing = 0, note = "1 if Ja, 0 if Nein; a blank stays NA"),
+  tibble(rule = "Education in two groups (Q22)", new_column = "education_group",
+         answers_seen = sum(!is.na(experts$dem_education_recoded)),
+         changed = sum(experts$education_group %in% "Vocational training"),
+         set_to_missing = sum(experts$dem_education_recoded %in% "Sonstiges"),
+         note = paste0("Changed: no degree, an apprenticeship and a master ",
+                       "craftsman or technician form vocational training. ",
+                       "Missing: free text the recode could not map")),
+  tibble(rule = "Main criterion in three kinds (Q28)", new_column = "main_criterion",
+         answers_seen = sum(!is.na(experts$crit_rank1)), changed = 0,
+         set_to_missing = 0, note = "A cost, a technical one, or future-proof")
 )
+for (topic in names(BARRIER_COUNTS)) {
+  option_columns <- paste0("barr_", topic, "_", names(BARRIER_LABELS))
+  is_shown <- rowSums(!is.na(experts[option_columns])) > 0
+  rules <- bind_rows(rules, tibble(
+    rule = paste0("Barriers counted (Q19, ", topic, ")"),
+    new_column = BARRIER_COUNTS[[topic]],
+    answers_seen = sum(is_shown), changed = 0,
+    set_to_missing = sum(is_shown & is.na(experts[[BARRIER_COUNTS[[topic]]]])),
+    note = paste0("The barriers ticked, \"I see no barriers\" not counted. ",
+                  "Missing: the page submitted without any tick")
+  ))
+}
+rules <- bind_rows(rules, tibble(
+  rule = "BAFA's funded systems at the postcode (step 06, section 14)",
+  new_column = "bafa_heat_pumps, bafa_biomass, bafa_solar_thermal",
+  answers_seen = sum(!is.na(experts$plz)), changed = 0,
+  set_to_missing = sum(!is.na(experts$plz) & is.na(experts$bafa_heat_pumps)),
+  note = paste0("Every row of BAFA's files at the site's postcode, whatever the ",
+                "year it went into operation; 0 at a geographic postcode without ",
+                "any. Missing: a valid postcode that is not geographic (P.O. box, ",
+                "large customer), with rows or without (sheets bafa_rows, bafa_years, ",
+                "bafa_status, bafa_states, bafa_persons)")
+))
+rules <- bind_rows(rules, tibble(
+  rule = "BAFA's heat pumps per building of the district (step 06, section 14)",
+  new_column = "bafa_district_heat_pumps_per_building",
+  answers_seen = sum(!is.na(experts$plz)), changed = 0,
+  set_to_missing = sum(!is.na(experts$plz) & is.na(experts$nuts3)),
+  note = paste0("The heat pumps at the geographic postcodes of the expert's NUTS3 ",
+                "region over the census's residential buildings there. ",
+                "Missing: no nuts3, as for the degree days (sheet bafa_districts)")
+))
+
+# 12b. Availability, and the values that fill a blank (step 06, section 15) -----
+availability_sheet <- availability %>%
+  select(candidate, question, variable, arm, completers, answered,
+         share_answered, passes_in_arm, passes, rule, blank, blanks_in_sample) %>%
+  mutate(note = c(paste0(
+    "A candidate with rule TRUE enters the main model if at least ",
+    100 * AVAILABILITY_SHARE, "% of the completers of each arm answered it ",
+    "(passes). blanks_in_sample: the completers of the arm with a group, the ",
+    "estimation sample, whose blank the estimation scripts fill with the value ",
+    "of the sheet fill_values"), rep(NA_character_, n() - 1)))
+fill_values <- tibble()
+for (arm_name in names(arm_values)) {
+  for (variable in names(arm_values[[arm_name]])) {
+    value <- arm_values[[arm_name]][[variable]]
+    level <- names(value)
+    if (is.null(level)) {
+      level <- NA_character_
+    }
+    fill_values <- bind_rows(fill_values, tibble(arm = arm_name, variable = variable,
+                                                 level = level, value = unname(value)))
+  }
+}
 
 # 13. The settings of this run, for section_cleaning() and the reader ----------
 settings <- tribble(
@@ -557,8 +671,9 @@ settings <- tribble(
   "trim_lower_percent", as.character(100 * TRIM_QUANTILES[1]),                "Answers below this quantile of the valid ones are trimmed, for the variables trimmed",
   "trim_upper_percent", as.character(100 * TRIM_QUANTILES[2]),                "Answers above this quantile of the valid ones are trimmed, for the variables trimmed",
   "survey_year",        as.character(SURVEY_YEAR),                            "Age is this year minus the year of birth",
+  "training_min_age",   as.character(TRAINING_MIN_AGE),                       "A training completed before this age is missing",
   "hdd_year",           as.character(HDD_YEAR),                               "The year of the heating degree days",
-  "min_n",              as.character(MIN_N),                                  "The fewest answers behind a statistic"
+  "availability_share", as.character(AVAILABILITY_SHARE),                     "A candidate enters the main model if this share of the completers of each arm answered it"
 )
 
 # 14. Variables: a data dictionary ---------------------------------------------
@@ -602,7 +717,29 @@ derived_columns <- tribble(
   "own_heating",            "Answer of Q20, \"Keine Angabe\" if left blank; NA for those who stopped before Q20",
   "heat_pump_at_home",      "1 if a heat pump heats the expert's home, else 0; \"Sonstiges\" and no answer count as no heat pump; NA for those who stopped before Q20",
   "hdd",                    paste0("Heating degree days of the expert's NUTS3 region in ", HDD_YEAR, " (Eurostat); NA without nuts3"),
+  "own_heating_group",      "own_heating in four groups: heat pump; other renewable (pellets, district heating, hybrid); conventional (gas, oil); other or not stated (Sonstiges, Keine Angabe, and who stopped before Q20)",
   "age",                    paste0(SURVEY_YEAR, " minus dem_birthyear_clean"),
+  "years_since_training",   paste0(SURVEY_YEAR, " minus dem_training_year_clean"),
+  "hp_share_installed",     "HVAC installers: mix25_hp_filled, the heat pumps' share of the systems installed in 2025 (Q11b); NA for the other groups and without an answer",
+  "hp_share_recommended",   "Energy advisers and chimney sweeps: adv_share_hp_filled, the heat pumps' share of the recommendations of the last year (Q10b); NA for HVAC installers and without an answer",
+  "hp_course",              "1 if the expert completed a course on heat pumps, or as an electrician for heat pumps, in the last three years (Q24); a blank counts as no",
+  "is_owner",               "Q0a: 1 if owner or managing director of the firm, 0 if not; NA if blank",
+  "log_employees",          "Q3: log(1 + firm_employees_clean); NA if blank or removed by the outlier rule",
+  "service_area",           "Q6 in distance bands: up to 20 km, up to 50 km, up to 100 km or nationwide; NA if blank, offers none, or other free text",
+  "private_main_customer",  "Q7: 1 if private households are ranked first, 0 if another customer group is; NA if blank",
+  "heard_carbon_price",     "Q18: 1 if the expert has heard of the carbon price on heating fuels, 0 if not; NA if blank",
+  "education_group",        "Q22 in two groups: vocational training (no degree, an apprenticeship, a master craftsman or technician) or a university degree; NA if blank or other free text",
+  "barriers_renewable",     "Q19a: the number of barriers to renewable heating ticked, without \"I see no barriers\"; NA if the page was submitted without any tick, or not reached",
+  "barriers_dh",            "Q19b: the same for district heating",
+  "barriers_conventional",  "Q19c: the same for conventional heating",
+  "main_criterion",         "Q28: the criterion ranked first, as a cost, a technical one, or future-proof; NA if blank",
+  "bafa_heat_pumps",        "Heat pumps BAFA funded on applications of 2021 to 2023 at the expert's postcode, one per proof of use, at the site's postcode, whatever the year in operation; 0 at a geographic postcode without any, NA at any other postcode (P.O. box, large customer) or without a postcode",
+  "bafa_biomass",           "The same for biomass heating",
+  "bafa_solar_thermal",     "The same for solar thermal systems",
+  "bafa_log_heat_pumps",    "log(1 + bafa_heat_pumps)",
+  "bafa_district_heat_pumps", "Heat pumps BAFA funded in the expert's district (NUTS3 region), every row at a geographic postcode there; NA without nuts3",
+  "census_district_buildings", "Residential buildings (Wohngebäude) in the expert's district, census of 2022 (CENSUS_FILE); NA without nuts3",
+  "bafa_district_heat_pumps_per_building", "bafa_district_heat_pumps / census_district_buildings; NA without nuts3",
   "interview_minutes",      "LimeSurvey's total time in minutes; for a break-off, the time until the break-off. Not trimmed: use medians and quartiles",
   "vig_group_cost_time",    "Time on the page of the cost question of the last vignette, in seconds"
 )
@@ -696,7 +833,16 @@ cleaning_report <- list(
   outliers = outlier_sheet,
   shares = shares_sheet,
   preferences = preferences_sheet,
-  geography = geography
+  geography = geography,
+  availability = availability_sheet,
+  fill_values = fill_values,
+  bafa_rows = bafa_rows,
+  bafa_years = bafa_years,
+  bafa_status = bafa_status,
+  bafa_states = bafa_states,
+  bafa_dates = bafa_dates,
+  bafa_persons = bafa_persons,
+  bafa_districts = bafa_districts
 )
 # exists(): whether the raw stage made this table in this run. A synthetic run
 # has none of them.

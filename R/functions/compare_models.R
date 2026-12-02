@@ -2,9 +2,12 @@
 # compare_models.R — the fixed protocol for accepting or rejecting models, and
 #                    one decision sheet that makes clear why a model was chosen
 # Inputs : <est_dir>/<model>/model.rds and results.rds of every model in the
-#          folder (fit_mixed_logit(), post_estimation())
-# Outputs: <est_dir>/model_comparison/model_comparison.rds (a named list of the
-#          sheets) and model_comparison.xlsx, aggregates only;
+#          folder on the samples of the models compared (fit_mixed_logit(),
+#          post_estimation()); for pool_tests() the comparisons of both arms
+# Outputs: <est_dir>/<folder>/model_comparison.rds (a named list of the sheets)
+#          and model_comparison.xlsx, aggregates only; folder is
+#          model_comparison/ by default, comparison_pass_1/ and _2/ in the run of
+#          December 2026;
 #          <est_dir>/<model>/cross_validation.rds, the held-out log-likelihood
 #          per expert, so that a new run need not estimate again: not an
 #          aggregate, so it stays next to model.rds. While the folds run, each
@@ -20,6 +23,15 @@
 # and the rule below is fixed before results are read. The proposal is the
 # rule's, the final call the researchers'.
 #
+# Since 2026-11-28 (Max; README, "How models are compared"), the run of December
+# 2026 calls compare_models() with rule = "none": nothing that one arm shows
+# decides. The one choice left, year × demand, is the pooled test's
+# (pool_tests(), at the end of this file): the robust LR tests of both arms added
+# up, against the weighted sum of chi-squared(1) with the weights of both arms,
+# which the sheet robust_weights saves. Every measure below is still computed and
+# reported; the column proposal then reads "not deciding". The first rule, until
+# then (rule = "first rule", the default), follows.
+#
 # The rule for a larger model, in this order:
 #   a model of the test is not valid        not compared
 #   the robust test, after Holm, says no    keep smaller
@@ -34,7 +46,8 @@
 # The AMEs are those both models compute, and those only the larger model has,
 # which count as moving from 0, their value in the smaller model, if their 95%
 # Krinsky-Robb interval excludes 0 (Max, 2026-11-09): a larger model passes if its
-# new terms or its other effects move by ame_threshold.
+# new terms or its other effects move by ame_threshold. The estimation scripts read
+# the main set (MAIN_AMES in config.R) for the three groups (Max, 2026-11-14).
 # For models that do not nest each other: prefer a model if Vuong's test and
 # cross-validation (or BIC, as above) agree on it, otherwise data cannot decide.
 # A model that did not converge, or whose Hessian is not positive definite, never
@@ -213,12 +226,19 @@ fresh_log_likelihood <- function(set, theta, prepared, halton_sequences, primes,
 
 #' One fold of the cross-validation, on an R session of its own: estimate on the
 #' other folds from the full-sample estimates, then evaluate the held-out experts.
-#' Restarts after code 3 as fit_mixed_logit() does.
+#' Restarts after code 2 or 3, at most three times, as fit_mixed_logit() does: a
+#' fold that stopped with code 2 below its maximum would evaluate the held-out
+#' experts at other parameters than the fold's estimates, so that their
+#' log-likelihood would be off, in either direction (Claude's proposal, agreed by
+#' Max, 2026-11-16; until then after code 3 only).
+#' The re-evaluation that fit_mixed_logit() makes at code 2 is not needed: the fold
+#' uses only the coefficients, which are those of the last iterate.
 #'
 #' @param job list: model_name, fold, fingerprint; arguments of mlogit();
 #'   training_data, held_out_data
 #' @return list: model_name, fold, fingerprint, expert, log_likelihood (one per
-#'   held-out expert), code, iterations, minutes, error; also saved to
+#'   held-out expert), code, iterations (of the last estimation), restarts (0 to
+#'   3), minutes, error; also saved to
 #'   job$fold_file, so that a run that is cut off resumes with the folds it had
 cross_validate_fold <- function(job) {
   start_time <- Sys.time()
@@ -249,11 +269,13 @@ cross_validate_fold <- function(job) {
     arguments$data <- quote(training_data)
     arguments <- fix_terms_without_variation(arguments)
     fit <- do.call("mlogit", arguments)
+    restarts <- 0
     for (restart in 1:3) {
-      if (fit$est.stat$code != 3) break
+      if (!(fit$est.stat$code %in% c(2, 3))) break
       arguments$start <- setNames(as.numeric(fit$coefficients),
                                   names(fit$coefficients))
       fit <- do.call("mlogit", arguments)
+      restarts <- restart
     }
     # iterlim = 0: the log-likelihood at these parameters, on the draws mlogit gives
     # the held-out experts. fitted(): the expert's probability, once per decision.
@@ -270,10 +292,10 @@ cross_validate_fold <- function(job) {
     list(expert = expert_of_decision[is_first_decision],
          log_likelihood = log(as.numeric(fitted(held_out)))[is_first_decision],
          code = fit$est.stat$code, iterations = fit$est.stat$nb.iter,
-         error = NA_character_)
+         restarts = restarts, error = NA_character_)
   }, error = function(e) {
     list(expert = character(0), log_likelihood = numeric(0), code = NA_real_,
-         iterations = NA_real_, error = conditionMessage(e))
+         iterations = NA_real_, restarts = NA_real_, error = conditionMessage(e))
   })
   fold_result$model_name <- job$model_name
   fold_result$fold <- job$fold
@@ -314,32 +336,52 @@ p_text <- function(p_value) {
 #'
 #' @param est_dir       the folder of the estimation script
 #' @param tests         tibble: question, smaller, larger (the names of the models).
-#'                      For models that do not nest each other, either order
-#' @param blocks        NULL, or a named list of terms: Wald tests in final_model. A
-#'                      term is a coefficient's name, or a column with one
-#'                      coefficient per technology
-#' @param final_model   NULL, or the name of the model of the block tests
+#'                      For models that do not nest each other, either order. May
+#'                      have no rows
+#' @param blocks        NULL, or the Wald tests: a list named by model, each a list
+#'                      named by family, each a list named by block, each the
+#'                      block's terms. A term is a coefficient's name, or a column
+#'                      with one coefficient per technology. The p-values are
+#'                      adjusted by Holm within each family of a model (selection
+#'                      note 4.3; Max, 2026-11-28)
 #' @param ame_name      NULL, or the name of a set of AMEs in results$ames
+#' @param ame_profiles  NULL: every profile of the set; or the profiles the AME
+#'                      step reads, e.g. EXPERT_GROUPS, so that a pooled row, whose
+#'                      interval is narrower than its groups', does not let an
+#'                      added AME count on its own (Max, 2026-11-14)
 #' @param cv_models     NULL, or the names of the models to cross-validate
+#' @param rule          "first rule": the proposals of the rule at the top of this
+#'                      file, as until 2026-11-28; "none": every measure, and no
+#'                      proposal, as the pooled test decides (Max, 2026-11-28)
+#' @param folder        the folder in est_dir that the sheets go to, so that the
+#'                      comparisons of a run do not overwrite those of another
 #' @param ame_threshold an AME moving by less than this (0.01: 1 pp) is immaterial
 #' @param alpha         the level of the tests
 #' @param n_fresh_draws sets of fresh Halton draws
 #' @param n_workers     R sessions for the fresh draws and the folds
 #' @return the sheets, a named list of tibbles
-compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
-                           ame_name = NULL, cv_models = NULL, ame_threshold = 0.01,
-                           alpha = 0.05, n_fresh_draws = 12,
+compare_models <- function(est_dir, tests, blocks = NULL, ame_name = NULL,
+                           ame_profiles = NULL, cv_models = NULL,
+                           rule = "first rule", folder = "model_comparison",
+                           ame_threshold = 0.01, alpha = 0.05, n_fresh_draws = 12,
                            n_workers = N_WORKERS) {
   start_time <- Sys.time()
+  if (!rule %in% c("first rule", "none")) {
+    stop("rule must be \"first rule\" or \"none\": ", rule)
+  }
 
   # 0. The models, and whether each test is possible ---------------------------
-  # (a) Every model of the folder, also those no test names: step 1 compares each
-  # model with every model it nests. A model's draws: their number and the prime of
+  # (a) Every model of the folder on the samples of the models named, also those no
+  # test names: step 1 compares each model with every model it nests. A model's
+  # draws: their number and the prime of
   # each technology. prepare_likelihood() with a placeholder for the draws: step 2
   # brings fresh draws, and until then only the data are needed.
   # list.dirs(): the subfolders.
   check_unique(tests, c("smaller", "larger"))
-  model_names <- unique(c(tests$smaller, tests$larger, final_model, cv_models))
+  if (!is.null(blocks) && (is.null(names(blocks)) || any(names(blocks) == ""))) {
+    stop("blocks must be a list named by model")
+  }
+  model_names <- unique(c(tests$smaller, tests$larger, names(blocks), cv_models))
   folders <- list.dirs(est_dir, full.names = FALSE, recursive = FALSE)
   has_model <- file.exists(file.path(est_dir, folders, "model.rds")) &
     file.exists(file.path(est_dir, folders, "results.rds"))
@@ -348,14 +390,29 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     stop("No model.rds or results.rds in ", est_dir, " for: ",
          paste(missing_models, collapse = ", "))
   }
+  # A model of the folder on a sample that no model named here has nests none of
+  # them and shares no folds with them, so its model.rds, large as it holds the
+  # data, is not read (2026-11-28: the models of the full run stay in the folders
+  # of the run of December 2026, on the old sample)
+  named_samples <- character(0)
+  for (model_name in model_names) {
+    named_samples <- c(named_samples,
+                       readRDS(file.path(est_dir, model_name, "results.rds"))$sample_hash)
+  }
   models <- list()
   results_list <- list()
   prepared_list <- list()
   primes_list <- list()
   draws_list <- list()
+  n_other_sample <- 0
   for (model_name in folders[has_model]) {
-    model <- readRDS(file.path(est_dir, model_name, "model.rds"))
     results <- readRDS(file.path(est_dir, model_name, "results.rds"))
+    # isTRUE(): also FALSE for results saved before they had a sample hash
+    if (!isTRUE(results$sample_hash %in% named_samples)) {
+      n_other_sample <- n_other_sample + 1
+      next
+    }
+    model <- readRDS(file.path(est_dir, model_name, "model.rds"))
     if (!identical(coef(model), results$coefficients)) {
       if (model_name %in% model_names) {
         stop("Model ", model_name, ": results.rds does not belong to model.rds. ",
@@ -386,6 +443,10 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       prepared$Z <- NULL
       prepared_list[[model_name]] <- prepared
     }
+  }
+  if (n_other_sample > 0) {
+    message(n_other_sample, " models of the folder stand on another sample than ",
+            "the models compared, and are not read")
   }
 
   # (b) Each test: same sample, reference and draws, then its kind. For a nested
@@ -461,19 +522,31 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     }
   }
   # The coefficients of each block, now rather than after the cross-validation: a
-  # dummy that is the same for every expert has no coefficient
+  # dummy that is the same for every expert has no coefficient. By model, family
+  # and block, as `blocks` gives them.
   block_parameters <- list()
-  if (!is.null(final_model)) {
-    theta <- results_list[[final_model]]$coefficients
-    technologies <- results_list[[final_model]]$outcomes[-1]
-    for (block_name in names(blocks)) {
-      for (term in blocks[[block_name]]) {
-        found <- intersect(c(term, paste0(term, ":", technologies)), names(theta))
-        if (length(found) == 0) {
-          stop("Block ", block_name, ": ", term, " has no coefficient in ",
-               final_model)
+  for (model_name in names(blocks)) {
+    theta <- results_list[[model_name]]$coefficients
+    technologies <- results_list[[model_name]]$outcomes[-1]
+    block_parameters[[model_name]] <- list()
+    for (family_name in names(blocks[[model_name]])) {
+      family <- blocks[[model_name]][[family_name]]
+      if (!is.list(family) || is.null(names(family)) || any(names(family) == "")) {
+        stop("blocks: the family ", family_name, " of ", model_name,
+             " must be a list of named blocks")
+      }
+      block_parameters[[model_name]][[family_name]] <- list()
+      for (block_name in names(family)) {
+        parameters <- character(0)
+        for (term in family[[block_name]]) {
+          found <- intersect(c(term, paste0(term, ":", technologies)), names(theta))
+          if (length(found) == 0) {
+            stop("Block ", block_name, ": ", term, " has no coefficient in ",
+                 model_name)
+          }
+          parameters <- c(parameters, found)
         }
-        block_parameters[[block_name]] <- c(block_parameters[[block_name]], found)
+        block_parameters[[model_name]][[family_name]][[block_name]] <- parameters
       }
     }
   }
@@ -536,7 +609,10 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       nests = paste(nested_names, collapse = ", "),
       gap_to_nested = gap_to_nested,
       valid = length(why) == 0,
-      why = paste(why, collapse = "; ")
+      why = paste(why, collapse = "; "),
+      # Of the results compared, so that pool_tests() can tell a comparison made on
+      # estimates that have changed since (2026-11-28)
+      fingerprint = results$fingerprint
     ))
   }
   # match(): the position of each name among those of the second vector
@@ -636,6 +712,13 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     lr_fresh_mean = numeric(0), lr_fresh_sd = numeric(0),
     boundary_note = character(0)
   )
+  # Every weight of each robust test, not only their mean: the pooled test of
+  # pool_tests() draws its null distribution from the weights of both arms
+  # (selection note 3.3; Max, 2026-11-28)
+  robust_weights <- tibble(
+    question = character(0), smaller = character(0), larger = character(0),
+    weight_number = integer(0), weight = numeric(0)
+  )
   for (i in which(is_nested)) {
     smaller_name <- tests$smaller[i]
     larger_name <- tests$larger[i]
@@ -665,6 +748,10 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       C_inverse <- solve(cholesky)
       weights_matrix <- t(C_inverse) %*% (R %*% V %*% t(R)) %*% C_inverse
       weights <- eigen(weights_matrix, symmetric = TRUE, only.values = TRUE)$values
+      robust_weights <- bind_rows(robust_weights, tibble(
+        question = tests$question[i], smaller = smaller_name, larger = larger_name,
+        weight_number = seq_along(weights), weight = weights
+      ))
       # The seed before each test, so that its p-value does not depend on the
       # others. rchisq(df = 1): draws of Z^2.
       set.seed(20261004)
@@ -780,10 +867,14 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
   # 5. Parsimony ---------------------------------------------------------------
   # From results$fit. Test rows: larger minus smaller, so that a negative difference
   # in AIC, BIC or TIC favours the larger model.
+  # The columns of the test rows also in the model rows, so that a call without a
+  # test keeps them
   fit_sheet <- tibble()
   for (model_name in model_names) {
     fit_sheet <- bind_rows(fit_sheet, results_list[[model_name]]$fit %>%
-                             mutate(row_type = "model", model = model_name))
+                             mutate(row_type = "model", model = model_name,
+                                    smaller = NA_character_, larger = NA_character_,
+                                    question = NA_character_))
   }
   for (i in seq_len(nrow(tests))) {
     fit_smaller <- results_list[[tests$smaller[i]]]$fit
@@ -856,7 +947,9 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     # (b) The jobs. Starting values for every parameter, also those fixed by
     # constPar. The call of a model evaluated again at code 2 holds iterlim = 0,
     # which goes. A model whose folds ran on the same estimates and folds is loaded,
-    # and so is each fold of a run that was cut off.
+    # and so is each fold of a run that was cut off. The fingerprint also names how
+    # a fold restarts and that it counts its restarts, so that folds saved before
+    # either (2026-11-16) run again.
     # hash(): a short code that changes whenever its object does.
     jobs <- list()
     cv_saved <- list()
@@ -865,7 +958,8 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       model <- models[[model_name]]
       fingerprint <- rlang::hash(list(results_list[[model_name]]$coefficients,
                                       expert_folds$expert, expert_folds$fold,
-                                      prepared_list[[model_name]]$n_draws))
+                                      prepared_list[[model_name]]$n_draws,
+                                      "restart after code 2 or 3, restarts counted"))
       saved_file <- file.path(est_dir, model_name, "cross_validation.rds")
       if (file.exists(saved_file)) {
         saved <- readRDS(saved_file)
@@ -947,6 +1041,7 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
           fold = fold_result$fold,
           code = fold_result$code,
           iterations = fold_result$iterations,
+          restarts = fold_result$restarts,
           minutes = fold_result$minutes,
           error = fold_result$error
         ))
@@ -973,6 +1068,11 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
         question = NA_character_,
         experts = nrow(per_expert),
         folds_converged = sum(folds_of_model$code %in% c(1, 2)),
+        # Restarts after code 2 or 3 over the folds, at most three per fold: a fold
+        # that took all three and still ended with code 2 may have stopped below its
+        # maximum (Max, 2026-11-16)
+        fold_restarts = sum(folds_of_model$restarts, na.rm = TRUE),
+        folds_with_three_restarts = sum(folds_of_model$restarts == 3, na.rm = TRUE),
         held_out_log_likelihood = sum(per_expert$log_likelihood),
         held_out_per_expert = mean(per_expert$log_likelihood),
         minutes = sum(folds_of_model$minutes),
@@ -1029,7 +1129,8 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     }
     cv_note <- sprintf(paste0(
       "%d folds by expert, %s, the same folds for all models. Estimated on the other ",
-      "folds with mlogit from the full-sample estimates, then the log-likelihood of ",
+      "folds with mlogit from the full-sample estimates, restarted up to three times ",
+      "after code 2 or 3, then the log-likelihood of ",
       "the held-out experts with iterlim = 0, on the draws mlogit gives them. Gain: ",
       "larger minus smaller, mean per expert, with its SE over experts; the folds ",
       "share experts in training, so this SE is rather too small. A model is favoured ",
@@ -1105,11 +1206,12 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     for (k in seq_along(level_names)) {
       rows <- level_rows[[k]]
       n_rows <- sum(rows)
-      # The minimum cell: a share rests on at least MIN_N decisions.
-      # colMeans(): the mean of each column.
+      # Every level with a decision, however few (Max, 2026-11-24; until then a
+      # share rested on at least MIN_N decisions). A level of the vignette
+      # attributes has hundreds. colMeans(): the mean of each column.
       observed_share <- rep(NA_real_, length(outcomes))
       predicted_share <- rep(NA_real_, length(outcomes))
-      if (n_rows >= MIN_N) {
+      if (n_rows > 0) {
         observed_share <- colMeans(observed[rows, , drop = FALSE])
         predicted_share <- colMeans(probabilities[rows, , drop = FALSE])
       }
@@ -1140,7 +1242,8 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
   absolute_fit <- bind_rows(fit_summary, fit_shares)
   # A test compares its two models on the cells both hold: a further dummy adds cells,
   # so two models' root mean squared differences over all their cells do not compare
-  rmse_tests <- tibble()
+  rmse_tests <- tibble(smaller = character(0), larger = character(0),
+                       rmse_smaller_pp = numeric(0), rmse_larger_pp = numeric(0))
   for (i in seq_len(nrow(tests))) {
     shared_cells <- inner_join(
       fit_shares %>%
@@ -1182,6 +1285,24 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       if (is.null(ames_smaller) || is.null(ames_larger) ||
           !identical(ames_smaller$at, ames_larger$at)) {
         next
+      }
+      if (!is.null(ame_profiles)) {
+        # A misspelled profile would leave no rows, and the rule would then read as
+        # if no AME moved
+        unknown_profiles <- setdiff(ame_profiles, c(ames_smaller$table$profile,
+                                                    ames_larger$table$profile))
+        if (length(unknown_profiles) > 0) {
+          stop("ame_profiles: no profile of the set ", ame_name, " is called ",
+               paste(unknown_profiles, collapse = ", "))
+        }
+        ames_smaller$table <- ames_smaller$table %>%
+          filter(profile %in% ame_profiles)
+        ames_smaller$baseline <- ames_smaller$baseline %>%
+          filter(profile %in% ame_profiles)
+        ames_larger$table <- ames_larger$table %>%
+          filter(profile %in% ame_profiles)
+        ames_larger$baseline <- ames_larger$baseline %>%
+          filter(profile %in% ame_profiles)
       }
       # A model has the effects of its terms, so the sets of effects can differ. An
       # effect that both have counts only if both define it alike; an effect of the
@@ -1251,26 +1372,41 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     }
   }
 
-  # 9. The blocks of the final model -------------------------------------------
+  # 9. The blocks --------------------------------------------------------------
   # Port of the old wald_test(), for exclusion restrictions: W = theta' V^{-1} theta
   # over the block's coefficients, with V clustered by expert, chi-squared with as
-  # many degrees of freedom as coefficients.
+  # many degrees of freedom as coefficients. Holm (1979) within each family of a
+  # model, a research question (selection note 4.3; Max, 2026-11-28): it keeps the
+  # chance of any false rejection in the family at alpha, whatever the dependence
+  # between its tests.
   block_tests <- tibble()
-  for (block_name in names(block_parameters)) {
-    results <- results_list[[final_model]]
-    parameters <- block_parameters[[block_name]]
-    theta_block <- results$coefficients[parameters]
-    V_block <- results$vcov[parameters, parameters, drop = FALSE]
-    statistic <- as.numeric(t(theta_block) %*% solve(V_block) %*% theta_block)
-    block_tests <- bind_rows(block_tests, tibble(
-      model = final_model,
-      model_valid = validity$valid[validity$model == final_model],
-      block = block_name,
-      statistic = statistic,
-      df = length(parameters),
-      p = pchisq(statistic, df = length(parameters), lower.tail = FALSE),
-      parameters = paste(parameters, collapse = ", ")
-    ))
+  for (model_name in names(block_parameters)) {
+    results <- results_list[[model_name]]
+    for (family_name in names(block_parameters[[model_name]])) {
+      family_tests <- tibble()
+      for (block_name in names(block_parameters[[model_name]][[family_name]])) {
+        parameters <- block_parameters[[model_name]][[family_name]][[block_name]]
+        theta_block <- results$coefficients[parameters]
+        V_block <- results$vcov[parameters, parameters, drop = FALSE]
+        statistic <- as.numeric(t(theta_block) %*% solve(V_block) %*% theta_block)
+        family_tests <- bind_rows(family_tests, tibble(
+          model = model_name,
+          model_valid = validity$valid[validity$model == model_name],
+          family = family_name,
+          block = block_name,
+          statistic = statistic,
+          df = length(parameters),
+          p = pchisq(statistic, df = length(parameters), lower.tail = FALSE),
+          parameters = paste(parameters, collapse = ", ")
+        ))
+      }
+      family_tests <- family_tests %>%
+        mutate(p_holm = p.adjust(p, method = "holm"),
+               rejects_after_holm = p_holm < alpha) %>%
+        select(model, model_valid, family, block, statistic, df, p, p_holm,
+               rejects_after_holm, parameters)
+      block_tests <- bind_rows(block_tests, family_tests)
+    }
   }
 
   # 10. The decision -----------------------------------------------------------
@@ -1374,6 +1510,7 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       ),
       alpha = alpha,
       ame_threshold = ame_threshold,
+      rule = rule,
       proposal = NA_character_,
       final_decision = NA_character_,
       reason = NA_character_
@@ -1414,8 +1551,13 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     } else if (row$comparison == "non-nested") {
       vuong_text <- sprintf("Vuong's z with BIC correction %.2f (p %s) favours %s",
                             row$vuong_z_bic, p_text(row$vuong_p), row$vuong_favours)
-      if (row$vuong_favours != "neither" &&
-          row$vuong_favours == row$parsimony_favours) {
+      if (rule == "none") {
+        proposal <- "not deciding"
+        reason <- sprintf("Reported, not deciding: %s; %s favours %s: %s.",
+                          vuong_text, parsimony_name, row$parsimony_favours,
+                          parsimony_text)
+      } else if (row$vuong_favours != "neither" &&
+                 row$vuong_favours == row$parsimony_favours) {
         proposal <- paste0("prefer ", row$vuong_favours)
         reason <- sprintf("%s, and %s agrees: %s.", vuong_text, parsimony_name,
                           parsimony_text)
@@ -1451,7 +1593,16 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
         }
         ame_text <- paste(ame_parts, collapse = "; ")
       }
-      if (!row$test_rejects) {
+      # The run of December 2026: the pooled test decides, so one arm only reports
+      # (Max, 2026-11-28). Its calls declare one nested test each, so Holm's p is
+      # the robust p.
+      if (rule == "none") {
+        proposal <- "not deciding"
+        reason <- sprintf(paste0("Reported, not deciding: the robust test %s (%s); ",
+                                 "%s; %s; %s."),
+                          if_else(row$test_rejects, "rejects", "does not reject"),
+                          test_text, fresh_text, parsimony_text, ame_text)
+      } else if (!row$test_rejects) {
         proposal <- "keep smaller"
         reason <- sprintf("The robust test does not reject the smaller model (%s).",
                           test_text)
@@ -1503,7 +1654,8 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
            cv_paired_se, rmse_smaller_pp, rmse_larger_pp, ame_rows_shared,
            ame_rows_moved, ame_largest_change_pp, ame_median_change_pp,
            ame_largest_change_in_se, ame_rows_added, ame_added_rows_moved,
-           ame_added_largest_pp, baseline_largest_change_pp, alpha, ame_threshold)
+           ame_added_largest_pp, baseline_largest_change_pp, alpha, ame_threshold,
+           rule)
 
   # 11. Save and print ---------------------------------------------------------
   ame_note <- "Not run: no ame_name given."
@@ -1519,7 +1671,9 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
       "0; the rule counts the rows of both kinds of AME, not the baselines. A test ",
       "without ",
       "a row: a model does not have this set, or has it at another reference state ",
-      "(at)."
+      "(at).",
+      if (is.null(ame_profiles)) " Every profile of the set." else
+        paste0(" Only the profiles ", paste(ame_profiles, collapse = ", "), ".")
     )
   }
   sheets <- list(
@@ -1562,19 +1716,27 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
     cross_validation = add_note(cross_validation_sheet, cv_note),
     absolute_fit = add_note(absolute_fit, paste0(
       "Predicted (model$probabilities) against observed shares of each ",
-      "recommendation, in percent; shares rest on at least ", MIN_N, " decisions. A ",
+      "recommendation, in percent, at every level with a decision. A ",
       "model that contains a dummy fits its cells closely by construction, so a small ",
       "difference shows little. A model's root mean squared difference covers the ",
       "dummies it holds; the decision sheet compares two models on the cells they ",
       "share."
     )),
     ame_changes = add_note(ame_changes, ame_note),
-    block_tests = add_note(block_tests, paste0(
-      "Wald test in the final model, with the covariance matrix clustered by expert, ",
-      "chi-squared with df. No row: no final model or no blocks given."
+    block_tests = add_note(block_tests, sprintf(paste0(
+      "Wald test of each block in its model, with the covariance matrix clustered by ",
+      "expert, chi-squared with df. p_holm: Holm's adjustment within the family of ",
+      "the model, a research question; rejects_after_holm at %g. No row: no blocks ",
+      "given."
+    ), alpha)),
+    robust_weights = add_note(robust_weights, paste0(
+      "The weights of each robust test: the eigenvalues of (R H^-1 R')^-1 (R V R'). ",
+      "Under the restrictions LR is about the sum of weight x Z^2 over them; their ",
+      "mean is mean_weight of nested_tests. pool_tests() adds the tests of both arms ",
+      "up with these weights. No row: no nested test, or one that cannot be computed."
     ))
   )
-  output_dir <- file.path(est_dir, "model_comparison")
+  output_dir <- file.path(est_dir, folder)
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
   saveRDS(sheets, file.path(output_dir, "model_comparison.rds"))
 
@@ -1628,4 +1790,219 @@ compare_models <- function(est_dir, tests, blocks = NULL, final_model = NULL,
         decision$reason[i], "\n", sep = "")
   }
   sheets
+}
+
+#' The robust likelihood-ratio tests of the arms, pooled into one (selection note
+#' 3.1 and 3.3; Max, 2026-11-28)
+#'
+#' The arms are independent samples, so the statistic of "the restrictions hold in
+#' both arms" is the sum of their LRs, LR_fw + LR_nofw, and its distribution under
+#' the restrictions the sum of the weighted chi-squared(1) of both arms: the sum of
+#' weight x Z^2 over the weights of both (sheet robust_weights of compare_models()).
+#' The p-value is the share of ROBUST_DRAWS draws of that sum at or above the
+#' pooled LR. A test rejects only if every model of it is a valid maximum in every
+#' arm (sheet validity), its restrictions can be computed in every arm, and the
+#' p-value is below alpha (condition 0 and 1 of the note's rule). The simulation
+#' noise of the pooled LR adds the arms' in squares: their draws are independent,
+#' so the variance of the sum is the sum of the variances of the LR over fresh draws
+#' (lr_fresh_sd). A pooled LR within two of these standard deviations of the
+#' critical value is flagged.
+#'
+#' @param arm_dirs   named character vector: the estimation folder of each arm,
+#'                   named by arm, e.g. c(fw = ..., nofw = ...)
+#' @param folder     the folder of the comparisons in each, e.g.
+#'                   "comparison_pass_1"
+#' @param alpha      the level of the test
+#' @param output_dir where pooled_tests_<folder>.rds and .xlsx go
+#' @return list: tests (one row per nested test that every arm has, with rejects
+#'   and verdict), weights (by arm), fingerprints (of the results each arm
+#'   compared, so that a later pass can tell whether they are still those),
+#'   folder, alpha, robust_draws, date
+pool_tests <- function(arm_dirs, folder, alpha = 0.05,
+                       output_dir = file.path(OUTPUT_DIR, "pooled_tests")) {
+  if (is.null(names(arm_dirs)) || any(names(arm_dirs) == "")) {
+    stop("arm_dirs must be named by arm")
+  }
+
+  # (a) The comparison of each arm, made on the estimates its folder holds now: a
+  # comparison older than its models would pool stale tests
+  comparisons <- list()
+  for (arm_name in names(arm_dirs)) {
+    comparison_file <- file.path(arm_dirs[[arm_name]], folder, "model_comparison.rds")
+    if (!file.exists(comparison_file)) {
+      stop("Arm ", arm_name, " has no comparison in ", folder, ": run the ",
+           "estimation script of the arm first")
+    }
+    comparison <- readRDS(comparison_file)
+    if (!"fingerprint" %in% names(comparison$validity)) {
+      stop("Arm ", arm_name, ": the comparison in ", folder, " was made before ",
+           "2026-11-28, without the fingerprints of its models: run compare_models() ",
+           "again")
+    }
+    for (k in seq_len(nrow(comparison$validity))) {
+      model_name <- comparison$validity$model[k]
+      results <- readRDS(file.path(arm_dirs[[arm_name]], model_name, "results.rds"))
+      if (!identical(results$fingerprint, comparison$validity$fingerprint[k])) {
+        stop("Arm ", arm_name, ": the comparison in ", folder, " was made on other ",
+             "estimates of ", model_name, " than its folder holds now: run the ",
+             "estimation script of the arm again, which ends with compare_models()")
+      }
+    }
+    comparisons[[arm_name]] <- comparison
+  }
+
+  # (b) The nested tests that every arm has, in the order of the first arm. A sheet
+  # without rows holds only its note (add_note()).
+  tests <- tibble(question = character(0), smaller = character(0),
+                  larger = character(0))
+  if ("smaller" %in% names(comparisons[[1]]$nested_tests)) {
+    tests <- comparisons[[1]]$nested_tests %>%
+      select(question, smaller, larger)
+  }
+  for (arm_name in names(comparisons)[-1]) {
+    nested <- comparisons[[arm_name]]$nested_tests
+    if (!"smaller" %in% names(nested)) {
+      tests <- tests[0, ]
+      next
+    }
+    tests <- inner_join(tests, nested %>% select(smaller, larger),
+                        by = c("smaller", "larger"), relationship = "one-to-one")
+  }
+
+  # (c) Each test, pooled. rchisq(df = 1): draws of Z^2; the seed before each test,
+  # so that its p-value does not depend on the others.
+  pooled <- tibble()
+  weight_rows <- tibble()
+  for (i in seq_len(nrow(tests))) {
+    smaller_name <- tests$smaller[i]
+    larger_name <- tests$larger[i]
+    lr_pooled <- 0
+    df_pooled <- 0
+    noise_variance <- 0
+    weights <- numeric(0)
+    all_valid <- TRUE
+    all_computed <- TRUE
+    arm_texts <- character(0)
+    for (arm_name in names(comparisons)) {
+      comparison <- comparisons[[arm_name]]
+      nested <- comparison$nested_tests %>%
+        filter(smaller == smaller_name, larger == larger_name)
+      validity <- comparison$validity
+      is_valid <- validity$valid[validity$model == smaller_name] &&
+        validity$valid[validity$model == larger_name]
+      arm_weights <- numeric(0)
+      if ("weight" %in% names(comparison$robust_weights)) {
+        arm_weights <- comparison$robust_weights %>%
+          filter(smaller == smaller_name, larger == larger_name) %>%
+          pull(weight)
+      }
+      # No weights, or fewer than restrictions: the robust test of the arm could
+      # not be computed (compare_models(), step 3)
+      is_computed <- length(arm_weights) == nested$df
+      all_valid <- all_valid && is_valid
+      all_computed <- all_computed && is_computed
+      lr_pooled <- lr_pooled + nested$lr
+      df_pooled <- df_pooled + nested$df
+      noise_variance <- noise_variance + nested$lr_fresh_sd^2
+      weights <- c(weights, arm_weights)
+      weight_rows <- bind_rows(weight_rows, tibble(
+        question = tests$question[i], smaller = smaller_name, larger = larger_name,
+        arm = arm_name, weight_number = seq_along(arm_weights), weight = arm_weights
+      ))
+      arm_texts <- c(arm_texts, sprintf(
+        "%s: LR %.2f, df %d, robust p %s, mean weight %.2f, SD on fresh draws %.2f%s%s",
+        arm_name, nested$lr, as.integer(nested$df), p_text(nested$p_robust),
+        nested$mean_weight, nested$lr_fresh_sd,
+        if_else(is_valid, "", ", a model not valid"),
+        if_else(is_computed, "", ", robust test not computed")
+      ))
+    }
+    critical_value <- NA_real_
+    p_robust <- NA_real_
+    p_classical <- NA_real_
+    if (all_computed) {
+      set.seed(20261128)
+      weighted_sum <- numeric(ROBUST_DRAWS)
+      for (weight in weights) {
+        weighted_sum <- weighted_sum + weight * rchisq(ROBUST_DRAWS, df = 1)
+      }
+      critical_value <- quantile(weighted_sum, 1 - alpha, names = FALSE)
+      if (lr_pooled >= 0) {
+        p_robust <- mean(weighted_sum >= lr_pooled)
+      }
+    }
+    if (lr_pooled >= 0) {
+      p_classical <- pchisq(lr_pooled, df = df_pooled, lower.tail = FALSE)
+    }
+    lr_noise_sd <- sqrt(noise_variance)
+    near_critical_value <- !is.na(critical_value) &&
+      abs(lr_pooled - critical_value) < 2 * lr_noise_sd
+    rejects <- all_valid && all_computed && !is.na(p_robust) && p_robust < alpha
+    verdict <- case_when(
+      !all_valid ~ "does not reject: a model is not valid in every arm",
+      !all_computed ~ "does not reject: the robust test cannot be computed in every arm",
+      rejects ~ "rejects the smaller model",
+      TRUE ~ "does not reject"
+    )
+    pooled <- bind_rows(pooled, tibble(
+      question = tests$question[i],
+      smaller = smaller_name,
+      larger = larger_name,
+      arms = paste(names(comparisons), collapse = ", "),
+      all_valid = all_valid,
+      lr = lr_pooled,
+      df = df_pooled,
+      p_classical = p_classical,
+      p_robust = p_robust,
+      critical_value = critical_value,
+      mean_weight = mean(weights),
+      lr_noise_sd = lr_noise_sd,
+      near_critical_value = near_critical_value,
+      rejects = rejects,
+      verdict = verdict,
+      by_arm = paste(arm_texts, collapse = "; ")
+    ))
+  }
+
+  # (d) Save and print. The fingerprints of the results each arm compared, so that
+  # a script of the next pass can stop if its models have changed since.
+  fingerprints <- tibble()
+  for (arm_name in names(comparisons)) {
+    fingerprints <- bind_rows(fingerprints, comparisons[[arm_name]]$validity %>%
+                                transmute(arm = arm_name, model, fingerprint))
+  }
+  pooled_tests <- list(tests = pooled, weights = weight_rows,
+                       fingerprints = fingerprints, folder = folder, alpha = alpha,
+                       robust_draws = ROBUST_DRAWS, date = Sys.Date())
+  dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  saveRDS(pooled_tests, file.path(output_dir, paste0("pooled_tests_", folder, ".rds")))
+  tests_sheet <- add_note(pooled, sprintf(paste0(
+    "The robust LR tests of the arms (%s) pooled: the sum of their LRs against the ",
+    "weighted sum of chi-squared(1) with the weights of every arm, simulated with %d ",
+    "draws. rejects: every model valid in every arm, the robust test computed in ",
+    "every arm, and the robust p below %g. lr_noise_sd: the SDs of the LR on fresh ",
+    "draws of the arms, added in squares; near_critical_value: the pooled LR within ",
+    "two of them of the critical value. The classical p takes chi-squared with df."
+  ), paste(names(comparisons), collapse = ", "), ROBUST_DRAWS, alpha))
+  write_xlsx(list(tests = tests_sheet, weights = weight_rows),
+             file.path(output_dir, paste0("pooled_tests_", folder, ".xlsx")))
+  cat("\nThe tests of", folder, "pooled over the arms", paste(names(comparisons),
+                                                              collapse = " and "), "\n")
+  if (nrow(pooled) == 0) {
+    cat("  No nested test that every arm has\n")
+  }
+  for (i in seq_len(nrow(pooled))) {
+    cat("\n", pooled$smaller[i], " against ", pooled$larger[i], " (",
+        pooled$question[i], "): ", pooled$verdict[i], "\n", sep = "")
+    cat(sprintf(paste0("  pooled LR %.2f, df %d, robust p %s, classical p %s, ",
+                       "critical value %.2f, mean weight %.2f, noise SD %.2f%s\n"),
+                pooled$lr[i], as.integer(pooled$df[i]), p_text(pooled$p_robust[i]),
+                p_text(pooled$p_classical[i]), pooled$critical_value[i],
+                pooled$mean_weight[i], pooled$lr_noise_sd[i],
+                if_else(pooled$near_critical_value[i],
+                        ": within two noise SDs of the critical value, read with care",
+                        "")))
+    cat("  ", pooled$by_arm[i], "\n", sep = "")
+  }
+  pooled_tests
 }

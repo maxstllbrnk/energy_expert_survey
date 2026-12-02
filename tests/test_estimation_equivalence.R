@@ -2,15 +2,20 @@
 # test_estimation_equivalence.R — the new functions against the old ones (git tag
 #                                 pre-restructure), pasted below: same numbers
 # Inputs : simulated decisions, drawn here; for sections 7 and 8 the synthetic
-#          cleaned data and the results of R/estimation/district_heating.R (run it
-#          first)
+#          cleaned data, on which section 8 fits (4pe) and (6pe) of the full run
+#          (since 2026-11-28 no estimation script fits them)
 # Outputs: in <SECURE_DIR>/output/test_estimation_equivalence/
 # Checks : vcov_cluster_robust() gives the same vcov as post_estimation();
 #          ame_krinsky_robb() and probabilities_krinsky_robb() the same AMEs and
 #          standard errors as compute_ames(), with the same draws;
 #          start_from_common() and start_from_nested() the same starting values;
 #          add_regressors(), add_alternative_prices() and long_terms() the same
-#          regressors as make_regressors() of both scripts; term_changes() of old
+#          regressors as make_regressors() of both scripts, with the hybrid's
+#          rows as the heat pump's (hybrid_as_heat_pump()), and make_regressors()
+#          of each grouped script the same regressors as its arm's script, the
+#          terms of the run of December 2026 included; a blank in a research term
+#          the arm's mean or share, by hand; the rule of 95% read from the
+#          cleaning, also on a stressed copy; term_changes() of old
 #          01_run_term_effects.R the same effects as the changes of the script
 ################################################################################
 
@@ -1191,18 +1196,46 @@ check("start_from_common(): against the model it starts from",
 check("start_from_common(): against fit_mixed_logit()",
       abs(log_likelihood_common - m_group$fit_info$log_likelihood_start), 1e-6)
 
-# 7. make_regressors() of both scripts against the old variables ----------------
+# 7. make_regressors() of all four scripts against the old variables ------------
 # On the synthetic cleaned data. From each script only its settings, its lists and
 # make_regressors(): the rest would estimate.
-script_objects <- function(script) {
-  wanted <- c("alternatives", "reference", "reference_values", "COP", "HYBRID_GAS_SHARE",
-              "prices", "expectations", "price_mean", "price_q25", "price_q75", "rise_share",
-              "heat_pump_share", "hdd_mean", "make_regressors", "at_neutral", "attribute_changes",
-              "price_changes", "expectation_changes", "expert_changes")
+#' The settings, lists and make_regressors() of a script, without what would
+#' estimate: its assignments to the names in `wanted`, in its order, and the
+#' top-level for loops that mention a name of loops_of, as the script builds some
+#' lists in a loop (the expected changes, since 2026-11-14)
+script_objects <- function(script, loops_of = character(0)) {
+  wanted <- c("alternatives", "reference", "reference_values",
+              "prices", "price_mean", "price_q25", "price_q75", "hdd_mean",
+              "heating_group_share", "covariates", "expectation_category",
+              "fill", "attribute_terms",
+              "make_regressors", "at_neutral", "attribute_changes",
+              "price_changes", "expectation_changes", "fall_changes",
+              "expert_changes",
+              "research_terms_of_candidate", "rule_candidates", "candidates_in",
+              "research_in", "research_out",
+              "experts_all", "vignettes_all", "experts", "vignettes",
+              "vignette_times", "time_limits", "too_fast_or_slow", "experts_trimmed")
   objects <- new.env(parent = globalenv())
   for (expression in as.list(parse(script, encoding = "UTF-8", keep.source = FALSE))) {
+    is_wanted_assignment <- is.call(expression) &&
+      identical(expression[[1]], as.name("<-")) && is.name(expression[[2]]) &&
+      as.character(expression[[2]]) %in% wanted
+    # all.names(): every name in an expression
+    is_wanted_loop <- is.call(expression) && identical(expression[[1]], as.name("for")) &&
+      any(loops_of %in% all.names(expression))
+    if (is_wanted_assignment || is_wanted_loop) {
+      eval(expression, objects)
+    }
+  }
+  objects
+}
+
+#' The assignments of a script to these names again, in its order, in objects:
+#' after a test has changed an object they read
+evaluate_again <- function(script, objects, names_again) {
+  for (expression in as.list(parse(script, encoding = "UTF-8", keep.source = FALSE))) {
     if (is.call(expression) && identical(expression[[1]], as.name("<-")) &&
-        is.name(expression[[2]]) && as.character(expression[[2]]) %in% wanted) {
+        is.name(expression[[2]]) && as.character(expression[[2]]) %in% names_again) {
       eval(expression, objects)
     }
   }
@@ -1248,6 +1281,29 @@ OLD_EXPECTATION_VARIABLES <- tribble(
   "Hybridheizung", "hybrid", "pexp_hybrid_c", "pexp_hybrid_na",
   "Fernwärme",     "dh",     "pexp_dh_c",     "pexp_dh_na"
 )
+# Until 2026-11-12 the scripts priced the hybrid heating as half gas, half heat pump,
+# as the old code does. Since then it has the heat pump's price, expected rise and
+# blank dummies, and no dummies of its own (Max, 2026-11-12): hybrid_as_heat_pump()
+# makes exactly these changes to the old code's rows, and only in the hybrid's.
+HYBRID_GAS_SHARE_OLD <- 0.5
+HYBRID_TERMS_OLD <- c("hybrid_price_na", "hybrid_rise_na")
+hybrid_as_heat_pump <- function(choice_long, key) {
+  is_hybrid <- choice_long$alternative == "Hybridheizung"
+  is_heat_pump <- choice_long$alternative == "Wärmepumpe"
+  stopifnot(identical(choice_long[[key]][is_hybrid], choice_long[[key]][is_heat_pump]))
+  for (term in c("log_price", "expects_rise", "hpelec_price_na", "hpelec_rise_na")) {
+    choice_long[[term]][is_hybrid] <- choice_long[[term]][is_heat_pump]
+  }
+  choice_long$hybrid_price_na <- NULL
+  choice_long$hybrid_rise_na <- NULL
+  choice_long
+}
+# Since 2026-11-17 the scripts price each technology by its own log price (Max), the
+# old code's term log_price: 0 at the mean and for "Keine Empfehlung". From
+# 2026-11-15 to 2026-11-17 the test derived the price relative to gas from it. The
+# old code's COP (COP_OLD) enters only its price in levels, which is not compared:
+# in logs it cancels.
+COP_OLD <- c(radiators = 3, floor_heating = 3)
 OLD_GROUPS <- c("HVAC installers" = "SHK-Handwerk", "Chimney sweeps" = "Schornsteinfeger",
                 "Energy advisers" = "Energieberater")
 OWN_HEATING_ANSWERS <- c("Wärmepumpe", "Pelletheizung", "Fernwärme", "Gasheizung", "Ölheizung",
@@ -1277,10 +1333,12 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
     experts_old[[paste0("price_", fuel, "_lc")]] <- if_else(is.na(price), 0, log(price) - log(reference_values$prices$mean[k]))
     rise <- experts_old[[paste0("pexp_", fuel, "_rise")]]
     experts_old[[paste0("pexp_", fuel, "_na")]] <- if_else(is.na(rise), 1, 0)
-    experts_old[[paste0("pexp_", fuel, "_c")]] <- if_else(is.na(rise), 0, rise - reference_values$expectations$share_rise[k])
+    # The expected rise is no longer centred (Max, 2026-11-14)
+    experts_old[[paste0("pexp_", fuel, "_c")]] <- if_else(is.na(rise), 0, rise)
   }
+  # The heat pump at home is no longer centred at its share (Max, 2026-11-16)
   experts_old <- experts_old %>%
-    mutate(heat_pump_at_home_old = heat_pump_at_home - reference_values$own_heating[["Wärmepumpe"]],
+    mutate(heat_pump_at_home_old = heat_pump_at_home,
            hdd_c_old = if_else(is.na(hdd), 0, (hdd - reference_values$hdd$mean) / 1000))
   decisions_old <- vignettes_clean %>%
     filter(resp_uid %in% experts_old$resp_uid, !is.na(vig_rec)) %>%
@@ -1291,12 +1349,13 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
 
   decisions_wide <- decisions_old %>%
     add_regressors(ATTRIBUTE_DUMMIES) %>%
-    add_alternative_prices(objects$COP, objects$HYBRID_GAS_SHARE)
+    add_alternative_prices(COP_OLD, HYBRID_GAS_SHARE_OLD)
   long_old <- decisions_wide %>%
     cross_join(tibble(alternative = factor(sort(outcomes_arm), levels = sort(outcomes_arm)))) %>%
     long_terms(price_variables, expectation_variables, reference_values$own_heating,
                OWN_HEATING_ANSWERS, outcomes_arm) %>%
-    arrange(chid, alternative)
+    arrange(chid, alternative) %>%
+    hybrid_as_heat_pump("chid")
   long_new <- objects$make_regressors(decisions_old) %>%
     arrange(chid, alternative)
 
@@ -1305,10 +1364,14 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
                               paste(long_new$chid, long_new$alternative))), 0.5)
   check(paste(arm_scripts$arm, "alternatives are alphabetical on this computer"),
         as.numeric(!identical(sort(outcomes_arm), objects$alternatives)), 0.5)
-  same_names <- c(ATTRIBUTE_DUMMIES$dummy, "price", paste0(price_variables$name, "_price_na"),
+  same_names <- c(ATTRIBUTE_DUMMIES$dummy, "log_price",
+                  paste0(price_variables$name, "_price_na"),
                   "expects_rise", paste0(expectation_variables$name, "_rise_na"))
+  same_names <- setdiff(same_names, HYBRID_TERMS_OLD)
   largest <- 0
   for (column in same_names) {
+    # A column missing on one side would give numeric(0), which max() passes
+    stopifnot(column %in% names(long_old), column %in% names(long_new))
     largest <- max(largest, abs(long_old[[column]] - long_new[[column]]))
     if (anyNA(long_new[[column]])) stop("Missing values in ", column)
   }
@@ -1318,29 +1381,432 @@ for (arm_scripts in list(list(arm = "fw", script = "district_heating"),
             abs(long_old$is_energieberater - long_new$is_adviser)), 1e-12)
   check(paste(arm_scripts$arm, "degree days and a heat pump at home"),
         max(abs(long_old$hdd_c_old - long_new$hdd_c),
-            abs(long_old$heat_pump_at_home_old - long_new$heat_pump_at_home_c)), 1e-12)
+            abs(long_old$heat_pump_at_home_old - long_new$own_heat_pump)), 1e-12)
+
+  # The grouped script of the arm, the main run since 2026-11-16, against this one
+  # (Max, 2026-11-17): "Gas- oder Ölheizung" has the gas heating's regressors, every
+  # other outcome its own. A term the grouped script lacks (oil) is not compared.
+  objects_grouped <- script_objects(file.path("R", "estimation",
+                                              paste0(arm_scripts$script, "_grouped.R")))
+  long_grouped <- objects_grouped$make_regressors(decisions_old) %>%
+    mutate(alternative = as.character(alternative))
+  long_as_grouped <- long_new %>%
+    mutate(alternative = as.character(alternative)) %>%
+    filter(alternative != "Ölheizung") %>%
+    mutate(alternative = if_else(alternative == "Gasheizung", "Gas- oder Ölheizung",
+                                 alternative))
+  # Since 2026-11-28 also every term of the run of December 2026, so that a change
+  # to one script that is not carried over to the other shows
+  columns_december <- c("own_renewable", "own_other_heating", "hp_course",
+                        "built_2000_x_demand_70", "expects_rise_large", "expects_fall",
+                        "years_since_training_c", "expert_age_c",
+                        "education_university", "is_owner", "log_employees_c",
+                        "area_50km", "area_100km", "private_main_customer",
+                        "heard_carbon_price", "tp_score_c", "risk_score_c",
+                        "barriers_renewable_c", "barriers_dh_c",
+                        "barriers_conventional_c", "criterion_technical",
+                        "criterion_future_proof", "bafa_log_heat_pumps_c",
+                        paste0(objects$attribute_terms, "_x_hvac"),
+                        paste0(objects$attribute_terms, "_x_sweep"))
+  stopifnot(all(columns_december %in% names(long_new)),
+            all(columns_december %in% names(long_grouped)))
+  grouped_names <- intersect(c(same_names, "is_hvac", "is_sweep", "is_adviser", "hdd_c",
+                               "own_heat_pump", columns_december),
+                             names(long_grouped))
+  compared <- inner_join(
+    long_grouped %>% select(chid, alternative, all_of(grouped_names)),
+    long_as_grouped %>% select(chid, alternative, all_of(grouped_names)),
+    by = c("chid", "alternative"), suffix = c("_grouped", "_script"),
+    relationship = "one-to-one"
+  )
+  # A row of one script without its partner counts as a gap of 1
+  largest <- as.numeric(nrow(compared) != nrow(long_grouped))
+  for (column in grouped_names) {
+    largest <- max(largest, abs(compared[[paste0(column, "_grouped")]] -
+                                  compared[[paste0(column, "_script")]]))
+  }
+  check(paste(arm_scripts$arm, "the grouped script: the same regressors"), largest, 1e-12)
+
+  # The research terms of the run of December 2026 (step 06, sections 13 to 15;
+  # Max, 2026-11-28). A blank is set to the arm's mean or share over the arm's
+  # sample, here by hand; the synthetic data hold blanks in each
+  # (tests/simulate_data.R), counted here so that a count stuck at 0 fails.
+  covariates <- reference_values$covariates
+  answered_age <- experts_old$age[!is.na(experts_old$age)]
+  answered_owner <- experts_old$is_owner[!is.na(experts_old$is_owner)]
+  answered_area <- experts_old$service_area[!is.na(experts_old$service_area)]
+  answered_education <- experts_old$education_group[!is.na(experts_old$education_group)]
+  check(paste(arm_scripts$arm, "fill values: the arm's mean and shares"),
+        max(abs(objects$fill$age - mean(answered_age)),
+            abs(objects$fill$is_owner - mean(answered_owner)),
+            abs(objects$fill$service_area[["Up to 50 km"]] -
+                  mean(answered_area == "Up to 50 km")),
+            abs(objects$fill$education_group[["University degree"]] -
+                  mean(answered_education == "University degree"))), 1e-12)
+  chid_blank_age <- decisions_old$chid[is.na(decisions_old$age)]
+  chid_blank_owner <- decisions_old$chid[is.na(decisions_old$is_owner)]
+  chid_blank_area <- decisions_old$chid[is.na(decisions_old$service_area)]
+  cat(arm_scripts$arm, ": decisions of experts with a blank in age",
+      length(chid_blank_age), ", owner", length(chid_blank_owner),
+      ", service area", length(chid_blank_area), "\n")
+  stopifnot(length(chid_blank_age) > 0, length(chid_blank_owner) > 0,
+            length(chid_blank_area) > 0)
+  check(paste(arm_scripts$arm, "a blank is the fill value"),
+        max(abs(long_new$expert_age_c[long_new$chid %in% chid_blank_age] -
+                  (mean(answered_age) - covariates$age$mean) / 10),
+            abs(long_new$is_owner[long_new$chid %in% chid_blank_owner] -
+                  mean(answered_owner)),
+            abs(long_new$area_50km[long_new$chid %in% chid_blank_area] -
+                  mean(answered_area == "Up to 50 km"))), 1e-12)
+  check(paste(arm_scripts$arm, "an answer is the answer"),
+        max(abs(long_new$expert_age_c[!long_new$chid %in% chid_blank_age] -
+                  (decisions_old$age[match(long_new$chid[!long_new$chid %in% chid_blank_age],
+                                           decisions_old$chid)] -
+                     covariates$age$mean) / 10)), 1e-12)
+
+  # The rule of 95% (selection note 2.1): the cleaning's verdict, by hand, on all
+  # completers of the arm; the synthetic data leave Q7 blank for one in eight in
+  # nofw, so that main_customers fails there and leaves both arms' main model
+  completers <- experts_clean %>%
+    filter(is_complete, arm == arm_scripts$arm)
+  share_by_hand <- mean(!is.na(completers$private_main_customer))
+  share_cleaning <- reference_values$availability %>%
+    filter(candidate == "main_customers", arm == arm_scripts$arm) %>%
+    pull(share_answered)
+  check(paste(arm_scripts$arm, "availability of Q7, by hand"),
+        abs(share_by_hand - share_cleaning), 1e-12)
+  stopifnot(identical(objects$research_out, "main_customers"),
+            !"main_customers" %in% objects$research_in)
+  # A stressed copy: owner fails and Q7 passes in the cleaning's table, and the
+  # script follows, as no script chooses
+  grouped_script <- file.path("R", "estimation", paste0(arm_scripts$script, "_grouped.R"))
+  stressed <- script_objects(grouped_script)
+  stressed$reference_values$availability <- stressed$reference_values$availability %>%
+    mutate(passes = case_when(candidate == "owner" ~ FALSE,
+                              candidate == "main_customers" ~ TRUE,
+                              TRUE ~ passes))
+  stressed <- evaluate_again(grouped_script, stressed,
+                             c("rule_candidates", "candidates_in", "research_in",
+                               "research_out"))
+  stopifnot(identical(stressed$research_out, "owner"),
+            "main_customers" %in% stressed$research_in)
+
+  # The counters of the run (2026-11-28), each non-zero on the synthetic data, so
+  # that one stuck at 0 fails: the blanks each research term fills in this arm;
+  # the experts the fast/slow check leaves out, by hand, and those it keeps
+  # without a time
+  blanks_of_arm <- reference_values$availability %>%
+    filter(rule, arm == arm_scripts$arm)
+  stopifnot(all(blanks_of_arm$blanks_in_sample > 0))
+  times_by_hand <- vignettes_clean %>%
+    filter(resp_uid %in% experts_old$resp_uid, !is.na(vig_rec)) %>%
+    group_by(resp_uid) %>%
+    summarise(seconds = sum(vig_time)) %>%
+    ungroup()
+  limits_by_hand <- quantile(times_by_hand$seconds, c(0.05, 0.95), na.rm = TRUE,
+                             names = FALSE)
+  left_out_by_hand <- times_by_hand$resp_uid[!is.na(times_by_hand$seconds) &
+                                               (times_by_hand$seconds < limits_by_hand[1] |
+                                                  times_by_hand$seconds > limits_by_hand[2])]
+  cat(arm_scripts$arm, ": the fast/slow check leaves out",
+      nrow(objects_grouped$too_fast_or_slow), "experts and keeps",
+      sum(is.na(objects_grouped$vignette_times$vignette_seconds)), "without a time\n")
+  stopifnot(setequal(objects_grouped$too_fast_or_slow$resp_uid, left_out_by_hand),
+            nrow(objects_grouped$too_fast_or_slow) > 0,
+            sum(is.na(objects_grouped$vignette_times$vignette_seconds)) > 0,
+            nrow(objects_grouped$experts_trimmed) ==
+              nrow(objects_grouped$experts) - length(left_out_by_hand))
 }
 
+# BAFA's funded systems at the postcode (step 06, section 14), by hand from the
+# synthetic files, read here with readxl rather than openxlsx2. Every row with a
+# postcode counts, whatever its years (Max, 2026-11-29). Each rule and each
+# counter has rows that set it off (tests/simulate_data.R, section 12), and the
+# sheets of the cleaning report are those found here.
+eurostat_plz <- read_delim(PLZ_NUTS3_FILE, delim = ";",
+                           col_types = cols(.default = col_character())) %>%
+  transmute(plz = str_remove_all(CODE, "'"), nuts3 = str_remove_all(NUTS3, "'"))
+state_lookup <- read_csv(PLZ_LOOKUP_FILE, col_types = cols(.default = col_character()))
+bafa_by_hand <- tibble(plz = character(0))
+bafa_rows_by_hand <- tibble()
+bafa_years_by_hand <- tibble()
+bafa_states_by_hand <- tibble()
+bafa_dates_by_hand <- tibble()
+n_applicant_elsewhere <- 0
+n_four_digit_text <- 0
+n_number_too_small <- 0
+for (technology in names(BAFA_FILES)) {
+  rows <- read_excel(file.path(BAFA_DIR, BAFA_FILES[[technology]]),
+                     sheet = BAFA_SHEETS[[technology]])
+  # A number has lost the leading 0, and so has text of four digits; a postcode
+  # runs from 01001 to 99998
+  if (is.numeric(rows$STANDORT_PLZ)) {
+    site <- if_else(rows$STANDORT_PLZ >= 1001 & rows$STANDORT_PLZ <= 99998,
+                    sprintf("%05d", as.integer(rows$STANDORT_PLZ)), NA_character_)
+    applicant <- sprintf("%05d", as.integer(rows$ANTRAGSTELLER_PLZ))
+    n_number_too_small <- n_number_too_small + sum(rows$STANDORT_PLZ < 1001, na.rm = TRUE)
+  } else {
+    site <- case_when(str_detect(rows$STANDORT_PLZ, "^[0-9]{5}$") ~ rows$STANDORT_PLZ,
+                      str_detect(rows$STANDORT_PLZ, "^[0-9]{4}$") ~
+                        paste0("0", rows$STANDORT_PLZ),
+                      TRUE ~ NA_character_)
+    applicant <- rows$ANTRAGSTELLER_PLZ
+    n_four_digit_text <- n_four_digit_text +
+      sum(str_detect(rows$STANDORT_PLZ, "^[0-9]{4}$"), na.rm = TRUE)
+  }
+  # readxl reads a date as a date and time; its first four characters are the year
+  year <- as.integer(substr(as.character(rows$INBETRIEBNAHMEDATUM), 1, 4))
+  if (is.character(rows$ANTRAGSDATUM)) {
+    # Text: the year of 2022-01-05 or of 05.01.2022; anything else is no date, and
+    # its form (a digit as 9, a letter as a) is what the report shows
+    applied_text <- rows$ANTRAGSDATUM
+    year_applied <- as.integer(case_when(
+      str_detect(applied_text, "^[0-9]{4}-[0-9]{2}-[0-9]{2}") ~ substr(applied_text, 1, 4),
+      str_detect(applied_text, "^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}") ~
+        str_extract(applied_text, "[0-9]{4}"),
+      TRUE ~ NA_character_
+    ))
+    is_unread <- !is.na(applied_text) & is.na(year_applied)
+    forms <- gsub("[[:alpha:]]", "a", gsub("[0-9]", "9", applied_text[is_unread]))
+    for (each_form in sort(unique(forms))) {
+      bafa_dates_by_hand <- bind_rows(bafa_dates_by_hand, tibble(
+        technology = technology, column = "ANTRAGSDATUM", form = each_form,
+        rows = sum(forms == each_form)
+      ))
+    }
+  } else {
+    year_applied <- as.integer(substr(as.character(rows$ANTRAGSDATUM), 1, 4))
+  }
+  is_counted <- !is.na(site)
+  n_applicant_elsewhere <- n_applicant_elsewhere + sum(is_counted & site != applicant)
+  n_several <- NA_integer_
+  if (technology != "solar_thermal") {
+    n_several <- sum(is_counted & rows$ANZAHL_ANLAGEN_VN > 1)
+  }
+  # The postcode in the two lists, and its state where it lies in one state only
+  lookup_row <- match(site, state_lookup$plz)
+  in_eurostat <- site %in% eurostat_plz$plz
+  in_lookup <- !is.na(lookup_row)
+  other_state <- is_counted &
+    coalesce(as.numeric(state_lookup$n_states[lookup_row]) == 1, FALSE) &
+    coalesce(rows$BUNDESLAND_NAME != state_lookup$bundesland[lookup_row], FALSE)
+  bafa_rows_by_hand <- bind_rows(bafa_rows_by_hand, tibble(
+    technology = technology, rows = nrow(rows), without_postcode = sum(is.na(site)),
+    counted = sum(is_counted), counted_with_several_systems = n_several,
+    postcodes = n_distinct(site[is_counted]),
+    at_geographic_postcode = sum(is_counted & in_eurostat),
+    at_po_box_or_large_customer = sum(is_counted & in_lookup & !in_eurostat),
+    at_postcode_in_no_list = sum(is_counted & !in_lookup & !in_eurostat),
+    state_differs = sum(other_state),
+    geographic_postcodes_without_row = sum(!(eurostat_plz$plz %in% site))
+  ))
+  # Every row by the year of each date, a blank year for the rows without it
+  for (each_year in sort(unique(c(year_applied, year)), na.last = TRUE)) {
+    if (is.na(each_year)) {
+      n_applied <- sum(is.na(year_applied))
+      n_in_operation <- sum(is.na(year))
+    } else {
+      n_applied <- sum(year_applied %in% each_year)
+      n_in_operation <- sum(year %in% each_year)
+    }
+    bafa_years_by_hand <- bind_rows(bafa_years_by_hand, tibble(
+      technology = technology, year = each_year, applied = n_applied,
+      in_operation = n_in_operation
+    ))
+  }
+  bafa_states_by_hand <- bind_rows(bafa_states_by_hand, tibble(
+    technology = technology, bafa_state = rows$BUNDESLAND_NAME[other_state],
+    postcode_state = state_lookup$bundesland[lookup_row][other_state]
+  ))
+  counts <- tibble(plz = site[is_counted]) %>%
+    count(plz, name = paste0("bafa_", technology))
+  # full_join(): every postcode of either table
+  bafa_by_hand <- full_join(bafa_by_hand, counts, by = "plz")
+}
+bafa_states_by_hand <- bafa_states_by_hand %>%
+  count(technology, bafa_state, postcode_state, name = "rows")
+cat("Rows with four digits as text:", n_four_digit_text,
+    "; with a number below 01001:", n_number_too_small, "\n")
+cat("BAFA's rows by hand:\n")
+print(bafa_rows_by_hand, width = Inf)
+report <- readRDS(file.path(REPORT_DIR, "cleaning_report.rds"))
+# The pairs of states in one order on both sides
+report_states <- report$bafa_states %>%
+  arrange(technology, bafa_state, postcode_state)
+bafa_states_by_hand <- bafa_states_by_hand %>%
+  arrange(technology, bafa_state, postcode_state)
+years_with_date <- report$bafa_years %>%
+  filter(!is.na(year))
+years_without_date <- report$bafa_years %>%
+  filter(is.na(year))
+stopifnot(isTRUE(all.equal(as.data.frame(report$bafa_rows),
+                           as.data.frame(bafa_rows_by_hand))),
+          isTRUE(all.equal(as.data.frame(report$bafa_years),
+                           as.data.frame(bafa_years_by_hand))),
+          isTRUE(all.equal(as.data.frame(report_states),
+                           as.data.frame(bafa_states_by_hand))),
+          isTRUE(all.equal(as.data.frame(report$bafa_dates),
+                           as.data.frame(bafa_dates_by_hand))),
+          nrow(bafa_dates_by_hand) > 0,
+          all(bafa_rows_by_hand$without_postcode > 0),
+          all(bafa_rows_by_hand$at_po_box_or_large_customer > 0),
+          all(bafa_rows_by_hand$at_postcode_in_no_list > 0),
+          all(bafa_rows_by_hand$state_differs > 0),
+          all(bafa_rows_by_hand$geographic_postcodes_without_row > 0),
+          all(bafa_rows_by_hand$counted_with_several_systems[1:2] > 0),
+          is.na(bafa_rows_by_hand$counted_with_several_systems[3]),
+          all(years_with_date$in_operation[years_with_date$year == 2024] > 0),
+          all(years_with_date$in_operation[years_with_date$year == 2020] > 0),
+          nrow(years_without_date) == length(BAFA_FILES),
+          all(years_without_date$applied > 0), all(years_without_date$in_operation > 0),
+          n_applicant_elsewhere > 0, n_four_digit_text > 0, n_number_too_small > 0)
+# Each expert: the count at a geographic postcode, 0 there without a row, NA at
+# any other postcode, also where BAFA's file has rows at it
+is_geographic <- coalesce(experts_clean$plz_in_nuts_list, FALSE)
+for (technology in names(BAFA_FILES)) {
+  column <- paste0("bafa_", technology)
+  expected <- coalesce(bafa_by_hand[[column]], 0L)[match(experts_clean$plz,
+                                                         bafa_by_hand$plz)]
+  expected <- if_else(is_geographic, coalesce(expected, 0L), NA_integer_)
+  stopifnot(identical(expected, experts_clean[[column]]))
+}
+n_zero <- sum(experts_clean$bafa_heat_pumps %in% 0)
+n_not_geographic <- sum(!is.na(experts_clean$plz) & is.na(experts_clean$bafa_heat_pumps))
+n_leading_zero <- sum(str_detect(experts_clean$plz, "^0") &
+                        experts_clean$bafa_heat_pumps > 0, na.rm = TRUE)
+# At a geographic postcode with 0 of all three, by hand from the counts
+n_zero_all_three <- sum(is_geographic & experts_clean$bafa_heat_pumps %in% 0 &
+                          experts_clean$bafa_biomass %in% 0 &
+                          experts_clean$bafa_solar_thermal %in% 0)
+n_zero_all_three_report <- report$bafa_persons$persons[
+  report$bafa_persons$item == "At a geographic postcode without any row (0 of all three)"
+]
+n_po_box_with_rows <- sum(!is_geographic & experts_clean$plz %in% bafa_by_hand$plz)
+n_po_box_with_rows_report <- report$bafa_persons$persons[
+  report$bafa_persons$item == "At a postcode that is not geographic, with rows (NA)"
+]
+cat("Experts with 0 heat pumps at their postcode:", n_zero,
+    "; with a postcode that is not geographic, NA:", n_not_geographic,
+    "; of those at a postcode where BAFA has rows:", n_po_box_with_rows,
+    "; at a postcode 0xxxx with heat pumps:", n_leading_zero,
+    "; at a geographic postcode with 0 of all three:", n_zero_all_three, "\n")
+stopifnot(n_zero > 0, n_not_geographic > 0, n_leading_zero > 0,
+          n_po_box_with_rows > 0,
+          identical(n_po_box_with_rows, n_po_box_with_rows_report),
+          n_zero_all_three > 0, identical(n_zero_all_three, n_zero_all_three_report),
+          all(is.na(experts_clean$bafa_heat_pumps[!is_geographic])),
+          isTRUE(all.equal(experts_clean$bafa_log_heat_pumps,
+                           log(1 + experts_clean$bafa_heat_pumps))))
+# The heat pumps per building of the expert's district, by hand: the heat pumps
+# of the postcodes of each NUTS3 region, over the census's residential buildings
+# of the Kreise
+# in it, the Kreise taken by their five-digit key rather than by their level. The
+# synthetic census lacks Hanau, as the real one does (tests/simulate_data.R,
+# section 13).
+kreis_to_nuts <- st_read(KREIS_SHP, quiet = TRUE) %>%
+  st_drop_geometry() %>%
+  select(ARS, NUTS)
+census_by_hand <- read_excel(CENSUS_FILE, sheet = "CSV-Gebäude") %>%
+  filter(nchar(`_RS`) == 5)
+census_by_hand$nuts3 <- kreis_to_nuts$NUTS[match(census_by_hand$`_RS`, kreis_to_nuts$ARS)]
+# The residential buildings (Max, 2026-11-29)
+census_by_hand$buildings <- as.numeric(census_by_hand$GEBAEUDEART_SYS_11)
+heat_pumps_by_hand <- bafa_by_hand
+heat_pumps_by_hand$nuts3 <- eurostat_plz$nuts3[match(heat_pumps_by_hand$plz, eurostat_plz$plz)]
+expected_rate <- rep(NA_real_, nrow(experts_clean))
+for (k in which(!is.na(experts_clean$nuts3))) {
+  region <- experts_clean$nuts3[k]
+  heat_pumps <- sum(heat_pumps_by_hand$bafa_heat_pumps[heat_pumps_by_hand$nuts3 %in% region],
+                    na.rm = TRUE)
+  expected_rate[k] <- heat_pumps / sum(census_by_hand$buildings[census_by_hand$nuts3 %in% region])
+}
+cat("Experts with a district's rate:", sum(!is.na(expected_rate)),
+    "; Kreise of the synthetic census:", nrow(census_by_hand), "\n")
+stopifnot(isTRUE(all.equal(expected_rate,
+                           experts_clean$bafa_district_heat_pumps_per_building)),
+          !("06415" %in% census_by_hand$`_RS`), nrow(census_by_hand) == 400,
+          sum(!is.na(expected_rate)) > 0,
+          any(is.na(experts_clean$nuts3) & !is.na(experts_clean$plz)))
+
 # 8. term_changes() of old 01_run_term_effects.R against the script's changes ----
-# The results of (4pe) and (6pe) of R/estimation/district_heating.R, read as the old
-# code would have them: same parameters under the old names. The old code then computes
-# the probabilities of its neutral state and of its changes, at the estimates and at the
-# Krinsky-Robb draws of the model.
-objects <- script_objects(file.path("R", "estimation", "district_heating.R"))
+# (4pe) and (6pe) of R/estimation/district_heating.R as the full run had them
+# (commit bd9f790), read as the old code would have them: same parameters under the
+# old names. The old code then computes the probabilities of its neutral state and of
+# its changes, at the estimates and at the Krinsky-Robb draws of the model. Since the
+# run of December 2026 the script no longer fits them (2026-11-28), so they are fitted
+# here, on its sample and with its make_regressors(), and get the effects at its
+# reference expert with the changes of their terms.
+objects <- script_objects(file.path("R", "estimation", "district_heating.R"),
+                          loops_of = "expectation_changes")
+stopifnot(length(objects$expectation_changes) == 15)
 reference_values <- objects$reference_values
 outcomes_script <- c(objects$reference, setdiff(objects$alternatives, objects$reference))
+experts_fw <- experts_clean %>%
+  filter(is_complete, arm == "fw", !is.na(expert_group))
+for (fuel in c("gas", "hpelec", "dh", "oil", "pellet")) {
+  experts_fw[[paste0("pexp_", fuel)]] <- as.character(experts_fw[[paste0("pexp_", fuel)]])
+}
+decisions_fw <- vignettes_clean %>%
+  filter(resp_uid %in% experts_fw$resp_uid, !is.na(vig_rec)) %>%
+  select(resp_uid, vig_num, vig_rec, starts_with("att_")) %>%
+  left_join(experts_fw, by = "resp_uid", relationship = "many-to-one") %>%
+  arrange(resp_uid, vig_num) %>%
+  mutate(chid = row_number())
+choice_data_fw <- objects$make_regressors(decisions_fw) %>%
+  mutate(chosen = as.character(vig_rec) == as.character(alternative)) %>%
+  arrange(chid, alternative) %>%
+  dfidx(idx = list(c("chid", "resp_uid"), "alternative"), choice = "chosen",
+        shape = "long")
+formula_m4pe_full_run <- chosen ~ log_price +
+  gas_price_na + oil_price_na + pellet_price_na + hpelec_price_na + dh_price_na +
+  expects_rise + gas_rise_na + oil_rise_na + pellet_rise_na + hpelec_rise_na +
+  dh_rise_na |
+  1 + is_hvac + is_sweep +
+  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
+  demand_70 + demand_200 + floor_heating +
+  hdd_c + own_heat_pump
+formula_m6pe_full_run <- chosen ~ log_price +
+  gas_price_na + oil_price_na + pellet_price_na + hpelec_price_na + dh_price_na +
+  expects_rise + gas_rise_na + oil_rise_na + pellet_rise_na + hpelec_rise_na +
+  dh_rise_na |
+  0 + is_hvac + is_sweep + is_adviser +
+  age_60 + income_low + heating_oil + replacement_urgent + built_2000 +
+  demand_70 + demand_200 + floor_heating +
+  hdd_c + own_heat_pump
+m4pe_full_run <- fit_mixed_logit("m4pe", formula_m4pe_full_run, choice_data_fw,
+                                 objects$reference, est_dir, n_draws = N_DRAWS_TEST)
+m6pe_full_run <- fit_mixed_logit("m6pe", formula_m6pe_full_run, choice_data_fw,
+                                 objects$reference, est_dir,
+                                 group_constants = c("is_hvac", "is_sweep", "is_adviser"),
+                                 start_from = m4pe_full_run, n_draws = N_DRAWS_TEST)
+changes_m4pe_full_run <- c(objects$attribute_changes, objects$price_changes,
+                           objects$expectation_changes, objects$expert_changes)
+for (model in list(m4pe_full_run, m6pe_full_run)) {
+  results_full_run <- post_estimation(model, est_dir, label = model$name,
+                                      n_draws_kr = N_KR_TEST,
+                                      n_workers = N_WORKERS_TEST)
+  compute_ames(results_full_run, objects$make_regressors, name = "neutral",
+               at = objects$at_neutral, changes = changes_m4pe_full_run,
+               profiles = EXPERT_GROUPS, n_draws = N_PREDICTION_TEST,
+               keep_draws = FALSE, n_workers = N_WORKERS_TEST)
+}
 old_names <- function(names_new) {
   names_new <- gsub("is_hvac", "is_shk", names_new, fixed = TRUE)
   names_new <- gsub("is_sweep", "is_schornsteinfeger", names_new, fixed = TRUE)
   names_new <- gsub("is_adviser", "is_energieberater", names_new, fixed = TRUE)
-  gsub("heat_pump_at_home_c", "heat_pump_at_home", names_new, fixed = TRUE)
+  gsub("own_heat_pump", "heat_pump_at_home", names_new, fixed = TRUE)
 }
 price_reference <- reference_values$prices
 price_quartiles <- reference_values$prices %>%
   select(fuel, q25, q75)
+# The expected rise is no longer centred (Max, 2026-11-14), nor the heat pump at
+# home (Max, 2026-11-16): their shares are 0 for the old code
+own_heating_share_old <- reference_values$own_heating
+own_heating_share_old[["Wärmepumpe"]] <- 0
 expert_reference <- list(
-  pexp = reference_values$expectations,
-  own_heating_share = reference_values$own_heating,
+  pexp = reference_values$expectations %>%
+    mutate(share_rise = 0),
+  own_heating_share = own_heating_share_old,
   hdd_year = reference_values$hdd$year,
   hdd_unit = 1000,
   hdd_mean = reference_values$hdd$mean
@@ -1350,19 +1816,23 @@ data_reference <- list(
   price_quartiles = price_quartiles,
   expert_reference = expert_reference,
   hdd_quartiles = c(q25 = reference_values$hdd$q25, q75 = reference_values$hdd$q75),
-  price_settings = list(cop = objects$COP, hybrid_gas_share = objects$HYBRID_GAS_SHARE),
+  price_settings = list(cop = COP_OLD, hybrid_gas_share = HYBRID_GAS_SHARE_OLD),
   price_variables = OLD_PRICE_VARIABLES,
   expectation_variables = OLD_EXPECTATION_VARIABLES,
   own_heating_answers = OWN_HEATING_ANSWERS
 )
-OLD_PRICES <- c("price", paste0(OLD_PRICE_VARIABLES$name, "_price_na"))
-OLD_TERMS <- c("expects_rise", paste0(OLD_EXPECTATION_VARIABLES$name, "_rise_na"))
+# The old code makes its price changes for the term log_price, the term of the
+# scripts too
+OLD_PRICE_DUMMIES <- setdiff(paste0(OLD_PRICE_VARIABLES$name, "_price_na"),
+                             HYBRID_TERMS_OLD)
+OLD_TERMS <- setdiff(c("expects_rise", paste0(OLD_EXPECTATION_VARIABLES$name, "_rise_na")),
+                     HYBRID_TERMS_OLD)
+# The effects the old code does not have, by exact name (Max, 2026-11-14): year and
+# demand together, and a rise of more than 10%
+NEW_EFFECTS <- c("built_2000_demand_70",
+                 paste0("expects_large_rise_", c("gas", "hpelec", "dh", "oil", "pellet")))
 for (model_name in c("m4pe", "m6pe")) {
-  results_file <- file.path(OUTPUT_DIR, "district_heating", model_name, "results.rds")
-  if (!file.exists(results_file)) {
-    stop("Run R/estimation/district_heating.R first: no ", results_file)
-  }
-  results <- readRDS(results_file)
+  results <- readRDS(file.path(est_dir, model_name, "results.rds"))
   new_ames <- results$ames$neutral
   outcomes <- results$outcomes
   stopifnot(identical(outcomes, outcomes_script))
@@ -1382,7 +1852,8 @@ for (model_name in c("m4pe", "m6pe")) {
     constants <- c("is_shk", "is_schornsteinfeger", "is_energieberater")
     shifts <- character(0)
   }
-  specification <- list(constants = constants, prices = c(OLD_PRICES, OLD_TERMS),
+  specification <- list(constants = constants,
+                        prices = c("log_price", OLD_PRICE_DUMMIES, OLD_TERMS),
                         regressors = c(shifts, ATTRIBUTE_DUMMIES$dummy, "hdd_c", "heat_pump_at_home"))
   changes_old <- term_changes(specification, ATTRIBUTE_DUMMIES, outcomes, data_reference,
                               c("Wärmepumpe" = "Gasheizung"))
@@ -1412,10 +1883,11 @@ for (model_name in c("m4pe", "m6pe")) {
   states_long <- states %>%
     mutate(berufsgruppe = groups_old[1], own_heating = "Keine Angabe") %>%
     add_regressors(ATTRIBUTE_DUMMIES) %>%
-    add_alternative_prices(objects$COP, objects$HYBRID_GAS_SHARE) %>%
+    add_alternative_prices(COP_OLD, HYBRID_GAS_SHARE_OLD) %>%
     cross_join(tibble(alternative = outcomes)) %>%
     long_terms(OLD_PRICE_VARIABLES, OLD_EXPECTATION_VARIABLES, reference_values$own_heating,
-               OWN_HEATING_ANSWERS, outcomes)
+               OWN_HEATING_ANSWERS, outcomes) %>%
+    hybrid_as_heat_pump("vignette")
   generic_values <- list()
   for (term in specification$prices) {
     values <- matrix(NA_real_, nrow(states), length(outcomes), dimnames = list(states$vignette, outcomes))
@@ -1445,6 +1917,9 @@ for (model_name in c("m4pe", "m6pe")) {
     for (k in seq_len(nrow(new_table))) {
       effect <- new_table$effect[k]
       outcome_name <- new_table$outcome[k]
+      if (effect %in% NEW_EFFECTS) {
+        next
+      }
       if (effect %in% ATTRIBUTE_DUMMIES$dummy) {
         row_from <- "base"
         row_to <- paste0("base|", effect)
@@ -1469,40 +1944,17 @@ for (model_name in c("m4pe", "m6pe")) {
   check(paste(model_name, "every old change is among the new effects"),
         length(setdiff(c(old_ids, ATTRIBUTE_DUMMIES$dummy), new_ames$table$effect)), 0.5)
   check(paste(model_name, "every new effect is an old change"),
-        length(setdiff(new_ames$table$effect, c(old_ids, ATTRIBUTE_DUMMIES$dummy))), 0.5)
+        length(setdiff(new_ames$table$effect,
+                       c(old_ids, ATTRIBUTE_DUMMIES$dummy, NEW_EFFECTS))), 0.5)
   cat(model_name, ":", n_compared, "effects compared\n")
   check(paste(model_name, "probabilities at the neutral state"), largest_baseline, TOLERANCE)
   check(paste(model_name, "effects"), largest_effect, TOLERANCE)
   check(paste(model_name, "standard errors"), largest_se, TOLERANCE)
 
-  # The script's other reference state, at the average expert, is the reference state
-  # of the old 01_run_specifications.R: the AMEs of its section 4.4
-  if (model_name == "m4pe") {
-    vignettes_at_mean <- as_tibble(REFERENCE_LEVELS) %>%
-      mutate(vignette = "reference")
-    for (k in seq_len(nrow(ATTRIBUTE_DUMMIES))) {
-      variation <- as_tibble(REFERENCE_LEVELS)
-      variation[[ATTRIBUTE_DUMMIES$attribute[k]]] <- ATTRIBUTE_DUMMIES$level[k]
-      vignettes_at_mean <- bind_rows(vignettes_at_mean, variation %>%
-                                       mutate(vignette = ATTRIBUTE_DUMMIES$dummy[k]))
-    }
-    vignettes_at_mean <- vignettes_at_mean %>%
-      mutate(hdd_c = 0, heat_pump_at_home = 0)
-    X_average <- design_by_profile(vignettes_at_mean, groups_old, c(constants, specification$regressors),
-                                   ATTRIBUTE_DUMMIES)
-    old_average <- ame_krinsky_robb(theta_old, draws_old, X_average, standard_draws, random_old,
-                                    outcomes, fixed_old)
-    joined_average <- old_average$table %>%
-      mutate(profile = labels_new[profile], effect = vignette) %>%
-      inner_join(results$ames$average$table, by = c("profile", "effect", "outcome"),
-                 suffix = c("_old", "_new"), relationship = "one-to-one")
-    stopifnot(nrow(joined_average) == nrow(old_average$table),
-              nrow(joined_average) == nrow(results$ames$average$table))
-    check("m4pe at the average expert: AMEs against ame_krinsky_robb()",
-          max(abs(joined_average$ame_old - joined_average$ame_new)), TOLERANCE)
-    check("m4pe at the average expert: standard errors",
-          max(abs(joined_average$se_old - joined_average$se_new)), TOLERANCE)
-  }
+  # The old reference state at the average expert (section 4.4 of the old
+  # 01_run_specifications.R) is no longer compared: the scripts dropped it, and with
+  # Q17 and the heating at home as answers, an expected rise or a heat pump at its
+  # share cannot be set (Max, 2026-11-14)
 }
 
 cat("\nEquivalence with the old functions: all checks passed\n")

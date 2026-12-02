@@ -3,7 +3,8 @@
 # Inputs : experts (docs/data_contract.md)
 # Outputs: tables/tab_preferences_<group>.tex;
 #          figures/fig_preference_distribution_<group>.pdf
-# Checks : the minimum cell (summary_table(), plot_binned_histogram())
+# Checks : unknown answers (summary_exhibits()). No minimum cell: every bin is
+#          drawn (Max, 2026-11-24)
 ################################################################################
 
 # The width of the bins of the scores. The scores are the midpoints of 32 cells,
@@ -87,8 +88,7 @@ section_preferences <- function(experts, dirs) {
       note = paste(
         "Staircases of the Global Preference Survey: 0 the least, 1 the most",
         "patient or willing to take risks (see the table of the preferences). Bins",
-        "of 1/16. A bin of fewer than", MIN_N, "answers is not drawn; the mean and",
-        "the median are over all answers."
+        "of 1/16. The mean and the median are over all answers."
       )
     ))
   }

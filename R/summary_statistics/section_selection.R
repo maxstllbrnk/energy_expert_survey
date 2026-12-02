@@ -5,7 +5,8 @@
 # Outputs: in dirs$tables: tab_selection_<group>, tab_selection_prices_<group>,
 #          tab_selection_state_<group>, tab_selection_later_<group>,
 #          tab_selection_barriers_<group>, tab_selection_vignettes_<group>
-# Checks : unknown answers stop; the minimum cell in both columns of a row
+# Checks : unknown answers stop; a row needs an answer in both columns. No minimum
+#          cell: every row is shown, however few answered (Max, 2026-11-24)
 ################################################################################
 # Only experts who reached a question count: its position in QUESTIONNAIRE at most
 # last_question_position. The later a question, the fewer break-offs reached it,
@@ -173,8 +174,8 @@ selection_rows <- function() {
 #' @param rows    rows of selection_rows()
 #' @param file    path of the .tex file
 #' @param note    the first part of the note, plain text
-#' @return TRUE if the table was written; FALSE if no row has enough answers in
-#'   both groups
+#' @return TRUE if the table was written; FALSE if no row has an answer in both
+#'   groups
 write_selection_table <- function(experts, rows, file, note) {
   cells <- tibble()
   for (k in seq_len(nrow(rows))) {
@@ -197,7 +198,8 @@ write_selection_table <- function(experts, rows, file, note) {
     is_share <- !(rows$kind[k] %in% c("num", "year"))
     digits <- rows$digits[k]
     row_cells <- tibble(label = latex_text(rows$label[k]), is_shown = FALSE)
-    if (length(completers) >= MIN_N && length(breakoffs) >= MIN_N) {
+    # A comparison needs an answer on each side
+    if (length(completers) > 0 && length(breakoffs) > 0) {
       row_cells$is_shown <- TRUE
       column_values <- list(c = completers, b = breakoffs)
       for (column in names(column_values)) {
@@ -230,8 +232,13 @@ write_selection_table <- function(experts, rows, file, note) {
       }
       # The normalised difference (Imbens and Rubin): the difference of the means
       # over the root of the mean of the two variances, so that it does not grow
-      # with N as a test statistic does
-      pooled_sd <- sqrt((var(completers) + var(breakoffs)) / 2)
+      # with N as a test statistic does. A variance, and so the difference and the
+      # t test, needs two answers on each side.
+      has_two <- length(completers) > 1 && length(breakoffs) > 1
+      pooled_sd <- NA_real_
+      if (has_two) {
+        pooled_sd <- sqrt((var(completers) + var(breakoffs)) / 2)
+      }
       normalised_difference <- if_else(
         pooled_sd > 0, (mean(completers) - mean(breakoffs)) / pooled_sd, NA_real_
       )
@@ -245,7 +252,7 @@ write_selection_table <- function(experts, rows, file, note) {
         p_value <- suppressWarnings(
           chisq.test(answer_counts, correct = FALSE)$p.value
         )
-      } else if (pooled_sd > 0) {
+      } else if (has_two && pooled_sd > 0) {
         # Welch: t.test() does not assume equal variances by default
         p_value <- t.test(completers, breakoffs)$p.value
       } else {
@@ -258,7 +265,8 @@ write_selection_table <- function(experts, rows, file, note) {
     cells <- bind_rows(cells, row_cells)
   }
 
-  # A panel in which no row can be shown: too few break-offs reached it
+  # A panel in which no row can be shown: no break-off answered any of its
+  # questions
   panels_shown <- unique(rows$panel[cells$is_shown])
   if (length(panels_shown) == 0) {
     return(FALSE)
@@ -275,8 +283,8 @@ write_selection_table <- function(experts, rows, file, note) {
     table_cells <- cells[is_kept, ] %>%
       select(label, n_c, mean_c, n_b, mean_b, difference, p)
   }
-  # A row below the minimum cell shows -- in every column. coalesce(): the first
-  # value that is not NA
+  # A row without an answer on one side shows -- in every column. coalesce(): the
+  # first value that is not NA
   for (column in names(table_cells)[-1]) {
     table_cells[[column]] <- coalesce(table_cells[[column]], "--")
   }
@@ -295,8 +303,9 @@ write_selection_table <- function(experts, rows, file, note) {
     "break-offs, over the root of the mean of the two variances. p: Welch t test ",
     "for numbers, Pearson chi-squared test without continuity correction for shares ",
     "(one answer against the others). The p-values are not adjusted for multiple ",
-    "testing, and they are descriptive. -- means fewer than ", MIN_N, " answers in ",
-    "either group; in the last two columns alone, that neither group varies."
+    "testing, and they are descriptive. -- means no answers in one of the groups; ",
+    "in the SD alone, a single answer; in the last two columns alone, a single ",
+    "answer in one of the groups or that neither group varies."
   )
   table_custom(
     table_cells, file, latex_text(full_note),
@@ -307,8 +316,8 @@ write_selection_table <- function(experts, rows, file, note) {
   TRUE
 }
 
-#' Block C of the summary statistics. Writes nothing without at least MIN_N
-#' completers and MIN_N break-offs.
+#' Block C of the summary statistics. Writes nothing for a version without a
+#' completer or without a break-off.
 #'
 #' @param experts   one row per expert, as in experts.rds
 #' @param vignettes one row per expert x vignette, as in vignettes.rds
@@ -359,13 +368,14 @@ section_selection <- function(experts, vignettes, dirs) {
     "selection",          "Completers and break-offs: the firm and the invitation",   "main",         "The prices, the federal state and the later blocks are in tables of their own. In the soft launch Q6 had no nationwide answer.",
     "selection_prices",   "Completers and break-offs: energy and carbon prices",      "main",         "Prices after the unit rules of the cleaning; Q18b only if the carbon price is known.",
     "selection_state",    "Completers and break-offs: the federal state",             "appendix",     "Shares per state among those with a usable postcode.",
-    "selection_later",    "Completers and break-offs: the later blocks",              "appendix",     "The blocks that enough break-offs reached; a question asked of some firms only among those. In the soft launch Q7 was a different ranking task.",
-    "selection_barriers", "Completers and break-offs: the barriers",                  "appendix",     "Q19: the share ticking each option, as far as enough break-offs reached it."
+    "selection_later",    "Completers and break-offs: the later blocks",              "appendix",     "The blocks that break-offs reached; a question asked of some firms only among those. In the soft launch Q7 was a different ranking task.",
+    "selection_barriers", "Completers and break-offs: the barriers",                  "appendix",     "Q19: the share ticking each option, as far as break-offs reached it."
   )
   for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
     group_experts <- subset_group(experts, group)
-    if (sum(group_experts$is_complete) < MIN_N ||
-        sum(!group_experts$is_complete) < MIN_N) {
+    # A comparison needs a completer and a break-off
+    if (sum(group_experts$is_complete) == 0 ||
+        sum(!group_experts$is_complete) == 0) {
       next
     }
     group_note <- if_else(group == ALL_EXPERTS, "", paste0(" ", GROUP_KNOWN_NOTE))
@@ -417,9 +427,10 @@ section_selection <- function(experts, vignettes, dirs) {
                is_complete == vignette_columns$is_completer[k])
       recommendations <- as.character(column_rows$vig_rec)
       n_column_experts <- n_distinct(column_rows$resp_uid)
-      # The answers of one expert hang together: the minimum cell counts experts
+      # A share needs an answered vignette; every column with one is shown,
+      # however few experts are behind it (Max, 2026-11-24)
       column_cells <- rep("--", length(technologies))
-      if (n_column_experts >= MIN_N) {
+      if (n_column_experts > 0) {
         is_any_column_shown <- TRUE
         for (j in seq_along(technologies)) {
           column_cells[j] <- fmt_pct(mean(recommendations == technologies[j]))
@@ -431,10 +442,8 @@ section_selection <- function(experts, vignettes, dirs) {
       }
       column_name <- vignette_columns$column[k]
       recommendation_cells[[column_name]] <- column_cells
-      experts_row[[column_name]] <- fmt_int(shown_count(n_column_experts))
-      vignettes_row[[column_name]] <- fmt_int(
-        if_else(n_column_experts >= MIN_N, as.numeric(nrow(column_rows)), NA_real_)
-      )
+      experts_row[[column_name]] <- fmt_int(n_column_experts)
+      vignettes_row[[column_name]] <- fmt_int(nrow(column_rows))
     }
     if (is_any_column_shown) {
       arm_header <- c(1, 2, 2)
@@ -444,7 +453,7 @@ section_selection <- function(experts, vignettes, dirs) {
         "submitted the questionnaire; break-offs: never did, so they answered ",
         "fewer vignettes, and the early positions only. No test, as the answers of ",
         "one expert are not independent. Q6a sets the arm, it is not randomized. ",
-        "-- means fewer than ", MIN_N, " experts.", group_note
+        "-- means no answered vignette.", group_note
       )
       vignettes_file <- paste0("tab_selection_vignettes_", group_slug(group), ".tex")
       table_custom(

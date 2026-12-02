@@ -35,6 +35,15 @@
 #'                            approximation of the Hessian, which can be poor near
 #'                            the maximum. A restart from the last iterate builds
 #'                            it anew, at most three times.
+#'   restart after code 2     the steps had become too small to go on, which can
+#'                            happen below the maximum too: (4pe)_6 of
+#'                            district_heating_grouped.R stopped 3.5 points
+#'                            below it on synthetic data, with a Hessian that
+#'                            was not positive definite, and one restart
+#'                            reached it. So code 2 gets the same restarts as
+#'                            code 3 (Max, 2026-11-15). If all three end with
+#'                            code 3, the model stops as not converged, where
+#'                            before it went on at code 2.
 #'   re-evaluation at code 2  mlogit then returns the coefficients of the last
 #'                            iterate but the gradient and log-likelihood of a
 #'                            trial point one small step further
@@ -57,11 +66,19 @@
 #'                        model this one nests (added parameters start at 0), or,
 #'                        with group_constants, the same model with one set of
 #'                        constants and the group among its regressors
+#' @param start_values_from NULL, or a fitted model with exactly this model's
+#'                        parameters on other data, e.g. on a smaller sample:
+#'                        its estimates are the starting values. Without
+#'                        start_from's check of the log-likelihood, as the data
+#'                        differ, so it guarantees nothing; it only saves
+#'                        iterations (2026-11-28, for the model without the
+#'                        fastest and the slowest 5%)
 #' @param n_draws         Halton draws per expert
 #' @param force           TRUE: estimate even if nothing changed
 #' @return the fitted model, with $name and $fit_info
 fit_mixed_logit <- function(name, formula, data, reference, est_dir,
                             group_constants = NULL, start_from = NULL,
+                            start_values_from = NULL,
                             n_draws = N_DRAWS_MODEL, force = FALSE) {
   model_dir <- file.path(est_dir, name)
   dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
@@ -75,16 +92,31 @@ fit_mixed_logit <- function(name, formula, data, reference, est_dir,
   if (!is.null(start_from)) {
     start_coefficients <- coef(start_from)
   }
+  if (!is.null(start_from) && !is.null(start_values_from)) {
+    stop("Model ", name, ": give start_from or start_values_from, not both")
+  }
   columns_of_formula <- as.data.frame(data) %>%
     select(all_of(all.vars(formula)))
-  fingerprint <- rlang::hash(list(
+  fingerprint_parts <- list(
     paste(deparse(formula), collapse = " "), rlang::hash(columns_of_formula),
     rlang::hash(as.data.frame(idx(data))),
     reference, group_constants, n_draws, start_coefficients
-  ))
+  )
+  # Only where given, so that the models saved before start_values_from existed
+  # (2026-11-28) keep their fingerprint and load
+  if (!is.null(start_values_from)) {
+    fingerprint_parts$start_values <- coef(start_values_from)
+  }
+  fingerprint <- rlang::hash(fingerprint_parts)
+  # A model that ended with code 2 and was saved before code 2 was restarted
+  # (2026-11-15) may lie below its maximum, so it is estimated again. The others
+  # come out the same either way, so they still load.
   if (!force && file.exists(model_file)) {
     saved_model <- readRDS(model_file)
-    if (identical(saved_model$fit_info$fingerprint, fingerprint)) {
+    stopped_before_restart <- saved_model$est.stat$code == 2 &&
+      is.null(saved_model$fit_info$restarts_at_code_2)
+    if (identical(saved_model$fit_info$fingerprint, fingerprint) &&
+        !stopped_before_restart) {
       message("Model ", name, ": nothing changed, loaded from ", model_file)
       return(saved_model)
     }
@@ -298,12 +330,22 @@ fit_mixed_logit <- function(name, formula, data, reference, est_dir,
            ": estimate that model again on this data")
     }
   }
+  # The estimates of a model with the same parameters on other data
+  if (!is.null(start_values_from)) {
+    theta_from <- coef(start_values_from)
+    if (!setequal(names(theta_from), parameter_names)) {
+      stop("Model ", name, " and ", start_values_from$name, " have different ",
+           "parameters: start_values_from needs exactly this model's")
+    }
+    start_from_name <- paste0(start_values_from$name, ", on other data")
+    arguments$start <- theta_from[parameter_names]
+  }
 
   # (g) Estimate
   model <- do.call("mlogit", arguments)
   for (restart in 1:3) {
-    if (model$est.stat$code != 3) break
-    message("Code 3 after ", model$est.stat$nb.iter,
+    if (!(model$est.stat$code %in% c(2, 3))) break
+    message("Code ", model$est.stat$code, " after ", model$est.stat$nb.iter,
             " iterations, log-likelihood ",
             round(as.numeric(logLik(model)), 2), "; restart ", restart)
     # starting values for every parameter, also those fixed by constPar
@@ -335,11 +377,29 @@ fit_mixed_logit <- function(name, formula, data, reference, est_dir,
     start_from = start_from_name,
     log_likelihood_start = log_likelihood_start,
     n_draws = n_draws,
-    minutes = round(minutes, 1)
+    minutes = round(minutes, 1),
+    restarts_at_code_2 = TRUE
   )
   saveRDS(model, model_file)
   cat("Model", name, ": log-likelihood", round(as.numeric(logLik(model)), 3),
       "| code", model$est.stat$code, "| iterations", model$est.stat$nb.iter,
       "| minutes", round(minutes, 1), "\n")
   model
+}
+
+#' The formula of fit_mixed_logit() from its terms, so that the models of a script
+#' can be built from lists of terms that the script writes out once
+#'
+#' @param generic  the terms with one coefficient for all technologies, before
+#'                 the |; none gives 0
+#' @param specific the terms with one coefficient per technology, after it; "1"
+#'                 for the constants of the technologies
+#' @return a formula, e.g. chosen ~ log_price + gas_price_na | 1 + is_hvac
+mixed_logit_formula <- function(generic, specific) {
+  if (length(generic) == 0) {
+    generic <- "0"
+  }
+  # as.formula(): the text as a formula
+  as.formula(paste("chosen ~", paste(generic, collapse = " + "), "|",
+                   paste(specific, collapse = " + ")))
 }

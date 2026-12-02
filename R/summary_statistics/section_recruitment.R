@@ -8,9 +8,9 @@
 #          in dirs$maps: map_response_state_<group>,
 #          map_response_state_started_<group>
 #          in dirs$figures: fig_composition_all
-# Checks : one row per state, group and wave in the joins; unknown states stop;
-#          the minimum cell of docs/data_contract.md in response_rate() and
-#          shown_count()
+# Checks : one row per state, group and wave in the joins; unknown states stop.
+#          No minimum cell: every count and rate is shown, however few persons
+#          are behind it (Max, 2026-11-24)
 ################################################################################
 # A person: an e-mail address of the lists once, an invitation once. By group, the
 # denominator is the mailing list and the numerator the answer to Q2 (frame.R). The
@@ -26,28 +26,25 @@ RATE_COLUMN_NAMES <- c(
 )
 RATE_HEADER <- c(" " = 1, "All contacts" = 5, "Without t-online addresses" = 3)
 
-#' A response rate with the minimum cell: NA below MIN_CONTACTS contacted persons
-#' or MIN_N answers
+#' A response rate: the answers per contacted person, however few they are (Max,
+#' 2026-11-24; until then NA below MIN_CONTACTS contacted persons or MIN_N
+#' answers). NA where nobody was contacted, or the contacts are not known: there is
+#' no rate.
 response_rate <- function(answers, contacted) {
-  if_else(contacted >= MIN_CONTACTS & answers >= MIN_N,
-          answers / contacted, NA_real_)
+  if_else(contacted > 0, answers / contacted, NA_real_)
 }
 
-#' The formatted cells of rows of a table of rates. The denominator without t-online
-#' addresses is hidden below MIN_CONTACTS too: next to the answers it would give the
-#' rate, and next to all the invited the t-online addresses of a small cell.
+#' The formatted cells of rows of a table of rates
 rate_cells <- function(label, n_invited, n_invited_no_tonline, n_started,
                        n_completed) {
   tibble(
     label = label,
     invited = fmt_int(n_invited),
-    started = fmt_int(shown_count(n_started, n_invited)),
-    completed = fmt_int(shown_count(n_completed, n_invited)),
+    started = fmt_int(n_started),
+    completed = fmt_int(n_completed),
     rate_started = fmt_pct(response_rate(n_started, n_invited)),
     rate_completed = fmt_pct(response_rate(n_completed, n_invited)),
-    invited_no_tonline = fmt_int(if_else(n_invited_no_tonline >= MIN_CONTACTS,
-                                         as.numeric(n_invited_no_tonline),
-                                         NA_real_)),
+    invited_no_tonline = fmt_int(n_invited_no_tonline),
     rate_started_no_tonline = fmt_pct(response_rate(n_started,
                                                     n_invited_no_tonline)),
     rate_completed_no_tonline = fmt_pct(response_rate(n_completed,
@@ -56,8 +53,7 @@ rate_cells <- function(label, n_invited, n_invited_no_tonline, n_started,
 }
 
 #' A row of a table of rates with counts only: persons whose list or state the
-#' cleaning could not assign have no denominator. Their number may be small, as a
-#' count of what a cleaning step did (Max, 2026-10-29).
+#' cleaning could not assign have no denominator.
 count_cells <- function(label, n_invited, n_started, n_completed) {
   tibble(label = label, invited = n_invited, started = fmt_int(n_started),
          completed = fmt_int(n_completed), rate_started = "", rate_completed = "",
@@ -134,7 +130,7 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
   rate_note <- paste0(
     "Persons: an e-mail address of the lists once, an invitation once, so someone ",
     "who started in two waves counts twice among the answers. Rates: per invited ",
-    "person; -- means fewer than ", MIN_CONTACTS, " invited or ", MIN_N, " answers."
+    "person; -- means nobody invited."
   )
 
   # 1. Sample flow -------------------------------------------------------------
@@ -172,11 +168,9 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
         n_vignettes = nrow(arm_answered)
       ))
     }
-    # The minimum cell counts experts: the answers of one expert hang together
     flow_cells <- flow %>%
-      mutate(n_vignettes = if_else(n_experts >= MIN_N, n_vignettes, NA)) %>%
       transmute(step = latex_text(step),
-                n_experts = fmt_int(shown_count(n_experts)),
+                n_experts = fmt_int(n_experts),
                 n_vignettes = fmt_int(n_vignettes))
     # The invited have answered nothing yet
     flow_cells$n_vignettes[1] <- ""
@@ -187,7 +181,7 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
       "answered at least one. Answered vignettes: those of the persons of the row, ",
       "without those of an expert who answered in both arms. By arm: persons who ",
       "completed and answered at least one vignette; Q6a sets the arm, it is not ",
-      "randomized. -- means fewer than ", MIN_N, " experts."
+      "randomized."
     )
     if (group == ALL_EXPERTS) {
       flow_note <- paste0(flow_note, " Group from Q2.")
@@ -238,8 +232,7 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
       )
       # Grey is explained only where a state is grey
       if (any(is.na(state_values$value))) {
-        map_note <- paste0(map_note, " Grey and \"–\": fewer than ", MIN_CONTACTS,
-                           " invited or ", MIN_N, " ", map_kinds$answers[k], ".")
+        map_note <- paste0(map_note, " Grey and \"–\": nobody invited.")
       }
       is_main <- group == ALL_EXPERTS && map_kinds$answers[k] == "completed"
       exhibits <- bind_rows(exhibits, exhibit_row(
@@ -331,8 +324,6 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
       transmute(group, series = "Completed", n = completed,
                 share = completed / sum(completed))
   ) %>%
-    # Bars of fewer answers than the minimum cell are left out
-    filter(n >= MIN_N) %>%
     # The first level is drawn at the bottom: reversed, so that the first group and
     # the invited are on top
     mutate(label = paste0(fmt_num(100 * share, 1), "%"),
@@ -360,11 +351,6 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
     fmt_int(sum(group_counts$completed)), " persons with a group, by Q2. ",
     GROUP_RATE_NOTE
   )
-  # A missing bar is explained only where one is missing
-  if (nrow(composition) < 2 * length(EXPERT_GROUPS)) {
-    composition_note <- paste0(composition_note, " A bar of fewer than ", MIN_N,
-                               " persons is left out.")
-  }
   exhibits <- bind_rows(exhibits, exhibit_row(
     block, "composition", ALL_EXPERTS, "figure",
     file.path("figures", composition_file),
@@ -388,20 +374,18 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
             " waves are not in the dispatch log")
   }
 
-  # format(): the date as text. A wave that is not in the log has no rate that its
-  # counts could give, so they stand
+  # format(): the date as text
   wave_cells <- wave_counts %>%
     mutate(rate_started = response_rate(started, invitations),
-           rate_completed = response_rate(completed, invitations),
-           contacted = coalesce(invitations, MIN_CONTACTS)) %>%
+           rate_completed = response_rate(completed, invitations)) %>%
     transmute(wave,
               target_group = label_of(target_group, TARGET_GROUP_LABELS,
                                       "target group"),
               first_sent = if_else(is.na(first_sent), "--",
                                    format(first_sent, "%Y-%m-%d")),
               invitations = fmt_int(invitations),
-              started = fmt_int(shown_count(started, contacted)),
-              completed = fmt_int(shown_count(completed, contacted)),
+              started = fmt_int(started),
+              completed = fmt_int(completed),
               rate_started = fmt_pct(rate_started),
               rate_completed = fmt_pct(rate_completed))
   # A wave has one target group, so here a response does go with its list type
@@ -423,9 +407,7 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
     all_waves
   ) %>%
     mutate(rate_started = response_rate(started, invitations),
-           rate_completed = response_rate(completed, invitations),
-           started = shown_count(started, invitations),
-           completed = shown_count(completed, invitations)) %>%
+           rate_completed = response_rate(completed, invitations)) %>%
     transmute(wave, target_group, first_sent = "",
               invitations = fmt_int(invitations),
               started = fmt_int(started),
@@ -459,11 +441,10 @@ section_recruitment <- function(experts, vignettes, frame, dirs) {
     "Started and completed: persons, an invitation once. Rates here per invitation ",
     "of the dispatch log, as the frame does not say who was invited in which wave, ",
     "so they do not compare with the rates per person of the other tables. A wave ",
-    "has one target group, so that its rate needs no answer to Q2. -- means fewer ",
-    "than ", MIN_CONTACTS, " invitations or ", MIN_N, " answers, or a wave that is ",
-    "not in the log. An invitation is not a person: someone invited in two waves ",
-    "received two, so the log may exceed the persons on the lists, but a large gap ",
-    "would mean that the frame is not what was mailed. ",
+    "has one target group, so that its rate needs no answer to Q2. -- means a wave ",
+    "that is not in the log. An invitation is not a person: someone invited in two ",
+    "waves received two, so the log may exceed the persons on the lists, but a ",
+    "large gap would mean that the frame is not what was mailed. ",
     sum(dispatch$n_partly_sent), " batches of the log are marked as only partly ",
     "sent, so its count is an upper bound. Reminders went out on different days and ",
     "not always to t-online addresses (dispatch log), so the rates of the waves ",

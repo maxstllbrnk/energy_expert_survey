@@ -8,7 +8,11 @@
 #          above the larger is flagged; an effect only the larger model has counts;
 #          a rare dummy is flagged; a cut-off cross-validation resumes; a test that
 #          cannot be computed is not compared; two samples stop; the workbook reads
-#          well
+#          well; Holm within a family of blocks; every weight of a robust test is
+#          saved; the test pooled over two arms rejects a relevant block and not an
+#          irrelevant one, is chi-squared with every weight 1, flags an LR near its
+#          critical value, never rejects with an invalid model, and stops on a
+#          comparison older than its models (2026-11-28)
 ################################################################################
 # 14 minutes on 4 sessions on a busy machine, from nothing; models and folds are
 # saved, so a second run takes 4. 2 sessions here, as the machine is shared.
@@ -220,7 +224,12 @@ make_ames <- function(values, se_values, baseline_values) {
            ci_low = ame - 1.96 * se,
            ci_high = ame + 1.96 * se,
            ci_low_kr = ci_low,
-           ci_high_kr = ci_high)
+           ci_high_kr = ci_high,
+           # The counts of a reference expert (docs/results_contract.md): a second
+           # run reloads the results and writes their workbook from these
+           # (2026-11-28; until then it stopped there)
+           n_units = 1L,
+           n_experts = NA_integer_)
   baseline <- tibble(
     profile = rep(EXPERT_GROUPS, each = length(outcomes)),
     outcome = rep(outcomes, times = length(EXPERT_GROUPS)),
@@ -228,7 +237,9 @@ make_ames <- function(values, se_values, baseline_values) {
     se = 0.01
   ) %>%
     mutate(ci_low_kr = probability - 1.96 * se,
-           ci_high_kr = probability + 1.96 * se)
+           ci_high_kr = probability + 1.96 * se,
+           n_units = 1L,
+           n_experts = NA_integer_)
   list(at_means = list(table = ame_table, baseline = baseline, draws = NULL,
                        at = list(price_gas_kwh = 12), changes = changes,
                        profiles = EXPERT_GROUPS, n_draws = 1000,
@@ -270,9 +281,10 @@ proposal_of <- function(decision, smaller_name, larger_name) {
 comparison <- compare_models(
   est_dir,
   tests = tests,
-  blocks = list(price = "price", relevant = "x_relevant",
-                attributes = c("att_a", "att_b")),
-  final_model = "m_relevant",
+  blocks = list(m_relevant = list(
+    "One family" = list(price = "price", relevant = "x_relevant"),
+    "Another family" = list(attributes = c("att_a", "att_b"))
+  )),
   ame_name = "at_means",
   cv_models = c("m_base", "m_relevant", "m_many", "m_logs"),
   n_fresh_draws = 8,
@@ -401,6 +413,8 @@ print(comparison$cross_validation %>%
                favours, usable),
       n = Inf, width = Inf)
 stopifnot(all(cv_rows$folds_converged == 5), all(cv_rows$experts == n_experts),
+          all(cv_rows$fold_restarts >= 0), all(cv_rows$fold_restarts <= 15),
+          all(cv_rows$folds_with_three_restarts <= cv_rows$folds_converged),
           grepl("stratified by", comparison$cross_validation$note[1], fixed = TRUE))
 for (model_name in cv_rows$item) {
   fit_of_model <- comparison$fit %>%
@@ -480,6 +494,25 @@ z_price <- results_common$coefficient_table$z[row_price]
 stopifnot(abs(block_price$statistic - z_price^2) < 1e-8, block_price$df == 1,
           comparison$block_tests$df[comparison$block_tests$block == "relevant"] == 3,
           comparison$block_tests$df[comparison$block_tests$block == "attributes"] == 6)
+# Holm within each family of a model (2026-11-28): the family of two blocks by hand,
+# the family of one block unadjusted
+family_two <- comparison$block_tests %>%
+  filter(family == "One family")
+p_ordered <- sort(family_two$p)
+holm_by_hand <- c(min(1, 2 * p_ordered[1]), min(1, max(2 * p_ordered[1], p_ordered[2])))
+stopifnot(nrow(family_two) == 2,
+          all(abs(sort(family_two$p_holm) - holm_by_hand) < 1e-12),
+          identical(comparison$block_tests$p_holm[comparison$block_tests$block == "attributes"],
+                    comparison$block_tests$p[comparison$block_tests$block == "attributes"]))
+# Every weight of a robust test is saved, and their mean is the test's mean weight
+for (i in seq_len(nrow(comparison$nested_tests))) {
+  test_row <- comparison$nested_tests[i, ]
+  weights_of_test <- comparison$robust_weights %>%
+    filter(smaller == test_row$smaller, larger == test_row$larger)
+  if (is.na(test_row$p_robust)) next
+  stopifnot(nrow(weights_of_test) == test_row$df,
+            abs(mean(weights_of_test$weight) - test_row$mean_weight) < 1e-12)
+}
 
 # 5. The other verdicts of the rule --------------------------------------------
 # (a) Covariances that truly differ: accepted
@@ -580,6 +613,35 @@ for (added_se in c(0.005, 0.02)) {
               comparison_added$decision$verdict_ame == "did not move")
   }
 }
+# ame_profiles: the AME step reads only the rows of these profiles (Max, 2026-11-14).
+# The added effect of 2 pp is the chimney sweeps', so without them it does not count.
+added_ses <- se_values
+added_ses[18] <- 0.005
+ames_added <- make_ames(added_values, added_ses, baseline_values)
+ames_added$at_means$table$effect[18] <- "only_in_this_model"
+ames_added$at_means$changes$only_in_this_model <- list(to = list(x_relevant = 1))
+set_ames("m_relevant", ames_added)
+comparison_profiles <- compare_models(
+  est_dir,
+  tests = tests %>% filter(larger == "m_relevant"),
+  ame_name = "at_means",
+  ame_profiles = c("Energy advisers", "HVAC installers"),
+  n_fresh_draws = 2,
+  n_workers = 2
+)
+stopifnot(comparison_profiles$decision$ame_rows_shared == 12,
+          is.na(comparison_profiles$decision$ame_added_rows_moved),
+          comparison_profiles$decision$proposal ==
+            "keep smaller as main; report larger as robustness")
+# A misspelled profile stops, instead of leaving the AME step without rows
+misspelled_message <- tryCatch({
+  compare_models(est_dir, tests = tests %>% filter(larger == "m_relevant"),
+                 ame_name = "at_means", ame_profiles = c("Energy advisors"),
+                 n_fresh_draws = 2, n_workers = 2)
+  "no error"
+}, error = function(e) conditionMessage(e))
+stopifnot(grepl("no profile of the set at_means is called Energy advisors",
+                misspelled_message, fixed = TRUE))
 # The same AMEs at another reference state: they are not compared. An effect that the
 # two models define differently: its rows are not compared.
 ames_other_state <- make_ames(ame_values + 0.005, se_values, baseline_values)
@@ -872,13 +934,51 @@ message_swapped <- message_of_stop(
 cat("Swapped:", message_swapped, "\n")
 stopifnot(grepl("Swap", message_swapped, fixed = TRUE))
 
+# A fold whose first estimation stops with code 2 below its maximum restarts and
+# counts the restart (2026-11-16), so that a counter stuck at 0 fails here. A
+# stand-in for mlogit() gives only that first estimation a large ftol; the calls
+# with estimate = FALSE or iterlim = 0 only build data or evaluate.
+# cross_validate_fold() finds mlogit() in the global environment first, where the
+# stand-in sits for this check only.
+estimations <- 0
+mlogit <- function(...) {
+  arguments <- list(...)
+  if (!isFALSE(arguments$estimate) && !identical(arguments$iterlim, 0)) {
+    estimations <<- estimations + 1
+    if (estimations == 1) arguments$ftol <- 0.5
+  }
+  do.call(mlogit::mlogit, arguments)
+}
+fold_arguments <- as.list(m_base$call)[-1]
+fold_arguments$iterlim <- NULL
+fold_arguments$print.level <- 0
+fold_arguments$start <- 0.7 * setNames(as.numeric(m_base$coefficients),
+                                       names(m_base$coefficients))
+expert_of_row <- as.character(idx(m_base)$resp_uid)
+is_held_out <- expert_of_row %in% unique(expert_of_row)[1:20]
+fold_file <- file.path(est_dir, "fold_restart_check.rds")
+fold_restarted <- cross_validate_fold(list(
+  model_name = "m_base", fold = 1, fingerprint = "restart check",
+  arguments = fold_arguments,
+  training_data = m_base$model[!is_held_out, ],
+  held_out_data = m_base$model[is_held_out, ],
+  fold_file = fold_file
+))
+rm(mlogit)
+invisible(file.remove(fold_file))
+cat("A fold stopped with code 2:", fold_restarted$restarts, "restart(s), then code",
+    fold_restarted$code, "\n")
+stopifnot(is.na(fold_restarted$error), fold_restarted$restarts >= 1,
+          fold_restarted$code %in% c(1, 2))
+
 # 6. The workbook reads well ---------------------------------------------------
 # The last run that wrote it: (h). Every sheet read back, as a reader opens it.
 workbook <- file.path(est_dir, "model_comparison", "model_comparison.xlsx")
 sheet_names <- excel_sheets(workbook)
 stopifnot(identical(sheet_names, c("decision", "validity", "fit", "nested_tests",
                                    "non_nested_tests", "fresh_draws", "cross_validation",
-                                   "absolute_fit", "ame_changes", "block_tests")))
+                                   "absolute_fit", "ame_changes", "block_tests",
+                                   "robust_weights")))
 for (sheet_name in sheet_names) {
   sheet <- read_excel(workbook, sheet = sheet_name)
   cat("Sheet", sheet_name, ":", nrow(sheet), "rows,", ncol(sheet), "columns\n")
@@ -907,6 +1007,143 @@ stopifnot(length(copy_kept) == 1,
           read_excel(copy_kept, sheet = "decision")$final_decision[1] == "Estimate it again",
           all(is.na(read_excel(workbook, sheet = "decision")$final_decision)))
 invisible(file.remove(copy_kept))
+
+# 7. The test pooled over two arms (pool_tests(), 2026-11-28) ------------------
+# (a) Two arms, each a folder and data of its own, compared with rule = "none"
+# into a folder of their own: the relevant block truly matters in both, so the
+# pooled test must reject; the irrelevant one matters in neither, so it must not.
+# Each arm's comparison says "not deciding".
+arm_dirs <- c(a = file.path(est_dir, "pooled_arm_a"),
+              b = file.path(est_dir, "pooled_arm_b"))
+choice_data_arm <- list(a = simulate_decisions(20261128, "a", L_same),
+                        b = simulate_decisions(20261129, "b", L_same))
+formula_base <- chosen ~ price | 1 + is_hvac + is_sweep + att_a + att_b
+formula_relevant <- chosen ~ price | 1 + is_hvac + is_sweep + att_a + att_b + x_relevant
+formula_irrelevant <- chosen ~ price |
+  1 + is_hvac + is_sweep + att_a + att_b + x_relevant + noise_1 + noise_2
+tests_arm <- tribble(
+  ~question,                            ~smaller,     ~larger,
+  "Does the relevant block matter?",    "m_base",     "m_relevant",
+  "Does the irrelevant block matter?",  "m_relevant", "m_irrelevant"
+)
+for (arm_name in names(arm_dirs)) {
+  data_arm <- choice_data_arm[[arm_name]]
+  arm_dir <- arm_dirs[[arm_name]]
+  m_base_arm <- fit_mixed_logit("m_base", formula_base, data_arm, reference, arm_dir,
+                                n_draws = n_draws_test)
+  post_estimation(m_base_arm, arm_dir, label = "m_base", n_draws_kr = 50,
+                  n_workers = n_workers_test)
+  m_relevant_arm <- fit_mixed_logit("m_relevant", formula_relevant, data_arm,
+                                    reference, arm_dir, start_from = m_base_arm,
+                                    n_draws = n_draws_test)
+  post_estimation(m_relevant_arm, arm_dir, label = "m_relevant", n_draws_kr = 50,
+                  n_workers = n_workers_test)
+  m_irrelevant_arm <- fit_mixed_logit("m_irrelevant", formula_irrelevant, data_arm,
+                                      reference, arm_dir,
+                                      start_from = m_relevant_arm,
+                                      n_draws = n_draws_test)
+  post_estimation(m_irrelevant_arm, arm_dir, label = "m_irrelevant",
+                  n_draws_kr = 50, n_workers = n_workers_test)
+  comparison_arm <- compare_models(arm_dir, tests = tests_arm, rule = "none",
+                                   folder = "comparison_pass_1", n_fresh_draws = 4,
+                                   n_workers = n_workers_test)
+  stopifnot(all(comparison_arm$decision$proposal == "not deciding"),
+            all(startsWith(comparison_arm$decision$reason, "Reported, not deciding")),
+            file.exists(file.path(arm_dir, "comparison_pass_1", "model_comparison.rds")),
+            !dir.exists(file.path(arm_dir, "model_comparison")))
+}
+pooled_dir <- file.path(est_dir, "pooled_tests")
+pooled <- pool_tests(arm_dirs, "comparison_pass_1", output_dir = pooled_dir)
+pooled_relevant <- pooled$tests %>%
+  filter(larger == "m_relevant")
+pooled_irrelevant <- pooled$tests %>%
+  filter(larger == "m_irrelevant")
+stopifnot(isTRUE(pooled_relevant$rejects), pooled_relevant$p_robust < 0.05,
+          isFALSE(pooled_irrelevant$rejects), pooled_irrelevant$p_robust >= 0.05)
+# The pooled LR and df are the sums over the arms, the weights those of both
+lr_by_arm <- 0
+for (arm_name in names(arm_dirs)) {
+  nested_arm <- readRDS(file.path(arm_dirs[[arm_name]], "comparison_pass_1",
+                                  "model_comparison.rds"))$nested_tests
+  lr_by_arm <- lr_by_arm + nested_arm$lr[nested_arm$larger == "m_relevant"]
+}
+stopifnot(abs(pooled_relevant$lr - lr_by_arm) < 1e-10, pooled_relevant$df == 6,
+          sum(pooled$weights$larger == "m_relevant") == 6,
+          file.exists(file.path(pooled_dir, "pooled_tests_comparison_pass_1.xlsx")))
+
+# (b) By hand, on comparisons written here: with every weight 1 the pooled test is
+# chi-squared with the summed df; an arm with a model that is not valid, or whose
+# comparison is older than its models, never lets the test reject
+write_arm <- function(arm_dir, lr, df, weights, valid, lr_fresh_sd) {
+  for (model_name in c("m_small", "m_large")) {
+    dir.create(file.path(arm_dir, model_name), recursive = TRUE, showWarnings = FALSE)
+    saveRDS(list(fingerprint = paste(model_name, "estimates")),
+            file.path(arm_dir, model_name, "results.rds"))
+  }
+  dir.create(file.path(arm_dir, "comparison_pass_1"), recursive = TRUE,
+             showWarnings = FALSE)
+  saveRDS(list(
+    nested_tests = tibble(question = "Q", smaller = "m_small", larger = "m_large",
+                          lr = lr, df = df, p_robust = 0.5, mean_weight = mean(weights),
+                          lr_fresh_sd = lr_fresh_sd),
+    validity = tibble(model = c("m_small", "m_large"), valid = c(TRUE, valid),
+                      fingerprint = c("m_small estimates", "m_large estimates")),
+    robust_weights = tibble(question = "Q", smaller = "m_small", larger = "m_large",
+                            weight_number = seq_along(weights), weight = weights)
+  ), file.path(arm_dir, "comparison_pass_1", "model_comparison.rds"))
+}
+hand_dirs <- c(x = file.path(est_dir, "pooled_by_hand_x"),
+               y = file.path(est_dir, "pooled_by_hand_y"))
+write_arm(hand_dirs[["x"]], lr = 7, df = 3, weights = rep(1, 3), valid = TRUE,
+          lr_fresh_sd = 0.5)
+write_arm(hand_dirs[["y"]], lr = 5, df = 2, weights = rep(1, 2), valid = TRUE,
+          lr_fresh_sd = 0.5)
+pooled_hand <- pool_tests(hand_dirs, "comparison_pass_1", output_dir = pooled_dir)$tests
+p_chi_squared <- pchisq(12, df = 5, lower.tail = FALSE)
+cat(sprintf("Pooled by hand: robust p %.4f, chi-squared(5) p %.4f\n",
+            pooled_hand$p_robust, p_chi_squared))
+stopifnot(abs(pooled_hand$p_robust - p_chi_squared) < 0.002,
+          abs(pooled_hand$p_classical - p_chi_squared) < 1e-12,
+          abs(pooled_hand$critical_value - qchisq(0.95, df = 5)) < 0.05,
+          abs(pooled_hand$lr_noise_sd - sqrt(0.5^2 + 0.5^2)) < 1e-12,
+          isTRUE(pooled_hand$rejects))
+# Within two noise SDs of the critical value (11.07): flagged
+stopifnot(isTRUE(abs(12 - pooled_hand$critical_value) < 2 * pooled_hand$lr_noise_sd),
+          isTRUE(pooled_hand$near_critical_value))
+write_arm(hand_dirs[["y"]], lr = 50, df = 2, weights = rep(1, 2), valid = TRUE,
+          lr_fresh_sd = 0.5)
+far <- pool_tests(hand_dirs, "comparison_pass_1", output_dir = pooled_dir)$tests
+stopifnot(isFALSE(far$near_critical_value), isTRUE(far$rejects))
+# A model not valid in one arm: no rejection, however large the LR
+write_arm(hand_dirs[["y"]], lr = 50, df = 2, weights = rep(1, 2), valid = FALSE,
+          lr_fresh_sd = 0.5)
+not_valid <- pool_tests(hand_dirs, "comparison_pass_1", output_dir = pooled_dir)$tests
+stopifnot(isFALSE(not_valid$rejects), isFALSE(not_valid$all_valid),
+          grepl("not valid", not_valid$verdict))
+# A comparison older than its models stops
+saveRDS(list(fingerprint = "m_large, estimated again"),
+        file.path(hand_dirs[["y"]], "m_large", "results.rds"))
+message_stale <- tryCatch({
+  pool_tests(hand_dirs, "comparison_pass_1", output_dir = pooled_dir)
+  "no stop"
+}, error = function(e) conditionMessage(e))
+stopifnot(grepl("other estimates of m_large", message_stale))
+
+# (c) The models of a folder on another sample are not read, and counted: this
+# folder holds m_other_sample and the two models of the second data set, so the
+# count is at least 3, and a count stuck at 0 fails. capture.output(type =
+# "message"): the messages as text.
+messages_other <- capture.output(
+  comparison_other <- compare_models(est_dir,
+                                     tests = tests %>% filter(larger == "m_relevant"),
+                                     folder = "comparison_other_sample",
+                                     n_fresh_draws = 2, n_workers = n_workers_test),
+  type = "message"
+)
+other_line <- messages_other[grepl("stand on another sample", messages_other)]
+cat("Models on another sample:", other_line, "\n")
+stopifnot(length(other_line) == 1, as.numeric(sub(" .*$", "", other_line)) >= 3,
+          !"m_other_sample" %in% comparison_other$validity$model)
 
 minutes <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
 cat("compare_models(): all checks passed in", round(minutes, 1), "minutes\n")
