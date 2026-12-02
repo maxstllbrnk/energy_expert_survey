@@ -53,7 +53,7 @@ source(file.path("R", "setup.R"))
 # The pass of the run, 1 or 2 (above), so that each can be started on its own
 # (Max, 2026-11-28). Change it only while no run reads this script (project
 # profile).
-run_pass <- 1
+run_pass <- 2
 est_dir <- file.path(OUTPUT_DIR, "no_district_heating_grouped")
 # What the sample is, in the notes of its tables and on its deck: change it with
 # the filters below. The same as in no_district_heating.R, as the sample is the
