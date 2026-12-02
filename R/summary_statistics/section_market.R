@@ -4,7 +4,9 @@
 # Inputs : experts (docs/data_contract.md)
 # Outputs: tables/tab_market_<group>.tex, tab_technology_shares_<group>.tex,
 #          tab_technology_shares_groups_all.tex;
-#          figures/fig_technology_shares_<group>.pdf
+#          figures/fig_technology_shares_<group>.pdf;
+#          maps/map_heat_pump_recommended_state_all.pdf (Q10b),
+#          map_heat_pump_installed_state_all.pdf (Q11b)
 # Checks : unknown answers (R/functions/exhibits.R). No minimum cell (Max,
 #          2026-11-24), but a name from free text needs MIN_FREE_TEXT_MENTIONS
 ################################################################################
@@ -217,6 +219,49 @@ section_market <- function(experts, dirs) {
         "shares."
       )
     ))
+  }
+
+  # 4. The heat pump's share by state ------------------------------------------
+  # Next to the map of the heat pump recommendations in the vignettes by state
+  # (block D): the mean share of heat pumps among the firm's recommendations of
+  # the last year (Q10b) and among its installations in 2025 (Q11b), by the state
+  # of the expert's postcode, over the experts who gave shares, each firm once
+  # (Max, 2026-12-02). Every state with an answer has its value, however few
+  # experts are behind it (Max, 2026-11-24).
+  state_maps <- tribble(
+    ~prefix,      ~slug,         ~caption,                                                                          ~what,
+    "adv_share_", "recommended", "Share of heat pumps among the recommendations of the last year (Q10b), by state", "among the heating systems the firm recommended in the last year (Q10b, firms with energy advice or chimney sweeping that advised at least one household)",
+    "mix25_",     "installed",   "Share of heat pumps among the installations of 2025 (Q11b), by state",            "among the heating systems the firm installed in 2025 (Q11b, HVAC firms)"
+  )
+  if ("bundesland" %in% names(experts)) {
+    for (q in seq_len(nrow(state_maps))) {
+      column <- paste0(state_maps$prefix[q], "hp_filled")
+      if (!(column %in% names(experts))) {
+        next
+      }
+      gave_share <- experts[!is.na(experts$bundesland) & !is.na(experts[[column]]), ]
+      # No map without an expert who gave a share
+      if (nrow(gave_share) == 0) {
+        next
+      }
+      state_values <- state_means(gave_share, gave_share[[column]] / 100,
+                                  digits = 0, percent = TRUE)
+      plot <- plot_state_map(state_values, "Heat pump\nshare",
+                             legend_labels = label_percent(accuracy = 1))
+      file_name <- paste0("map_heat_pump_", state_maps$slug[q], "_state_",
+                          group_slug(ALL_EXPERTS), ".pdf")
+      save_figure(plot, file.path(dirs$maps, file_name), size = "map")
+      exhibits <- bind_rows(exhibits, exhibit_row(
+        block, paste0("heat_pump_", state_maps$slug[q], "_state"), ALL_EXPERTS,
+        "map", file.path("maps", file_name), state_maps$caption[q], "appendix",
+        note = paste(
+          "The mean share of heat pumps", state_maps$what[q], "in percent, by",
+          "the state of the expert's postcode, over the experts who gave shares;",
+          "each firm counts once, not weighted by its size. Grey and \"–\": no",
+          "expert of the state gave shares."
+        )
+      ))
+    }
   }
   exhibits
 }

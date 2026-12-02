@@ -9,7 +9,10 @@
 #          fig_effects_<model>_<set>_<block>_<all or groups>; for the main model
 #          also tab_effects_<model>_<set>_<outcome>, fig_/tab_baseline_<model>,
 #          fig_households_<model>_<block>, fig_definitions_<model>_<outcome>,
-#          tab_group_differences_<model>_<group>_vs_<group>
+#          tab_group_differences_<model>_<group>_vs_<group>; for every full
+#          model also the slide versions tab_coefficients_<model>_household (the
+#          household's terms alone), tab_effects_<model>_household (the baseline,
+#          the couple and their heating) and tab_effects_<model>_building
 # Checks : only cells that collect_results() shows; a difference between groups
 #          only where the change applies to both
 ################################################################################
@@ -135,6 +138,44 @@ section_models <- function(collected, run_name, model_name, full, placement,
       paste0("Coefficients, ", model_title), "appendix"
     ))
   }
+  # A slide version of a full model: the household's terms alone, as the table
+  # of every coefficient is taller than a slide; the outcomes in a word, as in
+  # the measures of heterogeneity, as their full names make it wider than a
+  # slide (Claude's proposal, 2026-12-02, open). With the standard errors, as
+  # every table: never the stars alone (Max, 2026-12-02). Its placement
+  # "slides": it shortens a table of the paper, it is not one
+  household_cells <- cells %>%
+    filter(panel == "The household")
+  if (full && nrow(household_cells) > 0) {
+    # droplevels(): only the columns of the technologies, without "All
+    # technologies", which has no term of the household
+    household_cells$column <- droplevels(household_cells$column)
+    # The key of each column's outcome, e.g. "Pelletheizung", for its short name
+    column_outcomes <- names(OUTCOME_LABELS)[match(levels(household_cells$column),
+                                                   OUTCOME_LABELS)]
+    if (anyNA(column_outcomes)) {
+      stop("A column of the coefficients of ", model_name, " is no outcome of ",
+           "OUTCOME_LABELS: ", paste(levels(household_cells$column), collapse = ", "))
+    }
+    short_columns <- label_of(column_outcomes, OUTCOME_LABELS_SHORT, "outcome")
+    notes <- paste0(
+      "Sample: ", run_row$sample_label, ". Coefficients of the household's ",
+      "attributes in the mixed logit: the change in the utility of each ",
+      "recommendation relative to the ", str_to_lower(reference_label),
+      ", in log-odds. Standard errors clustered by expert in parentheses. ",
+      short_columns_note(column_outcomes), " ", model_note
+    )
+    file_name <- paste0("tab_coefficients_", model_name, "_household.tex")
+    if (table_estimates(household_cells, file.path(dirs$tables, file_name), notes,
+                        digits = 2, column_names = short_columns)) {
+      exhibits <- bind_rows(exhibits, exhibit_row(
+        block, "coefficients_household_slide", ALL_EXPERTS, "table",
+        file.path("tables", file_name),
+        paste0("Coefficients of the household, ", model_title, ", for a slide"),
+        "slides"
+      ))
+    }
+  }
 
   # 3. The random constants ----------------------------------------------------
   # Standard deviations, and the correlations as a lower triangle: the row's
@@ -236,6 +277,60 @@ section_models <- function(collected, run_name, model_name, full, placement,
         paste0("Effects on the recommendation, ", model_title),
         if (profile_name == core_profiles) placement else "appendix"
       ))
+    }
+    # A slide version of a full model, for all experts: the probabilities at the
+    # baseline and the effects of the household's attributes, with their
+    # standard errors (Max, 2026-12-02), as the table of every effect is taller
+    # than a slide (Claude's proposal, 2026-12-02, open). Its note is
+    # set_note()'s, without the values of the continuous terms, as every
+    # attribute of the household is switched on
+    household_cells <- cells %>%
+      filter(panel %in% c("At the baseline", "The household"))
+    if (full && profile_name == ALL_EXPERTS &&
+        any(household_cells$panel == "The household")) {
+      # The key of each column's outcome, for its short name, as in the slide
+      # version of the coefficients
+      column_outcomes <- names(OUTCOME_LABELS)[match(levels(household_cells$column),
+                                                     OUTCOME_LABELS)]
+      if (anyNA(column_outcomes)) {
+        stop("A column of the effects of ", model_name, " is no outcome of ",
+             "OUTCOME_LABELS: ", paste(levels(household_cells$column), collapse = ", "))
+      }
+      short_columns <- label_of(column_outcomes, OUTCOME_LABELS_SHORT, "outcome")
+      slide_set <- main_set
+      slide_set$values_text <- ""
+      notes <- paste0("Sample: ", run_row$sample_label, " (", profile_name, "). ",
+                      set_label, ". ", set_note(slide_set), " ",
+                      short_columns_note(column_outcomes), " ", model_note)
+      # Two tables, as one with every effect and its standard errors is taller
+      # than a slide: the couple and their heating, with the baseline; then the
+      # building (Claude's proposal, 2026-12-02, open)
+      building_effects <- c("built_2000", "demand_70", "demand_200",
+                            "floor_heating", "built_2000_demand_70")
+      is_building <- as.character(household_cells$row_key) %in% building_effects
+      slide_parts <- list(
+        household = household_cells[!is_building, ] %>%
+          mutate(panel = if_else(panel == "The household",
+                                 "The couple and their heating", panel)),
+        building = household_cells[is_building, ] %>%
+          mutate(panel = "The building")
+      )
+      part_titles <- c(household = "the couple and their heating",
+                       building = "the building")
+      for (part_name in names(slide_parts)) {
+        file_name <- paste0("tab_effects_", model_name, "_", part_name, ".tex")
+        if (table_estimates(slide_parts[[part_name]],
+                            file.path(dirs$tables, file_name), notes,
+                            column_names = short_columns)) {
+          exhibits <- bind_rows(exhibits, exhibit_row(
+            block, paste0("effects_", part_name, "_slide"), profile_name, "table",
+            file.path("tables", file_name),
+            paste0("Effects of ", part_titles[[part_name]], ", ", model_title,
+                   ", for a slide"),
+            "slides"
+          ))
+        }
+      }
     }
   }
   if (full) {

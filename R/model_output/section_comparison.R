@@ -298,7 +298,11 @@ section_comparison <- function(collected, run_name, models_compared, main_model,
       filter(run == run_name, model %in% effect_models, set == MAIN_AMES,
              profile == ALL_EXPERTS)
     if (nrow(across_effects) > 0) {
-      main_set <- set_rows[set_rows$model == effect_models[1], ]
+      # filter(), not [ ]: a model without a main set yet (one whose effects a
+      # running script has still to compute) is an empty row of set_rows after
+      # match() above, and [ ] would keep it next to the first model's row
+      main_set <- set_rows %>%
+        filter(model == effect_models[1])
       outcome_levels <- first_model$outcome_label
       series_levels <- numbers[match(effect_models, model_names)]
       # Up to five models side by side in a row of a figure; more only as tables

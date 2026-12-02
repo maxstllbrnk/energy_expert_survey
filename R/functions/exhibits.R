@@ -58,6 +58,34 @@ group_slug <- function(group_name) {
   label_of(group_name, GROUP_SLUGS, "group")
 }
 
+#' The sentence of a table's note that says what the short names of its columns
+#' stand for (OUTCOME_LABELS_SHORT), for the outcomes the table has and whose
+#' short name a reader could not guess (OUTCOME_SHORT_MEANINGS), e.g. "In the
+#' columns, District is district heating, and None no recommendation."
+#'
+#' @param outcomes the keys of the outcomes in the table's columns, in their
+#'                 order, e.g. c("Wärmepumpe", "Fernwärme")
+#' @return the sentence, or "" if no column needs it
+short_columns_note <- function(outcomes) {
+  # label_of() first, so that an outcome without a short name stops here
+  short_names <- label_of(outcomes, OUTCOME_LABELS_SHORT, "outcome")
+  to_explain <- outcomes %in% names(OUTCOME_SHORT_MEANINGS)
+  if (!any(to_explain)) {
+    return("")
+  }
+  parts <- paste(short_names[to_explain],
+                 OUTCOME_SHORT_MEANINGS[outcomes[to_explain]])
+  # The first part says "is", the others leave it out
+  parts[1] <- paste(short_names[to_explain][1], "is",
+                    OUTCOME_SHORT_MEANINGS[outcomes[to_explain][1]])
+  text <- parts[1]
+  if (length(parts) > 1) {
+    text <- paste0(paste(parts[-length(parts)], collapse = ", "), ", and ",
+                   parts[length(parts)])
+  }
+  paste0("In the columns, ", text, ".")
+}
+
 # 2. The list of exhibits ------------------------------------------------------
 
 #' One row of the list of exhibits, from which the deck and exhibits.csv are built
@@ -69,7 +97,8 @@ group_slug <- function(group_name) {
 #' @param file      path of the file, relative to the summary statistics folder,
 #'                  e.g. "tables/tab_experts_all.tex"
 #' @param caption   the caption, plain text
-#' @param placement "main" or "appendix" of the paper
+#' @param placement "main" or "appendix" of the paper, or "slides" for a shorter
+#'                  version of a table that a slide must hold
 #' @param note      figures and maps: the note below them, plain text
 #' @return tibble, one row
 exhibit_row <- function(block, id, group, type, file, caption, placement,

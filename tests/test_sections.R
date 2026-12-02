@@ -78,9 +78,10 @@ check_run <- function(run, name) {
          paste(setdiff(on_disk, exhibits$file), collapse = ", "))
   report(paste0(name, ": no file twice in the list"),
          !any(duplicated(exhibits$file)))
+  # "slides": a shorter version of a table for a slide (exhibit_row(), 2026-12-02)
   report(paste0(name, ": every row names a block, a caption and a placement"),
          all(exhibits$block != "" & exhibits$caption != "" &
-               exhibits$placement %in% c("main", "appendix")))
+               exhibits$placement %in% c("main", "appendix", "slides")))
 
   # The file name follows the convention
   prefix <- c(table = "tables/tab_", figure = "figures/fig_", map = "maps/map_")
@@ -203,7 +204,11 @@ new_ids <- c(
   "vignette_ranking", "slopes", "slope_coefficients_fw", "slope_coefficients_nofw",
   "validation", "validation_technologies", "validation_bafa", "staircases",
   "staircase_age",
-  "arm_state", "arm_terms", "course"
+  "arm_state", "arm_terms", "course",
+  # The heat pump's share among the own recommendations and installations by
+  # state, and the ranking of the vignettes per arm for a slide (Max, 2026-12-02)
+  "heat_pump_recommended_state", "heat_pump_installed_state",
+  "vignette_ranking_fw", "vignette_ranking_nofw"
 )
 expected_ids <- c(expected_ids, new_ids)
 report("all exhibits of the brief are there", all(expected_ids %in% full$id),

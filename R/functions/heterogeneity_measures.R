@@ -27,6 +27,14 @@
 #              two houses, each pair's noise taken off (Max, 2026-12-01); with
 #              sigma_j^2 and pi^2/3, the shares of the house,
 #              the expert and the noise (McKelvey and Zavoina 1975)
+#   demand OR  one expert's odds at a house built in 1970 with 200 kWh/m² (not
+#              renovated) over those at the same house with 70 kWh/m² (fully
+#              renovated), exp(b_200 - b_70): one feature of the house, the heat
+#              demand, over its whole range in the design, next to the MOR (Max,
+#              2026-12-02). Signed, with no correction for noise (Max,
+#              2026-12-02): the estimate of a single contrast is unbiased for the
+#              log odds ratio, whereas the house MOR takes absolute values, which
+#              the noise inflates
 #   pairs      the standard deviation, P90/P10 and MOR of every pair of outcomes
 #              j, k, from Var(eta_j - eta_k) = sigma_j^2 + sigma_k^2 - 2 sigma_jk,
 #              which does not depend on the reference; and the sum of the
@@ -69,6 +77,12 @@
 # "no recommendation" included (Max, 2026-12-01): "no recommendation" is no
 # technology, and it also holds free text that could not be coded.
 NO_RECOMMENDATION <- "Keine Empfehlung"
+
+# The change of one feature of the house that the demand OR measures: the heat
+# demand from 70 (from) to 200 kWh/m² (to), the terms of make_regressors()
+# against 120 kWh/m², at a house built in 1970, where both levels exist (Max,
+# 2026-12-02)
+DEMAND_YARDSTICK <- c(from = "demand_70", to = "demand_200")
 
 # The seed of the joint draws, set right before them (project profile). They are
 # new draws of both models together, never paired with a model's own draws.
@@ -334,6 +348,15 @@ spread_measures <- function(results, houses, model_name) {
     house_differences[[technology]] <- differences
     pair_noise[[technology]] <- rowSums((differences %*% V_house) * differences)
   }
+  # The demand OR: the two coefficients of DEMAND_YARDSTICK. A model without
+  # both terms has no demand OR.
+  demand_parameters <- list()
+  for (technology in technologies) {
+    parameters <- paste0(DEMAND_YARDSTICK, ":", technology)
+    if (all(parameters %in% names(results$coefficients))) {
+      demand_parameters[[technology]] <- parameters
+    }
+  }
 
   # 2. Every measure at one value of the coefficients --------------------------
   # times_noise: how often the noise is subtracted from Var(x'beta), once at the
@@ -364,6 +387,11 @@ spread_measures <- function(results, houses, model_name) {
                                  theta[house_parameters[[technology]]])
       square <- pmax(difference^2 - times_noise * pair_noise[[technology]], 0)
       values[paste0("mor_house", key)] <- exp(median(sqrt(square)))
+      if (!is.null(demand_parameters[[technology]])) {
+        change <- theta[[demand_parameters[[technology]][2]]] -
+          theta[[demand_parameters[[technology]][1]]]
+        values[paste0("or_demand", key)] <- exp(change)
+      }
       values[paste0("share_house", key)] <- var_house / total
       values[paste0("share_expert", key)] <- variance / total
       values[paste0("share_noise", key)] <- noise / total

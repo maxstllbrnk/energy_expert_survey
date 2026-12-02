@@ -8,7 +8,8 @@
 #          tab_effect_sizes_groups_all.tex, tab_variance_split_all.tex,
 #          tab_agreement_groups_all.tex, tab_house_part_<arm>_all.tex,
 #          tab_expert_part_<arm>_all.tex, tab_region_part_all.tex,
-#          tab_answer_counts_all.tex, tab_vignette_ranking_all.tex;
+#          tab_answer_counts_all.tex, tab_vignette_ranking_all.tex,
+#          tab_vignette_ranking_<arm>_all.tex (one arm, for a slide);
 #          figures/fig_effect_sizes_all.pdf, fig_experts_per_region_all.pdf,
 #          fig_answer_counts_<arm>_all.pdf, fig_vignette_ranking_all.pdf
 # Checks : those of prepare_answers(): an arm with an expert who answered a
@@ -874,7 +875,17 @@ section_agreement <- function(experts, vignettes, dirs) {
   ))
 
   # The ten highest and lowest of each arm; all vignettes where there are 20 or
-  # fewer
+  # fewer. One table of both arms, and one per arm for a slide, as both arms
+  # together are taller than a slide (Max, 2026-12-02)
+  ranking_notes <- latex_text(paste(
+    "The vignettes of the design with the highest and the lowest share of heat",
+    "pump recommendations among their answers, per arm. Rank: within the arm.",
+    "Couple: in their 40s or 60s; income: gross a year; heating: the current",
+    "one; replacement: due in the next few years, or broken; demand: kWh/m²;",
+    "N: answers."
+  ))
+  ranking_columns <- c("Rank", "Couple", "Income", "Heating", "Replacement",
+                       "Built", "Demand", "Distribution", "Share", "N")
   table_rows <- tibble()
   panel_sizes <- integer(0)
   for (arm_code in arms_here) {
@@ -886,9 +897,11 @@ section_agreement <- function(experts, vignettes, dirs) {
     } else {
       parts <- list(all = in_arm)
     }
+    arm_rows <- tibble()
+    arm_panels <- integer(0)
     for (part_name in names(parts)) {
       part <- parts[[part_name]]
-      table_rows <- bind_rows(table_rows, tibble(
+      arm_rows <- bind_rows(arm_rows, tibble(
         rank = fmt_int(part$rank),
         age = part$att_couple_age, income = latex_text(part$att_income),
         heating = part$att_current_heating, timing = part$att_replacement_timing,
@@ -899,22 +912,27 @@ section_agreement <- function(experts, vignettes, dirs) {
       panel_name <- paste0(ARM_LABELS[[arm_code]], ": ", c(
         highest = "the ten highest", lowest = "the ten lowest", all = "all vignettes"
       )[[part_name]])
-      panel_sizes[latex_text(panel_name)] <- nrow(part)
+      arm_panels[latex_text(panel_name)] <- nrow(part)
     }
+    file_name <- paste0("tab_vignette_ranking_", arm_code, "_",
+                        group_slug(ALL_EXPERTS), ".tex")
+    table_custom(arm_rows, file.path(dirs$tables, file_name),
+                 notes = ranking_notes, col_names = ranking_columns,
+                 panels = arm_panels)
+    exhibits <- bind_rows(exhibits, exhibit_row(
+      block, paste0("vignette_ranking_", arm_code), ALL_EXPERTS, "table",
+      file.path("tables", file_name),
+      paste0("The vignettes ranked by their share of heat pump recommendations, ",
+             str_to_lower(ARM_LABELS[[arm_code]])),
+      "slides"
+    ))
+    table_rows <- bind_rows(table_rows, arm_rows)
+    panel_sizes <- c(panel_sizes, arm_panels)
   }
   file_name <- paste0("tab_vignette_ranking_", group_slug(ALL_EXPERTS), ".tex")
   table_custom(
     table_rows, file.path(dirs$tables, file_name),
-    notes = latex_text(paste(
-      "The vignettes of the design with the highest and the lowest share of heat",
-      "pump recommendations among their answers, per arm. Rank: within the arm.",
-      "Couple: in their 40s or 60s; income: gross a year; heating: the current",
-      "one; replacement: due in the next few years, or broken; demand: kWh/m²;",
-      "N: answers."
-    )),
-    col_names = c("Rank", "Couple", "Income", "Heating", "Replacement", "Built",
-                  "Demand", "Distribution", "Share", "N"),
-    panels = panel_sizes
+    notes = ranking_notes, col_names = ranking_columns, panels = panel_sizes
   )
   exhibits <- bind_rows(exhibits, exhibit_row(
     block, "vignette_ranking", ALL_EXPERTS, "table", file.path("tables", file_name),

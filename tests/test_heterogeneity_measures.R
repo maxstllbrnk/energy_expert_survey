@@ -8,7 +8,8 @@
 #          SD; a technology against the reference is its pair with the
 #          reference; the sum over pairs; the shares of house, expert and noise
 #          add to 1; the Shapley parts add to share (b)); the SDs equal those of
-#          results.rds; the unit of the probability of superiority; the
+#          results.rds; the house MOR recomputed with its noise taken off, and
+#          the demand OR, signed; the unit of the probability of superiority; the
 #          variance of the shift, computed again from the utilities; the saved
 #          measures are loaded when nothing changed; the stops for a larger model
 #          that adds nothing, stands on another sample, adds a term of the house,
@@ -192,6 +193,19 @@ for (technology in setdiff(results_r1$outcomes, reference)) {
                             spread$technology_1 == technology]
   check(abs(ours - corrected) < 1e-10 && ours <= uncorrected,
         paste("the house MOR corrected for noise,", technology))
+}
+# (i2) The demand OR of R1, recomputed from the two coefficients of the heat
+# demand: signed, exp(b_200 - b_70), with no correction for noise (Max,
+# 2026-12-02); its interval holds the estimate
+for (technology in setdiff(results_r1$outcomes, reference)) {
+  parameters <- paste0(DEMAND_YARDSTICK, ":", technology)
+  change <- results_r1$coefficients[[parameters[2]]] -
+    results_r1$coefficients[[parameters[1]]]
+  ours <- spread %>%
+    filter(model == "r1_yd", measure == "or_demand", technology_1 == technology)
+  check(nrow(ours) == 1 && abs(ours$estimate - exp(change)) < 1e-10 &&
+          ours$ci_low <= ours$estimate && ours$estimate <= ours$ci_high,
+        paste("the demand OR, signed,", technology))
 }
 # (j) The unit of the probability of superiority: the interquartile range of the
 # cleaning's reference values for a continuous term, in its units, and 1 for a

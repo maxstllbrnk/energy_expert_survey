@@ -24,6 +24,15 @@ fmt_ratio <- function(x) {
   out
 }
 
+#' A ratio of odds that can lie below 1, such as the demand OR: two decimals
+#' below 1, else as fmt_ratio()
+fmt_signed_ratio <- function(x) {
+  out <- fmt_ratio(x)
+  is_below <- !is.na(x) & x < 1
+  out[is_below] <- formatC(x[is_below], format = "f", digits = 2)
+  out
+}
+
 #' A 95% interval as "[low, high]", each bound formatted by `formatter`. The {}
 #' keeps LaTeX from reading "[" at the start of a cell as an option.
 interval_text <- function(low, high, formatter) {
@@ -107,10 +116,8 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
   # The columns of a table with one column per outcome: the outcomes in a word,
   # so that a slide holds the table
   outcome_columns <- latex_text(label_of(outcomes, OUTCOME_LABELS_SHORT, "outcome"))
-  columns_note <- paste(
-    "In the columns, District is district heating, Gas/oil the gas or oil",
-    "heating, Gas and Oil each heating, and None no recommendation."
-  )
+  # What the short names stand for, for the outcomes of this run
+  columns_note <- short_columns_note(outcomes)
   reference_label <- str_to_lower(OUTCOME_LABELS[[reference]])
   # The headline models of a main run: the main model and the model it is
   # compared with (R1)
@@ -152,11 +159,13 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
     }
 
     # (a) The spread of each technology against the reference: the SD, its
-    # readings as odds, the house's yardstick and the ICC. Two lines per
-    # technology: the estimates, then their intervals.
+    # readings as odds, the house's yardsticks (all of the design's houses, and
+    # one feature, the heat demand; Max, 2026-12-02) and the ICC. Two lines per
+    # technology: the estimates, then their intervals. Measures saved before the
+    # demand OR show "--" for it until R/run_heterogeneity.R runs again.
     readings <- list(
       sd = two_digits, p90_p10 = fmt_ratio, mor = fmt_ratio,
-      mor_house = fmt_ratio, icc = two_digits
+      mor_house = fmt_ratio, or_demand = fmt_signed_ratio, icc = two_digits
     )
     cells <- matrix("", 2 * length(technologies), 1 + length(readings))
     for (j in seq_along(technologies)) {
@@ -177,12 +186,19 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
       "house, exp(2.56 SD). MOR: the median of that ratio over pairs of experts ",
       "drawn at random, exp(0.95 SD); P90/P10 and the MOR read the same SD. ",
       "House MOR: the median ratio of one expert's odds at two houses of the ",
-      "design, with the noise of the coefficients taken off. ICC: the part of the latent variance at one house that lies ",
-      "between experts, SD² / (SD² + pi²/3). ", draws_note, " ", model_note
+      "design, with the noise of the coefficients taken off. Demand OR: one ",
+      "expert's odds at a house built in 1970 with 200 kWh/m² (not renovated) over ",
+      "those at the same house with 70 kWh/m² (fully renovated), exp(b_200 - ",
+      "b_70); above 1, the technology gains against the ",
+      reference_label, " in the house that is not renovated; to compare it with ",
+      "the MOR, take it or its inverse, whichever is above 1. ICC: the part of the latent variance at ",
+      "one house that lies between experts, SD² / (SD² + pi²/3). ", draws_note,
+      " ", model_note
     ))
     file_name <- paste0("tab_spread_", model_name, ".tex")
     table_custom(cells_table(cells), file.path(dirs$tables, file_name), notes,
-                 col_names = c("", "SD", "P90/P10", "MOR", "House MOR", "ICC"))
+                 col_names = c("", "SD", "P90/P10", "MOR", "House MOR",
+                               "Demand OR", "ICC"))
     exhibits <- bind_rows(exhibits, exhibit_row(
       block, "spread", ALL_EXPERTS, "table", file.path("tables", file_name),
       paste0("How much the experts differ, ", model_words(model_name)), placement
@@ -491,7 +507,7 @@ section_heterogeneity <- function(collected, run_name, main_model, is_main_run,
       "two characteristics is split equally between them, so the parts add up to ",
       "share (b); a part can be negative. The intervals are in ",
       "heterogeneity.xlsx.", association_note("The expert"), " ",
-      "assigned at random. ", columns_note, " ", comparison_note
+      columns_note, " ", comparison_note
     ))
     file_name <- paste0("tab_shapley_", larger, ".tex")
     table_custom(cells_table(shapley_cells), file.path(dirs$tables, file_name),

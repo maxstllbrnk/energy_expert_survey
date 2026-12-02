@@ -836,8 +836,8 @@ tryCatch({
                                                "%Y-%m-%d %H:%M"), "\n")
       print_table(measures$comparisons)
       spread_shown <- measures$spread %>%
-        filter(measure %in% c("sd", "p90_p10", "mor", "mor_house", "icc",
-                              "share_house", "share_expert", "pair_sd",
+        filter(measure %in% c("sd", "p90_p10", "mor", "mor_house", "or_demand",
+                              "icc", "share_house", "share_expert", "pair_sd",
                               "sum_pairs_technologies", "sum_pairs"))
       explained_shown <- measures$explained %>%
         filter(measure %in% c("var_smaller", "var_larger", "share_residual",

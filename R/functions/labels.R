@@ -671,6 +671,15 @@ OUTCOME_LABELS_SHORT <- c(
   "Fernwärme" = "District",
   "Keine Empfehlung" = "None"
 )
+# What a short name stands for, where a reader could not guess it from the word,
+# for the note of a table with these columns (short_columns_note())
+OUTCOME_SHORT_MEANINGS <- c(
+  "Gas- oder Ölheizung" = "the gas or oil heating",
+  "Gasheizung" = "the gas heating",
+  "Ölheizung" = "the oil heating",
+  "Fernwärme" = "district heating",
+  "Keine Empfehlung" = "no recommendation"
+)
 # The bands of age of the check of the staircases (Claude's proposal, agreed by
 # Max, 2026-11-29)
 AGE_BAND_LABELS <- c("Under 40", "40 to 49", "50 to 59", "60 and older")

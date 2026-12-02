@@ -69,6 +69,19 @@ text_numbers <- tribble(
   "hpUrgentNofw",        "nofw", main_model, "observed_reference", "All experts", "replacement_urgent", "Wärmepumpe", "ame"
 )
 
+# The folders left out of the exhibits, and why (Claude's proposal, 2026-12-01,
+# open). district_heating holds, next to the models of the run of December, the
+# models of the first runs of the new pipeline (9 to 16 November 2026), whose
+# terms and sets the code no longer labels. Until 2026-12-01 the folder had no
+# run_info.rds and was left out for that; the run of December wrote one. Left
+# out until those models are moved out of the folder. What the exhibits lose
+# with it: every exhibit of the ungrouped fw script, its models of December (the
+# final R1 and main model) included; the comparison across runs of the gas and
+# the oil heating as one outcome or apart in arm fw (separate_runs["fw"]); and
+# the macros nExpertsFwSeparate, nChoicesFwSeparate, nDrawsModelFwSeparate and
+# nDrawsKrFwSeparate of numbers.tex, which a text using them shows as missing
+runs_left_out <- c("district_heating")
+
 # 2. The exhibits --------------------------------------------------------------
 run_output(main_runs, separate_runs, main_model, models_compared, full_models,
-           text_numbers)
+           text_numbers, runs_left_out = runs_left_out)

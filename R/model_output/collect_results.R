@@ -20,11 +20,12 @@
 #' @param output_dir OUTPUT_DIR
 #' @param main_model the model whose main set keeps its Krinsky-Robb draws, for
 #'                   the differences between groups and the sums of outcomes
+#' @param runs_left_out the folders the settings leave out (R/run_output.R)
 #' @return list of tibbles: runs, models, outcomes, coefficients, own_constants,
 #'   constants, sets, definitions, effects, baselines, problems; draws (the
 #'   draws of the main set, by "run|model"); comparisons (the sheets of
 #'   model_comparison.rds by run, with final_decision from the .xlsx)
-collect_results <- function(output_dir, main_model) {
+collect_results <- function(output_dir, main_model, runs_left_out = character(0)) {
   # 1. The runs ----------------------------------------------------------------
   # Every folder that holds a model, as in check_results.R. list.dirs(): the
   # folders inside a folder.
@@ -52,7 +53,16 @@ collect_results <- function(output_dir, main_model) {
     message(without_info)
     problems <- tibble(run = "", what = without_info)
   }
-  folders <- folders[has_info]
+  # A folder the settings leave out is named too (runs_left_out, R/run_output.R,
+  # which gives the reason). intersect(): the folders in both.
+  left_out <- intersect(folders[has_info], runs_left_out)
+  if (length(left_out) > 0) {
+    left_out_text <- paste0("Left out by the settings (runs_left_out in ",
+                            "R/run_output.R): ", paste(left_out, collapse = ", "))
+    message(left_out_text)
+    problems <- bind_rows(problems, tibble(run = "", what = left_out_text))
+  }
+  folders <- setdiff(folders[has_info], runs_left_out)
   if (length(folders) == 0) {
     stop("No estimation folder with run_info.rds in ", output_dir, ": run the ",
          "estimation scripts again, which write it in section 2")

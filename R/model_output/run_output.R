@@ -39,12 +39,14 @@ ACROSS_DECK_BLOCKS <- tribble(
 #'                        model, set, profile, effect (NA: the probability at the
 #'                        baseline), outcome, quantity ("ame", "se", "ci_low",
 #'                        "ci_high", "probability")
+#' @param runs_left_out   the estimation folders left out of the exhibits; the
+#'                        settings give the reason
 #' @param output_dir      the output folder, OUTPUT_DIR
 #' @param force           TRUE: write everything again
 #' @return the list of exhibits of every folder, invisibly
 run_output <- function(main_runs, separate_runs, main_model, models_compared,
-                       full_models, text_numbers, output_dir = OUTPUT_DIR,
-                       force = FALSE) {
+                       full_models, text_numbers, runs_left_out = character(0),
+                       output_dir = OUTPUT_DIR, force = FALSE) {
   start_time <- Sys.time()
   exhibits_dir <- file.path(output_dir, "exhibits")
 
@@ -80,7 +82,8 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
   )
   fingerprint <- rlang::hash(list(
     input_files, unname(tools::md5sum(c(input_files, code_files))), main_runs,
-    separate_runs, main_model, models_compared, full_models, text_numbers
+    separate_runs, main_model, models_compared, full_models, text_numbers,
+    runs_left_out
   ))
   fingerprint_file <- file.path(exhibits_dir, "fingerprint.rds")
   if (!force && file.exists(fingerprint_file) &&
@@ -103,7 +106,7 @@ run_output <- function(main_runs, separate_runs, main_model, models_compared,
   written <- withCallingHandlers({
 
     # 3. The results -----------------------------------------------------------
-    collected <- collect_results(output_dir, main_model)
+    collected <- collect_results(output_dir, main_model, runs_left_out)
     # The folder of a run that is gone goes too, so that no old deck looks current
     for (folder in list.dirs(exhibits_dir, recursive = FALSE, full.names = FALSE)) {
       if (!folder %in% c(collected$runs$run, "across_runs")) {
