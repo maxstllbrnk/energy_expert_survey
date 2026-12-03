@@ -137,13 +137,14 @@ TRIM_QUANTILES <- c(0.005, 0.995)
 # lands in one state on both sides of a response rate.
 PLZ_PREFIX_MIN_PURITY <- 0.9
 
-# The minimum cell (project profile): a number in check_results.txt rests on at
-# least 10 experts, as the file comes to Claude, and the cleaning stops if a
-# reference value would rest on fewer answers. Every other output shows every
-# cell (Max, 2026-11-24): the summary statistics, the exhibits of the models, the
-# cleaning report, the log of compute_ames(), the fit of compare_models() and
-# results.xlsx. Until then they kept it too, and a response rate needed 30
-# contacted persons (MIN_CONTACTS, gone).
+# The minimum cell (project profile): a number in check_results.txt and in
+# check_cleaning.txt (Max, 2026-12-03) rests on at least 10 experts, as the two
+# files come to Claude, and the cleaning stops if a reference value would rest
+# on fewer answers. Every other output shows every cell (Max, 2026-11-24): the
+# summary statistics, the exhibits of the models, the cleaning report, the log
+# of compute_ames(), the fit of compare_models() and results.xlsx. Until then
+# they kept it too, and a response rate needed 30 contacted persons
+# (MIN_CONTACTS, gone).
 MIN_N <- 10
 # A name taken from free text (Q11c, the manufacturer) is shown only if at least
 # this many experts wrote it, in every exhibit (Max, 2026-11-24; the number, 10 as

@@ -47,6 +47,7 @@ wave_1_2026/output/                  on the secure drive
 renv::restore()                                  # once per computer
 source("R/run_cleaning.R")                       # raw exports to experts.rds, vignettes.rds, the report
 source("tests/selftest.R")                       # checks on the result
+source("R/check_cleaning.R")                     # counts of what the cleaning did, to share for checking
 source("R/run_summary_statistics.R")             # the full sample, with response rates, and the main sample
 source("R/estimation/district_heating_grouped.R")     # main run, arm fw: sample, summary statistics, models, comparison
 source("R/estimation/no_district_heating_grouped.R")  # main run, arm nofw
@@ -66,6 +67,8 @@ source("R/check_results.R")                      # a text summary of every run, 
 `EES_N_WORKERS` sets the R sessions for the Hessian, the Krinsky-Robb draws, the effects and the folds of one R session, without editing `config.R`; the cross-validation uses at most four.
 
 `R/check_results.R` writes `check_results.txt` to the output folder: for every estimation folder it finds, each model's formula, fit, convergence and coefficients, the comparison, and every set of effects with its checks, side by side. It needs no change when the estimation scripts change. It prints aggregates only, with anything that rests on fewer than 10 experts shown as `<10`, so the file can be shared with someone who has no access to the secure drive.
+
+`R/check_cleaning.R` writes `check_cleaning.txt` to the output folder, a second file of that kind (Max, 2026-12-03). It reads the cleaned data as they are and changes nothing. It counts what the code of the cleaning cannot show: experts without an arm or with fewer than six answers, what the cut of the employees and the rules for the prices removed, the texts behind "Keine Empfehlung" by the technologies they name, repeat attempts, and, for each characteristic of the main model with a coefficient per option, the experts with each of its values who ever chose each option. "The sample" in it is the sample of the paper: completed, with a profession and a district (NUTS 3). It prints counts only, never an answer, a text or an ID. A count behind which fewer than 10 experts stand prints as `<10`; a count of 0 prints as `none` where it is a 0 among 10 experts or more.
 
 `R/run_output.R` writes the exhibits of the models for the paper to `exhibits/` in the output folder. For every estimation folder these are the tables, figures and maps of each model and of the models compared; across the folders, the arms side by side. Each folder has a deck, `exhibits.pdf`, to check them. The script reads only what the estimation scripts saved, so it takes minutes, and a run with nothing changed writes nothing. Its settings at the top say which runs are the main ones, which model is the main specification, which models to compare and which numbers the text quotes. It finds the rest itself; a new term or effect only needs its label in `R/functions/labels.R`. It shows every coefficient, effect and probability, however few experts are behind it, and the exhibits and decks may go to the coauthors and into the paper as they are (Max, 2026-11-24); `check_results.txt` keeps the minimum cell. See `docs/results_contract.md`, "The output script".
 
@@ -227,6 +230,7 @@ Tables are LaTeX fragments: numbers with N, mean, SD and quartiles, answers with
 config.R                       the roots, every path, the survey's constants
 R/setup.R                      packages, figure settings, sources all functions
 R/run_cleaning.R               step 1, runs R/cleaning/
+R/check_cleaning.R             after the cleaning, counts of what it did, to share
 R/run_summary_statistics.R     step 2, the full sample and the main sample
 R/estimation/                  step 3, one script per data set; these are the files to edit
 R/run_pooled_tests.R           after each pass of the run of December 2026, the tests of both arms pooled
@@ -257,6 +261,7 @@ Every data decision is made once, in `R/cleaning/06_experts_vignettes.R`, with i
 | `test_compare_models.R`                                 | The protocol reaches the right verdict where the truth is known; so does the pooled test |
 | `test_sections.R`, `test_deck.R`                        | Every exhibit in every sample, small cells shown, the deck                              |
 | `test_output.R`                                         | The output script: every exhibit, nothing hidden, a missing label or model, numbers by hand |
+| `test_check_cleaning.R`                                 | `R/check_cleaning.R` counts the cases planted for every line, hides fewer than 10 experts, and prints no text or ID |
 
 `selftest.R` is the only one meant for the real data.
 
