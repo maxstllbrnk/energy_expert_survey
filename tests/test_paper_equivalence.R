@@ -1,0 +1,393 @@
+################################################################################
+# test_paper_equivalence.R — the scripts of the paper (R_paper/) against the
+#                            scripts of the run of December 2026 (R/): the same
+#                            cleaned data and the same regressors, apart from
+#                            the changes decided on 3 December 2026
+# Inputs : the cleaned data of both: CLEAN_DATA_DIR (R/run_cleaning.R) and
+#          SECURE_DIR/paper/data (R_paper/01_clean_data.R);
+#          R/estimation/*_grouped.R and R_paper/06_estimate_models.R, of which
+#          only the settings, the formulas, make_regressors() and the long data
+#          are evaluated, so nothing is estimated; for (D), the results of
+#          December's models r1_yd and r2_yd
+#          (OUTPUT_DIR/<folder>/<model>/results.rds: their estimates and
+#          log-likelihood, aggregates). No saved model is read (project profile:
+#          a test reads models on synthetic data only).
+# Outputs: one line per check in the log: PASS or FAIL, names of columns, and
+#          counts of experts that are hidden below MIN_N. No answer and no
+#          respondent ID, so the log may be shared. Stops at the end if a check
+#          failed.
+# Checks : (A) survey_main, vignettes_long and vignettes are the same in both;
+#          experts differs only in the three columns that were changed, and
+#          there only as intended. (B) On the data and the sample of December,
+#          make_regressors() of R_paper/06_estimate_models.R gives the columns
+#          that make_regressors() of each grouped script gives; the formulas
+#          hold the same terms, apart from "heard of the carbon price", and
+#          `facts` is `main` without the prices. (C) mlogit gets the same design
+#          matrix, index and choices. (D) At December's estimates, the new
+#          regressors give December's log-likelihood, so December's models
+#          stand on these data and this coding.
+################################################################################
+# On the real data, after R_paper/01_clean_data.R: source this script, from the
+# project root. It changes nothing. (D) evaluates the likelihood of December's
+# four models once each, with the draws of the full run, which takes some
+# minutes.
+# On synthetic data (CLAUDECODE=1), so that both cleanings read the same raw
+# stage:
+#   Rscript R_paper/tests/simulate_data.R
+#   Rscript R_paper/01_clean_data.R
+#   copy survey_main.rds and vignettes_long.rds from SECURE_DIR/paper/data to
+#   CLEAN_DATA_DIR, then Rscript R/run_cleaning.R
+#   Rscript tests/test_paper_equivalence.R
+# This test goes when the scripts of December do.
+
+source(file.path("R", "setup.R"))
+# The coding functions of the paper, next to the functions of R/: the file
+# defines only names that R/ does not use
+source(file.path("R_paper", "functions", "regressors.R"), encoding = "UTF-8")
+paper_data_dir <- file.path(SECURE_DIR, "paper", "data")
+
+#' One line of the log, and whether the check passed
+check <- function(label, passed) {
+  passed <- isTRUE(passed)
+  cat(sprintf("%-92s %s\n", label, if (passed) "PASS" else "FAIL"))
+  passed
+}
+#' A count of experts as it may be shared: hidden below MIN_N
+shown <- function(n) {
+  if (n == 0) {
+    return("none")
+  }
+  if (n < MIN_N) {
+    return(paste0("<", MIN_N))
+  }
+  format(n, big.mark = ",")
+}
+outcomes <- logical(0)
+
+# A. The cleaned data ----------------------------------------------------------
+cat("\nA. The cleaned data\n")
+#' The columns that two versions of a data set share and that are not the same,
+#' value for value. Column by column, as a data set read from a file can carry
+#' attributes of the reading that differ although every value is the same.
+columns_that_differ <- function(old_data, new_data) {
+  differing <- character(0)
+  for (column in intersect(names(old_data), names(new_data))) {
+    if (!identical(old_data[[column]], new_data[[column]])) {
+      differing <- c(differing, column)
+    }
+  }
+  differing
+}
+for (file_name in c("survey_main.rds", "vignettes_long.rds", "vignettes.rds")) {
+  old_data <- readRDS(file.path(CLEAN_DATA_DIR, file_name))
+  new_data <- readRDS(file.path(paper_data_dir, file_name))
+  differing <- columns_that_differ(old_data, new_data)
+  if (length(differing) > 0) {
+    cat("   Columns of", file_name, "that differ:", differing, "\n")
+  }
+  outcomes <- c(outcomes, check(
+    paste(file_name, "has the same columns, rows and values in both"),
+    identical(names(old_data), names(new_data)) &&
+      nrow(old_data) == nrow(new_data) && length(differing) == 0
+  ))
+}
+old_experts <- readRDS(file.path(CLEAN_DATA_DIR, "experts.rds"))
+new_experts <- readRDS(file.path(paper_data_dir, "experts.rds"))
+new_vignettes <- readRDS(file.path(paper_data_dir, "vignettes.rds"))
+new_vignettes_long <- readRDS(file.path(paper_data_dir, "vignettes_long.rds"))
+outcomes <- c(outcomes, check(
+  "experts.rds: the same persons in the same order",
+  identical(old_experts$resp_uid, new_experts$resp_uid)
+))
+outcomes <- c(outcomes, check(
+  "experts.rds: the one new column is firm_employees_valid, and none is gone",
+  identical(setdiff(names(new_experts), names(old_experts)), "firm_employees_valid") &&
+    length(setdiff(names(old_experts), names(new_experts))) == 0
+))
+changed_columns <- columns_that_differ(old_experts, new_experts)
+cat("   Columns of experts.rds that differ:",
+    if (length(changed_columns) == 0) "none" else changed_columns, "\n")
+intended_columns <- c("n_vignettes_answered", "reached_vignettes", "log_employees")
+outcomes <- c(outcomes, check(
+  "experts.rds: no column differs but the three that were changed",
+  all(changed_columns %in% intended_columns)
+))
+
+# (1) The answered vignettes: the new count is that of the final rows, and never
+# below the old one. An expert who answered in both arms and stays a person has
+# no row in vignettes.rds; the cleaning counts their answers from vignettes_long,
+# in both arms, as before (06_experts_vignettes.R, sections 15 and 16). So their
+# rows are taken from vignettes_long here: an exception for exactly the experts
+# with the flag arm_conflict there.
+both_arms_uid <- unique(new_vignettes_long$resp_uid[new_vignettes_long$arm_conflict])
+cat("   Experts who answered in both arms and stay a person, counted from",
+    "vignettes_long:", shown(sum(new_experts$resp_uid %in% both_arms_uid)), "\n")
+outcomes <- c(outcomes, check(
+  "An expert who answered in both arms has no row in vignettes.rds",
+  !any(new_vignettes$resp_uid %in% both_arms_uid)
+))
+rows_answered <- bind_rows(
+  new_vignettes %>% select(resp_uid, vig_rec),
+  new_vignettes_long %>% filter(arm_conflict) %>% select(resp_uid, vig_rec)
+) %>%
+  group_by(resp_uid) %>%
+  summarise(n_rows = sum(!is.na(vig_rec))) %>%
+  ungroup()
+n_rows <- rows_answered$n_rows[match(new_experts$resp_uid, rows_answered$resp_uid)]
+is_recounted <- new_experts$n_vignettes_answered != old_experts$n_vignettes_answered
+cat("   Experts whose answered vignettes were counted again:",
+    shown(sum(is_recounted)), "\n")
+outcomes <- c(outcomes, check(
+  "n_vignettes_answered: the answered rows of every expert, never below the old count",
+  !anyNA(n_rows) && all(new_experts$n_vignettes_answered == n_rows) &&
+    all(new_experts$n_vignettes_answered >= old_experts$n_vignettes_answered)
+))
+outcomes <- c(outcomes, check(
+  "reached_vignettes follows the new count, for every expert",
+  all(new_experts$reached_vignettes == (new_experts$n_vignettes_answered > 0))
+))
+outcomes <- c(outcomes, check(
+  "reached_vignettes differs only where the count does",
+  all(new_experts$reached_vignettes == old_experts$reached_vignettes | is_recounted)
+))
+
+# (2) The employees: the old term wherever it had a value; a new value only for
+# an answer in the tails that the cut removes
+has_new_value <- is.na(old_experts$log_employees) & !is.na(new_experts$log_employees)
+cat("   Experts whose term of the employees is new, in the tails that the cut",
+    "removes:", shown(sum(has_new_value)), "\n")
+outcomes <- c(outcomes, check(
+  "log_employees: the old value wherever there was one",
+  identical(new_experts$log_employees[!has_new_value],
+            old_experts$log_employees[!has_new_value])
+))
+outcomes <- c(outcomes, check(
+  "log_employees: new only where firm_employees_clean is cut, and log(1 + the answer)",
+  all(is.na(new_experts$firm_employees_clean[has_new_value])) &&
+    isTRUE(all.equal(new_experts$log_employees[has_new_value],
+                     log(1 + new_experts$firm_employees[has_new_value])))
+))
+
+# B to D. The regressors and the models, per arm -------------------------------
+#' The objects of a script without what would estimate: its assignments to the
+#' names in `wanted`, in its order, and its top-level for loops that mention a
+#' name of `loops_of` (as tests/test_estimation_equivalence.R does)
+script_objects <- function(script, wanted, loops_of, objects) {
+  # parse(): the expressions of a script, without running them. eval(): runs
+  # one of them, here in the environment `objects`.
+  for (expression in as.list(parse(script, encoding = "UTF-8", keep.source = FALSE))) {
+    is_wanted_assignment <- is.call(expression) &&
+      identical(expression[[1]], as.name("<-")) && is.name(expression[[2]]) &&
+      as.character(expression[[2]]) %in% wanted
+    # all.names(): every name in an expression
+    is_wanted_loop <- is.call(expression) &&
+      identical(expression[[1]], as.name("for")) &&
+      any(loops_of %in% all.names(expression))
+    if (is_wanted_assignment || is_wanted_loop) {
+      eval(expression, objects)
+    }
+  }
+  objects
+}
+#' What mlogit makes of a formula and the long data: its design matrix, index
+#' and choices, without estimating
+mlogit_inputs <- function(formula, long) {
+  data <- dfidx(long, idx = list(c("chid", "resp_uid"), "alternative"),
+                choice = "chosen", shape = "long")
+  frame <- mlogit(formula, data = data, reflevel = REFERENCE_OPTION,
+                  estimate = FALSE)
+  list(X = model.matrix(frame), index = as.data.frame(idx(frame)),
+       chosen = as.logical(frame[[1]]))
+}
+old_wanted <- c(
+  "outcome_of_recommendation", "alternatives", "reference", "experts_all",
+  "vignettes_all", "reference_values", "experts", "vignettes", "prices",
+  "price_mean", "price_q25", "price_q75", "hdd_mean", "heating_group_share",
+  "covariates", "fill", "expectation_category", "attribute_terms",
+  "make_regressors", "decisions", "choice_long", "terms_prices",
+  "terms_expectations", "terms_heating_at_home", "research_terms_of_candidate",
+  "rule_candidates", "candidates_in", "research_in", "research_out",
+  "terms_research", "year_x_demand", "specific_r1", "generic_r2", "specific_r2",
+  "formula_r1", "formula_r1_yd", "formula_r2", "formula_r2_yd"
+)
+old_scripts <- c(fw = "district_heating_grouped", nofw = "no_district_heating_grouped")
+carbon_price_terms <- if (CARBON_PRICE_IN_MAIN_MODEL) character(0) else "heard_carbon_price"
+# The fits of the paper, each next to the model of December that it continues.
+# has_characteristics: the fits with the characteristics of the expert, in which
+# having heard of the carbon price may be left out. with_likelihood: (D) is for
+# the two models of the paper.
+pairs <- tribble(
+  ~old_formula,    ~new_fit,           ~has_characteristics, ~with_likelihood,
+  "formula_r1_yd", "house",            FALSE,                TRUE,
+  "formula_r2_yd", "main",             TRUE,                 TRUE,
+  "formula_r1",    "house_without_yd", FALSE,                FALSE,
+  "formula_r2",    "main_without_yd",  TRUE,                 FALSE
+)
+
+for (arm_name in names(old_scripts)) {
+  cat("\nB to D. Arm", arm_name, "\n")
+  # The old script: the sample and the data of December, its regressors and its
+  # formulas
+  old <- script_objects(
+    file.path("R", "estimation", paste0(old_scripts[[arm_name]], ".R")),
+    wanted = old_wanted, loops_of = c("experts", "terms_research"),
+    objects = new.env(parent = globalenv())
+  )
+  # The new script: its make_regressors(), its long data and its formulas, on
+  # the decisions and the reference values of December. The old code sets a
+  # blank in the degree days to their mean; the new code has none in its sample
+  # and stops at one. `option` is the new name of the old `outcome`.
+  new <- new.env(parent = globalenv())
+  new$arm_name <- arm_name
+  new$reference_values <- old$reference_values
+  new$decisions <- old$decisions %>%
+    mutate(hdd = coalesce(hdd, old$hdd_mean),
+           option = outcome)
+  new <- script_objects(
+    file.path("R_paper", "06_estimate_models.R"),
+    wanted = c("make_regressors", "choice_long", "terms_house", "terms_expert",
+               "terms_prices", "is_fact", "terms_facts", "formulas"),
+    loops_of = character(0), objects = new
+  )
+
+  # (B) The regressors of the new script next to those of the old one
+  new_long <- new$choice_long
+  old_long <- old$choice_long
+  # The old script of arm nofw has no line for district heating, which is no
+  # option there; the paper's one list has it, and 02_define_sample.R stops at
+  # an answer outside the options of its arm
+  old_mapping <- old$outcome_of_recommendation
+  outcomes <- c(outcomes, check(
+    "The options, their order, and the option of every recommendation",
+    identical(old$alternatives, ARM_OPTIONS[[arm_name]]) &&
+      identical(old$reference, REFERENCE_OPTION) &&
+      identical(old_mapping, OPTION_OF_RECOMMENDATION[names(old_mapping)])
+  ))
+  outcomes <- c(outcomes, check(
+    "The rows: decision, expert, option and choice",
+    identical(old_long$chid, new_long$chid) &&
+      identical(old_long$resp_uid, new_long$resp_uid) &&
+      identical(old_long$alternative, new_long$alternative) &&
+      identical(old_long$chosen, new_long$chosen)
+  ))
+  old_terms <- setdiff(all.vars(old$formula_r2_yd), "chosen")
+  differing_terms <- character(0)
+  for (term in old_terms) {
+    if (!identical(as.numeric(old_long[[term]]), as.numeric(new_long[[term]]))) {
+      differing_terms <- c(differing_terms, term)
+    }
+  }
+  cat("   Terms of December's main model:", length(old_terms), "| that differ:",
+      if (length(differing_terms) == 0) "none" else differing_terms, "\n")
+  outcomes <- c(outcomes, check(
+    "Every term of December's main model has the same values from the new script",
+    length(differing_terms) == 0
+  ))
+  new_house_terms <- all.vars(new$formulas$house)
+  new_main_terms <- all.vars(new$formulas$main)
+  new_facts_terms <- all.vars(new$formulas$facts)
+  outcomes <- c(outcomes, check(
+    "The formula of `house` holds the terms of December's r1_yd",
+    setequal(new_house_terms, all.vars(old$formula_r1_yd))
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("The formula of `main` holds the terms of December's r2_yd",
+           if (length(carbon_price_terms) > 0) ", without heard_carbon_price"),
+    setequal(setdiff(all.vars(old$formula_r2_yd), new_main_terms),
+             carbon_price_terms) &&
+      length(setdiff(new_main_terms, all.vars(old$formula_r2_yd))) == 0
+  ))
+  # `facts`: the main model without the terms of the prices, which are the terms
+  # with one coefficient for all options and, were it in the model, having heard
+  # of the carbon price
+  terms_of_prices <- c(unlist(generic_terms(arm_name), use.names = FALSE),
+                       if (CARBON_PRICE_IN_MAIN_MODEL) "heard_carbon_price")
+  outcomes <- c(outcomes, check(
+    "The formula of `facts` is that of `main` without the prices and the expected changes",
+    setequal(setdiff(new_main_terms, new_facts_terms), terms_of_prices) &&
+      length(setdiff(new_facts_terms, new_main_terms)) == 0
+  ))
+
+  for (k in seq_len(nrow(pairs))) {
+    # (C) What mlogit gets: the design matrix by the names of its columns, which
+    # say whether a term has one coefficient or one per option
+    old_formula <- old[[pairs$old_formula[k]]]
+    fit_name <- pairs$new_fit[k]
+    old_inputs <- mlogit_inputs(old_formula, old_long)
+    new_inputs <- mlogit_inputs(new$formulas[[fit_name]], new_long)
+    old_columns <- colnames(old_inputs$X)
+    # The columns of December's design matrix that the new one leaves out:
+    # having heard of the carbon price, by the exact names of its columns, one
+    # per option but the heat pump, and only in a fit with the characteristics
+    excused_columns <- character(0)
+    if (pairs$has_characteristics[k] && !CARBON_PRICE_IN_MAIN_MODEL) {
+      excused_columns <- paste0("heard_carbon_price:",
+                                setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION))
+    }
+    shared_columns <- setdiff(old_columns, excused_columns)
+    outcomes <- c(outcomes, check(
+      paste0("mlogit's design matrix of `", fit_name, "`: the columns of December's (",
+             length(shared_columns), ") and no other"),
+      setequal(colnames(new_inputs$X), shared_columns) &&
+        all(excused_columns %in% old_columns)
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("mlogit's design matrix of `", fit_name, "`: the same values, index and ",
+             "choices"),
+      identical(unname(old_inputs$X[, shared_columns]),
+                unname(new_inputs$X[, shared_columns])) &&
+        identical(old_inputs$index, new_inputs$index) &&
+        identical(old_inputs$chosen, new_inputs$chosen)
+    ))
+
+    # (D) December's fit, if its results are there: with the regressors that the
+    # new script makes and December's draws, the log-likelihood at December's
+    # estimates is December's log-likelihood. So the model of December stands on
+    # these data, this coding and this likelihood. From results.rds, which holds
+    # aggregates; no saved model is read. One evaluation of mlogit's likelihood,
+    # without iterating (iterlim = 0), as fit_mixed_logit() does at its starting
+    # values. do.call(): as there, so that mlogit() finds its arguments.
+    if (pairs$with_likelihood[k]) {
+      model_name <- sub("formula_", "", pairs$old_formula[k])
+      results_file <- file.path(OUTPUT_DIR, old_scripts[[arm_name]], model_name,
+                                "results.rds")
+      if (!file.exists(results_file)) {
+        cat("   No results of December's", model_name, "in", basename(OUTPUT_DIR),
+            ": (D) left out\n")
+      } else {
+        december <- readRDS(results_file)
+        new_data <- dfidx(new_long, idx = list(c("chid", "resp_uid"), "alternative"),
+                          choice = "chosen", shape = "long")
+        at_december <- do.call("mlogit", list(
+          formula = old_formula,
+          data = quote(new_data),
+          reflevel = REFERENCE_OPTION,
+          rpar = setNames(rep("n", nrow(december$random)), december$random$name),
+          panel = TRUE,
+          R = december$fit$n_draws_per_expert,
+          halton = NA,
+          correlation = TRUE,
+          start = december$coefficients,
+          iterlim = 0,
+          print.level = 0
+        ))
+        difference <- abs(as.numeric(logLik(at_december)) -
+                            december$fit$log_likelihood)
+        # signif(): rounded to this many digits that are not 0
+        cat("   Log-likelihood at December's estimates, difference from December's:",
+            signif(difference, 1), "\n")
+        outcomes <- c(outcomes, check(
+          paste0("December's ", model_name, ": its log-likelihood at its estimates, ",
+                 "from the new regressors"),
+          identical(names(coef(at_december)), names(december$coefficients)) &&
+            isTRUE(difference < 1e-6)
+        ))
+      }
+    }
+  }
+}
+
+cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")
+if (!all(outcomes)) {
+  stop(sum(!outcomes), " checks of tests/test_paper_equivalence.R failed")
+}

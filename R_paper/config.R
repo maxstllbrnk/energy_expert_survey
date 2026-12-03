@@ -1,0 +1,239 @@
+################################################################################
+# config.R — the two roots, every path derived from them, and the constants of
+#            the survey, for the scripts of the paper (R_paper/)
+# Inputs : config.local.R in the project root (git-ignored): SECURE_DIR and
+#          DROPBOX_DIR of this machine
+# Outputs: creates the folders of the paper's output if they are missing
+# Checks : the roots are set, the secure folder and the public inputs exist
+################################################################################
+# R_paper/ holds every script that produces something for the paper, and nothing
+# else. It sources no file outside itself and reads nothing that the scripts in
+# R/ wrote. It relies on four things in the project root: renv.lock (the package
+# versions), .Rprofile (which activates renv), config.local.R (the roots of this
+# machine) and the working directory (every script runs from the project root).
+#
+# The project lives in three places:
+#   SECURE   SECURE_DIR, one folder on the secure drive. Personal data: the raw
+#            exports, the sampling frame and everything the paper's scripts
+#            write, as the cleaned data and the fitted models contain the data.
+#            Claude Code has no access.
+#            SECURE_DIR/
+#              260909_raw_energy_expert_survey_data/      raw LimeSurvey exports
+#                limesurvey-syntax/                       and the syntax files
+#              260915_scraped_data/                       the sampling frame
+#              BAFA/                                      BAFA's funded heating
+#                                                         systems
+#              census/                                    the census of 2022
+#              paper/                                     everything R_paper
+#                                                         writes (section 3)
+#   DROPBOX  DROPBOX_DIR. Non-sensitive inputs only (public_data_dropbox/):
+#            design matrix, dispatch log, geodata, degree days.
+#   PROJECT  this repository: code only, shared through GitHub. Nothing is
+#            written here.
+
+# 1. The roots -----------------------------------------------------------------
+# The only two settings that differ between machines. Set both in config.local.R
+# in the project root, with forward slashes (R reads "\" in a string as an
+# escape character):
+#   SECURE_DIR <- "I:/.../energy_experts_survey/wave_1_2026"
+#   DROPBOX_DIR <- "C:/Users/<you>/Dropbox/Heating Transition/analysis_survey"
+SECURE_DIR <- NA
+DROPBOX_DIR <- NA
+if (file.exists("config.local.R")) {
+  source("config.local.R")
+}
+
+# A first run on the real data to see that everything runs: few draws, and the
+# models and everything computed from them in paper/quick/, so that it is never
+# taken for the real run. The cleaned data are the same in both.
+QUICK_RUN <- FALSE
+# A quick run without editing this file while another run still has scripts to
+# start: start that R session with the environment variable EES_QUICK_RUN=1.
+# Sys.getenv(): the value of an environment variable, "" if unset.
+if (Sys.getenv("EES_QUICK_RUN") == "1") {
+  QUICK_RUN <- TRUE
+}
+
+# 2. Secure inputs (read only) -------------------------------------------------
+# A session of Claude Code (CLAUDECODE=1) may not touch the real data (project
+# profile). It reads and writes synthetic data in a temporary folder instead, set
+# by EES_SYNTHETIC_DIR, which R_paper/tests/simulate_data.R fills with the same
+# folders as the secure drive. A run on the real data never takes this branch.
+USE_SYNTHETIC_DATA <- Sys.getenv("CLAUDECODE") == "1"
+if (USE_SYNTHETIC_DATA) {
+  SECURE_DIR <- Sys.getenv("EES_SYNTHETIC_DIR",
+                           unset = file.path(Sys.getenv("TEMP"), "ees", "paper"))
+}
+if (is.na(SECURE_DIR) || is.na(DROPBOX_DIR)) {
+  stop("Set SECURE_DIR and DROPBOX_DIR in config.local.R (see R_paper/config.R, ",
+       "section 1).")
+}
+# A mistyped root would otherwise create the folders below in the wrong place and
+# write personal data there
+if (!USE_SYNTHETIC_DATA && !dir.exists(SECURE_DIR)) {
+  stop("SECURE_DIR does not exist: ", SECURE_DIR,
+       "\nFix it in config.local.R, or connect the secure drive.")
+}
+RAW_DIR <- file.path(SECURE_DIR, "260909_raw_energy_expert_survey_data")
+SYNTAX_DIR <- file.path(RAW_DIR, "limesurvey-syntax")
+# The sampling frame: every expert and firm that was contacted, with e-mail,
+# postcode and the list they were drawn from. The denominator of the response
+# rates.
+FRAME_FILE <- file.path(SECURE_DIR, "260915_scraped_data",
+                        "260513_allexperts_unique_PLZ.rds")
+# BAFA's funded heating systems of the BEG EM (Bundesförderung für effiziente
+# Gebäude, Einzelmaßnahmen): one file per technology, one sheet, one row per
+# proof of use (Verwendungsnachweis), BAFA's export of 2024-07-05 with the
+# funding up to 2023 (Max, 2026-11-29). TODO: the licence. openxlsx2 reads their
+# binary format, .xlsb, which readxl cannot. A synthetic run has .xlsx files
+# instead, as R cannot write .xlsb.
+BAFA_DIR <- file.path(SECURE_DIR, "BAFA")
+BAFA_FILES <- c(
+  heat_pumps = "2024-07-05  BEGEM_Wärmepumpe_Daten_bis_2023.xlsb",
+  biomass = "2024-07-05  BEGEM_Biomasse_Daten_bis_2023.xlsb",
+  solar_thermal = "2024-07-05  BEGEM_Solar_Daten_bis_2023.xlsb"
+)
+# The one sheet of each file
+BAFA_SHEETS <- c(heat_pumps = "Wärmepumpe VN", biomass = "Biomasse VN",
+                 solar_thermal = "Solar VN")
+# The census of 2022 (Zensus 2022, Gebäude- und Wohnungszählung, 15 May 2022),
+# for BAFA's heat pumps per building of the expert's district (Max, 2026-11-29):
+# the published regional table of buildings and dwellings, read from its sheet
+# CSV-Gebäude. TODO: the licence.
+CENSUS_FILE <- file.path(SECURE_DIR, "census", "Regionaltabelle_Gebaeude_Wohnungen.xlsx")
+if (USE_SYNTHETIC_DATA) {
+  BAFA_FILES <- sub("[.]xlsb$", ".xlsx", BAFA_FILES)
+}
+
+# 3. Everything the paper's scripts write --------------------------------------
+# SECURE_DIR/paper/
+#   data/        survey_main.rds (one row per started questionnaire) and
+#                vignettes_long.rds (its vignettes); experts.rds (one row per
+#                person) and vignettes.rds (one row per person x vignette);
+#                sample.rds (one row per expert of the paper's sample),
+#                answers.rds (one row per expert x answered vignette) and
+#                reference_values.rds                             personal data
+#   cleaning/    the codebook and what the cleaning counted
+#   models/      <arm>/<model>/model.rds, scores.rds (personal data),
+#                results.rds, results.xlsx
+#   results/     the saved numbers of the scripts 05 and 07 to 09 (aggregates)
+#   exhibits/    tables/, figures/, maps/, numbers.tex, exhibits.csv: what goes
+#                into the slides and the paper
+#   deck/        the deck of every exhibit
+#   logs/        one log per script; no script writes its log yet (run_all.R,
+#                still to come, will)
+#   check_results.txt   the summary that may leave the secure drive
+# A quick run keeps data/ and cleaning/ and writes everything else to
+# paper/quick/.
+PAPER_DIR <- file.path(SECURE_DIR, "paper")
+CLEAN_DATA_DIR <- file.path(PAPER_DIR, "data")
+REPORT_DIR <- file.path(PAPER_DIR, "cleaning")
+CODEBOOK_FILE <- file.path(REPORT_DIR, "codebook.csv")
+RUN_DIR <- PAPER_DIR
+if (QUICK_RUN) {
+  RUN_DIR <- file.path(PAPER_DIR, "quick")
+}
+MODELS_DIR <- file.path(RUN_DIR, "models")
+RESULTS_DIR <- file.path(RUN_DIR, "results")
+EXHIBITS_DIR <- file.path(RUN_DIR, "exhibits")
+DECK_DIR <- file.path(RUN_DIR, "deck")
+LOGS_DIR <- file.path(RUN_DIR, "logs")
+CHECK_FILE <- file.path(RUN_DIR, "check_results.txt")
+
+# 4. Public inputs (read only) -------------------------------------------------
+PUBLIC_DATA_DIR <- file.path(DROPBOX_DIR, "public_data_dropbox")
+VERSAND_FILE <- file.path(PUBLIC_DATA_DIR, "LimeSurvey_Versanduebersicht_010726.xlsx")
+VIGNETTE_FILE <- file.path(PUBLIC_DATA_DIR, "vignetten_kombinationen.xlsx")
+# Eurostat: postcode to NUTS3 (GISCO; postcodes 2025, NUTS 2024), and heating
+# and cooling degree days by NUTS3 region (nrg_chddr2_a)
+PLZ_NUTS3_FILE <- file.path(PUBLIC_DATA_DIR, "pc2025_DE_NUTS-2024_v1.0.csv")
+HDD_FILE <- file.path(PUBLIC_DATA_DIR, "hdd_cdd_nuts3.csv")
+# The lookup of postcodes and federal states, built once from the BKG's
+# boundaries and GeoNames (R/geodata/build_plz_bundesland.R, outside R_paper, as
+# it is not run again)
+GEODATA_DIR <- file.path(PUBLIC_DATA_DIR, "geodata")
+PLZ_LOOKUP_FILE <- file.path(GEODATA_DIR, "plz_bundesland.csv")
+BKG_DIR <- file.path(GEODATA_DIR, "bkg_vg2500")
+BUNDESLAND_SHP <- file.path(BKG_DIR, "vg2500", "VG2500_LAN.shp")
+KREIS_SHP <- file.path(BKG_DIR, "vg2500", "VG2500_KRS.shp")
+
+# 5. Constants of the survey ---------------------------------------------------
+REFERENCE_WAVE <- "161853"   # supplies the question wording for the codebook
+N_VIGNETTES <- 6             # vignettes shown per expert
+N_ATTRIBUTES <- 9            # design attributes per vignette
+SURVEY_YEAR <- 2026          # age is SURVEY_YEAR minus the year of birth
+HDD_YEAR <- 2025             # the year of the heating degree days
+# The two arms of the vignette experiment: with (fw) and without (nofw) the
+# district-heating option, by the answer to Q6a
+ARMS <- c("fw", "nofw")
+
+# The outlier rule of R_paper/cleaning/06_experts_vignettes.R trims each answer
+# at these quantiles, for the tables of means. Here because their notes quote
+# them.
+TRIM_QUANTILES <- c(0.005, 0.995)
+# How unanimous the surrounding postcodes have to be before the first three digits
+# stand in for a postcode the lookup does not have. Used for the respondents
+# (R_paper/cleaning/03_recode.R) and the contacts (load_frame()), so that one
+# postcode lands in one state on both sides of a response rate.
+PLZ_PREFIX_MIN_PURITY <- 0.9
+
+# The minimum cell (project profile): a number in check_results.txt rests on at
+# least 10 experts, as that file comes to Claude, and the sample stops if a
+# reference value would rest on fewer answers. Every exhibit shows every cell
+# (Max, 2026-11-24).
+MIN_N <- 10
+# A name taken from free text is shown only if at least this many experts wrote
+# it, in every exhibit (Max, 2026-11-24; the number is Claude's proposal, open)
+MIN_FREE_TEXT_MENTIONS <- 10
+
+# 6. Draws and workers ---------------------------------------------------------
+# Halton draws per expert in the estimation; prediction draws for probabilities
+# and effects; Krinsky-Robb draws, so that each 2.5% tail rests on 125 draws.
+# Fewer in a synthetic run, which only tests the code, and in a quick run.
+# N_WORKERS: the R sessions for the Hessian and the Krinsky-Robb loop.
+if (USE_SYNTHETIC_DATA || QUICK_RUN) {
+  N_DRAWS_MODEL <- 100
+  N_DRAWS_PREDICTION <- 1000
+  N_DRAWS_KR <- 200
+} else {
+  N_DRAWS_MODEL <- 1000
+  N_DRAWS_PREDICTION <- 5000
+  N_DRAWS_KR <- 5000
+}
+# The one set of effects of the paper: every expert of the sample at the
+# reference vignette (Max, 2026-11-14 and 2026-12-02)
+MAIN_AMES <- "observed_reference"
+N_WORKERS <- parallel::detectCores()
+if (USE_SYNTHETIC_DATA) {
+  N_WORKERS <- 2
+}
+# Both arms at once, each with about half the cores, without editing this file
+# while a run reads it: start each R session with the environment variable
+# EES_N_WORKERS, e.g. $env:EES_N_WORKERS = "4" in PowerShell before Rscript (Max,
+# 2026-11-28). It overrides the lines above, also in a synthetic run.
+# strtoi(): the text as a whole number, NA if it is none.
+if (Sys.getenv("EES_N_WORKERS") != "") {
+  N_WORKERS <- strtoi(Sys.getenv("EES_N_WORKERS"), base = 10L)
+  if (is.na(N_WORKERS) || N_WORKERS < 1 || N_WORKERS > parallel::detectCores()) {
+    stop("EES_N_WORKERS must be a whole number from 1 to ", parallel::detectCores(),
+         ", the cores of this computer: ", Sys.getenv("EES_N_WORKERS"))
+  }
+}
+# The primes of the Halton draws, one per random constant, in mlogit's order
+HALTON_PRIMES <- c(2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
+
+# 7. Create and check ----------------------------------------------------------
+for (folder in c(CLEAN_DATA_DIR, REPORT_DIR, MODELS_DIR, RESULTS_DIR,
+                 file.path(EXHIBITS_DIR, c("tables", "figures", "maps")),
+                 DECK_DIR, LOGS_DIR)) {
+  dir.create(folder, showWarnings = FALSE, recursive = TRUE)
+}
+required_inputs <- c(VERSAND_FILE, VIGNETTE_FILE, HDD_FILE)
+missing_inputs <- required_inputs[!file.exists(required_inputs)]
+if (length(missing_inputs) > 0) {
+  stop("These inputs do not exist: ", paste(missing_inputs, collapse = ", "),
+       "\nFix the roots in config.local.R.")
+}
+message("Data: ", if (USE_SYNTHETIC_DATA) "SYNTHETIC, " else "", CLEAN_DATA_DIR,
+        "\nOutput: ", RUN_DIR,
+        if (QUICK_RUN) "\nQUICK RUN: few draws" else "")

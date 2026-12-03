@@ -3,6 +3,8 @@
 A survey of heating experts (energy advisers, HVAC installers, chimney sweeps) in Germany, twelve
 mailing waves. Each expert sees six vignettes of a household and its heating system and recommends a heating technology. This repository holds the code from the raw LimeSurvey exports to the estimated models. It holds no data and no results.
 
+**Two sets of scripts.** `R/`, which this README describes, holds the run of December 2026. `R_paper/` is being built since 2026-12-03: every script that produces something for the paper, and nothing else, on one sample and with two models; it is self-contained and has its own `R_paper/README.md`. The protocol under "How models are compared" holds for both.
+
 ## Where everything lives
 
 All paths are built in `config.R` from two roots, which each machine sets in a git-ignored `config.local.R` in the project root: `SECURE_DIR`, the survey's folder on the secure drive (`.../wave_1_2026`), and `DROPBOX_DIR`, the Dropbox folder that holds `public_data_dropbox/`. Nothing else differs between machines.
@@ -172,6 +174,11 @@ The names `r1` and `r2` and their variants are Max's (2026-11-28). R1 has no ter
 **Changes to the protocol.**
 On 2026-12-02 (Max), after the results of the run of December 2026 had been read: the paper stands on one sample for every exhibit, the experts who completed the questionnaire, have a profession, and have a district, the NUTS 3 region of their postcode. The models of December stand on every completer of an arm with a profession, 2,543 experts. The district leaves out about 50 of them, who gave no usable postcode or one that Eurostat's list does not hold (mostly P.O. boxes and large customers), and who had the mean of the heating degree days in December's models. The reason does not come from an estimate: the degree days, the maps and the tables of the sample then describe the same experts as the models. December's models stay saved, so that the paper can say what the requirement changes.
 On 2026-12-03 (Max): the two models of the paper, R1 and the main model, hold year × demand, as the test above adopted the term on 30 November 2026, on December's sample. On the paper's sample the pooled test is computed again and reported, but it decides nothing: a second test on a sample defined later would be a second chance at the choice. Both models are also estimated without the term and reported, as promised above.
+On 2026-12-03 (Max), with the scripts of the paper (`R_paper/`), before any of its models was estimated, four points of how the rules above are applied:
+1. The sample of the paper also requires an arm of the experiment and at least one answered vignette. The questionnaire required both of a completer, so this is expected to leave out nobody.
+2. The means at which the continuous terms are centred, the quartiles that define a change from the 25th to the 75th percentile, and the values that fill a blank (the arm's mean or share) are computed over the paper's sample. In December they were computed over all completers with a profession.
+3. The term of the employees is the log of 1 + the employees as answered. In December an answer beyond the 0.5% tails of the answers counted as a blank and had the arm's mean; an impossible answer still does.
+4. The rule of availability is judged on all completers of each arm, as before. In `R_paper/` the verdicts of the table above are written into the code, and `R_paper/02_define_sample.R` computes the rule again and stops if a verdict differs, so that no run changes the model by itself.
 
 ### The first rule, from 2026-11-09 to 2026-11-28
 

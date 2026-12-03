@@ -1,0 +1,410 @@
+################################################################################
+# regressors.R — the options, the terms and the regressors of the paper's
+#                models. Every variable of the house and of the expert is coded
+#                here, once: for the estimation, for the effects and for the
+#                analyses without a model.
+# Inputs : none
+# Outputs: none
+# Checks : known levels of every source variable; degree days for every expert
+################################################################################
+# The estimation script builds its make_regressors() from the three functions of
+# section 3, in this order:
+#   code_attributes()        the house of a vignette
+#   code_characteristics()   the expert
+#   expand_options()         one row per option, with the prices in the rows of
+#                            the options they belong to
+# To add a variable: one line in code_attributes() or code_characteristics(), its
+# source variable in characteristic_sources() if it is the expert's, and its term
+# in section 2. A characteristic of the expert also gets its block
+# (CHARACTERISTIC_BLOCKS) and its kind (DISCRETE_CHARACTERISTICS or
+# CONTINUOUS_CHARACTERISTICS); section 2 stops if one of them is missing.
+
+# 1. The options ---------------------------------------------------------------
+# The option whose utility is normalised to 0
+REFERENCE_OPTION <- "Wärmepumpe"
+# The options of the models (Max, 2026-11-14 and 2026-11-16): the gas and the oil
+# heating as one, as oil is recommended too rarely for a coefficient of its own on
+# every term. The pellet and the hybrid heating stay apart. Grouped here from
+# vig_rec, which stays as it is in the cleaned data: the grouping is a choice of
+# the model, not of the cleaning. Written out, so that an answer missing here
+# stops 02_define_sample.R.
+OPTION_OF_RECOMMENDATION <- c(
+  "Fernwärme" = "Fernwärme",
+  "Gasheizung" = "Gas- oder Ölheizung",
+  "Ölheizung" = "Gas- oder Ölheizung",
+  "Hybridheizung" = "Hybridheizung",
+  "Keine Empfehlung" = "Keine Empfehlung",
+  "Pelletheizung" = "Pelletheizung",
+  "Wärmepumpe" = "Wärmepumpe"
+)
+# The options of each arm, alphabetical: this order sets the order of the random
+# constants, so their Halton primes and the elements of L. Written out, as sort()
+# depends on the language of the computer. District heating is an option of arm
+# fw only.
+ARM_OPTIONS <- list(
+  fw = c("Fernwärme", "Gas- oder Ölheizung", "Hybridheizung", "Keine Empfehlung",
+         "Pelletheizung", "Wärmepumpe"),
+  nofw = c("Gas- oder Ölheizung", "Hybridheizung", "Keine Empfehlung",
+           "Pelletheizung", "Wärmepumpe")
+)
+# The fuel that prices each option. The hybrid heating runs on the heat pump and
+# uses gas only as a backup, so it is priced by electricity, as the heat pump
+# (Max, 2026-11-12). The gas or oil heating is priced by gas alone, as oil makes
+# up a small part of it (Max, 2026-11-14). No recommendation has no price.
+FUEL_OF_OPTION <- c(
+  "Gas- oder Ölheizung" = "gas",
+  "Pelletheizung" = "pellet",
+  "Wärmepumpe" = "hpelec",
+  "Hybridheizung" = "hpelec",
+  "Fernwärme" = "dh"
+)
+# The fuels whose prices enter the models of each arm. The oil price and Q17 for
+# oil enter no model.
+ARM_FUELS <- list(fw = c("gas", "pellet", "hpelec", "dh"),
+                  nofw = c("gas", "pellet", "hpelec"))
+
+# 2. The terms -----------------------------------------------------------------
+# The attributes of the design, with one coefficient per option each, and a house
+# built in 2000 at 70 kWh, the one combination of year and demand the design has
+# (adopted by the pooled test of 30 November 2026; README, "How models are
+# compared")
+ATTRIBUTE_TERMS <- c("age_60", "income_low", "heating_oil", "replacement_urgent",
+                     "built_2000", "demand_70", "demand_200", "floor_heating")
+YEAR_X_DEMAND <- "built_2000_x_demand_70"
+
+# The characteristics of the expert and the firm in the main model, each with the
+# terms it adds, one coefficient per option each: every characteristic that was
+# asked of every expert, not routed, and answered by at least 95% of the
+# completers in each arm, fixed by availability and argument, not by tests (Max,
+# 2026-11-28; README). Heating degree days are a control. The stated prices and
+# the expected changes have one coefficient for all options (generic_terms()).
+CHARACTERISTIC_TERMS <- list(
+  profession = c("is_hvac", "is_sweep"),
+  hdd = "hdd_c",
+  age = "expert_age_c",
+  years_since_training = "years_since_training_c",
+  education = "education_university",
+  hp_course = "hp_course",
+  heating_at_home = c("own_heat_pump", "own_renewable", "own_other_heating"),
+  owner = "is_owner",
+  employees = "log_employees_c",
+  service_area = c("area_50km", "area_100km"),
+  main_customers = "private_main_customer"
+)
+# Having heard of the carbon price (Q18) passes the rule of 95% and was a term of
+# December's main model. Max, 2026-12-03: the term is to change, as well over 95%
+# of the experts have heard of it, so there is little variation to identify its
+# coefficients: either it leaves the model, or the level of the carbon price that
+# the expert states (Q18b) takes its place. Which of the two is open; Claude's
+# recommendation is that it leaves. Until Max decides, the term is out, and TRUE
+# puts it back. The change to the list of 28 November goes into README, "How
+# models are compared", with his decision, before the run whose results are used.
+CARBON_PRICE_IN_MAIN_MODEL <- FALSE
+if (CARBON_PRICE_IN_MAIN_MODEL) {
+  CHARACTERISTIC_TERMS$carbon_price_heard <- "heard_carbon_price"
+}
+# The five blocks of the characteristics, in the order of the paper (Max,
+# 2026-12-03). The fit `facts` is the main model without the block of the prices:
+# the stated prices, the expected changes and, were it in the model, having heard
+# of the carbon price.
+CHARACTERISTIC_BLOCKS <- c(
+  profession = "Profession",
+  prices = "Prices",
+  expectations = "Prices",
+  carbon_price_heard = "Prices",
+  hdd = "Heating degree days",
+  age = "Person",
+  years_since_training = "Person",
+  education = "Person",
+  hp_course = "Person",
+  heating_at_home = "Person",
+  owner = "Firm",
+  employees = "Firm",
+  service_area = "Firm",
+  main_customers = "Firm"
+)
+BLOCK_ORDER <- c("Profession", "Prices", "Heating degree days", "Person", "Firm")
+# The characteristics that take a few values, each with the variable whose
+# answered values 06_estimate_models.R counts the experts by, before any
+# estimation; and the continuous ones, which have no such count
+DISCRETE_CHARACTERISTICS <- c(
+  profession = "expert_group",
+  education = "education_group",
+  hp_course = "hp_course",
+  heating_at_home = "own_heating_group",
+  owner = "is_owner",
+  service_area = "service_area",
+  main_customers = "private_main_customer",
+  carbon_price_heard = "heard_carbon_price"
+)
+CONTINUOUS_CHARACTERISTICS <- c("hdd", "age", "years_since_training", "employees")
+# A characteristic without a block would drop out of the fit `facts`, and one
+# without a kind out of the count, both without a message. setdiff(): the
+# elements of the first that are not in the second.
+characteristics_without_block <- setdiff(names(CHARACTERISTIC_TERMS),
+                                         names(CHARACTERISTIC_BLOCKS))
+characteristics_without_kind <- setdiff(
+  names(CHARACTERISTIC_TERMS),
+  c(names(DISCRETE_CHARACTERISTICS), CONTINUOUS_CHARACTERISTICS)
+)
+if (length(characteristics_without_block) > 0 ||
+    length(characteristics_without_kind) > 0) {
+  stop("Characteristics of CHARACTERISTIC_TERMS without a block or a kind ",
+       "(R_paper/functions/regressors.R, section 2): ",
+       paste(c(characteristics_without_block, characteristics_without_kind),
+             collapse = ", "))
+}
+
+# Q17 in four categories, the two falls together, against "ungefähr gleich" (Max,
+# 2026-11-14). The answers exactly as in the data (note "10%" against "10 %").
+EXPECTATION_CATEGORY <- c(
+  "mehr als 10% niedriger" = "fall", "bis zu 10 % niedriger" = "fall",
+  "ungefähr gleich" = "no change",
+  "bis zu 10 % höher" = "small rise", "mehr als 10% höher" = "large rise"
+)
+# The groups of the heating at home (R_paper/cleaning/06_experts_vignettes.R),
+# the reference first, the service areas and the two groups of education
+OWN_HEATING_LEVELS <- c("Conventional", "Heat pump", "Other renewable",
+                        "Other or not stated")
+SERVICE_AREA_LEVELS <- c("Up to 20 km", "Up to 50 km", "Up to 100 km or nationwide")
+EDUCATION_LEVELS <- c("Vocational training", "University degree")
+
+#' The terms with one coefficient for all options, in one arm: the log price of
+#' each option's fuel, a dummy per fuel for a blank price, the expected change of
+#' that fuel's price in three dummies and a dummy per fuel for a blank
+#'
+#' @param arm_name "fw" or "nofw"
+#' @return list: prices, expectations
+generic_terms <- function(arm_name) {
+  fuels <- ARM_FUELS[[arm_name]]
+  list(
+    prices = c("log_price", paste0(fuels, "_price_na")),
+    expectations = c("expects_rise", "expects_rise_large", "expects_fall",
+                     paste0(fuels, "_rise_na"))
+  )
+}
+
+#' The variables of the expert that code_characteristics() reads, in one arm: what
+#' a population of experts has to carry for the effects
+#'
+#' @param arm_name "fw" or "nofw"
+#' @return the names of the columns
+characteristic_sources <- function(arm_name) {
+  fuels <- ARM_FUELS[[arm_name]]
+  c("expert_group", "hdd", "own_heating_group", "years_since_training", "age",
+    "hp_course", "is_owner", "log_employees", "service_area",
+    "private_main_customer", "heard_carbon_price", "education_group",
+    paste0("price_", fuels, "_kwh"), paste0("pexp_", fuels))
+}
+
+# 3. The regressors ------------------------------------------------------------
+
+#' The house of a vignette: each attribute against its reference level
+#'
+#' @param states one row per state, with the attributes att_* as in the data. A
+#'   state is an answer in the estimation and a reference state or a change in
+#'   compute_ames().
+#' @return `states` with one 0/1 column per term of ATTRIBUTE_TERMS, and
+#'   built_2000_x_demand_70
+code_attributes <- function(states) {
+  # A level outside the design would count as the reference level
+  for (attribute in unique(DESIGN_LEVELS$attribute)) {
+    known_levels <- DESIGN_LEVELS$level[DESIGN_LEVELS$attribute == attribute]
+    unknown_levels <- setdiff(states[[attribute]], known_levels)
+    if (length(unknown_levels) > 0) {
+      stop(attribute, " has unknown levels: ",
+           paste(unknown_levels, collapse = ", "))
+    }
+  }
+  states %>%
+    mutate(
+      age_60 = if_else(att_couple_age == "Mitte 60", 1, 0),
+      income_low = if_else(att_income == "unter 40.000 € brutto im Jahr", 1, 0),
+      heating_oil = if_else(att_current_heating == "Ölheizung", 1, 0),
+      replacement_urgent = if_else(
+        att_replacement_timing == "ist defekt und muss kurzfristig ersetzt werden",
+        1, 0
+      ),
+      built_2000 = if_else(att_build_year == "2000", 1, 0),
+      demand_70 = if_else(att_heat_demand == "70", 1, 0),
+      demand_200 = if_else(att_heat_demand == "200", 1, 0),
+      floor_heating = if_else(
+        att_heat_distribution == "eine Fußbodenheizung", 1, 0
+      ),
+      built_2000_x_demand_70 = built_2000 * demand_70
+    )
+}
+
+#' The expert: every characteristic as the models use it
+#'
+#' Where a term is centred changes only the constants, not the other
+#' coefficients, the probabilities or any effect.
+#'   The profession          two dummies against the energy advisers
+#'   Heating degree days     in 1,000, 0 at the mean of the sample (Max,
+#'                           2026-10-27). Every expert of the sample has a
+#'                           district, so none is blank.
+#'   The heating at home     three dummies against a conventional heating; a
+#'                           course on heat pumps; both 0 or 1, not centred, so
+#'                           that the constants are those of an expert with a
+#'                           conventional heating and no course (Max, 2026-11-14
+#'                           and 2026-11-16)
+#'   Age, years since        0 at the mean of the sample, in tens of years; the
+#'   training, employees     employees as log(1 + employees), 0 at its mean
+#'   Degree, owner, service  0 or 1; the service area against "up to 20 km"
+#'   area, main customers,
+#'   heard of the carbon
+#'   price
+#'   A blank in one of the   set to the arm's mean, a 0/1 term to the arm's
+#'   last two rows           share, each dummy of a category to the arm's share
+#'                           of its level, so that no characteristic cuts the
+#'                           sample (Claude's proposal, agreed by Max,
+#'                           2026-11-28)
+#'   Each fuel's price       in logs, 0 at the mean of the sample; a blank counts
+#'                           as the mean, with the dummy price_<fuel>_na, which
+#'                           reads as "price not known" (Max, 2026-11-15 and
+#'                           2026-11-17)
+#'   Each fuel's expected    Q17 in three dummies against "about the same"; a
+#'   change                  blank counts as no change, with the dummy
+#'                           pexp_<fuel>_na (Max, 2026-11-14)
+#'
+#' @param states one row per state, with the columns of
+#'   characteristic_sources()
+#' @param reference_values the list of 02_define_sample.R: where the continuous
+#'   terms are centred (prices, hdd, covariates) and what fills a blank
+#'   (arm_values)
+#' @param arm_name "fw" or "nofw": whose fuels, and whose values fill a blank
+#' @return `states` with one column per term of the expert, and per fuel the
+#'   columns that expand_options() puts into the rows of the fuel's options
+code_characteristics <- function(states, reference_values, arm_name) {
+  fuels <- ARM_FUELS[[arm_name]]
+  fill <- reference_values$arm_values[[arm_name]]
+  covariates <- reference_values$covariates
+  # setNames(): the values, with these names
+  price_mean <- setNames(reference_values$prices$mean, reference_values$prices$fuel)
+  hdd_mean <- reference_values$hdd$mean
+
+  # 1. An unknown group, level or answer would count as the reference; a blank in
+  # the degree days would count as nothing
+  stopifnot(all(states$expert_group %in% EXPERT_GROUPS))
+  stopifnot(all(states$own_heating_group %in% OWN_HEATING_LEVELS))
+  known_levels <- list(service_area = SERVICE_AREA_LEVELS,
+                       education_group = EDUCATION_LEVELS)
+  for (variable in names(known_levels)) {
+    values <- states[[variable]]
+    unknown_levels <- setdiff(values[!is.na(values)], known_levels[[variable]])
+    if (length(unknown_levels) > 0) {
+      stop(variable, " has unknown levels: ", paste(unknown_levels, collapse = ", "))
+    }
+  }
+  for (fuel in fuels) {
+    answers <- as.character(states[[paste0("pexp_", fuel)]])
+    unknown_answers <- setdiff(answers[!is.na(answers)], names(EXPECTATION_CATEGORY))
+    if (length(unknown_answers) > 0) {
+      stop("pexp_", fuel, " has unknown answers: ",
+           paste(unknown_answers, collapse = ", "))
+    }
+  }
+  if (anyNA(states$hdd)) {
+    stop(sum(is.na(states$hdd)), " states without heating degree days: every ",
+         "expert of the sample has a district")
+  }
+
+  # 2. The profession, the degree days, the heating at home
+  states <- states %>%
+    mutate(
+      is_adviser = if_else(expert_group == "Energy advisers", 1, 0),
+      is_hvac = if_else(expert_group == "HVAC installers", 1, 0),
+      is_sweep = if_else(expert_group == "Chimney sweeps", 1, 0),
+      hdd_c = (hdd - hdd_mean) / 1000,
+      own_heat_pump = if_else(own_heating_group == "Heat pump", 1, 0),
+      own_renewable = if_else(own_heating_group == "Other renewable", 1, 0),
+      own_other_heating = if_else(own_heating_group == "Other or not stated", 1, 0)
+    )
+
+  # 3. The characteristics with a blank that is filled. coalesce(): the first
+  # value that is not NA, here the answer, else the arm's value.
+  states <- states %>%
+    mutate(
+      years_since_training_c = (coalesce(years_since_training,
+                                         fill$years_since_training) -
+                                  covariates$years_since_training$mean) / 10,
+      expert_age_c = (coalesce(age, fill$age) - covariates$age$mean) / 10,
+      education_university = coalesce(
+        if_else(education_group == "University degree", 1, 0),
+        fill$education_group[["University degree"]]
+      ),
+      is_owner = coalesce(is_owner, fill$is_owner),
+      log_employees_c = coalesce(log_employees, fill$log_employees) -
+        covariates$log_employees$mean,
+      area_50km = coalesce(if_else(service_area == "Up to 50 km", 1, 0),
+                           fill$service_area[["Up to 50 km"]]),
+      area_100km = coalesce(
+        if_else(service_area == "Up to 100 km or nationwide", 1, 0),
+        fill$service_area[["Up to 100 km or nationwide"]]
+      ),
+      private_main_customer = coalesce(private_main_customer,
+                                       fill$private_main_customer),
+      heard_carbon_price = coalesce(heard_carbon_price, fill$heard_carbon_price)
+    )
+
+  # 4. Each fuel's price and its expected change. unname(): the categories
+  # without the answers as names.
+  for (fuel in fuels) {
+    price <- states[[paste0("price_", fuel, "_kwh")]]
+    category <- unname(
+      EXPECTATION_CATEGORY[as.character(states[[paste0("pexp_", fuel)]])]
+    )
+    price_filled <- if_else(is.na(price), price_mean[[fuel]], price)
+    states[[paste0("price_", fuel, "_na")]] <- if_else(is.na(price), 1, 0)
+    states[[paste0("log_price_", fuel)]] <- log(price_filled) -
+      log(price_mean[[fuel]])
+    states[[paste0("pexp_", fuel, "_na")]] <- if_else(is.na(category), 1, 0)
+    states[[paste0("rise_", fuel)]] <-
+      if_else(category %in% c("small rise", "large rise"), 1, 0)
+    states[[paste0("large_rise_", fuel)]] <- if_else(category %in% "large rise", 1, 0)
+    states[[paste0("fall_", fuel)]] <- if_else(category %in% "fall", 1, 0)
+  }
+  states
+}
+
+#' One row per state and option, and the terms that differ between the options
+#'
+#' The prices (Max, 2026-11-17): each option's own price, in logs, with one
+#' coefficient for all options; no recommendation has 0, as the option without a
+#' price. With one coefficient the model compares the ratios: the heat pump
+#' against the gas or oil heating moves with b x log(electricity price / gas
+#' price), and a factor that scales all of an expert's prices cancels between the
+#' options with a price. The heat pump's price per kWh of heat is the electricity
+#' price divided by its COP: in logs the COP is a constant, which the constants
+#' of the options take up, so the models need none. The expected change and the
+#' two dummies for a blank enter the same rows as the price.
+#'
+#' @param states one row per state, as code_characteristics() returns it
+#' @param arm_name "fw" or "nofw"
+#' @return one row per state x option, in the column `alternative` (a factor in
+#'   the order of ARM_OPTIONS), with log_price, expects_rise, expects_rise_large,
+#'   expects_fall and, per fuel, <fuel>_price_na and <fuel>_rise_na
+expand_options <- function(states, arm_name) {
+  options_of_arm <- ARM_OPTIONS[[arm_name]]
+  # cross_join(): every state with every option
+  rows <- states %>%
+    cross_join(tibble(alternative = factor(options_of_arm, levels = options_of_arm)))
+  rows$log_price <- 0
+  rows$expects_rise <- 0
+  rows$expects_rise_large <- 0
+  rows$expects_fall <- 0
+  for (fuel in ARM_FUELS[[arm_name]]) {
+    options_of_fuel <- names(FUEL_OF_OPTION)[FUEL_OF_OPTION == fuel]
+    uses_fuel <- rows$alternative %in% options_of_fuel
+    rows$log_price[uses_fuel] <- rows[[paste0("log_price_", fuel)]][uses_fuel]
+    rows$expects_rise[uses_fuel] <- rows[[paste0("rise_", fuel)]][uses_fuel]
+    rows$expects_rise_large[uses_fuel] <-
+      rows[[paste0("large_rise_", fuel)]][uses_fuel]
+    rows$expects_fall[uses_fuel] <- rows[[paste0("fall_", fuel)]][uses_fuel]
+    rows[[paste0(fuel, "_price_na")]] <-
+      if_else(uses_fuel, rows[[paste0("price_", fuel, "_na")]], 0)
+    rows[[paste0(fuel, "_rise_na")]] <-
+      if_else(uses_fuel, rows[[paste0("pexp_", fuel, "_na")]], 0)
+  }
+  rows
+}
