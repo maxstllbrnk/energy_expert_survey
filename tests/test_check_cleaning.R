@@ -7,7 +7,8 @@
 # Checks : every count of the summary against the number of cases planted for
 #          it, and that the summary prints no count the test does not expect;
 #          that a count prints as it is, however small (Max, 2026-12-04); that
-#          no planted text or value and no respondent ID is in the file
+#          no planted text or value, no planted extreme answer and no
+#          respondent ID is in the file
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1:
 #   Rscript tests/simulate_data.R
@@ -231,6 +232,12 @@ for (k in seq_len(nrow(planted_employees))) {
   stressed_experts$firm_employees[of_block] <- planted_employees$answer[k]
   stressed_experts$firm_employees_clean[of_block] <- planted_employees$clean[k]
 }
+# The largest answer of all, which the file must never show (Max, 2026-12-04: a
+# test of a file that leaves the secure drive plants an extreme value). It is
+# cut at the upper tail like the other 300s of its block, so no count changes,
+# and no count of the synthetic data reaches it.
+largest_employees <- 98765
+stressed_experts$firm_employees[sample_rows[182]] <- largest_employees
 
 # 3.5 Prices that are not usable, in and outside the band of another unit
 planted_prices <- tribble(
@@ -251,6 +258,10 @@ for (k in seq_len(nrow(planted_prices))) {
   stressed_experts[[paste0("price_", fuel, "_treatment")]][of_block] <-
     "not usable"
 }
+# The largest price of all, as typed, which the file must never show either: not
+# usable and outside the band of another unit, like the 1000s of its block
+largest_price <- 87654.3
+stressed_experts$price_dh[sample_rows[225]] <- largest_price
 # Usable prices far from the others, whose median is the 10 of section 2: below
 # half of it, above twice it, and 3 experts above twice it
 planted_far <- tribble(
@@ -654,6 +665,18 @@ leaked_ids <- 0
 for (id in planted_ids) {
   leaked_ids <- leaked_ids + str_detect(file_text, fixed(id))
 }
+# Nor the two extreme answers, with or without a separator of thousands; the
+# price by its whole part, with which any number of decimals begins
+extreme_forms <- c(as.character(largest_employees),
+                   format(largest_employees, big.mark = ","),
+                   as.character(floor(largest_price)),
+                   format(floor(largest_price), big.mark = ","))
+leaked_extremes <- character(0)
+for (form in extreme_forms) {
+  if (str_detect(file_text, fixed(form))) {
+    leaked_extremes <- c(leaked_extremes, form)
+  }
+}
 went_wrong <- "could not be shown|could not be counted|Warning:"
 
 failures <- character(0)
@@ -671,6 +694,9 @@ if (length(leaked_texts) > 0) {
 }
 if (leaked_ids > 0) {
   failures <- c(failures, "a respondent ID is in the file")
+}
+if (length(leaked_extremes) > 0) {
+  failures <- c(failures, "a planted extreme answer is in the file")
 }
 if (any(str_detect(printed, went_wrong))) {
   failures <- c(failures, paste("a section failed, a count could not be made,",
