@@ -20,7 +20,8 @@
 # N_EXPERTS sets the size. Nothing here is real: values are drawn at random, with
 # the structure of the survey: routing, break-offs, repeat attempts, one expert in
 # both arms, answers stored as text without their code, answers in the wrong unit,
-# typos in years, shares that do not sum to 100, invalid postcodes.
+# typos in years, shares that do not sum to 100, invalid postcodes, a soft-launch
+# answer that the raw stage could not label.
 
 source(file.path("R_paper", "setup.R"))
 if (!USE_SYNTHETIC_DATA) {
@@ -369,6 +370,22 @@ is_blank_q28 <- seq_len(n) %% 47 == 12
 for (rank_number in 1:3) {
   main[[paste0("crit_rank", rank_number)]][is_blank_q28] <- NA
 }
+# Q7 of the soft-launch wave 334335 had six ranks and the option "weiß nicht"
+# (R_paper/cleaning/01_codebook.R). Ranks 1 to 5 take their labels from the
+# reference wave 161853, which has no such option, so the raw stage makes the
+# answer NA there and counts it among the unread labels (02_read_stack.R). An
+# expert who ranked it first so has a blank rank 1 and an answer in rank 2: most
+# likely the one unread label of cust_rank1 on the real data (2026-12-04). One
+# completer of that wave with a token, a district and a profession, so that the
+# case is in the sample: the first such row, without a random draw.
+is_weiss_nicht_candidate <- as.character(main$wave) == "334335" &
+  main$is_complete & !is.na(main$meta_token) & !is.na(main$nuts3) &
+  !is.na(main$cust_rank1) & !is.na(main$cust_rank2) &
+  (main$firm_cat_hvac %in% "Ja" | main$firm_cat_chimney %in% "Ja" |
+     main$firm_cat_energyadvice %in% "Ja")
+weiss_nicht_row <- which(is_weiss_nicht_candidate)[1]
+stopifnot(!is.na(weiss_nicht_row))
+main$cust_rank1[weiss_nicht_row] <- NA
 
 birth_year <- round(rnorm(n, 1970, 11))
 birth_year[sample(n, 8)] <- sample(c(65, 72, -1957, 197, 19700), 8, replace = TRUE)

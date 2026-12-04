@@ -45,7 +45,15 @@ Two stops protect the models. `02_define_sample.R` stops if the rule of 95% give
 
 ## How to run
 
-In RStudio: open `energy_expert_survey.Rproj`, open a script, click "Source". In a terminal (PowerShell), from the project root:
+In RStudio: open `energy_expert_survey.Rproj`, open a script, click "Source". In a terminal (PowerShell), from the project root.
+
+Where PowerShell does not know `Rscript`, because R's folder is not on the PATH (as on Max's computer), every new window first needs this line, before the commands below and those under "Tests":
+
+```powershell
+$env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
+```
+
+The first part puts R 4.6.2, the version that `renv.lock` records, on the PATH of that window only; the second keeps two R sessions that start at the same time, as the two arms do, from waiting on each other at renv's lock. Then:
 
 ```powershell
 Rscript R_paper/01_clean_data.R

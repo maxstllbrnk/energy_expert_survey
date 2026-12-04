@@ -108,7 +108,12 @@ for (i in seq_len(nrow(label_lookup))) {
 
 # A code that the syntax file does not list gets no label and is NA from here
 # on. Expected among them: "-oth-" of Q6 and Q22, which 03_recode.R reads from
-# the free text. Any other variable with such a code shows here.
+# the free text; and a soft-launch "weiß nicht" in Q7's ranks 1 to 5
+# (cust_rank1 to cust_rank5). These ranks take their labels from the reference
+# wave 161853, which has no such option, so the answer is NA here already, as
+# the soft-launch harmonisation below makes it in rank 6, whose labels come from
+# the soft launch. Most likely the one unread label of cust_rank1 on the real
+# data (2026-12-04). Any other variable with such a code shows here.
 unread_labels <- count_unread(survey_before_labels, survey_wide,
                               unique(label_lookup$variable_name), "label")
 rm(survey_before_labels)
@@ -117,7 +122,9 @@ rm(survey_before_labels)
 # Q7 (customer ranking) was a 6-rank question with an extra "weiss nicht" option
 # in the soft launch and a 5-rank question without it in the main waves. The
 # extra option has no counterpart, so it becomes NA; cust_rank6 stays as a
-# soft-launch-only column rather than being dropped.
+# soft-launch-only column rather than being dropped. The loop below finds the
+# option in rank 6 only: in ranks 1 to 5 it has no label, so the labelling above
+# made it NA and counted it among the unread labels (2026-12-04).
 harmonisation_log <- tibble(variable = character(), action = character(),
                             detail = character())
 

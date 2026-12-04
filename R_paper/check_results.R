@@ -130,7 +130,8 @@ tryCatch({
       unread_values <- readRDS(unread_file)
       cat("   A label: a code that the syntax file does not list. Expected: ",
           "LimeSurvey's code for \"other\" in Q6 (firm_radius) and Q22 ",
-          "(dem_education)\n", sep = "")
+          "(dem_education), and a soft-launch \"weiß nicht\" in Q7's ranks 1 ",
+          "to 5 (cust_rank1 to cust_rank5)\n", sep = "")
       cat("   Variables converted: ", nrow(unread_values), "; with a value that ",
           "could not be read: ", sum(unread_values$unread > 0), "\n", sep = "")
       with_unread <- unread_values %>%

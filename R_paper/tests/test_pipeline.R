@@ -13,8 +13,10 @@
 #          of the NUTS 3 code; the sample is what its five conditions say, and
 #          the last two act on a copy with an expert without an arm and one
 #          without an answer; count_unread() counts the values that were not
-#          read; 02_define_sample.R stops when the rule of 95% gives another
-#          verdict; 06_estimate_models.R stops at an empty cell
+#          read; the soft launch's "weiß nicht" at rank 1 of Q7 is a blank of
+#          the main customers, which the models fill with the arm's share;
+#          02_define_sample.R stops when the rule of 95% gives another verdict;
+#          06_estimate_models.R stops at an empty cell
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1:
 #   Rscript R_paper/tests/simulate_data.R
@@ -236,7 +238,46 @@ outcomes <- c(outcomes, check(
     identical(unread$kind, c("number", "number", "date", "label"))
 ))
 
-# 7. The stop of the rule of 95% -----------------------------------------------
+# 7. The soft launch's "weiß nicht" at rank 1 of Q7 ----------------------------
+# Q7 of the soft-launch wave 334335 had the option "weiß nicht", which the labels
+# of ranks 1 to 5 do not know: the raw stage makes it NA there and counts it among
+# the unread labels (02_read_stack.R), as section 6 shows on codes without a
+# label, since the raw stage does not run on synthetic data. The simulator plants
+# the case as the raw stage writes it: one completer of that wave with a blank
+# rank 1 and an answer in rank 2 (most likely the one unread label of cust_rank1
+# on the real data, 2026-12-04). The cleaning reads it as a blank of
+# private_main_customer, not as "another group first" from rank 2, and the models
+# fill that blank with the arm's share, as any other blank of Q7.
+is_weiss_nicht <- is.na(test_main$cust_rank1) & !is.na(test_main$cust_rank2)
+weiss_nicht_uid <- test_main$resp_uid[is_weiss_nicht]
+outcomes <- c(outcomes, check(
+  "Planted: a completer of wave 334335 of the sample, rank 1 of Q7 blank, rank 2 answered",
+  length(weiss_nicht_uid) == 1 &&
+    all(as.character(test_main$wave[is_weiss_nicht]) == "334335") &&
+    all(test_main$is_complete[is_weiss_nicht]) &&
+    all(weiss_nicht_uid %in% test_sample$resp_uid)
+))
+weiss_nicht_expert <- test_experts %>%
+  filter(resp_uid %in% weiss_nicht_uid)
+outcomes <- c(outcomes, check(
+  "experts.rds: private_main_customer is a blank there, not read from rank 2",
+  nrow(weiss_nicht_expert) == 1 && is.na(weiss_nicht_expert$private_main_customer)
+))
+weiss_nicht_sample <- test_sample %>%
+  filter(resp_uid %in% weiss_nicht_uid)
+weiss_nicht_arm <- as.character(weiss_nicht_sample$arm)
+weiss_nicht_coded <- code_characteristics(weiss_nicht_sample, test_reference,
+                                          weiss_nicht_arm)
+outcomes <- c(outcomes, check(
+  "The models fill that blank with the arm's share (code_characteristics())",
+  nrow(weiss_nicht_coded) == 1 &&
+    isTRUE(all.equal(
+      weiss_nicht_coded$private_main_customer,
+      test_reference$arm_values[[weiss_nicht_arm]]$private_main_customer
+    ))
+))
+
+# 8. The stop of the rule of 95% -----------------------------------------------
 # A copy of the cleaned data in which one in eight completers of the arm without
 # district heating left Q7 blank: Q7 then fails the rule in that arm, which is
 # another verdict than the list of the protocol, and 02_define_sample.R stops.
@@ -272,7 +313,7 @@ outcomes <- c(outcomes, check(
   !file.exists(file.path(stressed_data_dir, "sample.rds"))
 ))
 
-# 8. The last two conditions of the sample -------------------------------------
+# 9. The last two conditions of the sample -------------------------------------
 # The questionnaire required an arm and the answers, so the two conditions lose
 # hardly anybody, and a condition that never acts cannot be seen to work. A copy
 # of the cleaned data in which one expert of the sample has no arm and another
@@ -327,7 +368,7 @@ if (file.exists(stressed_flow_file) && file.exists(stressed_sample_file)) {
   ))
 }
 
-# 9. The stop at an empty cell -------------------------------------------------
+# 10. The stop at an empty cell ------------------------------------------------
 # A copy of the sample in which no expert of arm nofw with another renewable
 # heating at home ever recommends the pellet heating: 06_estimate_models.R
 # counts the cell before it estimates, stops and names it.
@@ -376,7 +417,7 @@ outcomes <- c(outcomes, check(
                    recursive = FALSE)) == 0
 ))
 
-# 10. The verdict --------------------------------------------------------------
+# 11. The verdict --------------------------------------------------------------
 # The paths of this session again, as the three stressed runs changed them
 source(file.path("R_paper", "setup.R"))
 cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")

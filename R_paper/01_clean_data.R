@@ -26,8 +26,12 @@ source(file.path("R_paper", "cleaning", "00_preferences.R"), encoding = "UTF-8")
 # 1. The raw stage: read, stack, recode ----------------------------------------
 # Steps 01 to 05 as they were in R/cleaning/, with one addition: steps 02 and 03
 # count the values they could not read as a label, a number or a date
-# (unread_values). Among the labels, the "-oth-" of Q6 and Q22 are expected:
-# LimeSurvey's code for "other", which 03_recode.R reads from the free text.
+# (unread_values). Two kinds of label are expected: the "-oth-" of Q6 and Q22,
+# LimeSurvey's code for "other", which 03_recode.R reads from the free text; and
+# a soft-launch "weiß nicht" in Q7's ranks 1 to 5, which take their labels from
+# the reference wave 161853, where that option did not exist, so it is NA as the
+# soft-launch harmonisation of 02_read_stack.R intends. That is most likely the
+# one unread label of cust_rank1 on the real data (2026-12-04).
 if (!USE_SYNTHETIC_DATA) {
   versand <- load_versand()                                    # functions/frame.R
   source(file.path("R_paper", "cleaning", "01_codebook.R"), encoding = "UTF-8")
