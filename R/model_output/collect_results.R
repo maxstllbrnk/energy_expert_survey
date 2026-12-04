@@ -15,7 +15,9 @@
 #' effect and probability is shown, however few experts are behind it (Max,
 #' 2026-11-24; until then a cell below MIN_N experts was hidden). A cell's status
 #' is "shown", or "not applicable" for an effect that leaves out every unit.
-#' check_results.R keeps the minimum cell, as its file leaves the secure drive.
+#' check_results.R keeps the minimum cell for the probabilities and effects
+#' averaged over the observed experts, as its file leaves the secure drive; its
+#' counts and shares print as they are since 2026-12-04 (Max).
 #'
 #' @param output_dir OUTPUT_DIR
 #' @param main_model the model whose main set keeps its Krinsky-Robb draws, for

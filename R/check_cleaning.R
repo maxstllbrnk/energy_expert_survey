@@ -3,17 +3,18 @@
 #                    data, before the paper's sample is fixed
 # Inputs : CLEAN_DATA_DIR/survey_main.rds, experts.rds, vignettes.rds
 # Outputs: OUTPUT_DIR/check_cleaning.txt, the same as the console
-# Checks : counts only: no answer, no text and no respondent ID is printed. A
-#          count behind which fewer than MIN_N experts stand prints as "<10". A
-#          count of 0 prints as "none" where it is a 0 among MIN_N experts or
-#          more, and as "<10" among fewer (section 1)
+# Checks : counts only: no answer, no text and no respondent ID is printed.
+#          Every count prints as it is, however small (Max, 2026-12-04)
 ################################################################################
-# The file may be shared with Claude, next to check_results.txt; a count of 0
-# may print as "none", and the two counts at the edge of an answer's range stay
-# (0 employees, a distance above 100 km) (Max, 2026-12-03). The two counts per
-# fuel of the usable prices far from their median (section 4) are Claude's
-# proposal of 2026-12-03, open: a "none" there says that no usable price of the
-# sample lies beyond twice, or below half, the median.
+# The file may be shared with Claude, next to check_results.txt (Max,
+# 2026-12-03). Its counts print as they are, as a count assigns no answer to an
+# expert (Max, 2026-12-04); until then a count behind which fewer than 10
+# experts stood printed as "<10", and a 0 as "none" only among 10 experts or
+# more. The two counts at the edge of an answer's range stay (0 employees, a
+# distance above 100 km) (Max, 2026-12-03). The two counts per fuel of the
+# usable prices far from their median (section 4) are Claude's proposal of
+# 2026-12-03, agreed by Max with the prices on 2026-12-04: a 0 there says that
+# no usable price of the sample lies beyond twice, or below half, the median.
 #
 # What it is for: the audit of the cleaning of 3 December 2026 asks counts of
 # the real data that the code cannot give. This script makes those that need
@@ -36,8 +37,9 @@ check_file <- file.path(OUTPUT_DIR, "check_cleaning.txt")
 fuels <- c("gas", "hpelec", "dh", "oil", "pellet")
 # A usable price counts as far from the others if it lies below the median of
 # the fuel's usable prices divided by this factor, or above the median times it
-# (the factor and the two counts it drives: Claude's proposal, 2026-12-03,
-# open). The cleaning accepts a factor of 5 (PRICE_VALID_FACTOR)
+# (the factor and the two counts it drives: Claude's proposal of 2026-12-03,
+# agreed by Max with the prices on 2026-12-04). The cleaning accepts a factor
+# of 5 (PRICE_VALID_FACTOR)
 PRICE_FAR_FACTOR <- 2
 # A reported price that the cleaning could not use and that looks like another
 # unit (Claude's bands, wide on purpose): gas in cent per m3 (about 100, as
@@ -96,36 +98,22 @@ ARM_OPTIONS <- list(
            "Gas- oder Ölheizung", "Keine Empfehlung")
 )
 
-#' A count as it may leave the secure drive: "none" for a 0 among MIN_N experts
-#' or more, "<10" if fewer than MIN_N experts are behind it, else the number.
-#'
-#' @param n The count.
-#' @param of The experts of the group that is counted in: the sample, or the
-#'   count of the line above for a line "of them". A count of 0 prints as
-#'   "none" only if this group has MIN_N experts or more (Max, 2026-12-03):
-#'   among fewer, "none" would say something of each of them.
-#' @param n_experts The experts behind the count: the count itself for a count
-#'   of experts, the experts behind them for vignettes or questionnaires.
-count_shown <- function(n, of, n_experts = n) {
-  if (is.na(n) || is.na(of) || is.na(n_experts)) {
+#' A count as the file shows it: the number, however small (Max, 2026-12-04:
+#' the minimum cell is there so that no answer can be assigned to an expert,
+#' which a count does not do)
+count_shown <- function(n) {
+  if (is.na(n)) {
     return("could not be counted")
-  }
-  if (n == 0 && of >= MIN_N) {
-    return("none")
-  }
-  if (n_experts < MIN_N) {
-    return(paste0("<", MIN_N))
   }
   format(n, big.mark = ",")
 }
 
-#' One line of the summary: what was counted, and the count as count_shown()
-#' prints it
-count_line <- function(label, n, of, n_experts = n) {
+#' One line of the summary: what was counted, and the count
+count_line <- function(label, n) {
   # str_pad(): fills a text with spaces up to a width; it counts characters, so
   # that a label with an umlaut lines up too
-  cat("   ", str_pad(label, width = 80, side = "right"), " ",
-      count_shown(n, of, n_experts), "\n", sep = "")
+  cat("   ", str_pad(label, width = 80, side = "right"), " ", count_shown(n),
+      "\n", sep = "")
 }
 
 # 2. The summary ---------------------------------------------------------------
@@ -144,9 +132,7 @@ tryCatch({
   cat("check_cleaning.R,", format(Sys.time(), "%Y-%m-%d %H:%M"),
       "| output:", basename(OUTPUT_DIR), "| code now at git", git_commit,
       "| MIN_N:", MIN_N, "\n")
-  cat("How to read a count: \"none\" is 0 among", MIN_N, "experts or more;",
-      "\"<10\" is 1 to 9 experts, or\nvignettes or questionnaires of 1 to 9",
-      "experts, or 0 among fewer than", MIN_N, "experts.\n")
+  cat("Every count prints as it is, however small (Max, 2026-12-04).\n")
   cat("\"The sample\": completed, with a profession and a district (NUTS 3).\n")
 
   section("0. The data and the sample", {
@@ -179,18 +165,14 @@ tryCatch({
     in_sample <- experts$in_sample
     n_in_sample <- sum(in_sample)
 
-    count_line("Started questionnaires (survey_main)", nrow(survey_main),
-               of = n_persons)
-    count_line("Persons (experts)", n_persons, of = n_persons)
-    count_line("Completed", sum(experts$is_complete), of = n_persons)
+    count_line("Started questionnaires (survey_main)", nrow(survey_main))
+    count_line("Persons (experts)", n_persons)
+    count_line("Completed", sum(experts$is_complete))
     count_line("Completed, with a profession",
-               sum(experts$is_complete & !is.na(experts$expert_group)),
-               of = n_persons)
-    count_line("The sample", n_in_sample, of = n_persons)
-    count_line("  in arm fw", sum(in_sample & experts$arm %in% "fw"),
-               of = n_in_sample)
-    count_line("  in arm nofw", sum(in_sample & experts$arm %in% "nofw"),
-               of = n_in_sample)
+               sum(experts$is_complete & !is.na(experts$expert_group)))
+    count_line("The sample", n_in_sample)
+    count_line("  in arm fw", sum(in_sample & experts$arm %in% "fw"))
+    count_line("  in arm nofw", sum(in_sample & experts$arm %in% "nofw"))
   })
 
   section("1. The arm and the answered vignettes", {
@@ -201,25 +183,18 @@ tryCatch({
                         option_q6a %in% 3:4 ~ "nofw",
                         TRUE ~ NA_character_)
     answered_arm <- survey_main$vig_arm
-    # A person is a token within a wave (step 06), so that a count of
-    # questionnaires is hidden by the persons behind it
-    person_key <- paste(survey_main$wave,
-                        coalesce(survey_main$meta_token, survey_main$resp_uid))
     other_arm <- !is.na(answered_arm) & !is.na(routed) & answered_arm != routed
     no_routing <- !is.na(answered_arm) & is.na(routed)
     in_both <- survey_main$arm_conflict %in% TRUE
     count_line(
       "Questionnaires answered in another arm than Q6a routes to (should be 0)",
-      sum(other_arm), of = n_persons,
-      n_experts = n_distinct(person_key[other_arm])
+      sum(other_arm)
     )
     count_line(
       "Questionnaires with answered vignettes and no answer to Q6a (should be 0)",
-      sum(no_routing), of = n_persons,
-      n_experts = n_distinct(person_key[no_routing])
+      sum(no_routing)
     )
-    count_line("Questionnaires answered in both arms", sum(in_both),
-               of = n_persons, n_experts = n_distinct(person_key[in_both]))
+    count_line("Questionnaires answered in both arms", sum(in_both))
     # The options of a closed question, not answers; a text column would have
     # no levels and print nothing
     cat("   The options of Q6a in the order the routing reads them",
@@ -230,30 +205,29 @@ tryCatch({
     }
 
     count_line("Experts of the sample without an arm (should be 0)",
-               sum(in_sample & is.na(experts$arm)), of = n_in_sample)
+               sum(in_sample & is.na(experts$arm)))
     count_line(
       "Experts of the sample without an answered vignette (should be 0)",
-      sum(in_sample & experts$n_answered == 0), of = n_in_sample
+      sum(in_sample & experts$n_answered == 0)
     )
     count_line("Experts of the sample with one to five answered vignettes",
-               sum(in_sample & experts$n_answered %in% 1:5), of = n_in_sample)
+               sum(in_sample & experts$n_answered %in% 1:5))
     # Step 03 counts the answered vignettes before step 04 reads a text without
     # a coded answer as "Keine Empfehlung", so its count can be too low
     miscounted <- !is.na(experts$arm) &
       experts$n_vignettes_answered != experts$n_answered
     count_line(
       "Experts with an arm whose n_vignettes_answered is not their answered rows",
-      sum(miscounted), of = sum(!is.na(experts$arm))
+      sum(miscounted)
     )
-    count_line("  of them in the sample", sum(in_sample & miscounted),
-               of = sum(miscounted))
+    count_line("  of them in the sample", sum(in_sample & miscounted))
     count_line(
       "Experts of the sample without six rows of vignettes (should be 0)",
-      sum(in_sample & !experts$n_rows %in% N_VIGNETTES), of = n_in_sample
+      sum(in_sample & !experts$n_rows %in% N_VIGNETTES)
     )
     count_line(
       "Experts of the sample without six different houses (should be 0)",
-      sum(in_sample & !experts$n_houses %in% N_VIGNETTES), of = n_in_sample
+      sum(in_sample & !experts$n_houses %in% N_VIGNETTES)
     )
   })
 
@@ -268,18 +242,17 @@ tryCatch({
     hvac_item_empty <- is.na(experts$firm_cat_hvac) & other_item
     count_line(
       "Experts with an empty HVAC item of Q2, another item filled (should be 0)",
-      sum(hvac_item_empty), of = n_persons
+      sum(hvac_item_empty)
     )
     count_line("  of them completed",
-               sum(hvac_item_empty & experts$is_complete),
-               of = sum(hvac_item_empty))
+               sum(hvac_item_empty & experts$is_complete))
     # An energy adviser by the text under "Sonstige" alone
     by_text_alone <- experts$expert_group %in% "Energy advisers" &
       !experts$firm_cat_energyadvice %in% "Ja" &
       !experts$firm_cat_engineering %in% "Ja"
     count_line(
       "Experts of the sample who are energy advisers by the text of Q2 alone",
-      sum(in_sample & by_text_alone), of = n_in_sample
+      sum(in_sample & by_text_alone)
     )
   })
 
@@ -295,18 +268,15 @@ tryCatch({
     middle <- median(employees[is_possible])
     answered_q3 <- in_sample & !is.na(employees)
     cut_low <- in_sample & is_cut & employees < middle
-    count_line("Experts of the sample who answered Q3", sum(answered_q3),
-               of = n_in_sample)
-    count_line("  cut at the lower tail (should be 0)", sum(cut_low),
-               of = sum(answered_q3))
-    count_line("    of them with 0 employees", sum(cut_low & employees == 0),
-               of = sum(cut_low))
+    count_line("Experts of the sample who answered Q3", sum(answered_q3))
+    count_line("  cut at the lower tail (should be 0)", sum(cut_low))
+    count_line("    of them with 0 employees", sum(cut_low & employees == 0))
     count_line(
       "  cut at the upper tail: a blank in log(1 + employees), so the arm's mean",
-      sum(in_sample & is_cut & employees > middle), of = sum(answered_q3)
+      sum(in_sample & is_cut & employees > middle)
     )
     count_line("Experts of the sample with 0 employees",
-               sum(in_sample & is_possible & employees == 0), of = n_in_sample)
+               sum(in_sample & is_possible & employees == 0))
   })
 
   section("4. Prices (Q15): answers the cleaning could not use, or far off", {
@@ -319,16 +289,15 @@ tryCatch({
       not_usable <- in_sample &
         experts[[paste0("price_", fuel, "_treatment")]] %in% "not usable"
       count_line(paste0(fuel, ": experts of the sample who gave a price"),
-                 sum(gave_price), of = n_in_sample)
+                 sum(gave_price))
       count_line(paste0(fuel, ":   of them not usable, so the price counts",
                         " as not known"),
-                 sum(not_usable), of = sum(gave_price))
+                 sum(not_usable))
       if (fuel %in% names(OTHER_UNIT_BANDS)) {
         band <- OTHER_UNIT_BANDS[[fuel]]
         count_line(paste0(fuel, ":     of them from ", band[1], " to ", band[2],
                           ", so perhaps ", OTHER_UNIT_NAMES[[fuel]]),
-                   sum(not_usable & reported >= band[1] & reported <= band[2]),
-                   of = sum(not_usable))
+                   sum(not_usable & reported >= band[1] & reported <= band[2]))
       }
       # How many of the usable prices lie far from the others: the log price of
       # the models takes them as they are. The median itself is not printed.
@@ -337,12 +306,10 @@ tryCatch({
       price_middle <- median(price[usable])
       count_line(paste0(fuel, ":   usable, and below half the median of the",
                         " usable prices"),
-                 sum(usable & price < price_middle / PRICE_FAR_FACTOR),
-                 of = sum(usable))
+                 sum(usable & price < price_middle / PRICE_FAR_FACTOR))
       count_line(paste0(fuel, ":   usable, and above twice the median of the",
                         " usable prices"),
-                 sum(usable & price > price_middle * PRICE_FAR_FACTOR),
-                 of = sum(usable))
+                 sum(usable & price > price_middle * PRICE_FAR_FACTOR))
     }
   })
 
@@ -351,14 +318,10 @@ tryCatch({
       filter(resp_uid %in% experts$resp_uid[in_sample], !is.na(vig_rec))
     no_recommendation <- sample_answers %>%
       filter(vig_rec == "Keine Empfehlung")
-    experts_behind <- no_recommendation$resp_uid
-    n_answering <- n_distinct(sample_answers$resp_uid)
-    count_line("Answered vignettes of the sample", nrow(sample_answers),
-               of = n_in_sample, n_experts = n_answering)
-    count_line("  of them 'Keine Empfehlung'", nrow(no_recommendation),
-               of = n_answering, n_experts = n_distinct(experts_behind))
+    count_line("Answered vignettes of the sample", nrow(sample_answers))
+    count_line("  of them 'Keine Empfehlung'", nrow(no_recommendation))
     count_line("  experts with at least one 'Keine Empfehlung'",
-               n_distinct(experts_behind), of = n_answering)
+               n_distinct(no_recommendation$resp_uid))
 
     # Which of the six technologies each text names. The words are counted, not
     # what the text says of them: "keine Wärmepumpe" names the heat pump.
@@ -379,29 +342,20 @@ tryCatch({
       }
       n_named <- n_named + named[[technology]]
     }
-    n_with_text <- n_distinct(experts_behind[!is.na(text)])
     names_one <- n_named == 1
-    count_line("  'Keine Empfehlung' with a text", sum(!is.na(text)),
-               of = n_distinct(experts_behind), n_experts = n_with_text)
+    count_line("  'Keine Empfehlung' with a text", sum(!is.na(text)))
     cat("   A text with \"hybrid\" counts as the hybrid heating alone,",
         "whatever else it names:\n")
     count_line("  with a text that names two or more of the six technologies",
-               sum(n_named >= 2), of = n_with_text,
-               n_experts = n_distinct(experts_behind[n_named >= 2]))
-    count_line("  with a text that names exactly one of them",
-               sum(names_one), of = n_with_text,
-               n_experts = n_distinct(experts_behind[names_one]))
+               sum(n_named >= 2))
+    count_line("  with a text that names exactly one of them", sum(names_one))
     for (technology in names(TECHNOLOGY_WORDS)) {
-      only_this <- names_one & named[[technology]]
-      count_line(paste0("    ", technology), sum(only_this),
-                 of = n_distinct(experts_behind[names_one]),
-                 n_experts = n_distinct(experts_behind[only_this]))
+      count_line(paste0("    ", technology),
+                 sum(names_one & named[[technology]]))
     }
     # What the list of words does not find, so that its blind spots show
-    names_none <- !is.na(text) & n_named == 0
-    count_line("  with a text that names none of them", sum(names_none),
-               of = n_with_text,
-               n_experts = n_distinct(experts_behind[names_none]))
+    count_line("  with a text that names none of them",
+               sum(!is.na(text) & n_named == 0))
   })
 
   section("6. Experts who started more than once", {
@@ -434,16 +388,14 @@ tryCatch({
     stopifnot(nrow(experts) == n_persons)
     # n_attempts is the number of attempts of a person (step 06), so an expert
     # with an attempt left out is among those who started more than once
-    started_again <- in_sample & experts$n_attempts > 1
     count_line("Experts of the sample who started more than once",
-               sum(started_again), of = n_in_sample)
+               sum(in_sample & experts$n_attempts > 1))
     count_line(
       "Experts of the sample with an answered vignette in an attempt left out",
-      sum(in_sample & experts$answered_before), of = sum(started_again)
+      sum(in_sample & experts$answered_before)
     )
     count_line("  of them in the other arm",
-               sum(in_sample & experts$answered_other_arm),
-               of = sum(in_sample & experts$answered_before))
+               sum(in_sample & experts$answered_other_arm))
   })
 
   section("7. The federal state and the district", {
@@ -452,21 +404,18 @@ tryCatch({
     state_of_district <- str_sub(experts$nuts3, 1, 3)
     state <- unname(BUNDESLAND_NUTS1[as.character(experts$bundesland)])
     count_line("Experts of the sample without a federal state",
-               sum(in_sample & is.na(state)), of = n_in_sample)
+               sum(in_sample & is.na(state)))
     count_line(
       "Experts of the sample whose state is not the state of their district",
-      sum(in_sample & !is.na(state) & state_of_district != state),
-      of = n_in_sample
+      sum(in_sample & !is.na(state) & state_of_district != state)
     )
     count_line(
       "Experts of the sample with a state from the postcode's first three digits",
-      sum(in_sample & experts$bundesland_source %in% "plz_prefix"),
-      of = n_in_sample
+      sum(in_sample & experts$bundesland_source %in% "plz_prefix")
     )
     count_line(
       "Experts of the sample with a postcode on the border between two states",
-      sum(in_sample & experts$bundesland_source %in% "plz_border"),
-      of = n_in_sample
+      sum(in_sample & experts$bundesland_source %in% "plz_border")
     )
   })
 
@@ -486,15 +435,15 @@ tryCatch({
     distance_as_none <- no_service & says_no_more & names_distance
     count_line(
       "Experts of the sample whose text of Q6 is read as 'offers no service'",
-      sum(in_sample & no_service), of = n_in_sample
+      sum(in_sample & no_service)
     )
     count_line(
       "  of them with 'nicht mehr' and a distance: perhaps a distance, not 'none'",
-      sum(in_sample & distance_as_none), of = sum(in_sample & no_service)
+      sum(in_sample & distance_as_none)
     )
     count_line(
       "Experts, in the sample or not, with 'nicht mehr' and a distance",
-      sum(distance_as_none), of = sum(no_service)
+      sum(distance_as_none)
     )
 
     # A text that no rule maps is "Sonstiges", a blank service area. Among them
@@ -519,13 +468,13 @@ tryCatch({
     }
     count_line(
       "Experts of the sample whose text of Q6 no rule maps: a blank service area",
-      sum(in_sample & unmapped), of = n_in_sample
+      sum(in_sample & unmapped)
     )
     count_line("  of them with a distance above 100 km",
-               sum(in_sample & above_100_km), of = sum(in_sample & unmapped))
+               sum(in_sample & above_100_km))
     count_line(
       "Experts of the sample without a service area in the bands of the model",
-      sum(in_sample & is.na(experts$service_area)), of = n_in_sample
+      sum(in_sample & is.na(experts$service_area))
     )
 
     education_text <- str_to_lower(experts$dem_education_other)
@@ -535,34 +484,29 @@ tryCatch({
       coalesce(str_detect(education_text, EDUCATION_WORDS), FALSE)
     count_line(
       "Experts of the sample whose text of Q22 no rule maps: a blank degree",
-      sum(education_unmapped), of = n_in_sample
+      sum(education_unmapped)
     )
     count_line(
       "  of them with a word of a degree or a vocational qualification",
-      sum(education_unmapped & names_qualification),
-      of = sum(education_unmapped)
+      sum(education_unmapped & names_qualification)
     )
   })
 
   section("9. The soft launch, and break-offs who answered vignettes", {
     from_soft_launch <- in_sample & experts$is_softlaunch %in% TRUE
     count_line("Experts of the sample from the soft launch",
-               sum(from_soft_launch), of = n_in_sample)
-    count_line("  in arm fw", sum(from_soft_launch & experts$arm %in% "fw"),
-               of = sum(from_soft_launch))
-    count_line("  in arm nofw", sum(from_soft_launch & experts$arm %in% "nofw"),
-               of = sum(from_soft_launch))
+               sum(from_soft_launch))
+    count_line("  in arm fw", sum(from_soft_launch & experts$arm %in% "fw"))
+    count_line("  in arm nofw", sum(from_soft_launch & experts$arm %in% "nofw"))
     # Out of the sample only because the questionnaire was not completed
     break_off <- !experts$is_complete & !is.na(experts$expert_group) &
       !is.na(experts$nuts3)
-    answered_some <- break_off & experts$n_answered > 0
     count_line(
       "Break-offs with a profession and a district who answered a vignette",
-      sum(answered_some), of = sum(break_off)
+      sum(break_off & experts$n_answered > 0)
     )
     count_line("  of them all six",
-               sum(break_off & experts$n_answered == N_VIGNETTES),
-               of = sum(answered_some))
+               sum(break_off & experts$n_answered == N_VIGNETTES))
   })
 
   section("10. The characteristics with a coefficient per option, by option", {
@@ -585,11 +529,9 @@ tryCatch({
     chosen <- vignettes %>%
       filter(resp_uid %in% experts$resp_uid[in_sample], !is.na(vig_rec)) %>%
       mutate(option = unname(OPTION_OF_RECOMMENDATION[as.character(vig_rec)]))
-    not_listed <- is.na(chosen$option)
     count_line(
       "Vignettes of the sample with a recommendation not listed (should be 0)",
-      sum(not_listed), of = n_in_sample,
-      n_experts = n_distinct(chosen$resp_uid[not_listed])
+      sum(is.na(chosen$option))
     )
     chosen_once <- chosen %>%
       distinct(resp_uid, option)
@@ -601,8 +543,10 @@ tryCatch({
         (!is.na(values) & !values %in% CHARACTERISTIC_VALUES[[variable]])
     }
     count_line("Experts of the sample with a value not listed (should be 0)",
-               sum(in_sample & has_unknown_value), of = n_in_sample)
+               sum(in_sample & has_unknown_value))
 
+    # Thin: fewer than MIN_N experts with the value chose the option, so that
+    # coefficient rests on few experts
     cat("   Only the values with a cell of fewer than", MIN_N, "experts are",
         "shown, each with all its options:\n")
     n_cells <- 0
@@ -625,10 +569,9 @@ tryCatch({
           if (any(cells < MIN_N)) {
             row_name <- paste0(arm_name, " | ", variable, " = ", value, " | ")
             count_line(paste0(row_name, "experts with this value"),
-                       sum(with_value), of = sum(in_arm))
+                       sum(with_value))
             for (option in ARM_OPTIONS[[arm_name]]) {
-              count_line(paste0(row_name, option), cells[[option]],
-                         of = sum(with_value))
+              count_line(paste0(row_name, option), cells[[option]])
             }
           }
         }

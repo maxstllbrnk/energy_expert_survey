@@ -7,9 +7,9 @@
 #          OUTPUT_DIR/pooled_tests/; OUTPUT_DIR/<folder>/heterogeneity/
 #          (QUICK_RUN in config.R picks output_quick/)
 # Outputs: OUTPUT_DIR/check_results.txt, the same as the console
-# Checks : aggregates only. A number that rests on fewer than MIN_N experts, and
-#          a count below MIN_N, print as "<10", and such cells enter no
-#          comparison (project profile)
+# Checks : aggregates only. Counts and shares print as they are (Max,
+#          2026-12-04); a probability or an effect averaged over fewer than
+#          MIN_N observed experts prints as "<10" and enters no comparison
 ################################################################################
 # To have a run checked by someone without access to the secure drive: source
 # this script and share check_results.txt. It finds the folders, models, sets of
@@ -19,6 +19,14 @@
 # standard deviations and correlations of the constants and effects at a
 # reference expert are printed unmasked, as they rest on the whole estimation
 # sample: an exception to the minimum cell (project profile, Max, 2026-11-14).
+# Counts and shares print as they are, however few experts are behind them
+# (Max, 2026-12-04: "show the counts and shares everywhere"): the answers of
+# section 2, the experts and units behind a set or a profile, the experts an
+# effect leaves out. A probability or an effect averaged over the observed
+# experts of a profile (a state, an answer) is a mean of the model's
+# predictions, not a count or a share, and the minimum cell still holds for
+# means: with one expert, the row is that expert's prediction. Until 2026-12-04
+# the counts were masked too, and section 2 showed shares only.
 source(file.path("R", "setup.R"))
 
 # 1. Settings ------------------------------------------------------------------
@@ -28,9 +36,11 @@ folders_to_check <- NULL
 check_file <- file.path(OUTPUT_DIR, "check_results.txt")
 
 #' A number with its digits, a star if its 95% Krinsky-Robb interval excludes 0,
-#' and "<10" if it rests on fewer than MIN_N experts. n_experts is NA at a
-#' reference expert, whose effects rest on the whole sample.
-shown <- function(x, n_experts, digits = 1, significant = FALSE) {
+#' and "<10" if it is a mean over fewer than MIN_N experts. Only a probability
+#' or an effect averaged over the observed experts passes n_experts, which is
+#' NA at a reference expert, whose effects rest on the whole sample. A count
+#' passes none and prints as it is (Max, 2026-12-04).
+shown <- function(x, digits = 1, significant = FALSE, n_experts = NA) {
   # formatC(format = "f"): the number with exactly `digits` decimals
   text <- paste0(formatC(x, format = "f", digits = digits),
                  if_else(significant %in% TRUE, "*", ""))
@@ -190,9 +200,9 @@ tryCatch({
         print_table(fit_table)
       })
 
-      # Shares only: a count of answers would need 10 distinct experts behind
-      # it, which results.rds does not record (project profile)
-      section("2. Recommendations in the estimation sample: % of choices", {
+      # The answers and their shares, as they are (Max, 2026-12-04)
+      section(paste0("2. Recommendations in the estimation sample: answers and ",
+                     "% of the answers"), {
         sample_hashes <- character(0)
         for (model_name in model_names) {
           sample_hashes[model_name] <- results[[model_name]]$sample_hash
@@ -206,9 +216,10 @@ tryCatch({
         shares_table <- tibble(outcome = results[[model_names[1]]]$outcomes)
         for (model_name in models_shown) {
           counts <- results[[model_name]]$choice_counts
-          shares_table[[model_name]] <-
-            round(100 * as.numeric(counts[shares_table$outcome]) / sum(counts),
-                  1)
+          answers <- as.numeric(counts[shares_table$outcome])
+          shares_table[[paste0(model_name, "_answers")]] <- answers
+          shares_table[[paste0(model_name, "_pct")]] <-
+            round(100 * answers / sum(counts), 1)
         }
         print_table(shares_table)
       })
@@ -442,8 +453,8 @@ tryCatch({
               set = set_name,
               profiles = n_distinct(a$baseline$profile),
               effects = n_distinct(a$table$effect),
-              units = shown(population_units, population_units, 0),
-              experts = shown(population_experts, population_experts, 0),
+              units = shown(population_units, digits = 0),
+              experts = shown(population_experts, digits = 0),
               draws = a$n_draws,
               kr_draws = a$n_draws_kr,
               date = as.character(a$date),
@@ -480,7 +491,7 @@ tryCatch({
                 group_by(effect) %>%
                 summarise(most = max(n_left_out))
               left_out_text <- paste0(left_out$effect, " (",
-                                      shown(left_out$most, left_out$most, 0),
+                                      shown(left_out$most, digits = 0),
                                       ")", collapse = " ")
             }
             zero_effects <- moving$effect[!moving$moves & !moving$empty]
@@ -585,8 +596,9 @@ tryCatch({
 
       section("9. Probabilities at the baseline (%)", {
         print_table(baselines %>%
-                      mutate(value = shown(100 * probability, n_experts),
-                             n_experts = shown(n_experts, n_experts, 0)) %>%
+                      mutate(value = shown(100 * probability,
+                                           n_experts = n_experts),
+                             n_experts = shown(n_experts, digits = 0)) %>%
                       select(model, set, profile, n_experts, outcome, value) %>%
                       pivot_wider(names_from = outcome, values_from = value,
                                   values_fill = "."))
@@ -603,8 +615,9 @@ tryCatch({
         }
         reference_wide <- reference_effects %>%
           mutate(column = paste0(model, ":", set),
-                 value = shown(100 * ame, n_experts,
-                               significant = ci_low_kr > 0 | ci_high_kr < 0)) %>%
+                 value = shown(100 * ame,
+                               significant = ci_low_kr > 0 | ci_high_kr < 0,
+                               n_experts = n_experts)) %>%
           select(profile, effect, column, value) %>%
           pivot_wider(names_from = column, values_from = value,
                       values_fill = ".") %>%
@@ -643,10 +656,11 @@ tryCatch({
             cat("  ", model_name, set_name, "|", profile_name, "\n")
             print_table(set_table %>%
                           filter(profile == profile_name) %>%
-                          mutate(value = shown(100 * ame, n_experts,
+                          mutate(value = shown(100 * ame,
                                                significant = ci_low_kr > 0 |
-                                                 ci_high_kr < 0),
-                                 n_experts = shown(n_experts, n_experts, 0)) %>%
+                                                 ci_high_kr < 0,
+                                               n_experts = n_experts),
+                                 n_experts = shown(n_experts, digits = 0)) %>%
                           select(effect, n_experts, outcome, value) %>%
                           pivot_wider(names_from = outcome, values_from = value,
                                       values_fill = "."))

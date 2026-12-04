@@ -137,14 +137,17 @@ TRIM_QUANTILES <- c(0.005, 0.995)
 # lands in one state on both sides of a response rate.
 PLZ_PREFIX_MIN_PURITY <- 0.9
 
-# The minimum cell (project profile): a number in check_results.txt and in
-# check_cleaning.txt (Max, 2026-12-03) rests on at least 10 experts, as the two
-# files come to Claude, and the cleaning stops if a reference value would rest
-# on fewer answers. Every other output shows every cell (Max, 2026-11-24): the
-# summary statistics, the exhibits of the models, the cleaning report, the log
-# of compute_ames(), the fit of compare_models() and results.xlsx. Until then
-# they kept it too, and a response rate needed 30 contacted persons
-# (MIN_CONTACTS, gone).
+# The minimum cell (project profile): the files that come to Claude,
+# check_results.txt and check_cleaning.txt, print every count and share as it
+# is, however small (Max, 2026-12-04; until then a number there rested on at
+# least 10 experts). A mean or a quantile there rests on at least 10 answers:
+# in check_results.txt a probability or an effect averaged over fewer than 10
+# observed experts prints as "<10", and the cleaning stops if a reference value
+# would rest on fewer. MIN_N also marks a thin cell in check_cleaning.txt. Every other output shows every cell
+# (Max, 2026-11-24): the summary statistics, the exhibits of the models, the
+# cleaning report, the log of compute_ames(), the fit of compare_models() and
+# results.xlsx. Until then they kept it too, and a response rate needed 30
+# contacted persons (MIN_CONTACTS, gone).
 MIN_N <- 10
 # A name taken from free text (Q11c, the manufacturer) is shown only if at least
 # this many experts wrote it, in every exhibit (Max, 2026-11-24; the number, 10 as

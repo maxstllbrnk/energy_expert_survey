@@ -7,10 +7,10 @@
 #          config.R picks paper/quick/)
 # Outputs: CHECK_FILE (check_results.txt in the folder of the run), the same as
 #          the console
-# Checks : aggregates only: no answer, no text and no respondent ID. Counts
-#          print as they are, however small, as a count assigns no answer to an
-#          expert (Max, 2026-12-04); a percentage of fewer than MIN_N experts
-#          prints as NA (project profile)
+# Checks : aggregates only: no answer, no text and no respondent ID. Counts and
+#          shares print as they are, however small (Max, 2026-12-04); the means
+#          and quartiles of section 4 rest on at least MIN_N answers, as
+#          02_define_sample.R stops before one would rest on fewer
 ################################################################################
 # To have a run checked by Claude: source this script and share
 # check_results.txt. It reads only what the scripts 01 to 06 saved and changes
@@ -81,8 +81,7 @@ tryCatch({
       "| run:", basename(RUN_DIR), "| QUICK_RUN:", QUICK_RUN,
       "| synthetic data:", USE_SYNTHETIC_DATA,
       "| code now at git", git_commit, "| MIN_N:", MIN_N, "\n")
-  cat("Counts print as they are, however small (Max, 2026-12-04); a percentage",
-      "of fewer than", MIN_N, "experts prints as NA.\n")
+  cat("Counts and shares print as they are, however small (Max, 2026-12-04).\n")
 
   cat("\n\n==================== the sample ====================\n")
   reference_values <- NULL
@@ -146,12 +145,10 @@ tryCatch({
 
   section(paste0("3. The rule of 95%: answered, in % of the completers of each ",
                  "arm and of the arm's experts in the sample"), {
+    # The shares as they are (Max, 2026-12-04; until then NA below MIN_N)
     availability <- reference_values$availability %>%
-      mutate(pct_of_completers = if_else(completers >= MIN_N,
-                                         round(100 * share_answered, 1), NA_real_),
-             pct_in_sample = if_else(in_sample >= MIN_N,
-                                     round(100 * share_answered_in_sample, 1),
-                                     NA_real_)) %>%
+      mutate(pct_of_completers = round(100 * share_answered, 1),
+             pct_in_sample = round(100 * share_answered_in_sample, 1)) %>%
       select(candidate, question, variable, blank, rule, arm, completers,
              pct_of_completers, in_sample, pct_in_sample, passes)
     print_table(availability)

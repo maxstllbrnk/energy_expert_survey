@@ -128,16 +128,22 @@ however few answers, experts or contacts are behind it, and the exhibits and dec
 the coauthors and into the paper as they are (Max, 2026-11-24); until then a statistic
 rested on at least 10 answers and a response rate on at least 30 contacted persons. A name
 taken from free text (the manufacturer of Q11c) is shown only if at least
-`MIN_FREE_TEXT_MENTIONS` = 10 experts wrote it (Max, 2026-11-24). The minimum cell `MIN_N` =
-10 holds only for the files that come to Claude, `check_results.txt` and, since 2026-12-03,
-`check_cleaning.txt` (`R/check_cleaning.R`): there a number rests on at least 10 experts. Since
-2026-12-04 the paper's files that come to Claude, `R_paper/check_results.R` and the log of
-`tests/test_paper_equivalence.R`, print their counts as they are, as a count assigns no answer
-to an expert (Max); a mean, a share or a quantile there still rests on at least 10 experts. In
-`check_cleaning.txt` a count of 0 prints as "none" where it is a 0 among 10 experts or more, and
-as "<10" among fewer; a count at the edge of an answer's range (0 employees, a distance above
-100 km) may be shown (Max, 2026-12-03). Its two counts per fuel of the usable prices below half
-and above twice their median are Claude's proposal of 2026-12-03, agreed by Max with the prices
-on 2026-12-04: a "none" there bounds the smallest or the largest usable price by the median. No table prints a minimum or maximum
-as such; the summary statistics may show a single answer where a cell is that small (Max,
-2026-11-24).
+`MIN_FREE_TEXT_MENTIONS` = 10 experts wrote it (Max, 2026-11-24). The files that come to Claude
+(`check_results.txt` of `R/check_results.R` and of `R_paper/check_results.R`,
+`check_cleaning.txt` of `R/check_cleaning.R`, the log of `tests/test_paper_equivalence.R`)
+print every count and every share as it is, however few experts are behind it (Max,
+2026-12-04: the minimum cell is there so that no answer can be assigned to an expert, which a
+count does not do; "show the counts and shares everywhere"). The minimum cell `MIN_N` = 10
+holds there only for a mean or a quantile: in `R/check_results.R` a probability or an effect
+averaged over fewer than 10 observed experts (a state, an answer) prints as "<10" and enters no
+comparison, as it is a mean of the model's predictions, which for one expert is that expert's
+own prediction; and the cleaning and `R_paper/02_define_sample.R` stop if a reference value
+would rest on fewer answers. Until 2026-12-04 a number in
+`check_results.txt` and `check_cleaning.txt` rested on at least 10 experts, and in
+`check_cleaning.txt` a count of 0 printed as "none" only among 10 experts or more. A count at
+the edge of an answer's range (0 employees, a distance above 100 km) may be shown (Max,
+2026-12-03). The two counts per fuel in `check_cleaning.txt` of the usable prices below half and
+above twice their median are Claude's proposal of 2026-12-03, agreed by Max with the prices on
+2026-12-04: a 0 there bounds the smallest or the largest usable price by the median. No table
+prints a minimum or maximum as such; the summary statistics may show a single answer where a
+cell is that small (Max, 2026-11-24).

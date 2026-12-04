@@ -538,9 +538,9 @@ experts <- experts %>%
 #                          firm_employees_clean, so that the largest firms, in
 #                          the top 0.5%, were blanks and entered the models as
 #                          average firms; the log tames the tail. The cut stays
-#                          in firm_employees_clean. Open with Max: one look at
-#                          the largest answers, and a limit if one is a slip of
-#                          the keyboard.
+#                          in firm_employees_clean. Max looked at the largest
+#                          answers on 2026-12-04 and found them plausible, so
+#                          there is no limit.
 #   service_area           Q6 in distance bands (SERVICE_AREA_BANDS)
 #   private_main_customer  Q7: 1 if private households are ranked first, 0 if
 #                          another group is; the soft launch's "weiß nicht" is
