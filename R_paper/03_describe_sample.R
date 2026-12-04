@@ -640,60 +640,17 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # correction), so the corrected values divide by them. The correction of the
 # correlation leaves the noise of the own share, so in expectation it is a lower
 # bound; but the reliability is estimated from the same answers, so the
-# corrected correlation can exceed 1, which the table marks. As the reliability
-# can be near 0, the corrected values have Fieller's interval
-# (fieller_interval() in functions/model_free.R; Claude's proposal after the
-# r-reviewer, 2026-12-04, open), from the replicates of the slope and the
-# reliability, or of the correlation and the root of the reliability (0 where
-# the reliability is not positive). Before, a replicate whose reliability was
-# not positive was left out of the standard error.
+# corrected correlation can exceed 1, which the table marks with a dagger. As
+# the reliability can be near 0, the corrected values have Fieller's interval,
+# and the corrected correlation's is unbounded wherever the corrected slope's is
+# (practice_validation() in functions/model_free.R). The dagger, Fieller's
+# interval and the rule for the correlation: Claude's recommendations after the
+# r-reviewer, agreed by Max, 2026-12-04.
 # The technologies of the vignettes and their shares in Q10b and Q11b: the gas
 # or oil heating is the sum of the two
 counterparts <- list("Heat pump" = "hp", "Pellet heating" = "pellet",
                      "Hybrid heating" = "hybrid", "Gas or oil heating" = c("gas", "oil"),
                      "District heating" = "dh")
-
-#' The measures of one arm and question, for experts weighted as in
-#' agreement_core(): per technology, the mean own and vignette shares, the slope
-#' of the own share on the vignette share (both in percentage points), the
-#' reliability and its root (0 where the reliability is not positive), the
-#' corrected slope, the correlation and the corrected one
-validation_measures <- function(prepared, own, weights) {
-  core <- agreement_core(prepared, weights)
-  vignette_share <- 100 * prepared$M / prepared$n_answers
-  total <- sum(weights)
-  out <- list()
-  for (outcome_label in colnames(own)) {
-    x <- vignette_share[, outcome_label]
-    y <- own[, outcome_label]
-    x_centred <- x - sum(weights * x) / total
-    y_centred <- y - sum(weights * y) / total
-    variance_x <- sum(weights * x_centred^2) / total
-    variance_y <- sum(weights * y_centred^2) / total
-    covariance <- sum(weights * x_centred * y_centred) / total
-    slope <- covariance / variance_x
-    correlation <- covariance / sqrt(variance_x * variance_y)
-    # Var(a) in shares, the vignette share in percentage points. A reliability
-    # of 0 or less: no expert effect the data can detect, so no corrected value;
-    # the reliability itself stays, as the replicates of Fieller's interval need
-    # it as it is.
-    reliability <- 10000 * core$var_a[[outcome_label]] / variance_x
-    root_reliability <- sqrt(max(reliability, 0))
-    corrected_slope <- NA_real_
-    corrected_correlation <- NA_real_
-    if (is.finite(reliability) && reliability > 0) {
-      corrected_slope <- slope / reliability
-      corrected_correlation <- correlation / root_reliability
-    }
-    out[[outcome_label]] <- c(
-      own = sum(weights * y) / total, vignette = sum(weights * x) / total,
-      slope = slope, reliability = reliability,
-      root_reliability = root_reliability, corrected_slope = corrected_slope,
-      correlation = correlation, corrected_correlation = corrected_correlation
-    )
-  }
-  unlist(out)
-}
 
 validation <- tibble()
 figure_points <- tibble()
@@ -721,52 +678,10 @@ for (arm_code in ARMS) {
       stop("Fewer than three experts of arm ", arm_code, " answered ",
            practice_questions$question[q], " and all six vignettes")
     }
-    own[!in_question, ] <- 0
-    weights <- 1 * in_question
-    estimate <- validation_measures(prepared, own, weights)
-    # The bootstrap over these experts, as for the measures without a model
-    draws <- bootstrap_weights(length(weights), rows = which(in_question))
-    replicates <- matrix(NA_real_, nrow(draws), length(estimate),
-                         dimnames = list(NULL, names(estimate)))
-    for (r in seq_len(nrow(draws))) {
-      replicates[r, ] <- validation_measures(prepared, own, draws[r, ])
-    }
-    standard_error <- replicate_standard_errors(replicates)
-    for (outcome_label in colnames(own)) {
-      prefix <- paste0(outcome_label, ".")
-      # Fieller's intervals of the corrected values; none where the estimate of
-      # the reliability is not positive, as then there is no corrected value
-      slope_bounds <- c(NA_real_, NA_real_)
-      correlation_bounds <- c(NA_real_, NA_real_)
-      if (!is.na(estimate[[paste0(prefix, "corrected_slope")]])) {
-        slope_bounds <- fieller_interval(
-          estimate[[paste0(prefix, "slope")]], estimate[[paste0(prefix, "reliability")]],
-          replicates[, paste0(prefix, "slope")], replicates[, paste0(prefix, "reliability")]
-        )
-        correlation_bounds <- fieller_interval(
-          estimate[[paste0(prefix, "correlation")]],
-          estimate[[paste0(prefix, "root_reliability")]],
-          replicates[, paste0(prefix, "correlation")],
-          replicates[, paste0(prefix, "root_reliability")]
-        )
-      }
-      reliability <- estimate[[paste0(prefix, "reliability")]]
-      validation <- bind_rows(validation, tibble(
-        arm = arm_code, question = practice_questions$label[q],
-        outcome = outcome_label, n = sum(in_question),
-        own = estimate[[paste0(prefix, "own")]],
-        vignette = estimate[[paste0(prefix, "vignette")]],
-        slope = estimate[[paste0(prefix, "slope")]],
-        slope_se = standard_error[[paste0(prefix, "slope")]],
-        reliability = if_else(reliability > 0, reliability, NA_real_),
-        corrected_slope = estimate[[paste0(prefix, "corrected_slope")]],
-        corrected_slope_low = slope_bounds[1], corrected_slope_high = slope_bounds[2],
-        correlation = estimate[[paste0(prefix, "correlation")]],
-        corrected_correlation = estimate[[paste0(prefix, "corrected_correlation")]],
-        corrected_correlation_low = correlation_bounds[1],
-        corrected_correlation_high = correlation_bounds[2]
-      ))
-    }
+    # The measures, their bootstrap and Fieller's intervals
+    # (practice_validation() in functions/model_free.R)
+    validation <- bind_rows(validation, practice_validation(prepared, own, in_question) %>%
+                              mutate(arm = arm_code, question = practice_questions$label[q]))
     # The figure: the mean own share of heat pumps by the heat pumps among the
     # expert's six answers
     by_count <- tibble(count = prepared$M[in_question, "Heat pump"],
@@ -830,7 +745,7 @@ bounds_text <- function(low, high, digits) {
   text
 }
 # A corrected correlation above 1 in absolute value, which the noise of the
-# estimated reliability allows, is marked
+# estimated reliability allows, is marked (agreed by Max, 2026-12-04)
 correlation_text <- function(correlation) {
   paste0(fmt_num(correlation, 2),
          if_else(!is.na(correlation) & abs(correlation) > 1, "$^\\dagger$", ""))
@@ -892,7 +807,9 @@ table_custom(
     "reject, from the bootstrap variances of the slope and the reliability (or",
     "of the correlation and the root of the reliability, 0 where the",
     "reliability is not positive) and their covariance; unbounded where the",
-    "reliability cannot be told from 0. Associations: the shares were asked",
+    "reliability cannot be told from 0, and for the corrected correlation",
+    "wherever it is for the corrected slope, as the root of a small reliability",
+    "would narrow it. Associations: the shares were asked",
     "after the vignettes, which may have shaped them, and only of the experts",
     "that Q10a and the profession route to them."
   )),

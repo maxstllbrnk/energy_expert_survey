@@ -24,8 +24,11 @@
 #          state of the code, the deck shows them all, and the expert part of
 #          05 counts the filled blanks of sample.rds; on a copy with a vignette
 #          drawn twice and one skipped, the counters of tab_draw show them and
-#          05_model_free.R stops; on a copy in which one expert alone has a term
-#          of the balance test, 04_validate_survey.R stops and names it
+#          05_model_free.R stops, the two tests of the pairs reject the same six
+#          houses of one heat demand given to 60 experts, and a term of the
+#          balance test on all characteristics that one expert alone has is left
+#          out and named; on a copy in which one expert alone has a term asked
+#          before the vignettes, 04_validate_survey.R stops and names it
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 (the test runs 03,
 # 04, 05 and 10_build_deck.R itself):
@@ -629,7 +632,6 @@ stressed_vignettes[second_row, design_columns] <-
 skipped_row <- which(stressed_vignettes$resp_uid == skipped_uid &
                        stressed_vignettes$vig_num == 2)
 stressed_vignettes$vig_rec[skipped_row] <- NA
-saveRDS(stressed_vignettes, file.path(stressed_data_dir, "vignettes.rds"))
 answer_columns <- intersect(design_columns, names(test_answers))
 stressed_answers <- test_answers
 first_answer <- which(stressed_answers$resp_uid == repeated_uid &
@@ -638,21 +640,67 @@ second_answer <- which(stressed_answers$resp_uid == repeated_uid &
                          stressed_answers$vig_num == 2)
 stressed_answers[second_answer, answer_columns] <-
   stressed_answers[first_answer, answer_columns]
+# A departure from the uniform draw that the two tests of the pairs must reject
+# (project profile, 2026-12-04): 60 other experts of arm fw with six answers get
+# the same six houses of the design, all with a heat demand of 120, as a draw
+# that got stuck would give them. So these houses come together far more often
+# than a uniform draw implies, and share the heat demand. Their answers stay as
+# they were. (Six different houses for each of the 60 spread the pairs too
+# thinly for the test over all pairs.)
+alike_uids <- six_answers$resp_uid[3 + seq_len(60)]
+vignette_design <- test_vignettes %>%
+  filter(!is.na(vignette_id)) %>%
+  select(all_of(design_columns)) %>%
+  distinct()
+alike_pool <- vignette_design$vignette_id[vignette_design$att_heat_demand == "120"]
+set.seed(20261208)
+chosen <- vignette_design[match(sample(alike_pool, N_VIGNETTES),
+                                vignette_design$vignette_id), ]
+for (uid in alike_uids) {
+  for (k in seq_len(N_VIGNETTES)) {
+    vignette_row <- which(stressed_vignettes$resp_uid == uid &
+                            stressed_vignettes$vig_num == k)
+    stressed_vignettes[vignette_row, design_columns] <- chosen[k, design_columns]
+    answer_row <- which(stressed_answers$resp_uid == uid & stressed_answers$vig_num == k)
+    stressed_answers[answer_row, answer_columns] <- chosen[k, answer_columns]
+  }
+}
+saveRDS(stressed_vignettes, file.path(stressed_data_dir, "vignettes.rds"))
 stressed_answers <- stressed_answers %>%
   filter(!(resp_uid == skipped_uid & vig_num == 2))
 saveRDS(stressed_answers, file.path(stressed_data_dir, "answers.rds"))
 stressed_sample <- test_sample
 stressed_sample$n_answered[stressed_sample$resp_uid == skipped_uid] <- N_VIGNETTES - 1
+# A term of the balance test on all characteristics that one expert alone has,
+# which 04 leaves out and names in the note: one more expert of arm fw expects
+# the price of district heating to fall; every other expert who did expects no
+# change
+fall_answers <- names(EXPECTATION_CATEGORY)[EXPECTATION_CATEGORY == "fall"]
+lone_fall_uid <- six_answers$resp_uid[64]
+stressed_sample$pexp_dh[stressed_sample$pexp_dh %in% fall_answers] <- "ungefähr gleich"
+stressed_sample$pexp_dh[stressed_sample$resp_uid == lone_fall_uid] <- fall_answers[1]
 saveRDS(stressed_sample, file.path(stressed_data_dir, "sample.rds"))
+alike_rows <- stressed_vignettes %>%
+  filter(resp_uid %in% alike_uids)
 outcomes <- c(outcomes, check(
-  "Planted in arm fw: an expert with the first vignette again, one with the second blank",
+  paste("Planted in arm fw: an expert with the first vignette again, one with the",
+        "second blank, 60 with the same six houses of one heat demand, one alone",
+        "expecting a fall"),
   length(c(first_row, second_row, skipped_row, first_answer, second_answer)) == 5 &&
-    nrow(stressed_answers) == nrow(test_answers) - 1
+    nrow(stressed_answers) == nrow(test_answers) - 1 &&
+    !anyNA(alike_uids) && nrow(alike_rows) == 60 * N_VIGNETTES &&
+    all(alike_rows$att_heat_demand == "120") &&
+    n_distinct(alike_rows$resp_uid, alike_rows$vignette_id) == 60 * N_VIGNETTES &&
+    n_distinct(alike_rows$vignette_id) == N_VIGNETTES &&
+    sum(stressed_sample$pexp_dh %in% fall_answers) == 1 &&
+    !anyNA(lone_fall_uid) &&
+    !(lone_fall_uid %in% c(repeated_uid, skipped_uid, alike_uids))
 ))
 # A second copy, for the balance test of 04: every expert of the sample with a
 # service area of up to 20 km, but one expert of arm fw up to 100 km or
 # nationwide, who is then alone in the term area_100km (area_50km no longer
-# varies and drops out). 04 stops before the test and names that term.
+# varies and drops out), a term asked before the vignettes. 04 stops before the
+# test and names that term.
 lone_dir <- file.path(synthetic_dir, "test_pipeline", "lone_term")
 lone_data_dir <- file.path(lone_dir, "paper", "data")
 lone_frame_dir <- file.path(lone_dir, basename(dirname(FRAME_FILE)))
@@ -724,14 +772,59 @@ outcomes <- c(outcomes, check(
 if (draw_messages[["04_validate_survey.R"]] != "no stop") {
   print(draw_messages[["04_validate_survey.R"]])
 }
+# The 60 experts with the same six houses of one heat demand: in arm fw both
+# tests of the pairs give the smallest p their draws allow, as no uniform draw
+# comes near, and the heat demand is shared more often than expected (in 04,
+# p_text() writes a p as fmt_num() with three decimals)
+smallest_p <- 1 / (1 + AGREEMENT_REPLICATES)
+smallest_p_text <- if (smallest_p < 0.001) "$<$0.001" else fmt_num(smallest_p, 3)
+pairs_p <- table_row_cells(draw_lines, "Pairs drawn together equally often, p")
+shared_p <- table_row_cells(draw_lines, "Levels shared as often as a uniform draw implies, p")
+heat_demand_ratio <- table_row_cells(
+  draw_lines, "Same heat demand (renovation), observed over expected"
+)
+outcomes <- c(outcomes, check(
+  "On the copy, both tests of the pairs reject the planted departure in fw",
+  identical(pairs_p[1], smallest_p_text) && identical(shared_p[1], smallest_p_text) &&
+    isTRUE(as.numeric(heat_demand_ratio[1]) > 1)
+))
+cat("    fw: pairs p", pairs_p[1], "| shared levels p", shared_p[1],
+    "| same heat demand, observed over expected", heat_demand_ratio[1], "\n")
+# The expert alone in expecting district heating to get cheaper: the term is
+# named in the note of the balance test, and the test on all characteristics
+# has one term fewer than in the run on the synthetic data
+#' The text of a table, its lines joined; "" if it does not exist
+table_text <- function(path) {
+  if (!file.exists(path)) {
+    return("")
+  }
+  paste(readLines(path, encoding = "UTF-8"), collapse = " ")
+}
+#' The number of terms of the test on all characteristics, from its header
+all_terms_count <- function(text) {
+  as.integer(sub(".*All characteristics \\(([0-9]+) terms\\).*", "\\1", text))
+}
+balance_path <- exhibit_path("tab_draw_balance", "table")
+balance_copy <- table_text(file.path(stressed_dir, "paper", "exhibits", balance_path))
+# Not EXHIBITS_DIR, which now names the last copy's folder, as each script the
+# test sources runs setup.R again
+balance_base <- table_text(file.path(synthetic_dir, "paper", "exhibits", balance_path))
+outcomes <- c(outcomes, check(
+  "On the copy, 04 leaves the term one expert alone has out of the test on all characteristics",
+  grepl(paste("Left out of the test on all characteristics, as only one expert has or",
+              "lacks it: District heating: a fall expected."), balance_copy, fixed = TRUE) &&
+    identical(all_terms_count(balance_copy), all_terms_count(balance_base) - 1L)
+))
+cat("    terms of the test on all characteristics: copy", all_terms_count(balance_copy),
+    "| synthetic run", all_terms_count(balance_base), "\n")
 outcomes <- c(outcomes, check(
   "05_model_free.R stops at the expert who answered a vignette twice",
   grepl("^1 experts of arm fw answered a vignette twice", draw_messages[["05_model_free.R"]])
 ))
 outcomes <- c(outcomes, check(
-  "04 stops at the term of the balance test that one expert alone has, and names it",
-  grepl("^Only one expert has, or lacks, a term of the balance test: area_100km$",
-        lone_message)
+  "04 stops at the term asked before the vignettes that one expert alone has, and names it",
+  grepl(paste0("^Only one expert has, or lacks, a term of the balance test asked ",
+               "before the vignettes: area_100km$"), lone_message)
 ))
 if (!grepl("area_100km$", lone_message)) {
   print(lone_message)

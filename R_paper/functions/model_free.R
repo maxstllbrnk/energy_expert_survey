@@ -68,9 +68,16 @@
 # effects these intervals are too wide, as a replicate adds the sampling noise
 # of an average of squares a second time (review, section 5.3). A share of the
 # variance of the house or the expert effects, which can be near 0, has
-# Fieller's interval instead (fieller_interval(); Claude's proposal of
-# 2026-12-04, open, in place of the percentile intervals agreed that day, which
-# would have carried the noise that each replicate adds again).
+# Fieller's interval instead (fieller_interval(); in place of the percentile
+# intervals agreed that day, which would have carried the noise that each
+# replicate adds again: Claude's recommendation, agreed by Max, 2026-12-04), and
+# so does a value that 03_describe_sample.R corrects by a reliability
+# (practice_validation()). Each use was checked for coverage at a known truth at
+# the size of the smaller arm (tests/test_coverage.R; project profile). The
+# noise correction of a variance explained is held fixed in every replicate for
+# the house part (Claude's proposal, agreed by Max, 2026-11-30) and computed anew
+# in each for the expert part (prepare_answers(), section 4; Claude's proposal,
+# open, 2026-12-05).
 
 # The bootstrap: replicates, and the seed, set right before the draws (project
 # profile). Fewer in a synthetic run, which only tests the code.
@@ -154,6 +161,56 @@ characteristic_columns <- function(arm_name) {
   columns[names(CHARACTERISTIC_LABELS)]
 }
 
+#' The noise that the coefficients of the expert part add to the variance of its
+#' fitted values, tr(Sigma V), with V the leave-one-out variance of Kline, Saggio
+#' and Sølvsten (2020), for experts weighted as a bootstrap replicate draws them:
+#' an expert drawn k times is k experts with one and the same noise, left out as
+#' a whole. Each expert's variance is their share, less the weighted mean share,
+#' times their residual from the fit without them; an expert alone in a level has
+#' no such fit and takes the weighted mean of the others' variances.
+#'
+#' @param X       the constant and the characteristics of the set, one row per
+#'   expert; no column a combination of the others among the experts weighted
+#' @param shares  the shares of the options, one row per expert, one column per
+#'   option
+#' @param weights one number per expert; 0 leaves the expert out
+#' @return list: correction, one number per option; by_column, each column's part
+#'   of it (a matrix, the columns of X but the constant by the options); n_alone,
+#'   the experts alone in a level
+expert_noise <- function(X, shares, weights) {
+  is_in <- weights > 0
+  X <- X[is_in, , drop = FALSE]
+  shares <- shares[is_in, , drop = FALSE]
+  w <- weights[is_in]
+  total <- sum(w)
+  # crossprod(A, B): t(A) %*% B, here X'WX; solve(): its inverse. The leverage
+  # of each expert, all copies together: w x'(X'WX)^-1 x, 1 for an expert alone
+  # in a level.
+  inverse <- solve(crossprod(X * w, X))
+  leverage <- w * rowSums((X %*% inverse) * X)
+  is_alone <- leverage > 1 - 1e-9
+  # The covariance of the characteristics over the weighted experts.
+  # sweep(): each column less its weighted mean.
+  characteristics <- X[, -1, drop = FALSE]
+  centred <- sweep(characteristics, 2, colSums(characteristics * w) / total)
+  Sigma <- crossprod(centred * w, centred) / total
+  correction <- numeric(ncol(shares))
+  by_column <- matrix(0, ncol(characteristics), ncol(shares))
+  for (j in seq_len(ncol(shares))) {
+    y <- shares[, j]
+    residual <- as.vector(y - X %*% (inverse %*% crossprod(X * w, y)))
+    variance <- (y - sum(w * y) / total) * residual / (1 - leverage)
+    variance[is_alone] <- sum((w * variance)[!is_alone]) / sum(w[!is_alone])
+    # (X'WX)^-1 X' W D W X (X'WX)^-1, D the experts' variances: the copies of an
+    # expert share one noise. Without the constant.
+    V <- inverse %*% crossprod(X * (w^2 * variance), X) %*% inverse
+    product <- Sigma %*% V[-1, -1, drop = FALSE]
+    correction[j] <- sum(diag(product))
+    by_column[, j] <- diag(product)
+  }
+  list(correction = correction, by_column = by_column, n_alone = sum(is_alone))
+}
+
 #' The answers of one arm, prepared once for answer_measures(): every count and
 #' matrix that does not depend on the weights of the experts
 #'
@@ -164,7 +221,8 @@ characteristic_columns <- function(arm_name) {
 #' @param reference_values the list of 02_define_sample.R, for
 #'                         code_characteristics(); only if regressions is TRUE
 #' @param regressions      TRUE: also what the parts by attribute and by
-#'                         characteristic need, with their noise corrections
+#'                         characteristic need, the house part's noise
+#'                         corrections included
 #' @return list; NULL if fewer than two experts answered in the arm
 prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
                             regressions = TRUE) {
@@ -361,9 +419,18 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # the noise of the simulation (tests/test_estimators.R, section 7; Claude's
   # recommendation after the r-reviewer, agreed by Max, 2026-12-04). An expert
   # alone in a level of a characteristic has no fit without them: their variance
-  # is the mean of the others', and they are counted. The correction is computed
-  # once and held fixed in every bootstrap replicate, as for the house. The other
-  # experts get 0 and no weight.
+  # is the mean of the others', and they are counted (expert_noise()). Unlike the
+  # house's, the correction is computed anew in every bootstrap replicate, for
+  # the experts that the replicate draws (answer_measures()). Held fixed, it let
+  # a replicate that draws an expert twice add that expert's noise to the
+  # explained variance and the expert's effect to Var(a) together: with all 39
+  # characteristics, where the correction is about two thirds of the variance
+  # they explain, that doubled the bootstrap's covariance of the two (a
+  # diagnostic of 2026-12-05 on 300 simulated data sets, not kept) and made
+  # Fieller's interval of the share they explain too narrow: it covered a true
+  # share of 50% in 89% of the 100 data sets of tests/test_coverage.R at the
+  # size of the smaller arm, and in 99% computed anew (Claude's proposal, open,
+  # 2026-12-05). The other experts get 0 and no weight.
   in_sample <- n_answers >= 2
   columns_by_term <- characteristic_columns(arm_code)
   states <- sample[match(expert_ids, sample$resp_uid), ]
@@ -395,62 +462,21 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   if (length(sets$all) > 0 && sum(in_sample) > length(sets$all) + 1) {
     shares <- M / n_answers
     term_names <- names(columns_by_term)
-    correction <- list()
-    term_correction <- matrix(0, length(term_names), ncol(Y))
-    n_alone <- 0
-    for (set_name in names(sets)) {
-      correction[[set_name]] <- numeric(ncol(Y))
-      if (length(sets[[set_name]]) == 0) {
-        next
-      }
-      # The columns that are no combination of the others, as lm.fit() keeps
-      # them (least squares; a coefficient of NA for the others). They depend on
-      # the characteristics only, not on the option.
-      Z_set <- Z_all[in_sample, sets[[set_name]], drop = FALSE]
-      fit <- lm.fit(cbind(1, Z_set), shares[in_sample, 1])
-      kept <- sets[[set_name]][!is.na(fit$coefficients[-1])]
-      X <- cbind(1, Z_all[in_sample, kept, drop = FALSE])
-      # solve(): the inverse of X'X. The leverage of each expert: the diagonal
-      # of X (X'X)^-1 X', 1 for an expert alone in a level.
-      inverse <- solve(crossprod(X))
-      leverage <- rowSums((X %*% inverse) * X)
-      is_alone <- leverage > 1 - 1e-9
-      if (set_name == "all") {
-        n_alone <- sum(is_alone)
-      }
-      # cov() divides by n - 1: the covariance over the experts divides by n
-      Sigma <- cov(X[, -1, drop = FALSE]) * (nrow(X) - 1) / nrow(X)
-      for (j in seq_len(ncol(Y))) {
-        y <- shares[in_sample, j]
-        residual <- as.vector(y - X %*% (inverse %*% crossprod(X, y)))
-        # The residual of the fit without the expert is the residual over one
-        # less the leverage. The share less its mean takes out the noise that
-        # the level of the shares would add (above: unbiased exactly with equal
-        # variances, up to a term of the order of one over the experts
-        # otherwise).
-        variance <- (y - mean(y)) * residual / (1 - leverage)
-        variance[is_alone] <- mean(variance[!is_alone])
-        # The leave-one-out variance of the coefficients: (X'X)^-1 X' D X
-        # (X'X)^-1, D the experts' variances; crossprod(X * variance, X) is
-        # X' D X. Without the constant.
-        V <- inverse %*% crossprod(X * variance, X) %*% inverse
-        product <- Sigma %*% V[-1, -1, drop = FALSE]
-        correction[[set_name]][j] <- sum(diag(product))
-        if (set_name == "all") {
-          for (t in seq_along(term_names)) {
-            is_term <- kept %in% columns_by_term[[term_names[t]]]
-            term_correction[t, j] <- sum(diag(product)[is_term])
-          }
-        }
-      }
-    }
+    # The experts alone in a level of a characteristic, for the notes, on the
+    # columns that are no combination of the others, as lm.fit() keeps them
+    # (least squares; a coefficient of NA for the others). The correction itself
+    # is computed in answer_measures(), for the experts of the estimate and of
+    # each replicate.
+    Z_set <- Z_all[in_sample, sets$all, drop = FALSE]
+    fit <- lm.fit(cbind(1, Z_set), shares[in_sample, 1])
+    kept <- sets$all[!is.na(fit$coefficients[-1])]
+    noise <- expert_noise(cbind(1, Z_all[, kept, drop = FALSE]), shares, 1 * in_sample)
     prepared$expert <- list(
       Z = Z_all[, sets$all, drop = FALSE], sets = sets, shares = shares,
       in_sample = 1 * in_sample,
       term = term_of_column[match(sets$all, colnames(Z_all))],
       terms = term_names, labels = unname(CHARACTERISTIC_LABELS[term_names]),
-      correction = correction, term_correction = term_correction,
-      n_blank = n_blank, n_alone = n_alone
+      n_blank = n_blank, n_alone = noise$n_alone
     )
   }
   prepared
@@ -741,19 +767,33 @@ answer_measures <- function(prepared, weights) {
           next
         }
         Z_set <- expert$Z[, expert$sets[[set_name]], drop = FALSE]
-        # lm.wfit(): weighted least squares, a weight of 0 leaves the expert out
+        # lm.wfit(): weighted least squares, a weight of 0 leaves the expert out;
+        # a coefficient of NA for a column that is a combination of the others
+        # among these experts
         slopes <- lm.wfit(cbind(1, Z_set), expert$shares, weights_g)$coefficients
         slopes <- slopes[-1, , drop = FALSE]
+        is_kept <- !is.na(slopes[, 1])
         slopes[is.na(slopes)] <- 0
         fitted[[set_name]] <- Z_set %*% slopes
+        # The noise of the coefficients for these experts (prepare_answers(),
+        # section 4)
+        noise <- expert_noise(cbind(1, Z_set[, is_kept, drop = FALSE]), expert$shares,
+                              weights_g)
         for (j in seq_along(outcomes)) {
           centred <- fitted[[set_name]][, j] -
             sum(weights_g * fitted[[set_name]][, j]) / total
           explained_variance[[set_name]][j] <- sum(weights_g * centred^2) / total -
-            expert$correction[[set_name]][j]
+            noise$correction[j]
         }
         if (set_name == "all") {
           all_slopes <- slopes
+          # Each characteristic's part of the noise, for its Shapley value
+          term_noise <- matrix(0, length(expert$terms), length(outcomes))
+          term_of_kept <- expert$term[is_kept]
+          for (t in seq_along(expert$terms)) {
+            is_term <- term_of_kept == expert$terms[t]
+            term_noise[t, ] <- colSums(noise$by_column[is_term, , drop = FALSE])
+          }
         }
       }
       for (j in seq_along(outcomes)) {
@@ -767,8 +807,7 @@ answer_measures <- function(prepared, weights) {
           }
           part <- expert$Z[, is_term, drop = FALSE] %*% all_slopes[is_term, j]
           part <- part - sum(weights_g * part) / total
-          shapley[t] <- sum(weights_g * part * centred) / total -
-            expert$term_correction[t, j]
+          shapley[t] <- sum(weights_g * part * centred) / total - term_noise[t, j]
         }
         # In units of a variance: the variance of the expert effects of these
         # experts, which the shares divide by, and the numerators of the shares
@@ -792,10 +831,13 @@ answer_measures <- function(prepared, weights) {
 #' or minus 1.96 standard errors of the ratio, it holds where the denominator is
 #' near 0: where the denominator cannot be told from 0 at 5%, the set of ratios
 #' is unbounded. The replicates of the numerator may centre away from the
-#' estimate, as those of an explained variance do, since each replicate adds the
-#' noise of the fitted values again while the noise correction stays fixed: only
-#' their variances and covariance enter, not their location. (A percentile
-#' interval would take their location, and with it that noise.)
+#' estimate, as those of the house's explained variance do, since each replicate
+#' adds the noise of the fitted values again while that noise correction stays
+#' fixed: only their variances and covariance enter, not their location. (A
+#' percentile interval would take their location, and with it that noise.) The
+#' covariance must be right, though: a replicate that moves the numerator's
+#' noise together with the denominator narrows the interval, which is why the
+#' expert part computes its correction anew in each replicate.
 #'
 #' @param numerator,denominator the two estimates
 #' @param numerator_replicates,denominator_replicates their values in the
@@ -896,4 +938,129 @@ count_distributions <- function(prepared) {
     ))
   }
   distributions
+}
+
+#' The measures of the vignettes against the experts' own practice
+#' (03_describe_sample.R) for one arm and question, for experts weighted as in
+#' agreement_core(): per technology, the mean own and vignette shares, the slope
+#' of the own share on the vignette share (both in percentage points), the
+#' reliability and its root (0 where the reliability is not positive), the
+#' corrected slope, the correlation and the corrected one
+#'
+#' @param prepared from prepare_answers()
+#' @param own      the own shares in percent, one row per expert of
+#'   prepared$expert_ids, one column per technology, named by its label
+#' @param weights  one number per expert
+#' @return named numeric vector, "<technology>.<measure>"
+validation_measures <- function(prepared, own, weights) {
+  core <- agreement_core(prepared, weights)
+  vignette_share <- 100 * prepared$M / prepared$n_answers
+  total <- sum(weights)
+  out <- list()
+  for (outcome_label in colnames(own)) {
+    x <- vignette_share[, outcome_label]
+    y <- own[, outcome_label]
+    x_centred <- x - sum(weights * x) / total
+    y_centred <- y - sum(weights * y) / total
+    variance_x <- sum(weights * x_centred^2) / total
+    variance_y <- sum(weights * y_centred^2) / total
+    covariance <- sum(weights * x_centred * y_centred) / total
+    slope <- covariance / variance_x
+    correlation <- covariance / sqrt(variance_x * variance_y)
+    # Var(a) in shares, the vignette share in percentage points. A reliability
+    # of 0 or less: no expert effect the data can detect, so no corrected value;
+    # the reliability itself stays, as the replicates of Fieller's interval need
+    # it as it is.
+    reliability <- 10000 * core$var_a[[outcome_label]] / variance_x
+    root_reliability <- sqrt(max(reliability, 0))
+    corrected_slope <- NA_real_
+    corrected_correlation <- NA_real_
+    if (is.finite(reliability) && reliability > 0) {
+      corrected_slope <- slope / reliability
+      corrected_correlation <- correlation / root_reliability
+    }
+    out[[outcome_label]] <- c(
+      own = sum(weights * y) / total, vignette = sum(weights * x) / total,
+      slope = slope, reliability = reliability,
+      root_reliability = root_reliability, corrected_slope = corrected_slope,
+      correlation = correlation, corrected_correlation = corrected_correlation
+    )
+  }
+  unlist(out)
+}
+
+#' The vignettes against the experts' own practice for one arm and question: the
+#' measures of validation_measures() over the experts of in_question, the
+#' bootstrap standard error of the slope, and Fieller's intervals of the
+#' corrected slope and correlation, from the replicates of the slope and the
+#' reliability, or of the correlation and the root of the reliability. The
+#' interval of the corrected correlation is unbounded wherever that of the
+#' corrected slope is, as both divide by the same reliability, and the root, 0 in
+#' a replicate where the reliability is not positive, would narrow it just where
+#' the reliability is small (Claude's recommendation after the r-reviewer, agreed
+#' by Max, 2026-12-04). Before, a replicate whose reliability was not positive
+#' was left out of the standard error.
+#'
+#' @param prepared    from prepare_answers()
+#' @param own         as for validation_measures(); the rows outside in_question
+#'   are not read
+#' @param in_question TRUE for each expert the comparison holds, FALSE otherwise
+#' @return tibble, one row per technology: outcome, n, own, vignette, slope,
+#'   slope_se, reliability (NA where it is not positive), corrected_slope,
+#'   corrected_slope_low and _high, correlation, corrected_correlation,
+#'   corrected_correlation_low and _high (NA where there is no corrected value,
+#'   -Inf and Inf where unbounded)
+practice_validation <- function(prepared, own, in_question) {
+  # A weight of 0 leaves an expert out; their own shares are set to 0 so that a
+  # blank among them does not turn the sums into NA
+  own[!in_question, ] <- 0
+  weights <- 1 * in_question
+  estimate <- validation_measures(prepared, own, weights)
+  # The bootstrap over these experts, as for the measures without a model
+  draws <- bootstrap_weights(length(weights), rows = which(in_question))
+  replicates <- matrix(NA_real_, nrow(draws), length(estimate),
+                       dimnames = list(NULL, names(estimate)))
+  for (r in seq_len(nrow(draws))) {
+    replicates[r, ] <- validation_measures(prepared, own, draws[r, ])
+  }
+  standard_error <- replicate_standard_errors(replicates)
+  out <- tibble()
+  for (outcome_label in colnames(own)) {
+    prefix <- paste0(outcome_label, ".")
+    # Fieller's intervals of the corrected values; none where the estimate of
+    # the reliability is not positive, as then there is no corrected value
+    slope_bounds <- c(NA_real_, NA_real_)
+    correlation_bounds <- c(NA_real_, NA_real_)
+    if (!is.na(estimate[[paste0(prefix, "corrected_slope")]])) {
+      slope_bounds <- fieller_interval(
+        estimate[[paste0(prefix, "slope")]], estimate[[paste0(prefix, "reliability")]],
+        replicates[, paste0(prefix, "slope")], replicates[, paste0(prefix, "reliability")]
+      )
+      correlation_bounds <- fieller_interval(
+        estimate[[paste0(prefix, "correlation")]],
+        estimate[[paste0(prefix, "root_reliability")]],
+        replicates[, paste0(prefix, "correlation")],
+        replicates[, paste0(prefix, "root_reliability")]
+      )
+      if (any(is.infinite(slope_bounds))) {
+        correlation_bounds <- c(-Inf, Inf)
+      }
+    }
+    reliability <- estimate[[paste0(prefix, "reliability")]]
+    out <- bind_rows(out, tibble(
+      outcome = outcome_label, n = sum(in_question),
+      own = estimate[[paste0(prefix, "own")]],
+      vignette = estimate[[paste0(prefix, "vignette")]],
+      slope = estimate[[paste0(prefix, "slope")]],
+      slope_se = standard_error[[paste0(prefix, "slope")]],
+      reliability = if_else(reliability > 0, reliability, NA_real_),
+      corrected_slope = estimate[[paste0(prefix, "corrected_slope")]],
+      corrected_slope_low = slope_bounds[1], corrected_slope_high = slope_bounds[2],
+      correlation = estimate[[paste0(prefix, "correlation")]],
+      corrected_correlation = estimate[[paste0(prefix, "corrected_correlation")]],
+      corrected_correlation_low = correlation_bounds[1],
+      corrected_correlation_high = correlation_bounds[2]
+    ))
+  }
+  out
 }

@@ -80,17 +80,41 @@ interval_note <- paste(
   "Next to or below each estimate its 95% interval: plus or minus 1.96 standard",
   "errors of a bootstrap over experts with the vignettes held fixed,",
   AGREEMENT_REPLICATES, "replicates; for a standard deviation, the root of the",
-  "interval of the variance. Except for the variance of the expert effects these",
-  "intervals err on the wide side, as each replicate adds the noise of an",
-  "average of squares a second time."
+  "interval of the variance."
+)
+wide_note <- paste(
+  "Except for the variance of the expert effects these intervals err on the",
+  "wide side, as each replicate adds the noise of an average of squares a",
+  "second time."
 )
 # The shares of the variance of the house or the expert effects, which can be
-# near 0, have Fieller's interval (fieller_interval() in functions/model_free.R)
+# near 0, have Fieller's interval (fieller_interval() in functions/model_free.R;
+# Claude's recommendation after the r-reviewer, agreed by Max, 2026-12-04). For
+# the part that the attributes explain, the bootstrap variance of the variance
+# explained carries the noise of the fitted values a second time, as the house's
+# noise correction is held fixed in every replicate, so its interval errs on the
+# wide side; the note of the house part says so (agreed by Max, 2026-12-04). The
+# expert part computes its correction anew in each replicate (Claude's proposal,
+# open, 2026-12-05): held fixed, it moved the noise of the explained variance
+# together with Var(a), and with all characteristics Fieller's interval covered a
+# true share of 50% in only 89% of the 100 data sets of tests/test_coverage.R at
+# the size of the smaller arm; computed anew, in 99%.
 share_interval_note <- paste(
   "A share of the variance of the house or the expert effects has Fieller's",
   "interval instead: the shares that a test at 5% does not reject, from the",
   "bootstrap variances of the share's numerator and denominator and their",
   "covariance; unbounded where the variance it divides by cannot be told from 0."
+)
+parts_interval_note <- c(
+  house = paste(
+    "These intervals, Fieller's included, err on the wide side, as each",
+    "replicate adds the noise of an average of squares, and of the fitted",
+    "values, a second time."
+  ),
+  expert = paste(
+    "Each replicate takes the noise of the coefficients out anew, so the",
+    "intervals of the variances explained do not carry it twice."
+  )
 )
 
 #' The two cells of one measure in one arm: the estimate and its interval, or two
@@ -242,7 +266,7 @@ table_custom(
     "the design, less the share. Their standard deviations in percentage points;",
     "-- : the estimated variance is negative, so no spread the data can detect.",
     "As registered: with the seven answers, the gas and the oil heating apart.",
-    interval_note
+    interval_note, wide_note
   )),
   col_names = c("", rep(c("Estimate", "95\\% interval"), length(ARMS))),
   header = c(" " = 1, arm_header),
@@ -294,7 +318,7 @@ table_custom(
     "All options: pooled over the options; the house's share is Fleiss' kappa.",
     "Shares of variance on the scale of probabilities differ with how common an",
     "option is, so they cannot be compared across options or arms, nor with the",
-    "shares of the mixed logit.", interval_note
+    "shares of the mixed logit.", interval_note, wide_note
   )),
   col_names = c("", rep(c("Variance", "House", "Expert", "Rest"), length(ARMS))),
   header = c(" " = 1, split_header)
@@ -360,7 +384,7 @@ table_custom(
     "district the estimate is noisy, above all in the arm without the option,",
     "which has fewer experts; what experts of a region share, such as a training",
     "centre or the mix of professions, counts as place.", interval_note,
-    share_interval_note
+    wide_note, share_interval_note
   )),
   col_names = c("", rep(c("District", "State"), length(ARMS))),
   header = c(" " = 1, region_header),
@@ -515,7 +539,7 @@ for (part_name in names(parts)) {
     notes = latex_text(paste(
       sample_note, part_note, "-- : the variance less its noise is negative.",
       "An empty column: no option in the arm.", short_columns_note(column_keys),
-      interval_note, share_interval_note
+      interval_note, share_interval_note, parts_interval_note[[part_name]]
     )),
     col_names = c("", label_of(column_keys, OUTCOME_LABELS_SHORT, "option")),
     panels = panel_sizes

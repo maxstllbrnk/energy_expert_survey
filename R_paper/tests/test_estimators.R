@@ -19,8 +19,10 @@
 #          nothing, and the region's part where there is none, in the districts
 #          of the synthetic experts, at the size of each arm, with the robust
 #          variance that the expert part used before shown to fail at the
-#          smaller size; and an expert alone in a level of a characteristic.
-#          Block 3 adds the measures of the tastes and one effect.
+#          smaller size; an expert alone in a level of a characteristic; and
+#          the expert part's noise correction in a bootstrap replicate by hand,
+#          with an expert drawn twice. Block 3 adds the measures of the tastes
+#          and one effect.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after
 # R_paper/02_define_sample.R:
@@ -430,6 +432,20 @@ part_labels <- c(
   "Simulated: the expert variance the owner explains (Shapley), heat pump, 0",
   "Simulated: the expert variance all characteristics explain, gas heating"
 )
+#' The noise correction of all characteristics at equal weights, one number per
+#' option, as answer_measures() takes it off the estimate: expert_noise() on the
+#' columns that are no combination of the others
+noise_correction <- function(prepared) {
+  expert <- prepared$expert
+  in_sample <- expert$in_sample == 1
+  # lm.fit(): least squares; a coefficient of NA for a column that is a
+  # combination of the others
+  fit <- lm.fit(cbind(1, expert$Z[in_sample, , drop = FALSE]),
+                expert$shares[in_sample, 1])
+  X <- cbind(1, expert$Z[, !is.na(fit$coefficients[-1]), drop = FALSE])
+  expert_noise(X, expert$shares, expert$in_sample)$correction
+}
+
 replicates_b <- 150
 estimates_b <- matrix(NA_real_, replicates_b, length(part_names) + 4,
                       dimnames = list(NULL, c(part_names, "house_uncorrected",
@@ -453,7 +469,7 @@ for (r in seq_len(replicates_b)) {
   estimates_b[r, "house_uncorrected"] <- estimates_b[r, house_all] +
     prepared$house$correction[j]
   estimates_b[r, "expert_uncorrected"] <- estimates_b[r, expert_all] +
-    prepared$expert$correction$all[j]
+    noise_correction(prepared)[j]
   estimates_b[r, "house_share"] <- measures[[house_all]]
   estimates_b[r, "expert_share"] <- measures[[expert_all]]
 }
@@ -513,6 +529,7 @@ robust_correction <- function(prepared, j) {
   # combination of the others
   fit <- lm.fit(cbind(1, Z), y)
   X <- cbind(1, Z[, !is.na(fit$coefficients[-1]), drop = FALSE])
+  # crossprod(A, B): t(A) %*% B, and crossprod(A) is t(A) %*% A
   inverse <- solve(crossprod(X))
   residual <- as.vector(y - X %*% (inverse %*% crossprod(X, y)))
   n_experts <- nrow(X)
@@ -544,7 +561,7 @@ for (size_name in names(sizes)) {
       measures[[paste0("expert_explained.", heat_pump, ".profession")]]
     estimates_0[r, "house"] <- measures[[paste0("house_explained.", heat_pump, ".all")]]
     estimates_0[r, "robust"] <- estimates_0[r, "all"] +
-      prepared$expert$correction$all[j] - robust_correction(prepared, j)
+      noise_correction(prepared)[j] - robust_correction(prepared, j)
     estimates_0[r, "district"] <- measures[[paste0("var_b_district.", heat_pump)]]
     estimates_0[r, "state"] <- measures[[paste0("var_b_state.", heat_pump)]]
   }
@@ -584,8 +601,8 @@ for (size_name in names(sizes)) {
 # 8. An expert alone in a level of a characteristic ---------------------------
 # One expert of arm fw with a service area of up to 100 km, all others up to 20
 # km: that expert is alone in the level, has no fit without them, and takes the
-# mean of the others' variances in the noise correction (prepare_answers()),
-# which counts them.
+# mean of the others' variances in the noise correction (expert_noise()), which
+# counts them.
 sample_alone <- sample_fw
 sample_alone$service_area <- "Up to 20 km"
 sample_alone$service_area[1] <- "Up to 100 km or nationwide"
@@ -596,10 +613,99 @@ prepared_alone <- prepare_answers(sample_alone, answers_alone, "fw", reference_v
 outcomes <- c(outcomes, check(
   "An expert alone in a level of a characteristic: counted, and the correction a number",
   prepared_alone$expert$n_alone == 1 &&
-    all(is.finite(prepared_alone$expert$correction$all))
+    all(is.finite(noise_correction(prepared_alone)))
 ))
 
-# 9. The verdict ---------------------------------------------------------------
+# 9. The noise correction in a bootstrap replicate -----------------------------
+# answer_measures() computes the expert part's noise correction anew for the
+# experts of each replicate (prepare_answers(), section 4): expert_noise() takes
+# an expert drawn k times as k experts with one and the same noise, left out as
+# a whole. By hand, on the experts of section 8 under the weights of one
+# replicate, in which the expert alone in a level is drawn twice: the replicate
+# as rows, one per draw; each expert's variance from the fit without all of
+# their rows, refitted, or the mean over the others' rows where there is no fit
+# without them; and the variance of the coefficients summed over the experts,
+# each with the sum of their rows, as the noise of the copies is one. The second
+# check shows that answer_measures() takes this correction off, not the one at
+# equal weights, which would differ by the amount printed below it.
+expert <- prepared_alone$expert
+alone_row <- match(as.character(sample_alone$resp_uid[1]),
+                   as.character(prepared_alone$expert_ids))
+set.seed(20261209)
+# tabulate(): how often each expert was drawn
+weights_r <- tabulate(sample(length(expert$in_sample), replace = TRUE),
+                      length(expert$in_sample))
+weights_r[alone_row] <- 2
+# The columns that are no combination of the others among the experts drawn, as
+# answer_measures() keeps them (lm.wfit(): weighted least squares)
+fit_r <- lm.wfit(cbind(1, expert$Z), expert$shares, weights_r)
+X_r <- cbind(1, expert$Z[, !is.na(fit_r$coefficients[-1, 1]), drop = FALSE])
+noise_r <- expert_noise(X_r, expert$shares, weights_r)
+
+drawn <- which(weights_r > 0)
+copies <- weights_r[drawn]
+rows <- rep(drawn, copies)
+X_rows <- X_r[rows, , drop = FALSE]
+shares_rows <- expert$shares[rows, , drop = FALSE]
+variance <- matrix(NA_real_, length(drawn), ncol(shares_rows))
+for (k in seq_along(drawn)) {
+  is_other <- rows != drawn[k]
+  X_other <- X_rows[is_other, , drop = FALSE]
+  # qr()$rank: without the expert, a column is a combination of the others
+  if (qr(X_other)$rank < ncol(X_rows)) {
+    next
+  }
+  slopes_other <- solve(crossprod(X_other),
+                        crossprod(X_other, shares_rows[is_other, , drop = FALSE]))
+  share_k <- expert$shares[drawn[k], ]
+  variance[k, ] <- (share_k - colMeans(shares_rows)) *
+    (share_k - as.vector(X_r[drawn[k], ] %*% slopes_other))
+}
+is_alone <- is.na(variance[, 1])
+inverse_rows <- solve(crossprod(X_rows))
+# sweep(): each column less its mean over the rows
+centred_rows <- sweep(X_rows[, -1, drop = FALSE], 2, colMeans(X_rows[, -1, drop = FALSE]))
+Sigma_rows <- crossprod(centred_rows) / nrow(X_rows)
+fitted_rows <- X_rows %*% (inverse_rows %*% crossprod(X_rows, shares_rows))
+correction_hand <- numeric(ncol(shares_rows))
+explained_hand <- numeric(ncol(shares_rows))
+for (j in seq_len(ncol(shares_rows))) {
+  variance[is_alone, j] <- sum(copies[!is_alone] * variance[!is_alone, j]) /
+    sum(copies[!is_alone])
+  middle <- matrix(0, ncol(X_rows), ncol(X_rows))
+  for (k in seq_along(drawn)) {
+    # The sum of the expert's rows; outer(): its product with itself, a matrix
+    row_sum <- copies[k] * X_r[drawn[k], ]
+    middle <- middle + variance[k, j] * outer(row_sum, row_sum)
+  }
+  V <- inverse_rows %*% middle %*% inverse_rows
+  correction_hand[j] <- sum(diag(Sigma_rows %*% V[-1, -1, drop = FALSE]))
+  explained_hand[j] <- mean((fitted_rows[, j] - mean(fitted_rows[, j]))^2) -
+    correction_hand[j]
+}
+tolerance <- 1e-8 * max(abs(correction_hand))
+outcomes <- c(outcomes, check(
+  "A bootstrap replicate, an expert alone drawn twice: expert_noise() as by hand",
+  max(abs(noise_r$correction - correction_hand)) <= tolerance &&
+    noise_r$n_alone == sum(is_alone) && is_alone[match(alone_row, drawn)]
+))
+cat(sprintf("    largest difference %.2e, experts alone %d\n",
+            max(abs(noise_r$correction - correction_hand)), noise_r$n_alone))
+measures_r <- answer_measures(prepared_alone, weights_r)
+explained_r <- numeric(0)
+for (j in seq_along(prepared_alone$outcomes)) {
+  explained_r[j] <- measures_r[[paste0("expert_explained.", prepared_alone$outcomes[j],
+                                       ".all")]]
+}
+difference_fixed <- max(abs(noise_correction(prepared_alone) - correction_hand))
+outcomes <- c(outcomes, check(
+  "A bootstrap replicate: answer_measures() takes off the correction of its experts",
+  max(abs(explained_r - explained_hand)) <= tolerance && difference_fixed > 1000 * tolerance
+))
+cat(sprintf("    largest difference %.2e; the correction at equal weights would differ by %.2e\n",
+            max(abs(explained_r - explained_hand)), difference_fixed))
+
+# 10. The verdict --------------------------------------------------------------
 cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")
 if (!all(outcomes)) {
   stop(sum(!outcomes), " checks of R_paper/tests/test_estimators.R failed")

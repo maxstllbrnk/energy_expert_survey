@@ -19,7 +19,9 @@
 #          the list of exhibits
 # Checks : an answer that no row of a table knows stops; the professions add up
 #          to the persons; a 0/1 term of the balance test that only one expert
-#          has, or lacks, stops; the F of the balance test computed by hand, on
+#          has, or lacks, stops if it was asked before the vignettes, and is left
+#          out of the test on all characteristics and named in its note
+#          otherwise; the F of the balance test computed by hand, on
 #          which its permutations rest, equals fixest's. No minimum cell (Max,
 #          2026-11-24 and 2026-12-04, project profile)
 ################################################################################
@@ -672,14 +674,53 @@ count_check <- function(rows) {
 # Do two vignettes come together in one questionnaire as often as a uniform draw
 # implies? The agreement of the same expert, from which the measures without a
 # model take the variance of the expert effects, compares pairs of houses that
-# the draw should pair at random (review of the measures, 5.5; Claude's proposal
-# after the r-reviewer, 2026-12-04, open). Pearson's statistic over the
-# pairs of vignettes of the design, against its distribution in draws of the
-# same numbers of different vignettes per expert, uniformly without replacement,
-# as about one draw per pair is too few for the chi-squared. The seed is set
-# right before the draws (project profile).
+# the draw should pair at random (review of the measures, 5.5). Two tests on the
+# same draws: Pearson's statistic over the pairs of vignettes of the design; and,
+# per attribute, how often two vignettes of one expert share its level, joined
+# over the attributes, as an expert whose houses are alike would agree with
+# themselves more for that reason alone. Each against its distribution in draws
+# of the same numbers of different vignettes per expert, uniformly without
+# replacement, as about one draw per pair is too few for the chi-squared
+# (Claude's recommendations after the r-reviewer, agreed by Max, 2026-12-04).
+# The seed is set right before the draws (project profile).
 PAIR_DRAWS <- AGREEMENT_REPLICATES
 PAIR_SEED <- 20261206
+# The vignettes of the design, numbered 1 to n_design as the draws number them,
+# and the code of each one's level of each attribute (its row among the levels)
+design <- combinations[is_in_design(combinations), ]
+design_codes <- list()
+for (attribute in design_attributes) {
+  design_codes[[attribute]] <- match(design[[attribute]],
+                                     DESIGN_LEVELS$level[DESIGN_LEVELS$attribute == attribute])
+}
+# The chance that two different vignettes of the design share an attribute's
+# level: the pairs within its levels over all pairs
+share_chance <- numeric(0)
+for (attribute in design_attributes) {
+  per_level <- tabulate(design_codes[[attribute]])
+  share_chance[attribute] <- sum(per_level * (per_level - 1)) / (n_design * (n_design - 1))
+}
+
+#' How often two vignettes of one expert share the level of each attribute: the
+#' pairs over all experts, one number per attribute
+#'
+#' @param codes_by_size list, one entry per number of different vignettes, each a
+#'   list with one matrix per attribute: the codes of the levels, one row per
+#'   expert and one column per vignette
+shared_levels <- function(codes_by_size) {
+  shared <- numeric(length(design_attributes))
+  names(shared) <- design_attributes
+  for (codes in codes_by_size) {
+    # combn(): the positions of every pair of columns, one pair per column
+    positions <- combn(ncol(codes[[1]]), 2)
+    for (attribute in design_attributes) {
+      first <- codes[[attribute]][, positions[1, ], drop = FALSE]
+      second <- codes[[attribute]][, positions[2, ], drop = FALSE]
+      shared[[attribute]] <- shared[[attribute]] + sum(first == second)
+    }
+  }
+  shared
+}
 
 #' Pearson's statistic of the pairs drawn together: the sum over all pairs of
 #' the design of (count - expected)^2 / expected, which is the sum of the
@@ -703,30 +744,51 @@ pair_statistic <- function(draws_by_size) {
   sum(counts^2) / expected - length(cells)
 }
 
-#' The test of the pairs: the expected count of a pair, and the share of draws
+#' The tests of the pairs: the expected count of a pair, and the share of draws
 #' under the uniform draw whose statistic is at least the observed one (plus
-#' one, over the draws plus one)
+#' one, over the draws plus one); per attribute, the pairs of vignettes of one
+#' expert that share its level over their expected number; and the same share of
+#' draws for the sum over the attributes of the squared deviations from the
+#' expected numbers, each over its standard deviation in the draws
 pair_check <- function(rows) {
+  # A vignette has the same attributes wherever it was drawn, so that distinct()
+  # keeps one row per expert and vignette
   different <- rows %>%
-    distinct(resp_uid, vignette_id) %>%
+    select(resp_uid, vignette_id, all_of(design_attributes)) %>%
+    distinct() %>%
     arrange(resp_uid, vignette_id)
+  stopifnot(anyDuplicated(different[, c("resp_uid", "vignette_id")]) == 0)
   different$number <- match(different$vignette_id, sort(unique(different$vignette_id)))
   sizes <- different %>%
     count(resp_uid)
   draws_by_size <- list()
+  codes_by_size <- list()
   for (size in sort(unique(sizes$n[sizes$n >= 2]))) {
     of_size <- different %>%
       filter(resp_uid %in% sizes$resp_uid[sizes$n == size])
     # One row per expert, in the order of the experts
     draws_by_size[[as.character(size)]] <- matrix(of_size$number, ncol = size,
                                                   byrow = TRUE)
+    codes <- list()
+    for (attribute in design_attributes) {
+      level_code <- match(of_size[[attribute]],
+                          DESIGN_LEVELS$level[DESIGN_LEVELS$attribute == attribute])
+      stopifnot(!anyNA(level_code))
+      codes[[attribute]] <- matrix(level_code, ncol = size, byrow = TRUE)
+    }
+    codes_by_size[[as.character(size)]] <- codes
   }
   observed <- pair_statistic(draws_by_size)
+  observed_shared <- shared_levels(codes_by_size)
   n_pairs <- sum(choose(sizes$n, 2))
+  expected_shared <- n_pairs * share_chance
   set.seed(PAIR_SEED)
   simulated <- numeric(PAIR_DRAWS)
+  simulated_shared <- matrix(NA_real_, PAIR_DRAWS, length(design_attributes),
+                             dimnames = list(NULL, design_attributes))
   for (b in seq_len(PAIR_DRAWS)) {
     draws_b <- list()
+    codes_b <- list()
     for (size_name in names(draws_by_size)) {
       draws <- draws_by_size[[size_name]]
       for (i in seq_len(nrow(draws))) {
@@ -734,18 +796,40 @@ pair_check <- function(rows) {
         draws[i, ] <- sample.int(n_design, ncol(draws))
       }
       draws_b[[size_name]] <- draws
+      codes <- list()
+      for (attribute in design_attributes) {
+        codes[[attribute]] <- matrix(design_codes[[attribute]][draws], nrow = nrow(draws))
+      }
+      codes_b[[size_name]] <- codes
     }
     simulated[b] <- pair_statistic(draws_b)
+    simulated_shared[b, ] <- shared_levels(codes_b)
   }
+  # Each attribute's deviation from its expected number over its standard
+  # deviation in the draws, squared and summed over the attributes.
+  # apply(..., 2, sd): the standard deviation of each column; matrix(byrow =
+  # TRUE): the expected numbers and the standard deviations in every row.
+  spread <- apply(simulated_shared, 2, sd)
+  joint <- sum(((observed_shared - expected_shared) / spread)^2)
+  expected_rows <- matrix(expected_shared, PAIR_DRAWS, length(spread), byrow = TRUE)
+  spread_rows <- matrix(spread, PAIR_DRAWS, length(spread), byrow = TRUE)
+  joint_simulated <- rowSums(((simulated_shared - expected_rows) / spread_rows)^2)
   list(expected = n_pairs / (n_design * (n_design - 1) / 2),
-       p = (1 + sum(simulated >= observed)) / (1 + PAIR_DRAWS))
+       p = (1 + sum(simulated >= observed)) / (1 + PAIR_DRAWS),
+       shared_ratio = observed_shared / expected_shared,
+       shared_p = (1 + sum(joint_simulated >= joint)) / (1 + PAIR_DRAWS))
 }
 
+attribute_labels <- DESIGN_LEVELS$attribute_label[match(design_attributes,
+                                                        DESIGN_LEVELS$attribute)]
+shared_rows <- c(paste0("Same ", tolower(attribute_labels), ", observed over expected"),
+                 "Levels shared as often as a uniform draw implies, p")
 draw_cells <- tibble(label = c(
   "Experts", "Vignettes drawn", "Experts whose six vignettes differ",
   "Experts with a vignette drawn twice", "Draws per vignette, expected",
   "Draws per vignette, SD", "Equal draws, p",
   "Draws of a pair together, expected", "Pairs drawn together equally often, p",
+  shared_rows,
   "Experts", "Vignettes answered", "Experts with a vignette answered twice",
   "Experts with an unanswered vignette before an answered one",
   "Answers per vignette, expected", "Answers per vignette, SD", "Equal answers, p",
@@ -773,6 +857,7 @@ for (arm_code in ARMS) {
     fmt_int(drawn_check$n_all_different), fmt_int(drawn_check$n_twice),
     fmt_num(drawn_check$expected, 1), fmt_num(drawn_check$sd, 1),
     p_text(drawn_check$p), fmt_num(drawn_pairs$expected, 2), p_text(drawn_pairs$p),
+    fmt_num(drawn_pairs$shared_ratio, 2), p_text(drawn_pairs$shared_p),
     fmt_int(answered_check$n_experts), fmt_int(answered_check$n_rows),
     fmt_int(answered_check$n_twice), fmt_int(sum(gaps$has_gap)),
     fmt_num(answered_check$expected, 1), fmt_num(answered_check$sd, 1),
@@ -838,9 +923,15 @@ table_custom(
     "statistic against its distribution in", PAIR_DRAWS, "draws of the same",
     "numbers of different vignettes per expert, uniformly without replacement,",
     "as the expected counts are too small for the chi-squared; p: the share of",
-    "these draws with a statistic at least as large. The agreement of the same",
-    "expert, behind the variance of the expert effects, needs the pairs of",
-    "houses to be drawn at random. An unanswered",
+    "these draws with a statistic at least as large. Same attribute: the pairs",
+    "of vignettes of one expert that share its level, over their number under a",
+    "uniform draw, by which two vignettes share the level as often as the pairs",
+    "within its levels make up the pairs of the design; p: the share of the same",
+    "draws in which the sum over the attributes of the squared deviations, each",
+    "over its standard deviation in the draws, is at least as large. The",
+    "agreement of the same expert, behind the variance of the expert effects,",
+    "needs the pairs of houses to be drawn at random: an expert whose houses are",
+    "alike would agree with themselves more for that reason alone. An unanswered",
     "vignette before an answered one: a skipped vignette, which the measures",
     "without a model do not expect. Stopping at a house: an expert left on the",
     "page after the last question answered, the last whose page has a response",
@@ -852,7 +943,8 @@ table_custom(
     "answer. -- : no expert stopped at a vignette."
   )),
   col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 24)),
-  panels = c("Drawn" = 9, "Answered" = 7, "Stopping at a house" = 4)
+  panels = c("Drawn" = 9 + length(shared_rows), "Answered" = 7,
+             "Stopping at a house" = 4)
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "table",
@@ -938,8 +1030,11 @@ regressors <- regressors[is_varying]
 # often with many terms clustered by expert (review of the measures, 5.3), so
 # each p is that of permutations: the experts' characteristics shuffled across
 # the experts, each expert's vignettes held; Holm over the levels of each test
-# (Claude's proposal after the r-reviewer, 2026-12-04, open). The seed is set
-# right before the permutations (project profile).
+# (Claude's recommendation after the r-reviewer, agreed by Max, 2026-12-04). As
+# the permutations do not keep a link between an expert's number of answers and
+# the characteristics, the test is valid as the experts grow in number, not
+# exactly (the r-reviewer). The seed is set right before the permutations
+# (project profile).
 before_terms <- c(CHARACTERISTIC_TERMS$profession, CHARACTERISTIC_TERMS$owner,
                   CHARACTERISTIC_TERMS$employees, CHARACTERISTIC_TERMS$service_area,
                   CHARACTERISTIC_TERMS$hdd, "is_fw")
@@ -985,9 +1080,13 @@ stopifnot(identical(rownames(level_counts), as.character(expert_ids)))
 # level meaningless: that expert's answers are fitted exactly (nearly, where
 # blanks hold the arm's share), so the clustered variance learns nothing about
 # the term, and a permutation hands the term to another expert who is again
-# alone (the r-reviewer, 2026-12-04). Such a term stops the script; what to do
-# with it is for the researchers. A 0/1 term is one whose values all lie between
-# 0 and 1, as a blank holds the arm's share.
+# alone (the r-reviewer, 2026-12-04). A 0/1 term is one whose values all lie
+# between 0 and 1, as a blank holds the arm's share. Among the terms asked before
+# the vignettes such a term stops the script, as it would change the test of the
+# draw. In the test on all characteristics it is left out and named in the note
+# (Claude's recommendation, agreed by Max, 2026-12-04): there it can be a fuel's
+# dummy for a rise, a fall or a blank, which the count of the cells of
+# 06_estimate_models.R does not cover.
 lone_terms <- character(0)
 for (term in regressors) {
   values <- balance_data[[term]][first_row]
@@ -996,9 +1095,33 @@ for (term in regressors) {
     lone_terms <- c(lone_terms, term)
   }
 }
+lone_before <- intersect(lone_terms, test_terms$before)
+if (length(lone_before) > 0) {
+  stop("Only one expert has, or lacks, a term of the balance test asked before ",
+       "the vignettes: ", paste(lone_before, collapse = ", "))
+}
+test_terms$all <- setdiff(test_terms$all, lone_terms)
+# The name of each 0/1 term for the note: a fuel's by the fuel and the answer,
+# every other by its label in the tables of coefficients (TERM_LABELS)
+term_names <- TERM_LABELS$label
+names(term_names) <- TERM_LABELS$term
+for (fuel in names(FUEL_LABELS)) {
+  fuel_columns <- c(paste0("price_", fuel, "_na"), paste0("pexp_", fuel, "_na"),
+                    paste0("rise_", fuel), paste0("large_rise_", fuel),
+                    paste0("fall_", fuel))
+  term_names[fuel_columns] <- paste0(
+    FUEL_LABELS[[fuel]],
+    c(": no price stated", ": no expected change stated", ": a rise expected",
+      ": a rise of more than 10% expected", ": a fall expected")
+  )
+}
+lone_note <- ""
 if (length(lone_terms) > 0) {
-  stop("Only one expert has, or lacks, a term of the balance test: ",
-       paste(lone_terms, collapse = ", "))
+  # coalesce(): the column's name where a term has no label
+  lone_names <- coalesce(unname(term_names[lone_terms]), lone_terms)
+  lone_note <- paste0("Left out of the test on all characteristics, as only one ",
+                      "expert has or lacks it: ", paste(lone_names, collapse = "; "),
+                      ".")
 }
 f_observed <- list()
 expert_terms <- list()
@@ -1081,7 +1204,7 @@ table_custom(
     "large, the observed F counted among them, as the F distribution rejects",
     "too often with many terms clustered by expert; Holm: adjusted for testing",
     nrow(dummy_levels), "levels. Balanced, as the draw makes it, means a large",
-    "p. Share: of the answered vignettes with the level."
+    "p. Share: of the answered vignettes with the level.", lone_note
   )),
   col_names = c("Level", "Share", "F", "p", "Holm", "F", "p", "Holm"),
   header = test_header,
