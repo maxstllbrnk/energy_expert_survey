@@ -129,12 +129,15 @@ the coauthors and into the paper as they are (Max, 2026-11-24); until then a sta
 rested on at least 10 answers and a response rate on at least 30 contacted persons. A name
 taken from free text (the manufacturer of Q11c) is shown only if at least
 `MIN_FREE_TEXT_MENTIONS` = 10 experts wrote it (Max, 2026-11-24). The minimum cell `MIN_N` =
-10 holds only for the two files that come to Claude, `check_results.txt` and, since 2026-12-03,
-`check_cleaning.txt` (`R/check_cleaning.R`): there a number rests on at least 10 experts. In
+10 holds only for the files that come to Claude, `check_results.txt` and, since 2026-12-03,
+`check_cleaning.txt` (`R/check_cleaning.R`): there a number rests on at least 10 experts. Since
+2026-12-04 the paper's files that come to Claude, `R_paper/check_results.R` and the log of
+`tests/test_paper_equivalence.R`, print their counts as they are, as a count assigns no answer
+to an expert (Max); a mean, a share or a quantile there still rests on at least 10 experts. In
 `check_cleaning.txt` a count of 0 prints as "none" where it is a 0 among 10 experts or more, and
 as "<10" among fewer; a count at the edge of an answer's range (0 employees, a distance above
 100 km) may be shown (Max, 2026-12-03). Its two counts per fuel of the usable prices below half
-and above twice their median are Claude's proposal of 2026-12-03, open: a "none" there bounds
-the smallest or the largest usable price by the median. No table prints a minimum or maximum
+and above twice their median are Claude's proposal of 2026-12-03, agreed by Max with the prices
+on 2026-12-04: a "none" there bounds the smallest or the largest usable price by the median. No table prints a minimum or maximum
 as such; the summary statistics may show a single answer where a cell is that small (Max,
 2026-11-24).

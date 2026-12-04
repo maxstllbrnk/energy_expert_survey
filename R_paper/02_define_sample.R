@@ -41,7 +41,9 @@ AVAILABILITY_SHARE <- 0.95
 # have a dummy, the heating at home "not stated" is a group and a blank course
 # counts as no; revenue is a second measure of size; the time and risk
 # preferences, the barriers, the criteria and BAFA are in no model of the paper.
-# Their shares are reported all the same.
+# Their shares are reported all the same. Having heard of the carbon price passes
+# the rule but is in no model of the paper (Max, 2026-12-04;
+# functions/regressors.R), so nothing fills its blank.
 CANDIDATES <- tribble(
   ~candidate,              ~question, ~variable,                ~blank,                ~rule,
   "profession",            "Q2",      "expert_group",           "not in the sample",   FALSE,
@@ -60,7 +62,7 @@ CANDIDATES <- tribble(
   "expectation_dh",        "Q17",     "pexp_dh",                "a dummy",             FALSE,
   "expectation_oil",       "Q17",     "pexp_oil",               "not a term",          FALSE,
   "expectation_pellet",    "Q17",     "pexp_pellet",            "a dummy",             FALSE,
-  "carbon_price_heard",    "Q18",     "heard_carbon_price",     "the arm's share",     TRUE,
+  "carbon_price_heard",    "Q18",     "heard_carbon_price",     "in no model",         TRUE,
   "time_preference",       "Time",    "tp_score",               "not a term",          FALSE,
   "risk_preference",       "Risk",    "risk_score",             "not a term",          FALSE,
   "barriers",              "Q19a",    "barriers_renewable",     "not a term",          FALSE,
@@ -241,8 +243,10 @@ for (variable in CENTRED_VARIABLES) {
 # (d) What fills a blank: the mean of the arm's experts in the sample who
 # answered, the share for a 0/1 term, the share of each level for a category
 # (Claude's proposal, agreed by Max, 2026-11-28). By arm, as each arm has its own
-# model.
-filled_variables <- CANDIDATES$variable[CANDIDATES$rule]
+# model. Only for the candidates whose blank a model fills.
+filled_variables <- CANDIDATES$variable[
+  CANDIDATES$blank %in% c("the arm's mean", "the arm's share", "the arm's shares")
+]
 arm_values <- list()
 for (arm_name in ARMS) {
   in_arm <- experts_sample$arm == arm_name

@@ -13,9 +13,9 @@
 #          log-likelihood, aggregates). No saved model is read (project profile:
 #          a test reads models on synthetic data only).
 # Outputs: one line per check in the log: PASS or FAIL, names of columns, and
-#          counts of experts that are hidden below MIN_N. No answer and no
-#          respondent ID, so the log may be shared. Stops at the end if a check
-#          failed.
+#          counts of experts, however small, as a count assigns no answer to an
+#          expert (Max, 2026-12-04). No answer and no respondent ID, so the log
+#          may be shared. Stops at the end if a check failed.
 # Checks : (A) survey_main, vignettes_long and vignettes are the same in both;
 #          experts differs only in the three columns that were changed, and
 #          there only as intended. (B) On the data and the sample of December,
@@ -25,7 +25,8 @@
 #          `facts` is `main` without the prices. (C) mlogit gets the same design
 #          matrix, index and choices. (D) At December's estimates, the new
 #          regressors give December's log-likelihood, so December's models
-#          stand on these data and this coding.
+#          stand on these data and this coding. (E) The function files that
+#          R_paper/ copies without a change are the same as in R/functions/.
 ################################################################################
 # On the real data, after R_paper/01_clean_data.R: source this script, from the
 # project root. It changes nothing. (D) evaluates the likelihood of December's
@@ -52,14 +53,8 @@ check <- function(label, passed) {
   cat(sprintf("%-92s %s\n", label, if (passed) "PASS" else "FAIL"))
   passed
 }
-#' A count of experts as it may be shared: hidden below MIN_N
+#' A count of experts as the log shows it, however small (Max, 2026-12-04)
 shown <- function(n) {
-  if (n == 0) {
-    return("none")
-  }
-  if (n < MIN_N) {
-    return(paste0("<", MIN_N))
-  }
   format(n, big.mark = ",")
 }
 outcomes <- logical(0)
@@ -211,11 +206,13 @@ old_wanted <- c(
   "formula_r1", "formula_r1_yd", "formula_r2", "formula_r2_yd"
 )
 old_scripts <- c(fw = "district_heating_grouped", nofw = "no_district_heating_grouped")
-carbon_price_terms <- if (CARBON_PRICE_IN_MAIN_MODEL) character(0) else "heard_carbon_price"
+# The one term of December's main model that the paper leaves out (Max,
+# 2026-12-04; README, "How models are compared")
+carbon_price_terms <- "heard_carbon_price"
 # The fits of the paper, each next to the model of December that it continues.
-# has_characteristics: the fits with the characteristics of the expert, in which
-# having heard of the carbon price may be left out. with_likelihood: (D) is for
-# the two models of the paper.
+# has_characteristics: the fits with the characteristics of the expert, which
+# leave out having heard of the carbon price. with_likelihood: (D) is for the two
+# models of the paper.
 pairs <- tribble(
   ~old_formula,    ~new_fit,           ~has_characteristics, ~with_likelihood,
   "formula_r1_yd", "house",            FALSE,                TRUE,
@@ -270,17 +267,18 @@ for (arm_name in names(old_scripts)) {
       identical(old_long$alternative, new_long$alternative) &&
       identical(old_long$chosen, new_long$chosen)
   ))
-  old_terms <- setdiff(all.vars(old$formula_r2_yd), "chosen")
+  old_terms <- setdiff(all.vars(old$formula_r2_yd), c("chosen", carbon_price_terms))
   differing_terms <- character(0)
   for (term in old_terms) {
     if (!identical(as.numeric(old_long[[term]]), as.numeric(new_long[[term]]))) {
       differing_terms <- c(differing_terms, term)
     }
   }
-  cat("   Terms of December's main model:", length(old_terms), "| that differ:",
+  cat("   Terms of December's main model that the paper keeps:", length(old_terms),
+      "| that differ:",
       if (length(differing_terms) == 0) "none" else differing_terms, "\n")
   outcomes <- c(outcomes, check(
-    "Every term of December's main model has the same values from the new script",
+    "Every term of December's main model that the paper keeps has the same values",
     length(differing_terms) == 0
   ))
   new_house_terms <- all.vars(new$formulas$house)
@@ -291,17 +289,14 @@ for (arm_name in names(old_scripts)) {
     setequal(new_house_terms, all.vars(old$formula_r1_yd))
   ))
   outcomes <- c(outcomes, check(
-    paste0("The formula of `main` holds the terms of December's r2_yd",
-           if (length(carbon_price_terms) > 0) ", without heard_carbon_price"),
+    "The formula of `main` holds the terms of December's r2_yd, without heard_carbon_price",
     setequal(setdiff(all.vars(old$formula_r2_yd), new_main_terms),
              carbon_price_terms) &&
       length(setdiff(new_main_terms, all.vars(old$formula_r2_yd))) == 0
   ))
   # `facts`: the main model without the terms of the prices, which are the terms
-  # with one coefficient for all options and, were it in the model, having heard
-  # of the carbon price
-  terms_of_prices <- c(unlist(generic_terms(arm_name), use.names = FALSE),
-                       if (CARBON_PRICE_IN_MAIN_MODEL) "heard_carbon_price")
+  # with one coefficient for all options
+  terms_of_prices <- unlist(generic_terms(arm_name), use.names = FALSE)
   outcomes <- c(outcomes, check(
     "The formula of `facts` is that of `main` without the prices and the expected changes",
     setequal(setdiff(new_main_terms, new_facts_terms), terms_of_prices) &&
@@ -320,7 +315,7 @@ for (arm_name in names(old_scripts)) {
     # having heard of the carbon price, by the exact names of its columns, one
     # per option but the heat pump, and only in a fit with the characteristics
     excused_columns <- character(0)
-    if (pairs$has_characteristics[k] && !CARBON_PRICE_IN_MAIN_MODEL) {
+    if (pairs$has_characteristics[k]) {
       excused_columns <- paste0("heard_carbon_price:",
                                 setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION))
     }
@@ -356,7 +351,17 @@ for (arm_name in names(old_scripts)) {
             ": (D) left out\n")
       } else {
         december <- readRDS(results_file)
-        new_data <- dfidx(new_long, idx = list(c("chid", "resp_uid"), "alternative"),
+        # December's main model holds the term that the paper leaves out and the
+        # new script no longer codes: that one column is December's, by its
+        # exact name, in a fit with the characteristics. The rows are the same,
+        # in the same order (B), so every other term is the new script's.
+        likelihood_long <- new_long
+        if (pairs$has_characteristics[k]) {
+          likelihood_long[[carbon_price_terms]] <- old_long[[carbon_price_terms]]
+          cat("  ", carbon_price_terms, "in (D): December's column\n")
+        }
+        new_data <- dfidx(likelihood_long,
+                          idx = list(c("chid", "resp_uid"), "alternative"),
                           choice = "chosen", shape = "long")
         at_december <- do.call("mlogit", list(
           formula = old_formula,
@@ -386,6 +391,43 @@ for (arm_name in names(old_scripts)) {
     }
   }
 }
+
+# E. The copied functions ------------------------------------------------------
+# While R/ and R_paper/ stand side by side, each function file that R_paper/
+# copies without a change is the same as its original in R/functions/, so that a
+# fix in one reaches the other (r-reviewer, agreed by Max, 2026-12-04).
+# readLines() reads a line the same whatever its ending (git can write Windows'
+# line endings into the files it checks out), so the text is compared. The list
+# comes from the two folders, so that a file copied later is compared without
+# anyone adding it; the files that R_paper/ changed on purpose are named here
+# exactly, and the check fails if one of them is no longer in both folders.
+# list.files(pattern): the files of a folder whose names match the pattern.
+cat("\nE. The function files that R_paper/ copies without a change\n")
+CHANGED_ON_PURPOSE <- c("exhibits.R", "frame.R", "labels.R")
+original_files <- list.files(file.path("R", "functions"), pattern = "\\.R$")
+paper_files <- list.files(file.path("R_paper", "functions"), pattern = "\\.R$")
+files_in_both <- intersect(original_files, paper_files)
+outcomes <- c(outcomes, check(
+  "The files that R_paper/ changed on purpose are still in both folders",
+  all(CHANGED_ON_PURPOSE %in% files_in_both)
+))
+COPIED_FUNCTION_FILES <- setdiff(files_in_both, CHANGED_ON_PURPOSE)
+differing_files <- character(0)
+for (file_name in COPIED_FUNCTION_FILES) {
+  original <- readLines(file.path("R", "functions", file_name), encoding = "UTF-8")
+  copy <- readLines(file.path("R_paper", "functions", file_name),
+                    encoding = "UTF-8")
+  if (!identical(original, copy)) {
+    differing_files <- c(differing_files, file_name)
+  }
+}
+cat("   Files compared:", length(COPIED_FUNCTION_FILES), "| that differ:",
+    if (length(differing_files) == 0) "none" else differing_files, "\n")
+cat("   ", paste(COPIED_FUNCTION_FILES, collapse = ", "), "\n")
+outcomes <- c(outcomes, check(
+  "Every copied function file is the same as its original in R/functions/",
+  length(differing_files) == 0
+))
 
 cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")
 if (!all(outcomes)) {

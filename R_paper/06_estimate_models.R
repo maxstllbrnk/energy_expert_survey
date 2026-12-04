@@ -6,7 +6,9 @@
 # Outputs: MODELS_DIR/<arm>/cells.rds and cells.csv: the experts behind each
 #          value of a characteristic x option (counts);
 #          MODELS_DIR/<arm>/<model>/: model.rds and scores.rds, which hold data
-#          of the experts, and results.rds and results.xlsx (aggregates)
+#          of the experts, and results.rds and results.xlsx (aggregates), and
+#          code_state.rds: the commit of the code that made the fit, and whether
+#          the files of R_paper/ were as committed
 # Checks : one row per expert x answered vignette; the answers are those of the
 #          sample that the reference values were computed on; no empty cell of a
 #          characteristic x option; the stops of fit_mixed_logit() (no missing
@@ -33,8 +35,7 @@
 #           of then; the test on the sample of the paper is reported and decides
 #           nothing (Max, 2026-12-03; README, "How models are compared").
 #   facts   `main` without the block "Prices" of CHARACTERISTIC_BLOCKS: the
-#           stated prices, the expected changes and, were it in the model,
-#           having heard of the carbon price (Max, 2026-12-03)
+#           stated prices and the expected changes (Max, 2026-12-03)
 # Every model has one random constant per option, normal and correlated, and the
 # heat pump as the option whose utility is 0. The effects, the measures of
 # heterogeneity and every exhibit are made by the scripts 07 to 09 from what this
@@ -129,7 +130,7 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # at 0, and the run stops if the cell is at a base value or if more than one
 # characteristic is hit. Fixing a coefficient is not built, as the estimation
 # core estimates every coefficient of its formula. Until it is, the run stops at
-# every empty cell and names it (Claude's proposal, open).
+# every empty cell and names it (Claude's proposal, agreed by Max, 2026-12-04).
 # Not counted: the continuous characteristics, and the terms with one
 # coefficient for all options (the prices and the expected changes), whose two
 # sides are the options a fuel prices and all the others. Of those,
@@ -164,9 +165,8 @@ empty_cells <- cells %>%
 message("Cells of a characteristic x option: ", nrow(cells), ", the smallest with ",
         min(cells$experts_choosing), " experts (", file.path(est_dir, "cells.csv"),
         ")")
-# The message names the cell whatever the size of its group, as this log stays
-# on the secure drive. What may be shared is check_results.txt, which shows the
-# same cells with the minimum cell.
+# The message names the cell, as this log stays on the secure drive. What is
+# shared is check_results.txt, which shows the same cells.
 if (nrow(empty_cells) > 0) {
   stop("Nobody with this value ever chose this option, so its coefficient has no ",
        "finite estimate: ",
@@ -237,6 +237,42 @@ formulas <- list(
 # then the standard errors clustered by expert, the Krinsky-Robb draws, the
 # standard deviations and correlations of the constants, the fit and the
 # diagnostics (post_estimation()). Each is saved as soon as it is done.
+# Beside each fit, the state of the code that made it (r-reviewer, agreed by
+# Max, 2026-12-04): a fit records its commit, which does not say which code ran
+# if a file was changed and not committed. Asked of R_paper/ and renv.lock, with
+# the files git does not track, as setup.R sources every file in functions/.
+# A run loads the fits that have not changed, so the state is kept in each
+# fit's folder (code_state.rds): written where this run estimated the fit and
+# computed its results; removed where it computed only the results of a fit
+# estimated before, so that the file shows "not recorded"; kept where it loaded
+# both. system(intern = TRUE): runs a command and returns what it prints; where
+# the command fails, as outside a git repository, its result carries the
+# attribute "status", and git_clean stays NA rather than reading as clean.
+run_started <- Sys.time()
+git_commit <- suppressWarnings(tryCatch(
+  system("git rev-parse --short HEAD", intern = TRUE, ignore.stderr = TRUE),
+  error = function(e) NULL
+))
+git_status <- suppressWarnings(tryCatch(
+  system("git status --porcelain -- R_paper renv.lock", intern = TRUE,
+         ignore.stderr = TRUE),
+  error = function(e) NULL
+))
+git_clean <- NA
+if (!is.null(git_status) && is.null(attr(git_status, "status"))) {
+  git_clean <- length(git_status) == 0
+}
+code_state <- list(
+  recorded = run_started,
+  git_commit = if (length(git_commit) == 1) git_commit else NA_character_,
+  git_clean = git_clean,
+  git_changed_files = if (isFALSE(git_clean)) git_status else character(0)
+)
+if (!isTRUE(git_clean)) {
+  message("The files of R_paper/ or renv.lock are not all as committed, or ",
+          "git could not be asked: each fit estimated now records it")
+}
+
 models <- list()
 fit_table <- tibble()
 for (fit_name in fits) {
@@ -254,6 +290,21 @@ for (fit_name in fits) {
                            REFERENCE_OPTION, est_dir, start_from = start_model)
   results <- post_estimation(model, est_dir, label = plan$label)
   models[[fit_name]] <- model
+  # The state of the code beside the fit, as above. file.mtime(): when a file
+  # was last written; a file that this run wrote is not older than the run.
+  model_dir <- file.path(est_dir, fit_name)
+  state_file <- file.path(model_dir, "code_state.rds")
+  estimated_now <- isTRUE(
+    file.mtime(file.path(model_dir, "model.rds")) >= run_started
+  )
+  results_now <- isTRUE(
+    file.mtime(file.path(model_dir, "results.rds")) >= run_started
+  )
+  if (estimated_now && results_now) {
+    saveRDS(code_state, state_file)
+  } else if (results_now && file.exists(state_file)) {
+    file.remove(state_file)
+  }
   fit_table <- bind_rows(fit_table, tibble(
     fit = fit_name,
     experts = results$fit$n_experts,

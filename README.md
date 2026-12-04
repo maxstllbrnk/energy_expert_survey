@@ -124,8 +124,8 @@ On a model with 113 parameters and 1,500 simulated experts, on an 8-core laptop,
 | Q7 main customer groups | in, if available | private households ranked first |
 | Q15 energy prices | in | each technology's own log price, with the dummies for a blank price |
 | Q17 expected price change | in | four answer categories |
-| Q18 carbon price known | in, if available | one dummy: has heard of the carbon price on heating fuels |
-| Q18b the carbon price's current level | out | asked only if Q18 is yes; it asks for the current level, which is in the gas and oil prices of Q15 (Claude's correction, open) |
+| Q18 carbon price known | in, if available (out of the paper's models: "Changes to the protocol", 2026-12-04) | one dummy: has heard of the carbon price on heating fuels |
+| Q18b the carbon price's current level | out | asked only if Q18 is yes; it asks for the current level, which is in the gas and oil prices of Q15 (Claude's correction, agreed by Max, 2026-11-30) |
 | time and risk preferences (staircases) | a reference model | the staircase scores |
 | Q19a to c barriers, Q28 customers' criteria | out; a reference model | the number of barriers ticked for each kind of heating; the kind of the criterion ranked first: a cost, a technical one, or future-proof (which criterion is which kind: Claude's proposal, open) |
 | Q20 heating at home | in | four groups |
@@ -172,13 +172,19 @@ The arms are independent samples, so the statistic of "irrelevant in both arms" 
 The names `r1` and `r2` and their variants are Max's (2026-11-28). R1 has no term of the expert, so the sets at the other households do not apply to it. R1 and the main model share the sample, the draws and the attributes, so that the share of R1's variance that the characteristics explain compares like with like. The models of the full run, (4) to (4pe)_8, `m4pe_s` and (6pe) in arm fw, stay saved in their folders and are not estimated again (Max, 2026-11-26); they stand on the full run's sample, which required age and the year of training. `compare_models()` runs with `rule = "none"` in this run: it computes and reports every measure of the first rule below, writes "not deciding" as its proposal, and writes to `comparison_pass_1/` and `comparison_pass_2/`, so that the first rule's `model_comparison/` stays as it was read. A change to the protocol is recorded here, with name and date.
 
 **Changes to the protocol.**
+
 On 2026-12-02 (Max), after the results of the run of December 2026 had been read: the paper stands on one sample for every exhibit, the experts who completed the questionnaire, have a profession, and have a district, the NUTS 3 region of their postcode. The models of December stand on every completer of an arm with a profession, 2,543 experts. The district leaves out about 50 of them, who gave no usable postcode or one that Eurostat's list does not hold (mostly P.O. boxes and large customers), and who had the mean of the heating degree days in December's models. The reason does not come from an estimate: the degree days, the maps and the tables of the sample then describe the same experts as the models. December's models stay saved, so that the paper can say what the requirement changes.
+
 On 2026-12-03 (Max): the two models of the paper, R1 and the main model, hold year × demand, as the test above adopted the term on 30 November 2026, on December's sample. On the paper's sample the pooled test is computed again and reported, but it decides nothing: a second test on a sample defined later would be a second chance at the choice. Both models are also estimated without the term and reported, as promised above.
+
 On 2026-12-03 (Max), with the scripts of the paper (`R_paper/`), before any of its models was estimated, four points of how the rules above are applied:
+
 1. The sample of the paper also requires an arm of the experiment and at least one answered vignette. The questionnaire required both of a completer, so this is expected to leave out nobody.
 2. The means at which the continuous terms are centred, the quartiles that define a change from the 25th to the 75th percentile, and the values that fill a blank (the arm's mean or share) are computed over the paper's sample. In December they were computed over all completers with a profession.
 3. The term of the employees is the log of 1 + the employees as answered. In December an answer beyond the 0.5% tails of the answers counted as a blank and had the arm's mean; an impossible answer still does.
 4. The rule of availability is judged on all completers of each arm, as before. In `R_paper/` the verdicts of the table above are written into the code, and `R_paper/02_define_sample.R` computes the rule again and stops if a verdict differs, so that no run changes the model by itself.
+
+On 2026-12-04 (Max), before any model of the paper was estimated: "heard of the carbon price" (Q18) leaves the main model of the paper. It passes the rule of availability, but well over 95% of the experts have heard of it, so its coefficients would rest on the few who have not. The stated level (Q18b) cannot take its place: it was asked only of experts who know the carbon price, a routed question, which the rule excludes. The decision was taken after the results of December had been read, whose main model held the term; its reason is the share of the experts who have heard of it, a count, not an estimate.
 
 ### The first rule, from 2026-11-09 to 2026-11-28
 

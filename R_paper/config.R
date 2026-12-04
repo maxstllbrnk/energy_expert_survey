@@ -177,10 +177,11 @@ TRIM_QUANTILES <- c(0.005, 0.995)
 # postcode lands in one state on both sides of a response rate.
 PLZ_PREFIX_MIN_PURITY <- 0.9
 
-# The minimum cell (project profile): a number in check_results.txt rests on at
-# least 10 experts, as that file comes to Claude, and the sample stops if a
-# reference value would rest on fewer answers. Every exhibit shows every cell
-# (Max, 2026-11-24).
+# The minimum cell (project profile): a mean, a share or a quantile in
+# check_results.txt rests on at least 10 experts, as that file comes to Claude;
+# its counts print as they are, as a count assigns no answer to an expert (Max,
+# 2026-12-04). The sample stops if a reference value would rest on fewer
+# answers. Every exhibit shows every cell (Max, 2026-11-24).
 MIN_N <- 10
 # A name taken from free text is shown only if at least this many experts wrote
 # it, in every exhibit (Max, 2026-11-24; the number is Claude's proposal, open)

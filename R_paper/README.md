@@ -28,9 +28,9 @@ Panel mixed logits with one normal, correlated random constant per option, estim
 
 Three more fits stand behind them and are no models of the paper: `house_without_yd` and `main_without_yd`, the two models without the term for a house built in 2000 at 70 kWh (project README, "How models are compared", entry of 2026-12-03), and `facts`, the main model without the stated prices and the expected price changes.
 
-Each fit starts from the estimates of a fit it nests: `house_without_yd` → `house`; `house_without_yd` → `main_without_yd` → `main`; `house` → `facts`. So a fit cannot end below the fit it starts from (Claude's proposal, open). That is all the chain guarantees; `check_results.R` reports the gain in the log-likelihood of every nested pair, also of the pairs that no start connects (`house` in `main`, `facts` in `main`).
+Each fit starts from the estimates of a fit it nests: `house_without_yd` → `house`; `house_without_yd` → `main_without_yd` → `main`; `house` → `facts`. So a fit cannot end below the fit it starts from (Claude's proposal, agreed by Max, 2026-12-04). That is all the chain guarantees; `check_results.R` reports the gain in the log-likelihood of every nested pair, also of the pairs that no start connects (`house` in `main`, `facts` in `main`).
 
-The characteristics of the main model are those of the protocol in the project README, with one difference that is not settled yet. "Heard of the carbon price" (Q18) is to change (Max, 2026-12-03): well over 95% of the experts have heard of it, so there is little variation to identify its coefficients. Either the term leaves the model, or the level of the carbon price that the expert states (Q18b) takes its place; which of the two is open. Until it is decided the term is out (`CARBON_PRICE_IN_MAIN_MODEL` in `functions/regressors.R`), and the decision goes into the protocol of the project README before the run whose results are used. Every variable is coded once, in `functions/regressors.R`, for the estimation and for everything computed from the models.
+The characteristics of the main model are those of the protocol in the project README, but one: "heard of the carbon price" (Q18) passes the rule of 95% and is in no model of the paper (Max, 2026-12-04; the protocol's entry of that date), as well over 95% of the experts have heard of it, so its coefficients would rest on the few who have not. Every variable is coded once, in `functions/regressors.R`, for the estimation and for everything computed from the models.
 
 ## The scripts, in their order
 
@@ -41,7 +41,7 @@ The characteristics of the main model are those of the protocol in the project R
 | `06_estimate_models.R` | for one arm per run: counts the experts behind each value of a characteristic × option, then estimates the five fits with their standard errors | `models/<arm>/cells.csv`, `models/<arm>/<fit>/model.rds`, `scores.rds`, `results.rds`, `results.xlsx` |
 | `check_results.R` | a text summary of the run with aggregates only, for someone without access to the secure drive | `check_results.txt` |
 
-Two stops protect the models. `02_define_sample.R` stops if the rule of 95% gives another verdict than the list of 28 November 2026, so that no run changes the model by itself. `06_estimate_models.R` stops before any estimation if nobody with some value of a characteristic ever chose some option, as that coefficient would have no finite estimate; it names the cell. The rule agreed for such a cell (Max, 2026-12-03) is to fix that one coefficient at 0 and to stop only if the cell is at a base value or more than one characteristic is hit. Fixing a coefficient is not built yet, so for now the run stops at every empty cell, and no fit of the arm is estimated, `house` included (Claude's proposal, open).
+Two stops protect the models. `02_define_sample.R` stops if the rule of 95% gives another verdict than the list of 28 November 2026, so that no run changes the model by itself. `06_estimate_models.R` stops before any estimation if nobody with some value of a characteristic ever chose some option, as that coefficient would have no finite estimate; it names the cell. The rule agreed for such a cell (Max, 2026-12-03) is to fix that one coefficient at 0 and to stop only if the cell is at a base value or more than one characteristic is hit. Fixing a coefficient is not built yet, so for now the run stops at every empty cell, and no fit of the arm is estimated, `house` included (Claude's proposal, agreed by Max, 2026-12-04).
 
 ## How to run
 
@@ -72,7 +72,7 @@ Nothing is written into the project folder. Everything goes to `SECURE_DIR/paper
 paper/
   data/        the cleaned data, the sample and its answers       personal data
   cleaning/    the codebook and what the cleaning counted
-  models/      <arm>/<fit>/model.rds, scores.rds (personal data), results.rds, results.xlsx
+  models/      <arm>/cells.csv; <arm>/<fit>/model.rds, scores.rds (personal data), results.rds, results.xlsx, code_state.rds
   results/     the saved numbers of the scripts to come (aggregates)
   exhibits/    tables/, figures/, maps/: what goes into the slides and the paper
   deck/        the deck of every exhibit
@@ -83,7 +83,7 @@ paper/
 
 ## Having a run checked
 
-Claude Code has no access to the secure drive. To have a run checked, source `check_results.R` and share `check_results.txt`. It shows the sample flow, what the raw stage could not read, the rule of 95%, the reference values and, per arm, the cells, the fits (convergence, whether each was estimated on the experts who are in the sample now, and whether any fit ended below a fit it nests), the shares of the options, the coefficients and the standard deviations and correlations of the constants. `same_experts` says who the experts of a fit are, not what they answered: after a change to the cleaning, `06_estimate_models.R` estimates again the fits whose data changed. A count behind which fewer than 10 experts stand prints as "<10".
+Claude Code has no access to the secure drive. To have a run checked, source `check_results.R` and share `check_results.txt`. It shows the sample flow, what the raw stage could not read, the rule of 95%, the reference values and, per arm, the cells, the fits (convergence, whether each was estimated on the experts who are in the sample now, whether any fit ended below a fit it nests, and the state of the code that made each fit: the commit, and whether the files of `R_paper/` were as committed, from `code_state.rds` beside the fit, "not recorded" for a fit made before that record existed), the answers and shares of the options, the coefficients and the standard deviations and correlations of the constants. `same_experts` says who the experts of a fit are, not what they answered: after a change to the cleaning, `06_estimate_models.R` estimates again the fits whose data changed. Counts print as they are, however small, as a count assigns no answer to an expert (Max, 2026-12-04); a percentage of fewer than 10 experts prints as NA.
 
 ## Tests
 
@@ -100,7 +100,7 @@ Rscript R_paper/tests/test_pipeline.R
 
 `tests/test_paper_equivalence.R`, in the project's `tests/` folder, compares this folder with the scripts of December: the same cleaned data apart from the changes of 3 December 2026 and, on December's data and sample, the same regressors, formulas and inputs to mlogit. Its last part evaluates the likelihood once at December's estimates, on the regressors that this folder makes, and compares it with December's log-likelihood; for that it reads the saved results of December's models (`results.rds`, aggregates) and no saved model. It is the one file that reads both sets of scripts, it runs on the real data too (source it after `01_clean_data.R`; it prints PASS or FAIL and changes nothing), and it goes when the scripts of December do.
 
-The estimation core (`functions/fit_mixed_logit.R`, `post_estimation.R`, `simulated_likelihood.R`, `compute_ames.R`) is a copy of `R/functions/` without a change; its tests are still those in the project's `tests/` folder.
+The estimation core (`functions/fit_mixed_logit.R`, `post_estimation.R`, `simulated_likelihood.R`, `compute_ames.R`) is a copy of `R/functions/` without a change; its tests are still those in the project's `tests/` folder. So are `checks.R`, `tables.R`, `figures.R`, `questionnaire.R` and `text_summary.R`. The last part of `tests/test_paper_equivalence.R` checks that every function file in both folders is still the same as its original, so that a fix in one reaches the other, also for a file copied later; `exhibits.R`, `frame.R` and `labels.R` were changed on purpose and are named there as such.
 
 ## Still to come
 

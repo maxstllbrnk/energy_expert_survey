@@ -3,14 +3,14 @@
 #                   without access to the secure drive
 # Inputs : REPORT_DIR/sample_flow.rds, unread_values.rds;
 #          CLEAN_DATA_DIR/reference_values.rds; MODELS_DIR/<arm>/cells.rds and
-#          MODELS_DIR/<arm>/<model>/results.rds (QUICK_RUN in config.R picks
-#          paper/quick/)
+#          MODELS_DIR/<arm>/<model>/results.rds and code_state.rds (QUICK_RUN in
+#          config.R picks paper/quick/)
 # Outputs: CHECK_FILE (check_results.txt in the folder of the run), the same as
 #          the console
-# Checks : aggregates only: no answer, no text and no respondent ID. A count
-#          behind which fewer than MIN_N experts stand prints as "<10"; a count
-#          of 0 prints as "none" where it is a 0 among MIN_N experts or more
-#          (project profile)
+# Checks : aggregates only: no answer, no text and no respondent ID. Counts
+#          print as they are, however small, as a count assigns no answer to an
+#          expert (Max, 2026-12-04); a percentage of fewer than MIN_N experts
+#          prints as NA (project profile)
 ################################################################################
 # To have a run checked by Claude: source this script and share
 # check_results.txt. It reads only what the scripts 01 to 06 saved and changes
@@ -34,25 +34,12 @@ NESTED_FITS <- tribble(
   "house",            "main"
 )
 
-#' A count as it may leave the secure drive: "none" for a 0 among MIN_N experts
-#' or more, "<10" if fewer than MIN_N experts are behind it, else the number
-#' (Max, 2026-12-03; as in R/check_cleaning.R)
-#'
-#' @param n the count
-#' @param of the experts of the group that is counted in. A count of 0 prints
-#'   as "none" only if this group has MIN_N experts or more: among fewer, "none"
-#'   would say something of each of them.
-#' @param n_experts the experts behind the count: the count itself for a count
-#'   of experts
-count_shown <- function(n, of, n_experts = n) {
-  if (is.na(n) || is.na(of) || is.na(n_experts)) {
+#' A count as the file shows it: the number, however small (Max, 2026-12-04:
+#' the minimum cell is there so that no answer can be assigned to an expert,
+#' which a count does not do)
+count_shown <- function(n) {
+  if (is.na(n)) {
     return("could not be counted")
-  }
-  if (n == 0 && of >= MIN_N) {
-    return("none")
-  }
-  if (n_experts < MIN_N) {
-    return(paste0("<", MIN_N))
   }
   format(n, big.mark = ",")
 }
@@ -94,9 +81,8 @@ tryCatch({
       "| run:", basename(RUN_DIR), "| QUICK_RUN:", QUICK_RUN,
       "| synthetic data:", USE_SYNTHETIC_DATA,
       "| code now at git", git_commit, "| MIN_N:", MIN_N, "\n")
-  cat("How to read a count: \"none\" is 0 among", MIN_N, "experts or more;",
-      paste0("\"<", MIN_N, "\""), "is fewer than", MIN_N,
-      "experts, or 0 among fewer than", MIN_N, "experts.\n")
+  cat("Counts print as they are, however small (Max, 2026-12-04); a percentage",
+      "of fewer than", MIN_N, "experts prints as NA.\n")
 
   cat("\n\n==================== the sample ====================\n")
   reference_values <- NULL
@@ -108,14 +94,13 @@ tryCatch({
     sample_flow <- readRDS(file.path(REPORT_DIR, "sample_flow.rds"))
     cat("   Written", as.character(sample_flow$date), "\n")
     flow <- sample_flow$flow
-    n_sample <- flow$n[nrow(flow)]
     for (i in seq_len(nrow(flow))) {
       lost_text <- ""
       if (i > 1) {
         lost_text <- paste0(" | fewer than the line above by: ",
-                            count_shown(flow$lost[i], flow$n[i - 1]))
+                            count_shown(flow$lost[i]))
       }
-      cat("   ", flow$step[i], ": ", count_shown(flow$n[i], flow$n[i]), lost_text,
+      cat("   ", flow$step[i], ": ", count_shown(flow$n[i]), lost_text,
           "\n", sep = "")
     }
     cat("   The sample by arm and profession:\n")
@@ -123,16 +108,16 @@ tryCatch({
     for (i in seq_len(nrow(by_arm))) {
       cat("      ", as.character(by_arm$arm[i]), ", ",
           as.character(by_arm$expert_group[i]), ": ",
-          count_shown(by_arm$experts[i], n_sample), "\n", sep = "")
+          count_shown(by_arm$experts[i]), "\n", sep = "")
     }
     cat("   Experts by the number of vignettes they answered:\n")
     answered <- sample_flow$answered
     for (i in seq_len(nrow(answered))) {
       cat("      ", as.character(answered$arm[i]), ", ", answered$n_answered[i],
-          " answered: ", count_shown(answered$experts[i], n_sample), "\n", sep = "")
+          " answered: ", count_shown(answered$experts[i]), "\n", sep = "")
     }
     cat("   Experts whose state is that of their NUTS 3 code, not that of the ",
-        "lookup of postcodes: ", count_shown(sample_flow$n_state_moved, n_sample),
+        "lookup of postcodes: ", count_shown(sample_flow$n_state_moved),
         "\n", sep = "")
   })
 
@@ -153,9 +138,8 @@ tryCatch({
         filter(unread > 0)
       for (i in seq_len(nrow(with_unread))) {
         cat("      ", with_unread$variable[i], " (", with_unread$kind[i], "): ",
-            count_shown(with_unread$unread[i], with_unread$answered[i]), " of ",
-            count_shown(with_unread$answered[i], with_unread$answered[i]),
-            " answered\n", sep = "")
+            count_shown(with_unread$unread[i]), " of ",
+            count_shown(with_unread$answered[i]), " answered\n", sep = "")
       }
     }
   })
@@ -222,25 +206,19 @@ tryCatch({
           cat("   No cells.rds: 06_estimate_models.R has not run for this arm\n")
         } else {
           cells <- readRDS(cells_file)
+          # Thin: fewer than MIN_N experts with the value chose the option, so
+          # that coefficient rests on few experts. An empty cell stops the run.
           thin_cells <- cells %>%
             filter(experts_choosing < MIN_N)
-          # A 0 shows only among MIN_N experts or more, also in a total: the
-          # empty cells are counted among the values that MIN_N experts or more
-          # hold. Of the other values only the number of cells is given, as
-          # each of them prints as "<10" below, empty or not.
-          n_empty_shown <- sum(cells$experts_choosing == 0 & cells$experts >= MIN_N)
-          n_small_value <- sum(cells$experts < MIN_N)
           cat("   Cells: ", nrow(cells), "; with fewer than ", MIN_N,
-              " experts: ", nrow(thin_cells), "; empty, among the values that ",
-              MIN_N, " experts or more hold: ", n_empty_shown,
-              "; cells of a value that fewer than ", MIN_N, " experts hold: ",
-              n_small_value, "\n", sep = "")
+              " experts choosing: ", nrow(thin_cells), "; empty: ",
+              sum(cells$experts_choosing == 0), "\n", sep = "")
           for (i in seq_len(nrow(thin_cells))) {
             cat("      ", thin_cells$characteristic[i], " = ", thin_cells$value[i],
                 " x ", thin_cells$option[i], ": ",
-                count_shown(thin_cells$experts_choosing[i], thin_cells$experts[i]),
-                " of ", count_shown(thin_cells$experts[i], thin_cells$experts[i]),
-                " experts with the value\n", sep = "")
+                count_shown(thin_cells$experts_choosing[i]), " of ",
+                count_shown(thin_cells$experts[i]), " experts with the value\n",
+                sep = "")
           }
         }
       })
@@ -284,9 +262,30 @@ tryCatch({
         # was estimated on the experts who are in sample.rds now. It says who
         # they are, not what they answered: after a change to the cleaning,
         # 06_estimate_models.R estimates again the fits whose data changed.
+        # code_state: whether the files of R_paper/ were as committed when the
+        # fit was made (code_state.rds beside it): "as committed", "changed"
+        # (the files are listed below the table), "unknown" where git could not
+        # be asked, "not recorded" for a fit made before the record existed or
+        # whose results were computed again without it.
         fit_table <- tibble()
+        changed_files <- character(0)
         for (model_name in model_names) {
           r <- results[[model_name]]
+          state_file <- file.path(est_dir, model_name, "code_state.rds")
+          code_state <- "not recorded"
+          if (file.exists(state_file)) {
+            state <- readRDS(state_file)
+            code_state <- "unknown"
+            if (isTRUE(state$git_clean)) {
+              code_state <- "as committed"
+            }
+            if (isFALSE(state$git_clean)) {
+              code_state <- "changed"
+              # trimws(): the text without the spaces at its ends
+              changed_files[model_name] <- paste(trimws(state$git_changed_files),
+                                                 collapse = ", ")
+            }
+          }
           diagnostics <- r$diagnostics
           log_lik_start <- as.numeric(
             value_or_na(diagnostics$log_likelihood_start)
@@ -319,10 +318,15 @@ tryCatch({
             condition = signif(diagnostics$condition_number, 2),
             minutes = round(minutes),
             date = as.character(r$date),
-            git = as.character(value_or_na(r$git_commit))
+            git = as.character(value_or_na(r$git_commit)),
+            code_state = code_state
           ))
         }
         print_table(fit_table)
+        for (model_name in names(changed_files)) {
+          cat("   ", model_name, ", files not as committed: ",
+              changed_files[[model_name]], "\n", sep = "")
+        }
         cat("   The larger fit against the one it nests (gain: of the ",
             "log-likelihood; below 0, the larger fit is not at its maximum):\n",
             sep = "")
@@ -345,13 +349,11 @@ tryCatch({
         print_table(nesting)
       })
 
-      # Shares only: a count of answers would need 10 distinct experts behind
-      # it, which results.rds does not record (project profile)
-      section("7. Recommendations in the estimation sample: % of the answers", {
+      section("7. Recommendations in the estimation sample: answers and % of the answers", {
         shares_table <- tibble(option = results[[model_names[1]]]$outcomes)
         counts <- results[[model_names[1]]]$choice_counts
-        shares_table$pct <- round(100 * as.numeric(counts[shares_table$option]) /
-                                    sum(counts), 1)
+        shares_table$answers <- as.numeric(counts[shares_table$option])
+        shares_table$pct <- round(100 * shares_table$answers / sum(counts), 1)
         print_table(shares_table)
       })
 

@@ -92,26 +92,18 @@ CHARACTERISTIC_TERMS <- list(
   main_customers = "private_main_customer"
 )
 # Having heard of the carbon price (Q18) passes the rule of 95% and was a term of
-# December's main model. Max, 2026-12-03: the term is to change, as well over 95%
-# of the experts have heard of it, so there is little variation to identify its
-# coefficients: either it leaves the model, or the level of the carbon price that
-# the expert states (Q18b) takes its place. Which of the two is open; Claude's
-# recommendation is that it leaves. Until Max decides, the term is out, and TRUE
-# puts it back. The change to the list of 28 November goes into README, "How
-# models are compared", with his decision, before the run whose results are used.
-CARBON_PRICE_IN_MAIN_MODEL <- FALSE
-if (CARBON_PRICE_IN_MAIN_MODEL) {
-  CHARACTERISTIC_TERMS$carbon_price_heard <- "heard_carbon_price"
-}
+# December's main model, but is in no model of the paper (Max, 2026-12-04; README,
+# "How models are compared"): well over 95% of the experts have heard of it, so
+# its coefficients would rest on the few who have not. The level the expert
+# states (Q18b) cannot take its place, as it was asked only of those who have
+# heard of it.
 # The five blocks of the characteristics, in the order of the paper (Max,
 # 2026-12-03). The fit `facts` is the main model without the block of the prices:
-# the stated prices, the expected changes and, were it in the model, having heard
-# of the carbon price.
+# the stated prices and the expected changes.
 CHARACTERISTIC_BLOCKS <- c(
   profession = "Profession",
   prices = "Prices",
   expectations = "Prices",
-  carbon_price_heard = "Prices",
   hdd = "Heating degree days",
   age = "Person",
   years_since_training = "Person",
@@ -134,8 +126,7 @@ DISCRETE_CHARACTERISTICS <- c(
   heating_at_home = "own_heating_group",
   owner = "is_owner",
   service_area = "service_area",
-  main_customers = "private_main_customer",
-  carbon_price_heard = "heard_carbon_price"
+  main_customers = "private_main_customer"
 )
 CONTINUOUS_CHARACTERISTICS <- c("hdd", "age", "years_since_training", "employees")
 # A characteristic without a block would drop out of the fit `facts`, and one
@@ -193,7 +184,7 @@ characteristic_sources <- function(arm_name) {
   fuels <- ARM_FUELS[[arm_name]]
   c("expert_group", "hdd", "own_heating_group", "years_since_training", "age",
     "hp_course", "is_owner", "log_employees", "service_area",
-    "private_main_customer", "heard_carbon_price", "education_group",
+    "private_main_customer", "education_group",
     paste0("price_", fuels, "_kwh"), paste0("pexp_", fuels))
 }
 
@@ -251,9 +242,7 @@ code_attributes <- function(states) {
 #'   Age, years since        0 at the mean of the sample, in tens of years; the
 #'   training, employees     employees as log(1 + employees), 0 at its mean
 #'   Degree, owner, service  0 or 1; the service area against "up to 20 km"
-#'   area, main customers,
-#'   heard of the carbon
-#'   price
+#'   area, main customers
 #'   A blank in one of the   set to the arm's mean, a 0/1 term to the arm's
 #'   last two rows           share, each dummy of a category to the arm's share
 #'                           of its level, so that no characteristic cuts the
@@ -343,8 +332,7 @@ code_characteristics <- function(states, reference_values, arm_name) {
         fill$service_area[["Up to 100 km or nationwide"]]
       ),
       private_main_customer = coalesce(private_main_customer,
-                                       fill$private_main_customer),
-      heard_carbon_price = coalesce(heard_carbon_price, fill$heard_carbon_price)
+                                       fill$private_main_customer)
     )
 
   # 4. Each fuel's price and its expected change. unname(): the categories
