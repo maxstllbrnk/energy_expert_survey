@@ -1,16 +1,20 @@
 ################################################################################
-# exhibits.R — what the tables, figures and maps of the summary statistics share:
-#              one list of exhibits, the state maps, the kinds of figure that
-#              several sections draw
+# exhibits.R — what the tables, figures and maps of the paper's scripts share:
+#              the list of exhibits and the numbers of the text, the state maps,
+#              the kinds of figure that several scripts draw
 # Inputs : labels.R; tables.R and figures.R (core files of the economics-r skill)
-# Outputs: none
+# Outputs: EXHIBITS_DIR/exhibits.csv, numbers.csv, numbers.tex (through
+#          register_exhibits() and register_numbers())
 # Checks : unknown labels and answers stop. No minimum cell: every cell is shown,
-#          however few answers are behind it (Max, 2026-11-24)
+#          however few answers are behind it (Max, 2026-11-24 and 2026-12-04,
+#          project profile)
 ################################################################################
-# A section of the summary statistics is one function that writes its files into
-# dirs$tables, dirs$figures and dirs$maps and returns one exhibit_row() per file.
-# The deck and exhibits.csv are built from these rows. Files are named
-#   tab_<id>_<group slug>.tex, fig_<id>_<group slug>.pdf, map_<id>_<group slug>.pdf
+# Copied from R/functions/exhibits.R and changed for the paper (2026-12-04): one
+# list of exhibits for every script of R_paper/, one file per exhibit, as both
+# arms and the three professions stand side by side in one exhibit, so the
+# versions per profession and the functions that wrote them are gone. A script
+# writes each exhibit to file.path(EXHIBITS_DIR, exhibit_path(id, type)) and
+# adds its exhibit_row().
 
 # 1. Text ----------------------------------------------------------------------
 
@@ -34,6 +38,8 @@ latex_text <- function(text) {
   text <- gsub("−", "$-$", text, fixed = TRUE)
   text <- gsub("χ", "$\\chi$", text, fixed = TRUE)
   text <- gsub("→", "$\\rightarrow$", text, fixed = TRUE)
+  text <- gsub("†", "$^\\dagger$", text, fixed = TRUE)
+  text <- gsub("ø", "{\\o}", text, fixed = TRUE)
   gsub("€", "\\texteuro{}", text, fixed = TRUE)
 }
 
@@ -51,11 +57,6 @@ label_of <- function(values, labels, what) {
          " (add it in R_paper/functions/labels.R)")
   }
   unname(labels[values])
-}
-
-#' The name of a group in file names, e.g. "HVAC installers" -> "hvac_installers"
-group_slug <- function(group_name) {
-  label_of(group_name, GROUP_SLUGS, "group")
 }
 
 #' The sentence of a table's note that says what the short names of its columns
@@ -86,42 +87,206 @@ short_columns_note <- function(outcomes) {
   paste0("In the columns, ", text, ".")
 }
 
-# 2. The list of exhibits ------------------------------------------------------
+# 2. The list of exhibits and the numbers of the text --------------------------
+# Every script that writes an exhibit adds one row per file to
+# EXHIBITS_DIR/exhibits.csv, through register_exhibits(). 10_build_deck.R builds
+# the deck from that file, so that the deck cannot miss an exhibit, and each
+# exhibit has one script that writes it (plan of the paper, section 5.1). A
+# number that the text quotes is a LaTeX macro in EXHIBITS_DIR/numbers.tex,
+# written by the script that computes it (register_numbers()).
 
-#' One row of the list of exhibits, from which the deck and exhibits.csv are built
+# The parts of the paper, in their order. The deck shows the main text part by
+# part, then the appendix in the same order.
+PAPER_PARTS <- c(
+  data = "The data and the survey",
+  house = "Question 1: how advice depends on the house",
+  heterogeneity = "Question 2: how heterogeneous the advice is",
+  characteristics = "Question 3: how much the characteristics explain"
+)
+# The folder of each type of exhibit in EXHIBITS_DIR
+EXHIBIT_FOLDERS <- c(table = "tables", figure = "figures", map = "maps")
+
+#' Where an exhibit's file goes, relative to EXHIBITS_DIR: the folder of its
+#' type, and its id as the file name, e.g. "tables/tab_design.tex"
 #'
-#' @param block     the block of the summary statistics, e.g. "D. Experts and firms"
-#' @param id        name of the exhibit without group, e.g. "experts"
-#' @param group     "All experts" or a group of EXPERT_GROUPS
+#' @param id   the exhibit's name, e.g. "tab_design"
+#' @param type "table", "figure" or "map"
+exhibit_path <- function(id, type) {
+  extension <- if (type == "table") ".tex" else ".pdf"
+  file.path(EXHIBIT_FOLDERS[[type]], paste0(id, extension))
+}
+
+#' One row of the list of exhibits
+#'
+#' @param part      the part of the paper, a name of PAPER_PARTS, e.g. "data"
+#' @param id        the exhibit's name, e.g. "tab_design"; an exhibit written
+#'                  once per arm ends in _fw or _nofw (project profile)
 #' @param type      "table", "figure" or "map"
-#' @param file      path of the file, relative to the summary statistics folder,
-#'                  e.g. "tables/tab_experts_all.tex"
 #' @param caption   the caption, plain text
-#' @param placement "main" or "appendix" of the paper, or "slides" for a shorter
-#'                  version of a table that a slide must hold
-#' @param note      figures and maps: the note below them, plain text
+#' @param placement "main" or "appendix" of the paper
+#' @param note      figures and maps: the note below them, plain text (a table
+#'                  has its note in its file)
 #' @return tibble, one row
-exhibit_row <- function(block, id, group, type, file, caption, placement,
-                        note = "") {
-  tibble(block = block, id = id, group = group, type = type, file = file,
+exhibit_row <- function(part, id, type, caption, placement, note = "") {
+  if (!(part %in% names(PAPER_PARTS)) || !(type %in% names(EXHIBIT_FOLDERS)) ||
+      !(placement %in% c("main", "appendix"))) {
+    stop("exhibit_row(): unknown part, type or placement for ", id)
+  }
+  tibble(part = part, id = id, type = type, file = exhibit_path(id, type),
          caption = caption, placement = placement, note = note)
 }
 
-#' The experts or vignettes of one version of an exhibit: all, or one group
+#' The state of the code that runs: its commit, and whether the files of R_paper/
+#' and renv.lock are as committed, with the files git does not track, as setup.R
+#' sources every file in functions/ (r-reviewer, agreed by Max, 2026-12-04: a
+#' record of the state of the code per result). system(intern = TRUE): runs a
+#' command and returns what it prints; where the command fails, as outside a git
+#' repository, its result carries the attribute "status", and git_clean stays NA
+#' rather than reading as clean.
 #'
-#' @param data  data with the column expert_group
-#' @param group "All experts" or a group of EXPERT_GROUPS
-subset_group <- function(data, group) {
-  if (group == ALL_EXPERTS) {
-    data
-  } else {
-    data %>%
-      filter(expert_group == group)
+#' @return list: recorded (the time), git_commit (NA if unknown), git_clean
+#'         (TRUE, FALSE, or NA if git could not be asked), git_changed_files
+record_code_state <- function() {
+  git_commit <- suppressWarnings(tryCatch(
+    system("git rev-parse --short HEAD", intern = TRUE, ignore.stderr = TRUE),
+    error = function(e) NULL
+  ))
+  git_status <- suppressWarnings(tryCatch(
+    system("git status --porcelain -- R_paper renv.lock", intern = TRUE,
+           ignore.stderr = TRUE),
+    error = function(e) NULL
+  ))
+  git_clean <- NA
+  if (!is.null(git_status) && is.null(attr(git_status, "status"))) {
+    git_clean <- length(git_status) == 0
   }
+  list(
+    recorded = Sys.time(),
+    git_commit = if (length(git_commit) == 1) git_commit else NA_character_,
+    git_clean = git_clean,
+    git_changed_files = if (isFALSE(git_clean)) git_status else character(0)
+  )
 }
 
-#' The sections of the summary statistics skip what the data do not have: whether
-#' all of these columns are in the data
+#' Puts the exhibits of one script into EXHIBITS_DIR/exhibits.csv: the rows that
+#' the script wrote before are replaced, and their files that it did not write
+#' again are deleted, so that no old file sits among the current ones. Each row
+#' records when it was written and the state of the code (record_code_state()),
+#' as the deck may show exhibits of different runs. Stops if a file is missing,
+#' an id appears twice, or another script writes the same id.
+#'
+#' @param exhibits    the exhibit_row()s of the script, in the order of the paper
+#' @param script_name the script's file name, e.g. "03_describe_sample.R"
+#' @return the whole list, invisibly
+register_exhibits <- function(exhibits, script_name) {
+  registry_file <- file.path(EXHIBITS_DIR, "exhibits.csv")
+  # The words of check_results.txt: "as committed", "changed", or "unknown"
+  # where git could not be asked
+  code_state <- record_code_state()
+  code <- "unknown"
+  if (isTRUE(code_state$git_clean)) {
+    code <- "as committed"
+  } else if (isFALSE(code_state$git_clean)) {
+    code <- "changed"
+  }
+  exhibits <- exhibits %>%
+    mutate(script = script_name,
+           order = row_number(),
+           written = format(code_state$recorded, "%Y-%m-%d %H:%M"),
+           commit = code_state$git_commit,
+           code = code)
+  is_missing <- !file.exists(file.path(EXHIBITS_DIR, exhibits$file))
+  if (any(is_missing)) {
+    stop(script_name, " registers exhibits whose files do not exist: ",
+         paste(exhibits$file[is_missing], collapse = ", "))
+  }
+  if (anyDuplicated(exhibits$id) > 0) {
+    stop(script_name, " registers an id twice: ",
+         paste(exhibits$id[duplicated(exhibits$id)], collapse = ", "))
+  }
+
+  # Everything as text, so that an empty column stays a column of text
+  registry <- exhibits[0, ]
+  if (file.exists(registry_file)) {
+    registry <- read_csv(registry_file, show_col_types = FALSE,
+                         col_types = cols(.default = col_character())) %>%
+      mutate(note = coalesce(note, ""),
+             order = as.integer(order))
+  }
+  # The script's own rows go; the files of those it did not write again too.
+  # unlink(): deletes files, silently if one is gone already.
+  is_own <- registry$script == script_name
+  stale_files <- setdiff(registry$file[is_own], exhibits$file)
+  unlink(file.path(EXHIBITS_DIR, stale_files))
+  others <- registry[!is_own, ]
+  clashes <- intersect(others$id, exhibits$id)
+  if (length(clashes) > 0) {
+    stop("Exhibits that another script writes too: ", paste(clashes, collapse = ", "))
+  }
+  # The order of the paper: the main text part by part, then the appendix; within
+  # a part the scripts in their order, each in the order of its rows. match():
+  # the position in the vector, so that arrange() follows it.
+  registry <- bind_rows(others, exhibits) %>%
+    mutate(placement_order = match(placement, c("main", "appendix")),
+           part_order = match(part, names(PAPER_PARTS))) %>%
+    arrange(placement_order, part_order, script, order) %>%
+    select(-placement_order, -part_order)
+  write_csv(registry, registry_file, na = "")
+  message(script_name, ": ", nrow(exhibits), " exhibits in ", registry_file)
+  invisible(registry)
+}
+
+#' Puts the numbers of one script into EXHIBITS_DIR/numbers.tex, as LaTeX
+#' macros, so that no number in the text is typed by hand: the macros that the
+#' script wrote before are replaced. numbers.csv beside it keeps which script
+#' wrote which macro.
+#'
+#' @param values      named character vector, formatted, e.g.
+#'                    c(nExperts = fmt_int(2489)); a name has letters only, as
+#'                    LaTeX requires of a macro
+#' @param script_name the script's file name, e.g. "03_describe_sample.R"
+register_numbers <- function(values, script_name) {
+  numbers_file <- file.path(EXHIBITS_DIR, "numbers.csv")
+  if (!all(grepl("^[A-Za-z]+$", names(values))) || anyDuplicated(names(values)) > 0) {
+    stop(script_name, ": the name of every number must be letters only, and once")
+  }
+  new_numbers <- tibble(name = names(values), value = unname(values),
+                        script = script_name)
+  numbers <- new_numbers[0, ]
+  if (file.exists(numbers_file)) {
+    numbers <- read_csv(numbers_file, show_col_types = FALSE,
+                        col_types = cols(.default = col_character()))
+  }
+  numbers <- numbers[numbers$script != script_name, ]
+  clashes <- intersect(numbers$name, new_numbers$name)
+  if (length(clashes) > 0) {
+    stop("Numbers that another script writes too: ", paste(clashes, collapse = ", "))
+  }
+  numbers <- bind_rows(numbers, new_numbers) %>%
+    arrange(script, name)
+  write_csv(numbers, numbers_file, na = "")
+  # setNames(): the values, with these names
+  write_macros(setNames(numbers$value, numbers$name),
+               file.path(EXHIBITS_DIR, "numbers.tex"))
+}
+
+#' The first sentence of the note of every exhibit that describes the sample of
+#' the paper (project profile: the notes start with the sample of the run)
+#'
+#' @param sample one row per expert of the sample (sample.rds)
+#' @return plain text
+paper_sample_note <- function(sample) {
+  n_fw <- sum(sample$arm == "fw")
+  n_nofw <- sum(sample$arm == "nofw")
+  paste0("Sample: the ", fmt_int(nrow(sample)), " experts of the paper, who ",
+         "completed the questionnaire and have a profession, a district, an arm ",
+         "and at least one answered vignette; ",
+         fmt_int(n_fw), " of them with the district-heating option, ",
+         fmt_int(n_nofw), " without.")
+}
+
+#' The scripts skip what the data do not have: whether all of these columns are
+#' in the data
 has_columns <- function(data, columns) {
   all(columns %in% names(data))
 }
@@ -375,62 +540,6 @@ check_listed_answers <- function(rows, data) {
            paste(setdiff(listed, levels(values)), collapse = ", "))
     }
   }
-}
-
-#' A table of numbers in all its versions: all experts, each group and, for a
-#' table of the main part, the groups side by side (id <id>_groups). A question
-#' that nobody in a version answered (routing) loses its rows there. In the
-#' groups side by side its row stays, with "--" for the group, and the note says
-#' who was asked. A version in which nobody answered any row is not written.
-#'
-#' @param data      one row per expert, with expert_group
-#' @param rows      as in summary_table()
-#' @param id        name of the exhibit without group
-#' @param caption   the caption, plain text
-#' @param notes     table notes, plain text; cell_note() is added
-#' @param block     the block, as in exhibit_row()
-#' @param placement of the all-experts version; the groups are always "appendix"
-#' @param dirs      the folders of the section
-#' @return the exhibit_row()s of the tables written
-summary_exhibits <- function(data, rows, id, caption, notes, block, placement,
-                             dirs) {
-  check_listed_answers(rows, data)
-  table_notes <- paste(notes, cell_note())
-  exhibits <- tibble()
-
-  # All experts and each group
-  for (group in c(ALL_EXPERTS, EXPERT_GROUPS)) {
-    group_data <- subset_group(data, group)
-    n_answers <- answers_per_row(rows, group_data)
-    if (max(n_answers) == 0) {
-      next
-    }
-    file_name <- paste0("tab_", id, "_", group_slug(group), ".tex")
-    summary_table(group_data, rows[n_answers > 0, ],
-                  file.path(dirs$tables, file_name), table_notes)
-    exhibits <- bind_rows(exhibits, exhibit_row(
-      block, id, group, "table", file.path("tables", file_name), caption,
-      if_else(group == ALL_EXPERTS, placement, "appendix")
-    ))
-  }
-
-  # The groups side by side, every group with an expert
-  answers_by_group <- data %>%
-    filter(!is.na(expert_group))
-  n_answers <- answers_per_row(rows, answers_by_group)
-  has_groups <- n_distinct(answers_by_group$expert_group) > 1
-  if (placement == "main" && has_groups && max(n_answers) > 0) {
-    id_groups <- paste0(id, "_groups")
-    file_name <- paste0("tab_", id_groups, "_", group_slug(ALL_EXPERTS), ".tex")
-    summary_table(answers_by_group, rows[n_answers > 0, ],
-                  file.path(dirs$tables, file_name), table_notes,
-                  by = "expert_group", stats = c("n", "mean", "sd"))
-    exhibits <- bind_rows(exhibits, exhibit_row(
-      block, id_groups, ALL_EXPERTS, "table", file.path("tables", file_name),
-      paste0(caption, ", by group"), "main"
-    ))
-  }
-  exhibits
 }
 
 #' Text as the header of a table column over several lines: LaTeX, in \makecell

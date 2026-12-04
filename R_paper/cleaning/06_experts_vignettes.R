@@ -8,12 +8,14 @@
 # Outputs: CLEAN_DATA_DIR/experts.rds    one row per person, key resp_uid
 #          CLEAN_DATA_DIR/vignettes.rds  one row per person x vignette, key
 #                                        resp_uid x vig_num
+#          REPORT_DIR/price_rule.rds     the rule of the prices, with the median
+#                                        and the bounds of each fuel
 #          Not saved yet: the counts of what each rule did (attempts,
 #          attempts_report, bafa_dates, bafa_districts, bafa_persons, bafa_rows,
 #          bafa_states, bafa_status, bafa_years, expert_arms, outlier_counts,
-#          preference_report, price_rule, share_questions, share_sums). They are
-#          printed to the log, and the cleaning report of the paper, which is
-#          still to come, will save them.
+#          preference_report, share_questions, share_sums). They are printed to
+#          the log, and the cleaning report of the paper, which is still to
+#          come, will save them.
 # Checks : unique keys; row counts around every join; known answers of Q17, Q20
 #          and the questions of sections 13 and 14; degree days for every region
 #          of an expert; BAFA's files, their columns and dates
@@ -967,6 +969,17 @@ experts <- experts %>%
 # 17. Write --------------------------------------------------------------------
 saveRDS(experts, file.path(CLEAN_DATA_DIR, "experts.rds"))
 saveRDS(vignettes, file.path(CLEAN_DATA_DIR, "vignettes.rds"))
+# The rule of the prices (section 5), its settings with the median and the bounds
+# of each fuel, for the table of the appendix on the cleaning of the prices
+# (R_paper/04_validate_survey.R), so that the table's note cannot differ from
+# the rule that was applied
+saveRDS(list(rule = price_rule,
+             settings = list(euro_below = PRICE_EURO_BELOW,
+                             oil_euro_up_to = OIL_EURO_UP_TO,
+                             oil_per_litre = OIL_PER_LITRE,
+                             pellets_per_kg = PELLETS_PER_KG,
+                             valid_factor = PRICE_VALID_FACTOR)),
+        file.path(REPORT_DIR, "price_rule.rds"))
 message("experts: ", nrow(experts), " rows x ", ncol(experts),
         " columns | vignettes: ", nrow(vignettes), " rows x ", ncol(vignettes),
         " columns")

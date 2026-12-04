@@ -14,13 +14,6 @@
 # version of an exhibit over all experts, also those without a group.
 EXPERT_GROUPS <- c("Energy advisers", "HVAC installers", "Chimney sweeps")
 ALL_EXPERTS <- "All experts"
-# The name of a group in file names (group_slug())
-GROUP_SLUGS <- c(
-  "All experts" = "all",
-  "Energy advisers" = "energy_advisers",
-  "HVAC installers" = "hvac_installers",
-  "Chimney sweeps" = "chimney_sweeps"
-)
 # The groups where a table has a column per arm x group
 GROUP_LABELS_SHORT <- c(
   "Energy advisers" = "Advisers",
@@ -661,6 +654,58 @@ RESEARCH_TERM_LABELS <- c(
   main_customers = "Private households the main customers (Q7)",
   carbon_price_heard = "Has heard of the carbon price (Q18)",
   hdd = "Heating degree days of the region"
+)
+# The characteristics of the paper's main model (CHARACTERISTIC_TERMS in
+# regressors.R), with the stated prices and the expected changes, in the order of
+# the five blocks of the paper (Max, 2026-12-03): one row each in the exhibits of
+# the analysis without a model and of the experts. The price is "the price the
+# expert states for the energy carrier" (Max, 2026-12-04).
+CHARACTERISTIC_LABELS <- c(
+  profession = "Profession (Q2)",
+  prices = "Stated price of each energy carrier (Q15)",
+  expectations = "Expected price change of each energy carrier (Q17)",
+  hdd = "Heating degree days of the district",
+  age = "Age (Q21)",
+  years_since_training = "Years since training (Q23)",
+  education = "University degree (Q22)",
+  hp_course = "Course on heat pumps (Q24)",
+  heating_at_home = "Heating at home (Q20)",
+  owner = "Owner or managing director (Q0a)",
+  employees = "Employees (Q3)",
+  service_area = "Service area (Q6)",
+  main_customers = "Private households the main customers (Q7)"
+)
+# The candidates of the rule of 95% (R_paper/02_define_sample.R, CANDIDATES), for
+# the table of the availability of the characteristics; the question follows in
+# the table
+AVAILABILITY_LABELS <- c(
+  profession = "Profession",
+  owner = "Owner or managing director",
+  employees = "Employees",
+  revenue = "Revenue",
+  service_area = "Service area",
+  main_customers = "Private households the main customers",
+  price_gas = "Stated price: gas",
+  price_hpelec = "Stated price: heat-pump electricity",
+  price_dh = "Stated price: district heating",
+  price_oil = "Stated price: heating oil",
+  price_pellet = "Stated price: pellets",
+  expectation_gas = "Expected price change: gas",
+  expectation_hpelec = "Expected price change: heat-pump electricity",
+  expectation_dh = "Expected price change: district heating",
+  expectation_oil = "Expected price change: heating oil",
+  expectation_pellet = "Expected price change: pellets",
+  carbon_price_heard = "Heard of the carbon price",
+  time_preference = "Patience (staircase)",
+  risk_preference = "Risk tolerance (staircase)",
+  barriers = "Barriers",
+  criteria = "What matters most to the customers",
+  heating_at_home = "Heating at home",
+  age = "Age",
+  education = "Education",
+  years_since_training = "Years since training",
+  hp_course = "Course on heat pumps",
+  bafa = "Heat pumps funded by BAFA at the postcode"
 )
 # The terms the reference models add (selection note, 4.5), for the measures of
 # R/run_heterogeneity.R, which name each characteristic as RESEARCH_TERM_LABELS

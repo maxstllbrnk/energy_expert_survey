@@ -1,6 +1,6 @@
 # The scripts of the paper
 
-This folder holds every script that produces something for the paper, and nothing else. It is being built in December 2026: the cleaning, the sample, the estimation and the check of a run are here; the scripts that make the exhibits follow (see "Still to come"). This README covers what exists. The scripts of the run of December 2026 stay in `R/` as they are.
+This folder holds every script that produces something for the paper, and nothing else. It is being built in December 2026: the cleaning, the sample, the estimation and the check of a run are here (block 1), and so are the description of the sample, the validation of the survey, the analysis without a model and the deck of the exhibits (block 2); the exhibits of the three research questions follow (see "Still to come"). This README covers what exists. The scripts of the run of December 2026 stay in `R/` as they are.
 
 ## What the folder relies on
 
@@ -36,12 +36,26 @@ The characteristics of the main model are those of the protocol in the project R
 
 | Script | What it does | Writes |
 |---|---|---|
-| `01_clean_data.R` | from the raw exports to one row per person, through the steps in `cleaning/`; makes every data decision that does not depend on the sample | `data/survey_main.rds`, `vignettes_long.rds`, `experts.rds`, `vignettes.rds`; `cleaning/codebook.csv`, `unread_values.csv` |
+| `01_clean_data.R` | from the raw exports to one row per person, through the steps in `cleaning/`; makes every data decision that does not depend on the sample | `data/survey_main.rds`, `vignettes_long.rds`, `experts.rds`, `vignettes.rds`; `cleaning/codebook.csv`, `unread_values.csv`, `price_rule.rds` (the median and the bounds of the stated prices) |
 | `02_define_sample.R` | the sample, the answers, the values at which the models are centred and that fill a blank, the rule of 95% | `data/sample.rds`, `answers.rds`, `reference_values.rds`; `cleaning/sample_flow.rds` |
+| `03_describe_sample.R` | the design, the sample flow, who the experts are, the two arms, the recommendations and how they move with each attribute, the experts' own practice, the response by profession | 12 exhibits, 14 numbers of the text |
+| `04_validate_survey.R` | the response by mailing and by state, where people left the questionnaire, completers against break-offs, durations, the draw of the vignettes and its balance, the position of a vignette, which characteristics were answered, how the cleaning assigned the profession and treated the prices, the heat pumps of the experts' practice by state, the expected prices, the barriers and the customers' criteria | 18 exhibits, all for the appendix |
+| `05_model_free.R` | the analysis without a model: the agreement of pairs of answers, the variance components of the answers, the region's part, the parts that the attributes and the characteristics explain, with a bootstrap over experts; the answers per expert against no differences between experts; the vignettes ranked by their share of heat pumps | 9 exhibits, 12 numbers; `results/model_free.rds` |
 | `06_estimate_models.R` | for one arm per run: counts the experts behind each value of a characteristic × option, then estimates the five fits with their standard errors | `models/<arm>/cells.csv`, `models/<arm>/<fit>/model.rds`, `scores.rds`, `results.rds`, `results.xlsx` |
+| `10_build_deck.R` | a deck of every exhibit that exists, one per slide, in the order of the paper, to flip through | `deck/paper_exhibits.pdf` |
 | `check_results.R` | a text summary of the run with aggregates only, for someone without access to the secure drive | `check_results.txt` |
 
+`03_describe_sample.R`, `04_validate_survey.R` and `05_model_free.R` need only the cleaned data and the sample, not the models, so they can run while `06_estimate_models.R` does; among themselves one after another, as each adds its rows to the same list of exhibits.
+
+Three choices of 4 December 2026 shape the analysis without a model. First, the variance that the characteristics explain is corrected for the noise of their coefficients with the leave-one-out variance of Kline, Saggio and Sølvsten (2020). The robust variance used before was too small with about 40 characteristics, most of all in the smaller arm (agreed by Max). Second, a share of the variance of the house or the expert effects, or a value corrected by a reliability, has Fieller's interval, which stays valid where the variance it divides by is near 0; the tables also show the standard deviations behind the shares (Fieller in place of the percentile intervals agreed that day, which the noise added by each bootstrap replicate would have shifted: Claude's proposal, open). Third, the balance of the draw is tested first on what was asked before the vignettes (agreed by Max), with p-values from 999 permutations and Holm over the levels; a check that pairs of vignettes are drawn together as often as a uniform draw implies joins the checks of the draw (Claude's proposals, open). A 0/1 term of the balance test that only one expert has, or lacks, stops `04_validate_survey.R` before the test and is named, as the F of every level would rest on that expert; what to do with such a term is for the researchers. `04_validate_survey.R` and `05_model_free.R` take some minutes each, for their permutations and bootstrap.
+
 Two stops protect the models. `02_define_sample.R` stops if the rule of 95% gives another verdict than the list of 28 November 2026, so that no run changes the model by itself. `06_estimate_models.R` stops before any estimation if nobody with some value of a characteristic ever chose some option, as that coefficient would have no finite estimate; it names the cell. The rule agreed for such a cell (Max, 2026-12-03) is to fix that one coefficient at 0 and to stop only if the cell is at a base value or more than one characteristic is hit. Fixing a coefficient is not built yet, so for now the run stops at every empty cell, and no fit of the arm is estimated, `house` included (Claude's proposal, agreed by Max, 2026-12-04).
+
+## The exhibits
+
+Each script that writes a table, a figure or a map adds one row per file to `exhibits/exhibits.csv`: its id, the part of the paper (the data and the survey, or one of the three questions), whether it is meant for the main text or the appendix, its caption, and the state of the code that wrote it: when, the commit, and whether the files of `R_paper/` and `renv.lock` were as committed ("as committed", "changed", or "unknown" where git could not be asked). A script replaces its own rows each time it runs and deletes its files that it no longer writes, so the list is always that of the current code. A number that the text quotes is a LaTeX macro in `exhibits/numbers.tex`, written by the script that computes it, so that no number is typed by hand.
+
+`10_build_deck.R` builds the deck from the list alone: a slide that names, per script, when it wrote its exhibits, the commit and whether the code was as committed; then the main text part by part, the appendix in the same order, one exhibit per slide; and a last slide that names any listed exhibit whose file is missing. It can be built after any single script, so its exhibits may come from different runs: the slide on the code says which. Block 2 lists 39 exhibits, 12 of them for the main text; which of them the paper keeps is decided on the deck.
 
 ## How to run
 
@@ -59,12 +73,20 @@ The first part puts R 4.6.2, the version that `renv.lock` records, on the PATH o
 Rscript R_paper/01_clean_data.R
 Rscript R_paper/02_define_sample.R
 
+# The exhibits without a model, one after another
+Rscript R_paper/03_describe_sample.R
+Rscript R_paper/04_validate_survey.R
+Rscript R_paper/05_model_free.R
+Rscript R_paper/10_build_deck.R
+
 # The two arms at the same time, each in its own window with half the cores
 $env:EES_N_WORKERS = "4"; Rscript R_paper/06_estimate_models.R fw
 $env:EES_N_WORKERS = "4"; Rscript R_paper/06_estimate_models.R nofw
 
 Rscript R_paper/check_results.R
 ```
+
+`04_validate_survey.R` reads `cleaning/price_rule.rds`, which `01_clean_data.R` writes since 4 December 2026; after a cleaning older than that, `01_clean_data.R` and `02_define_sample.R` run again first. The rules of the cleaning did not change, only what it saves.
 
 From RStudio the arm is set by `Sys.setenv(EES_ARM = "fw")` in the console before sourcing `06_estimate_models.R`.
 
@@ -81,9 +103,10 @@ paper/
   data/        the cleaned data, the sample and its answers       personal data
   cleaning/    the codebook and what the cleaning counted
   models/      <arm>/cells.csv; <arm>/<fit>/model.rds, scores.rds (personal data), results.rds, results.xlsx, code_state.rds
-  results/     the saved numbers of the scripts to come (aggregates)
-  exhibits/    tables/, figures/, maps/: what goes into the slides and the paper
-  deck/        the deck of every exhibit
+  results/     the saved numbers of the scripts (aggregates): model_free.rds, with the state of the code
+  exhibits/    tables/, figures/, maps/: what goes into the slides and the paper;
+               exhibits.csv, the list of them; numbers.tex and numbers.csv
+  deck/        paper_exhibits.pdf, the deck of every exhibit
   logs/        one log per script; no script writes its log yet
   check_results.txt
   quick/       models/ ... check_results.txt of a quick run
@@ -101,10 +124,13 @@ On synthetic data only, in a session with `CLAUDECODE=1`, which reads and writes
 Rscript R_paper/tests/simulate_data.R     # invented data with the structure of the survey
 Rscript R_paper/01_clean_data.R
 Rscript R_paper/02_define_sample.R
-Rscript R_paper/tests/test_pipeline.R
+Rscript R_paper/tests/test_pipeline.R     # runs 03, 04, 05 and 10 itself
+Rscript R_paper/tests/test_estimators.R
 ```
 
-`tests/test_pipeline.R` checks, on cases planted in the synthetic data, that the cleaning and the sample do what they say, and that the two stops above stop.
+`tests/test_pipeline.R` checks, on cases planted in the synthetic data, that the cleaning and the sample do what they say, and that the two stops above stop. It then runs 03, 04, 05 and `10_build_deck.R` and checks that each lists exactly its exhibits and numbers, that every listed exhibit has a file of this run and records the state of the code, that the deck shows them all, and that the expert part of 05 counts the blanks it fills as `sample.rds` has them. Last, on a copy in which one expert got a vignette twice and another skipped one, it checks that the counters of the draw in `04_validate_survey.R` show each of them and that `05_model_free.R` stops, as an expert who answered a house twice would pair with themselves; and, on a copy in which one expert alone has a service area of up to 100 km, that `04_validate_survey.R` stops before the balance test and names that term, as the F of every level would rest on that expert.
+
+`tests/test_estimators.R` checks each estimator against a value computed by hand or one that a simulation knows. For the analysis without a model: the agreement of pairs of answers and its baselines on four experts by hand, also under the weights of a bootstrap replicate and for the seven answers as registered; the answers per expert without differences between experts on three experts by hand; Fieller's interval by hand; on answers simulated with known variances, the variance components, kappa, the region's part, the excess variance of the answers per expert (30 times the variance of the expert effects) and the variance that the attributes and the characteristics explain, less its noise; the same where the attributes and the characteristics explain nothing, and the region's part where there is none, in the districts of the synthetic experts with their few experts each, at the size of each arm, where the robust variance that the expert part used before is shown to fail at the size of the smaller arm; and an expert alone in a level of a characteristic, whom the noise correction counts. Block 3 adds the measures of the tastes and one effect computed by hand.
 
 `tests/test_paper_equivalence.R`, in the project's `tests/` folder, compares this folder with the scripts of December: the same cleaned data apart from the changes of 3 December 2026 and, on December's data and sample, the same regressors, formulas and inputs to mlogit. Its last part evaluates the likelihood once at December's estimates, on the regressors that this folder makes, and compares it with December's log-likelihood; for that it reads the saved results of December's models (`results.rds`, aggregates) and no saved model. It is the one file that reads both sets of scripts, it runs on the real data too (source it after `01_clean_data.R`; it prints PASS or FAIL and changes nothing), and it goes when the scripts of December do.
 
@@ -113,9 +139,8 @@ The estimation core (`functions/fit_mixed_logit.R`, `post_estimation.R`, `simula
 ## Still to come
 
 - the cleaning report of the paper, which saves the counts of what each cleaning rule did; for now the cleaning prints them to its log;
-- `03_describe_sample.R`, `04_validate_survey.R`, `05_model_free.R`: the summary statistics, the validation of the survey and the analysis without a model;
-- `07_house_effects.R`, `08_heterogeneity.R`, `09_explained.R`: the exhibits of the three research questions, from what `06_estimate_models.R` saved; with them the pooled test of the term for a house built in 2000 at 70 kWh on the sample of the paper, which is reported and decides nothing;
-- `10_build_deck.R`: a deck of every exhibit, to flip through; `run_all.R`;
+- `07_house_effects.R`, `08_heterogeneity.R`, `09_explained.R` (block 3): the exhibits of the three research questions, from what `06_estimate_models.R` saved; with them the pooled test of the term for a house built in 2000 at 70 kWh on the sample of the paper, which is reported and decides nothing; `run_all.R`;
+- with block 3, a section of `check_results.R` that prints, per fit, the coefficients with the largest ratio of the sandwich's to the model-based standard error, next to the jackknife's (Claude's recommendation, agreed by Max, 2026-12-04): in the full run of 4 December the inflation of the quick run's sandwich in arm nofw was gone, and a residue remained only in coefficients that rest on thin cells. A refit with 5,000 draws stays the check of pass 2;
 - the jackknife over experts (CV3) next to the cluster-robust sandwich (Max, 2026-12-04; the project README, "Changes to the protocol"), built with the exhibits of the research questions: for each expert one Newton step from the full estimate on the likelihood without that expert, from that expert's scores and that expert's part of the Hessian, so that no model is estimated again. `post_estimation()` sums the parts of the Hessian over the experts, so they are computed as it computes the Hessian, without the sum; its copy stays as it is, or changes in both folders, as the last part of `tests/test_paper_equivalence.R` requires. The text, the Wald tests of the research blocks and the Krinsky-Robb draws of the effects use the jackknife's variance, and the tables mark a coefficient that rests on fewer than 10 experts. Where one expert alone fills a cell, the coefficient has no estimate without that expert, which one step cannot show; what the jackknife reports there is set in the econometrics report before the paper's tests are computed;
 - `docs/`: every econometric detail of what was done, the data contract, and the list of robustness checks. The econometrics report has a section on the jackknife (Max, 2026-12-04): why the sandwich can be too small with this many parameters per expert, the Newton step, its check against full re-estimations without a few experts, what it reports where one expert alone fills a cell, how to read the ratio of the two standard errors, and the effects' intervals from the sandwich as a check;
 - the tests of the estimation core, moved here; the sections of `check_results.R` on the effects.

@@ -245,30 +245,11 @@ formulas <- list(
 # fit's folder (code_state.rds): written where this run estimated the fit and
 # computed its results; removed where it computed only the results of a fit
 # estimated before, so that the file shows "not recorded"; kept where it loaded
-# both. system(intern = TRUE): runs a command and returns what it prints; where
-# the command fails, as outside a git repository, its result carries the
-# attribute "status", and git_clean stays NA rather than reading as clean.
+# both. record_code_state() (functions/exhibits.R) asks git, as for the list of
+# exhibits.
 run_started <- Sys.time()
-git_commit <- suppressWarnings(tryCatch(
-  system("git rev-parse --short HEAD", intern = TRUE, ignore.stderr = TRUE),
-  error = function(e) NULL
-))
-git_status <- suppressWarnings(tryCatch(
-  system("git status --porcelain -- R_paper renv.lock", intern = TRUE,
-         ignore.stderr = TRUE),
-  error = function(e) NULL
-))
-git_clean <- NA
-if (!is.null(git_status) && is.null(attr(git_status, "status"))) {
-  git_clean <- length(git_status) == 0
-}
-code_state <- list(
-  recorded = run_started,
-  git_commit = if (length(git_commit) == 1) git_commit else NA_character_,
-  git_clean = git_clean,
-  git_changed_files = if (isFALSE(git_clean)) git_status else character(0)
-)
-if (!isTRUE(git_clean)) {
+code_state <- record_code_state()
+if (!isTRUE(code_state$git_clean)) {
   message("The files of R_paper/ or renv.lock are not all as committed, or ",
           "git could not be asked: each fit estimated now records it")
 }

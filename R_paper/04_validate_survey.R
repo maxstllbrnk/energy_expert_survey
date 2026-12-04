@@ -1,0 +1,1550 @@
+################################################################################
+# 04_validate_survey.R — the appendix on the survey: the mailings and the
+#                        response, where those who started left, completers
+#                        against break-offs, durations, the checks of the draw of
+#                        the vignettes, the position of a vignette, the
+#                        availability of the characteristics, the cleaning of the
+#                        professions and the prices, the heat pump by state, the
+#                        expected prices, the barriers and the customers' criteria
+# Inputs : CLEAN_DATA_DIR/experts.rds, vignettes.rds, sample.rds, answers.rds,
+#          reference_values.rds; REPORT_DIR/price_rule.rds; the sampling frame
+#          (load_frame()) and the dispatch log (load_versand())
+# Outputs: EXHIBITS_DIR/tables/tab_response_mailings.tex, tab_completers.tex,
+#          tab_completers_vignettes.tex, tab_duration.tex, tab_draw.tex,
+#          tab_draw_balance.tex, tab_availability.tex,
+#          tab_cleaning_professions.tex, tab_cleaning_prices.tex;
+#          figures/fig_survival.pdf, fig_vignette_time.pdf, fig_draw.pdf,
+#          fig_position.pdf, fig_price_expectations.pdf, fig_barriers.pdf,
+#          fig_customer_criteria.pdf; maps/map_response.pdf, map_heat_pump.pdf;
+#          the list of exhibits
+# Checks : an answer that no row of a table knows stops; the professions add up
+#          to the persons; a 0/1 term of the balance test that only one expert
+#          has, or lacks, stops; the F of the balance test computed by hand, on
+#          which its permutations rest, equals fixest's. No minimum cell (Max,
+#          2026-11-24 and 2026-12-04, project profile)
+################################################################################
+# Every exhibit goes to the appendix. Those on how experts got into the sample
+# (the response, where they left, completers against break-offs, the draw of the
+# vignettes and who stopped at a house) read everyone who started (experts.rds,
+# vignettes.rds) and say so in their notes; the others describe the sample of the
+# paper (sample.rds, answers.rds). Both arms and the three professions stand side
+# by side in one exhibit (plan of the paper, section 5.1). Ported from the
+# sections of the summary statistics (R/summary_statistics/), 2026-12-04; the
+# barriers and the customers' criteria by profession, as figures, and BAFA as a
+# fourth map of the heat pump (Max, 2026-12-03). The twelve mailings are what the
+# code calls waves (Max, 2026-12-03).
+
+source(file.path("R_paper", "setup.R"))
+SCRIPT_NAME <- "04_validate_survey.R"
+
+# 1. Data ----------------------------------------------------------------------
+experts <- readRDS(file.path(CLEAN_DATA_DIR, "experts.rds"))
+vignettes <- readRDS(file.path(CLEAN_DATA_DIR, "vignettes.rds"))
+sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
+answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
+reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
+price_rule_file <- file.path(REPORT_DIR, "price_rule.rds")
+if (!file.exists(price_rule_file)) {
+  stop("No rule of the prices: run R_paper/01_clean_data.R again (", price_rule_file,
+       ")")
+}
+price_rule <- readRDS(price_rule_file)
+frame <- load_frame()
+dispatch <- load_versand()
+check_unique(experts, "resp_uid")
+check_unique(vignettes, c("resp_uid", "vig_num"))
+check_unique(sample, "resp_uid")
+check_unique(answers, c("resp_uid", "vig_num"))
+stopifnot(all(sample$resp_uid %in% experts$resp_uid),
+          all(answers$resp_uid %in% sample$resp_uid))
+
+experts <- experts %>%
+  mutate(profession = as.character(expert_group),
+         arm = as.character(arm))
+sample <- sample %>%
+  mutate(profession = as.character(expert_group),
+         arm = as.character(arm))
+answered <- answers %>%
+  mutate(arm_label = factor(ARM_LABELS[arm], levels = ARM_LABELS),
+         profession = as.character(expert_group),
+         technology = label_of(vig_rec, TECHNOLOGY_LABELS, "recommendation"))
+sample_sentence <- paper_sample_note(sample)
+started_sentence <- paste0(
+  "Everyone who started: ", fmt_int(nrow(experts)), " persons, one attempt per ",
+  "person, ", fmt_int(sum(experts$is_complete)), " of whom completed."
+)
+groups <- c(ALL_EXPERTS, EXPERT_GROUPS)
+design_attributes <- unique(DESIGN_LEVELS$attribute)
+# The segments of stacked bars in the order of the colours, which keeps
+# neighbours apart. intersect(): what is in both, in the order of the first.
+technology_order <- intersect(names(TECHNOLOGY_COLOURS), TECHNOLOGY_LABELS)
+label_size <- (figure_font_size - 2) / .pt
+exhibits <- tibble()
+
+#' A p-value as text: "<0.001" below 0.001, "--" if there is none
+p_text <- function(p_value) {
+  if_else(is.na(p_value), "--",
+          if_else(p_value < 0.001, "$<$0.001", fmt_num(p_value, 3)))
+}
+
+#' The F test that every coefficient of `columns` is 0, with fixest's variance
+#' (clustered by expert) and G - 1 degrees of freedom of the denominator. As
+#' joint_test() of R/functions/answer_measures.R.
+#'
+#' @param model   a fixest model
+#' @param columns the coefficients to test; those the model dropped are left out
+#' @return list: f, df1, df2, p
+joint_test <- function(model, columns) {
+  tested <- intersect(columns, names(coef(model)))
+  theta <- coef(model)[tested]
+  V <- vcov(model)[tested, tested, drop = FALSE]
+  # solve(): the inverse of the covariance of the coefficients
+  wald <- as.numeric(t(theta) %*% solve(V) %*% theta)
+  # degrees_freedom(, "t"): fixest's degrees of freedom of the t test, G - 1
+  # with standard errors clustered in one dimension
+  df2 <- fixest::degrees_freedom(model, "t")
+  f <- wald / length(tested)
+  # pf(): the probability of a larger value of the F distribution
+  list(f = f, df1 = length(tested), df2 = df2,
+       p = pf(f, length(tested), df2, lower.tail = FALSE))
+}
+
+# 2. The mailings --------------------------------------------------------------
+# Twelve mailings, the first two the soft launch, each to one target group
+# (persons or firms), so that its rates need no answer to Q2. Rates per
+# invitation of the dispatch log, as the frame does not say who was invited in
+# which mailing.
+dispatch <- dispatch %>%
+  select(wave, first_sent, invitations, n_partly_sent)
+mailing_counts <- experts %>%
+  group_by(wave, target_group, is_softlaunch) %>%
+  summarise(started = n(), completed = sum(is_complete)) %>%
+  ungroup() %>%
+  left_join(dispatch, by = "wave", relationship = "many-to-one") %>%
+  arrange(desc(is_softlaunch), first_sent, wave) %>%
+  mutate(mailing = row_number())
+# A mailing has one target group
+check_unique(mailing_counts, "wave")
+n_mailings_without_log <- sum(is.na(mailing_counts$invitations))
+if (n_mailings_without_log > 0) {
+  message(n_mailings_without_log, " of ", nrow(mailing_counts),
+          " mailings are not in the dispatch log")
+}
+# format(): the date as text. The rates first, while the counts are numbers.
+mailing_cells <- mailing_counts %>%
+  mutate(rate_started = started / invitations,
+         rate_completed = completed / invitations) %>%
+  transmute(mailing = as.character(mailing),
+            target_group = label_of(target_group, TARGET_GROUP_LABELS, "target group"),
+            first_sent = if_else(is.na(first_sent), "--", format(first_sent, "%Y-%m-%d")),
+            invitations = fmt_int(invitations),
+            started = fmt_int(started),
+            completed = fmt_int(completed),
+            rate_started = fmt_pct(rate_started),
+            rate_completed = fmt_pct(rate_completed))
+target_totals <- mailing_counts %>%
+  group_by(target_group) %>%
+  summarise(invitations = sum(invitations),
+            started = sum(started),
+            completed = sum(completed)) %>%
+  ungroup()
+# All mailings from the log itself: a mailing without anyone who started counts
+# among the invitations
+total_cells <- bind_rows(
+  target_totals %>%
+    transmute(mailing = label_of(target_group, TARGET_GROUP_LABELS, "target group"),
+              invitations, started, completed),
+  tibble(mailing = "All mailings", invitations = sum(dispatch$invitations),
+         started = nrow(experts), completed = sum(experts$is_complete))
+) %>%
+  mutate(rate_started = started / invitations,
+         rate_completed = completed / invitations) %>%
+  transmute(mailing, target_group = "", first_sent = "",
+            invitations = fmt_int(invitations),
+            started = fmt_int(started),
+            completed = fmt_int(completed),
+            rate_started = fmt_pct(rate_started),
+            rate_completed = fmt_pct(rate_completed))
+# The rows of the frame, minus those without an address, minus those that repeat
+# an address, are the persons on the lists, so the panel adds up
+check_cells <- tibble(
+  mailing = c("Invitations in the dispatch log", "Rows of the sampling frame",
+              "Rows without an e-mail address (left out)",
+              "Rows that repeat the address of another row (counted once)",
+              "Persons on the lists (one row per e-mail address)",
+              "Addresses on more than one list (counted on the first)"),
+  target_group = "", first_sent = "",
+  invitations = fmt_int(c(sum(dispatch$invitations), attr(frame, "n_raw"),
+                          attr(frame, "n_no_address"),
+                          attr(frame, "n_duplicate_contacts"), nrow(frame),
+                          attr(frame, "n_type_conflicts"))),
+  started = "", completed = "", rate_started = "", rate_completed = ""
+)
+n_soft_launch <- sum(mailing_counts$is_softlaunch)
+mailing_panels <- c(n_soft_launch, nrow(mailing_counts) - n_soft_launch,
+                    nrow(total_cells), nrow(check_cells))
+names(mailing_panels) <- c("Soft launch", "Main mailings",
+                           "By target group, and all mailings",
+                           "Cross-check against the dispatch log")
+mailing_panels <- mailing_panels[mailing_panels > 0]
+id <- "tab_response_mailings"
+table_custom(
+  bind_rows(mailing_cells, total_cells, check_cells) %>%
+    mutate(mailing = latex_text(mailing)),
+  file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    started_sentence, "Mailings in the order they were first sent. Started and",
+    "completed: persons. Rates per invitation of the dispatch log, as the frame",
+    "does not say who was invited in which mailing, so they do not compare with",
+    "the rates per person of the table of the response. A mailing has one target",
+    "group, so its rate needs no answer to Q2. -- means a mailing that is not in",
+    "the log. The cross-check compares the log with the frame: a large gap would",
+    "mean that the frame is not what was mailed.", sum(dispatch$n_partly_sent),
+    "batches of the log are marked as only partly sent, so its count is an upper",
+    "bound. Reminders went out on different days and not always to t-online",
+    "addresses, so the rates of the mailings differ for that reason too."
+  )),
+  col_names = c("Mailing", "Target group", "First sent", "Invitations", "Started",
+                "Completed", "\\makecell{Started\\\\per invitation}",
+                "\\makecell{Completed\\\\per invitation}"),
+  align = c("l", "l", "l", "r", "r", "r", "r", "r"),
+  panels = mailing_panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "Invitations, started and completed by mailing", "appendix"
+))
+
+# 3. The response by federal state ---------------------------------------------
+# Completed per invited person, by the state of the postcode on the list and of
+# the answer to Q0. A person without a usable postcode carries no state, on
+# either side of the fraction.
+invited_by_state <- frame %>%
+  filter(!is.na(bundesland)) %>%
+  count(state = as.character(bundesland), name = "invited")
+completed_by_state <- experts %>%
+  filter(is_complete, !is.na(bundesland)) %>%
+  count(state = as.character(bundesland), name = "completed")
+# Stops on a state without a label, which would drop out of the map.
+# invisible(): the check only, without printing the labels.
+invisible(label_of(c(invited_by_state$state, completed_by_state$state), STATE_LABELS,
+                   "federal state"))
+# coalesce(): the first value that is not NA, here 0 for a state without anyone
+response_by_state <- tibble(state = names(STATE_LABELS)) %>%
+  left_join(invited_by_state, by = "state", relationship = "one-to-one") %>%
+  left_join(completed_by_state, by = "state", relationship = "one-to-one") %>%
+  mutate(invited = coalesce(invited, 0L),
+         completed = coalesce(completed, 0L),
+         value = if_else(invited > 0, completed / invited, NA_real_),
+         label = paste0(fmt_num(100 * value, 1), "%"))
+plot <- plot_state_map(response_by_state, "Completed\nper invited",
+                       legend_labels = label_percent(accuracy = 0.1))
+id <- "map_response"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "map")
+response_note <- paste0(
+  "Completed questionnaires per invited person, by the federal state of the ",
+  "postcode: ", fmt_int(sum(response_by_state$completed)), " of ",
+  fmt_int(sum(response_by_state$invited)), " invited with a usable postcode; ",
+  fmt_int(sum(is.na(frame$bundesland))), " invited and ",
+  fmt_int(sum(experts$is_complete & is.na(experts$bundesland))),
+  " who completed have none."
+)
+if (any(is.na(response_by_state$value))) {
+  response_note <- paste(response_note, "Grey and \"–\": nobody invited.")
+}
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "map", "Where did the invited respond?", "appendix",
+  note = response_note
+))
+
+# 4. Where those who started left ----------------------------------------------
+# A person left on the page after the last question they answered
+# (last_question_position, the last question whose page has a response time,
+# step 06); a completer counts for every question, whichever page came last for
+# them. A profession comes from Q2, so its line starts there.
+section_starts <- QUESTIONNAIRE %>%
+  group_by(section) %>%
+  summarise(position = min(position)) %>%
+  pull(position)
+q2_position <- QUESTIONNAIRE$position[QUESTIONNAIRE$item == "time_firm_cat"]
+survival <- tibble()
+for (line in groups) {
+  line_experts <- experts
+  positions <- c(0, QUESTIONNAIRE$position)
+  if (line != ALL_EXPERTS) {
+    line_experts <- experts %>%
+      filter(profession %in% line)
+    positions <- positions[positions >= q2_position]
+  }
+  furthest <- if_else(line_experts$is_complete, nrow(QUESTIONNAIRE),
+                      as.integer(line_experts$last_question_position))
+  for (position in positions) {
+    survival <- bind_rows(survival, tibble(
+      line = line, position = position, share = mean(furthest >= position)
+    ))
+  }
+}
+survival <- survival %>%
+  mutate(line = factor(line, levels = groups))
+# The short name of a question on the axis: its number; V, T and R with the
+# number of a vignette or a decision. str_detect(): whether the pattern occurs;
+# word(): a word of the text; str_sub(): the last character.
+question_codes <- case_when(
+  str_detect(QUESTIONNAIRE$label, "^Q[0-9]") ~ word(QUESTIONNAIRE$label, 1),
+  str_detect(QUESTIONNAIRE$label, "^Vignette") ~ paste0("V", word(QUESTIONNAIRE$label, 2)),
+  str_detect(QUESTIONNAIRE$label, "^Cost") ~ "Cost",
+  str_detect(QUESTIONNAIRE$label, "^Time") ~ paste0("T", str_sub(QUESTIONNAIRE$label, -1)),
+  str_detect(QUESTIONNAIRE$label, "^Risk") ~ paste0("R", str_sub(QUESTIONNAIRE$label, -1)),
+  QUESTIONNAIRE$label == "Feedback" ~ "FB"
+)
+plot <- ggplot(survival, aes(x = position, y = share, colour = line, linetype = line)) +
+  # Where a section of the questionnaire starts
+  geom_vline(xintercept = section_starts - 0.5, colour = COLOUR_GRID, linewidth = 0.3) +
+  geom_step(linewidth = 0.5) +
+  scale_colour_manual(values = GROUP_COLOURS[groups]) +
+  scale_linetype_manual(values = GROUP_LINETYPES[groups]) +
+  scale_x_continuous(breaks = c(0, QUESTIONNAIRE$position),
+                     labels = c("Start", question_codes),
+                     expand = expansion(add = 0.6)) +
+  scale_y_continuous(labels = label_percent(accuracy = 1), limits = c(0, 1)) +
+  labs(x = NULL, y = "Share of those who started", colour = NULL, linetype = NULL) +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1,
+                                   size = figure_font_size - 3),
+        panel.grid.major.x = element_blank())
+id <- "fig_survival"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure", "Where did those who started leave the questionnaire?",
+  "appendix",
+  note = paste(
+    started_sentence, "Still in the survey: the last question answered lies at",
+    "this question or later, also if routing hid it. The last question answered:",
+    "the last whose page has a response time, which LimeSurvey records when a",
+    "page is submitted. A profession comes from",
+    "Q2, so its line starts there. Questions as in the questionnaire: V the",
+    "vignettes, T and R the decisions on time and risk, FB the feedback; grey",
+    "lines separate its sections."
+  )
+))
+
+# 5. Completers against break-offs ---------------------------------------------
+# On what was asked before the vignettes (plan of the paper, section 8.5), among
+# those who reached each question: its position at most the last question they
+# answered. Completers submitted the questionnaire, break-offs never did.
+experts <- experts %>%
+  mutate(q2_other_text = case_when(is.na(firm_cat_hvac) ~ NA_character_,
+                                   !is.na(firm_cat_other) ~ "Ja",
+                                   TRUE ~ "Nicht Gewählt"))
+firm_panel <- "The firm (Q0 to Q6a)"
+invitation_panel <- "The invitation and the arm"
+completer_rows <- bind_rows(
+  tibble(panel = firm_panel, item = "time_firm_zip", variable = "hdd", kind = "num",
+         level = NA_character_, label = paste0("Heating degree days, ", HDD_YEAR),
+         digits = 0),
+  tibble(panel = firm_panel, item = "time_resp_is_owner", variable = "resp_is_owner",
+         kind = "level", level = "Ja", label = "Owner or managing director (Q0a)",
+         digits = 1),
+  tibble(panel = firm_panel, item = "time_firm_cat",
+         variable = c(names(FIRM_CATEGORY_LABELS), "q2_other_text"), kind = "level",
+         level = "Ja",
+         label = paste0("Q2: ", c(FIRM_CATEGORY_LABELS, "Other, with a text")),
+         digits = 1),
+  tibble(panel = firm_panel, item = "time_firm_cat", variable = "profession",
+         kind = "level", level = EXPERT_GROUPS,
+         label = paste0("Profession: ", EXPERT_GROUPS), digits = 1),
+  tibble(panel = firm_panel, item = "time_firm_employees", variable = "log_employees",
+         kind = "num", level = NA_character_,
+         label = "Employees, log(1 + employees) (Q3)", digits = 2),
+  tibble(panel = firm_panel, item = "time_firm_revenue", variable = "firm_revenue",
+         kind = "level", level = names(REVENUE_LABELS),
+         label = paste0("Revenue (Q4): ", REVENUE_LABELS), digits = 1),
+  tibble(panel = firm_panel, item = "time_firm_radius",
+         variable = "firm_radius_recoded", kind = "level",
+         level = names(RADIUS_LABELS),
+         label = paste0("Service area (Q6): ", RADIUS_LABELS), digits = 1),
+  tibble(panel = firm_panel, item = "time_firm_dh_in_area",
+         variable = "firm_dh_in_area", kind = "level",
+         level = names(DISTRICT_HEATING_LABELS),
+         label = paste0("District heating in the area (Q6a): ",
+                        DISTRICT_HEATING_LABELS), digits = 1),
+  tibble(panel = invitation_panel, item = "time_firm_dh_in_area", variable = "arm",
+         kind = "level", level = ARMS, label = paste0("Arm: ", ARM_LABELS[ARMS]),
+         digits = 1),
+  tibble(panel = invitation_panel, item = NA_character_, variable = "is_softlaunch",
+         kind = "dummy", level = NA_character_, label = "Invited in the soft launch",
+         digits = 1),
+  tibble(panel = invitation_panel, item = NA_character_, variable = "target_group",
+         kind = "level", level = names(TARGET_GROUP_LABELS),
+         label = paste0("Target group of the mailing: ", TARGET_GROUP_LABELS),
+         digits = 1)
+)
+# An answer without a row would drop out of the shares of its question. A tick
+# box has one row, for "Ja".
+for (variable_name in unique(completer_rows$variable[completer_rows$kind == "level"])) {
+  levels_of_rows <- completer_rows$level[completer_rows$variable == variable_name]
+  known <- levels_of_rows
+  if (identical(levels_of_rows, "Ja")) {
+    known <- c("Ja", "Nein", "Nicht Gewählt")
+  }
+  given <- unique(as.character(experts[[variable_name]]))
+  unknown_answers <- setdiff(given[!is.na(given)], known)
+  if (length(unknown_answers) > 0) {
+    stop("No row of the table of completers for the answers of ", variable_name,
+         ": ", paste(unknown_answers, collapse = ", "))
+  }
+}
+completer_cells <- tibble()
+for (k in seq_len(nrow(completer_rows))) {
+  values <- experts[[completer_rows$variable[k]]]
+  if (completer_rows$kind[k] == "level") {
+    # NA stays NA: the share is among those who answered
+    values <- as.numeric(as.character(values) == completer_rows$level[k])
+  } else {
+    values <- as.numeric(values)
+  }
+  position <- 0
+  if (!is.na(completer_rows$item[k])) {
+    position <- QUESTIONNAIRE$position[QUESTIONNAIRE$item == completer_rows$item[k]]
+  }
+  # Reached: completed, got as far as the question, or answered it, also if a
+  # page should lack its response time (as step 06 does for Q20)
+  has_reached <- experts$is_complete | experts$last_question_position >= position |
+    !is.na(values)
+  values[!has_reached] <- NA
+  completer_values <- values[experts$is_complete & !is.na(values)]
+  breakoff_values <- values[!experts$is_complete & !is.na(values)]
+  is_number <- completer_rows$kind[k] == "num"
+  row_cells <- tibble(label = latex_text(completer_rows$label[k]))
+  side_values <- list(completers = completer_values, breakoffs = breakoff_values)
+  for (side in names(side_values)) {
+    x <- side_values[[side]]
+    row_cells[[paste0(side, "_n")]] <- fmt_int(length(x))
+    if (length(x) == 0) {
+      row_cells[[paste0(side, "_mean")]] <- "--"
+    } else if (is_number) {
+      row_cells[[paste0(side, "_mean")]] <- fmt_num(mean(x), completer_rows$digits[k])
+    } else {
+      row_cells[[paste0(side, "_mean")]] <- fmt_pct(mean(x), completer_rows$digits[k])
+    }
+    row_cells[[paste0(side, "_sd")]] <- ""
+    if (is_number && length(x) > 1) {
+      row_cells[[paste0(side, "_sd")]] <- fmt_num(sd(x), completer_rows$digits[k])
+    }
+  }
+  # The normalised difference: the difference of the means over the root of the
+  # mean of the two variances, for a share p(1 - p) (Imbens and Wooldridge 2009)
+  normalised <- NA_real_
+  if (length(completer_values) > 1 && length(breakoff_values) > 1) {
+    if (is_number) {
+      pooled_variance <- (var(completer_values) + var(breakoff_values)) / 2
+    } else {
+      pooled_variance <- (mean(completer_values) * (1 - mean(completer_values)) +
+                            mean(breakoff_values) * (1 - mean(breakoff_values))) / 2
+    }
+    if (pooled_variance > 0) {
+      normalised <- (mean(completer_values) - mean(breakoff_values)) /
+        sqrt(pooled_variance)
+    }
+  }
+  row_cells$difference <- fmt_num(normalised, 2)
+  completer_cells <- bind_rows(completer_cells, row_cells)
+}
+completer_cells <- bind_rows(completer_cells, tibble(
+  label = "Persons", completers_n = fmt_int(sum(experts$is_complete)),
+  completers_mean = "", completers_sd = "",
+  breakoffs_n = fmt_int(sum(!experts$is_complete)), breakoffs_mean = "",
+  breakoffs_sd = "", difference = ""
+))
+# rle(): the runs of equal panels, in their order, as the sizes of the panels
+panel_runs <- rle(completer_rows$panel)
+completer_panels <- c(setNames(panel_runs$lengths, latex_text(panel_runs$values)),
+                      "Sample" = 1)
+id <- "tab_completers"
+table_custom(
+  completer_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    started_sentence, "What was asked before the vignettes, and the invitation.",
+    "Completers submitted the questionnaire; break-offs never did. Only those who",
+    "reached a question count, by the last question they answered; N: those of",
+    "them who answered it. Mean, or the share among those who answered; SD for a",
+    "number. Normalised difference: completers minus break-offs, over the root of",
+    "the mean of the two variances, for a share p(1 - p); above 0.25 in absolute",
+    "value is a large difference (Imbens and Wooldridge 2009). -- means no answers",
+    "in a group, or in the last column a single answer in a group or no variation.",
+    "In the soft launch Q6 had no answer \"nationwide\"."
+  )),
+  col_names = c("", "N", "Mean", "SD", "N", "Mean", "SD",
+                "\\makecell{Normalised\\\\difference}"),
+  header = c(" " = 1, "Completers" = 3, "Break-offs" = 3, " " = 1),
+  panels = completer_panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table",
+  "Do those who completed differ from those who broke off, before the vignettes?",
+  "appendix"
+))
+
+# The recommendations in the vignettes that each group answered, by arm. No test,
+# as the answers of one expert are not independent.
+started_answers <- vignettes %>%
+  filter(!is.na(vig_rec), !is.na(vig_arm))
+invisible(label_of(started_answers$vig_rec, TECHNOLOGY_LABELS, "recommendation"))
+technologies <- names(TECHNOLOGY_LABELS)
+completion_columns <- tribble(
+  ~arm_code, ~is_completer, ~column,
+  "fw",      TRUE,          "fw_completers",
+  "fw",      FALSE,         "fw_breakoffs",
+  "nofw",    TRUE,          "nofw_completers",
+  "nofw",    FALSE,         "nofw_breakoffs"
+)
+recommendation_cells <- tibble(label = latex_text(unname(TECHNOLOGY_LABELS)))
+experts_row <- tibble(label = "Experts")
+vignettes_row <- tibble(label = "Answered vignettes")
+for (k in seq_len(nrow(completion_columns))) {
+  column_rows <- started_answers %>%
+    filter(vig_arm == completion_columns$arm_code[k],
+           is_complete == completion_columns$is_completer[k])
+  column_cells <- rep("--", length(technologies))
+  if (nrow(column_rows) > 0) {
+    for (j in seq_along(technologies)) {
+      column_cells[j] <- fmt_pct(mean(column_rows$vig_rec == technologies[j]))
+    }
+  }
+  # District heating is no answer in the arm without it
+  if (completion_columns$arm_code[k] == "nofw") {
+    column_cells[technologies == "Fernwärme"] <- ""
+  }
+  column_name <- completion_columns$column[k]
+  recommendation_cells[[column_name]] <- column_cells
+  experts_row[[column_name]] <- fmt_int(n_distinct(column_rows$resp_uid))
+  vignettes_row[[column_name]] <- fmt_int(nrow(column_rows))
+}
+arm_header <- c(1, 2, 2)
+names(arm_header) <- c(" ", multiline_header(ARM_LABELS[ARMS], width = 30))
+id <- "tab_completers_vignettes"
+table_custom(
+  bind_rows(recommendation_cells, experts_row, vignettes_row),
+  file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    started_sentence, "The shares of the recommendations in their answered",
+    "vignettes. Completers submitted the questionnaire; break-offs never did, so",
+    "they answered fewer vignettes, and the early positions only. No test, as",
+    "the answers of one expert are not independent. The arm follows from Q6a; it",
+    "is not randomised. -- means no answered vignette."
+  )),
+  col_names = c("", "Completers", "Break-offs", "Completers", "Break-offs"),
+  header = arm_header,
+  panels = c("Recommendation" = length(technologies), "Sample" = 2)
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table",
+  "Did those who broke off answer the vignettes they saw differently?", "appendix"
+))
+
+# 6. How long the questionnaire took -------------------------------------------
+# The sample of the paper, all of whom completed. A section: the sum of the
+# times of its questions (question_times()), among the experts who answered at
+# least one of them.
+section_names <- levels(QUESTIONNAIRE$section)
+sample_vignettes <- vignettes %>%
+  filter(resp_uid %in% sample$resp_uid)
+section_minutes <- question_times(sample, sample_vignettes) %>%
+  group_by(resp_uid, section = paste0("section_", as.integer(section))) %>%
+  summarise(minutes = sum(seconds) / 60) %>%
+  ungroup() %>%
+  pivot_wider(names_from = section, values_from = minutes)
+duration_data <- sample %>%
+  select(resp_uid, interview_minutes) %>%
+  left_join(section_minutes, by = "resp_uid", relationship = "one-to-one")
+stopifnot(nrow(duration_data) == nrow(sample))
+duration_rows <- tibble(
+  panel = c("Whole questionnaire", rep("By section", length(section_names))),
+  variable = c("interview_minutes", paste0("section_", seq_along(section_names))),
+  kind = "num", level = NA_character_,
+  label = c("Total time (LimeSurvey)", section_names), digits = 1
+)
+id <- "tab_duration"
+is_written <- summary_table(
+  duration_data, duration_rows, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = paste(
+    sample_sentence, "Minutes, not trimmed: a questionnaire left open moves the",
+    "mean and the standard deviation, not the quartiles. A section: the sum of the",
+    "times of its questions, among the experts who answered at least one; some",
+    "sections were shown to some firms only.", cell_note()
+  )
+)
+stopifnot(is_written)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "How long did the questionnaire take? (minutes)", "appendix"
+))
+
+# The median time on a vignette by its position, over the answered vignettes of
+# the sample
+position_times <- tibble()
+for (line in groups) {
+  line_answers <- answered %>%
+    filter(!is.na(vig_time))
+  if (line != ALL_EXPERTS) {
+    line_answers <- line_answers %>%
+      filter(profession == line)
+  }
+  for (position in seq_len(N_VIGNETTES)) {
+    seconds <- line_answers$vig_time[line_answers$vig_num == position]
+    if (length(seconds) > 0) {
+      position_times <- bind_rows(position_times, tibble(
+        line = line, position = position, seconds = median(seconds)
+      ))
+    }
+  }
+}
+position_times <- position_times %>%
+  mutate(line = factor(line, levels = groups))
+plot <- ggplot(position_times, aes(x = position, y = seconds, colour = line,
+                                   linetype = line)) +
+  geom_line(linewidth = 0.5) +
+  geom_point(size = 1.5) +
+  scale_colour_manual(values = GROUP_COLOURS[groups]) +
+  scale_linetype_manual(values = GROUP_LINETYPES[groups]) +
+  scale_x_continuous(breaks = seq_len(N_VIGNETTES),
+                     labels = paste("Vignette", seq_len(N_VIGNETTES))) +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.08))) +
+  labs(x = NULL, y = "Median time (seconds)", colour = NULL, linetype = NULL) +
+  theme(panel.grid.major.x = element_blank())
+id <- "fig_vignette_time"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure", "How long did the experts take for a vignette?", "appendix",
+  note = paste(
+    sample_sentence, "The median seconds on the question of a vignette, by its",
+    "position in the questionnaire, over their answered vignettes. Not trimmed."
+  )
+))
+
+# 7. The draw of the vignettes -------------------------------------------------
+# Each questionnaire showed six different vignettes, drawn uniformly without
+# replacement from those of the design (Max, 2026-11-28). Among everyone with an
+# arm, whose six vignettes were drawn whether or not they got to them: how often
+# each vignette was drawn and answered, whether anyone saw one twice, and
+# whether an expert stops at a house (R/summary_statistics/section_draw.R).
+#
+# The test of equal counts: Pearson's chi-squared of the counts over the
+# vignettes of the design against an equal count. An expert's vignettes are not
+# independent draws, as they differ: the counts O_v have variance s and
+# covariances -s/(V - 1), with s = sum_i p_i (1 - p_i), p_i = T_i / V, T_i the
+# vignettes of expert i and V those of the design. So the statistic is c times a
+# chi-squared with V - 1 degrees of freedom, c = s / E V / (V - 1), E the
+# expected count (Claude's derivation, agreed by Max, 2026-11-30).
+drawn <- vignettes %>%
+  filter(!is.na(vig_arm))
+# The size of the design: the combinations of the levels inside it.
+# expand.grid(): every combination of the levels, one column per attribute
+combinations <- expand.grid(split(DESIGN_LEVELS$level, DESIGN_LEVELS$attribute),
+                            stringsAsFactors = FALSE)
+n_design <- sum(is_in_design(combinations))
+# The page of each vignette in the questionnaire, for where an expert left
+vignette_positions <- QUESTIONNAIRE$position[
+  match(paste0("vignette_", seq_len(N_VIGNETTES)), QUESTIONNAIRE$item)
+]
+
+#' The counts of one arm, the experts with a vignette twice, and the test of
+#' equal counts
+count_check <- function(rows) {
+  per_expert <- rows %>%
+    group_by(resp_uid) %>%
+    summarise(n_rows = n(), n_different = n_distinct(vignette_id)) %>%
+    ungroup()
+  per_vignette <- rows %>%
+    count(vignette_id)
+  # A vignette of the design that nobody drew counts 0
+  counts <- c(per_vignette$n, rep(0, max(n_design - nrow(per_vignette), 0)))
+  expected <- nrow(rows) / n_design
+  share <- per_expert$n_rows / n_design
+  statistic <- sum((counts - expected)^2 / expected)
+  scale <- sum(share * (1 - share)) / sum(share) * n_design / (n_design - 1)
+  # pchisq(): the probability of a larger statistic under the chi-squared
+  p_value <- pchisq(statistic / scale, n_design - 1, lower.tail = FALSE)
+  list(n_experts = nrow(per_expert), n_rows = nrow(rows),
+       n_all_different = sum(per_expert$n_different == per_expert$n_rows),
+       n_twice = sum(per_expert$n_different < per_expert$n_rows),
+       expected = expected, sd = sqrt(mean((counts - expected)^2)),
+       p = p_value, per_vignette = per_vignette)
+}
+
+# Do two vignettes come together in one questionnaire as often as a uniform draw
+# implies? The agreement of the same expert, from which the measures without a
+# model take the variance of the expert effects, compares pairs of houses that
+# the draw should pair at random (review of the measures, 5.5; Claude's proposal
+# after the r-reviewer, 2026-12-04, open). Pearson's statistic over the
+# pairs of vignettes of the design, against its distribution in draws of the
+# same numbers of different vignettes per expert, uniformly without replacement,
+# as about one draw per pair is too few for the chi-squared. The seed is set
+# right before the draws (project profile).
+PAIR_DRAWS <- AGREEMENT_REPLICATES
+PAIR_SEED <- 20261206
+
+#' Pearson's statistic of the pairs drawn together: the sum over all pairs of
+#' the design of (count - expected)^2 / expected, which is the sum of the
+#' squared counts over the expected count less the number of pairs drawn, as a
+#' pair never drawn adds its expected count
+#'
+#' @param draws_by_size list of matrices, one per number of different vignettes
+#'   drawn, one row per expert and one column per vignette, the vignettes
+#'   numbered 1 to n_design
+pair_statistic <- function(draws_by_size) {
+  cells <- integer(0)
+  for (draws in draws_by_size) {
+    # combn(): the positions of every pair of columns, one pair per column
+    positions <- combn(ncol(draws), 2)
+    first <- draws[, positions[1, ], drop = FALSE]
+    second <- draws[, positions[2, ], drop = FALSE]
+    cells <- c(cells, (pmin(first, second) - 1) * n_design + pmax(first, second))
+  }
+  counts <- tabulate(cells, n_design^2)
+  expected <- length(cells) / (n_design * (n_design - 1) / 2)
+  sum(counts^2) / expected - length(cells)
+}
+
+#' The test of the pairs: the expected count of a pair, and the share of draws
+#' under the uniform draw whose statistic is at least the observed one (plus
+#' one, over the draws plus one)
+pair_check <- function(rows) {
+  different <- rows %>%
+    distinct(resp_uid, vignette_id) %>%
+    arrange(resp_uid, vignette_id)
+  different$number <- match(different$vignette_id, sort(unique(different$vignette_id)))
+  sizes <- different %>%
+    count(resp_uid)
+  draws_by_size <- list()
+  for (size in sort(unique(sizes$n[sizes$n >= 2]))) {
+    of_size <- different %>%
+      filter(resp_uid %in% sizes$resp_uid[sizes$n == size])
+    # One row per expert, in the order of the experts
+    draws_by_size[[as.character(size)]] <- matrix(of_size$number, ncol = size,
+                                                  byrow = TRUE)
+  }
+  observed <- pair_statistic(draws_by_size)
+  n_pairs <- sum(choose(sizes$n, 2))
+  set.seed(PAIR_SEED)
+  simulated <- numeric(PAIR_DRAWS)
+  for (b in seq_len(PAIR_DRAWS)) {
+    draws_b <- list()
+    for (size_name in names(draws_by_size)) {
+      draws <- draws_by_size[[size_name]]
+      for (i in seq_len(nrow(draws))) {
+        # sample.int(): ncol(draws) different vignettes of the design
+        draws[i, ] <- sample.int(n_design, ncol(draws))
+      }
+      draws_b[[size_name]] <- draws
+    }
+    simulated[b] <- pair_statistic(draws_b)
+  }
+  list(expected = n_pairs / (n_design * (n_design - 1) / 2),
+       p = (1 + sum(simulated >= observed)) / (1 + PAIR_DRAWS))
+}
+
+draw_cells <- tibble(label = c(
+  "Experts", "Vignettes drawn", "Experts whose six vignettes differ",
+  "Experts with a vignette drawn twice", "Draws per vignette, expected",
+  "Draws per vignette, SD", "Equal draws, p",
+  "Draws of a pair together, expected", "Pairs drawn together equally often, p",
+  "Experts", "Vignettes answered", "Experts with a vignette answered twice",
+  "Experts with an unanswered vignette before an answered one",
+  "Answers per vignette, expected", "Answers per vignette, SD", "Equal answers, p",
+  "Experts who got to the vignettes", "Experts who stopped at one",
+  "Test of the attributes, F (df)", "Test of the attributes, p"
+))
+draw_points <- tibble()
+for (arm_code in ARMS) {
+  drawn_arm <- drawn %>%
+    filter(vig_arm == arm_code)
+  answered_arm <- drawn_arm %>%
+    filter(!is.na(vig_rec))
+  drawn_check <- count_check(drawn_arm)
+  answered_check <- count_check(answered_arm)
+  drawn_pairs <- pair_check(drawn_arm)
+  # An unanswered vignette before an answered one: the expert skipped a vignette
+  # and went on, which the measures of the answers do not expect
+  gaps <- drawn_arm %>%
+    group_by(resp_uid) %>%
+    summarise(has_gap = any(is.na(vig_rec) &
+                              vig_num < max(c(0, vig_num[!is.na(vig_rec)])))) %>%
+    ungroup()
+  column <- c(
+    fmt_int(drawn_check$n_experts), fmt_int(drawn_check$n_rows),
+    fmt_int(drawn_check$n_all_different), fmt_int(drawn_check$n_twice),
+    fmt_num(drawn_check$expected, 1), fmt_num(drawn_check$sd, 1),
+    p_text(drawn_check$p), fmt_num(drawn_pairs$expected, 2), p_text(drawn_pairs$p),
+    fmt_int(answered_check$n_experts), fmt_int(answered_check$n_rows),
+    fmt_int(answered_check$n_twice), fmt_int(sum(gaps$has_gap)),
+    fmt_num(answered_check$expected, 1), fmt_num(answered_check$sd, 1),
+    p_text(answered_check$p)
+  )
+  draw_points <- bind_rows(
+    draw_points,
+    drawn_check$per_vignette %>%
+      mutate(arm = ARM_LABELS[[arm_code]], series = "Drawn",
+             expected = drawn_check$expected),
+    answered_check$per_vignette %>%
+      mutate(arm = ARM_LABELS[[arm_code]], series = "Answered",
+             expected = answered_check$expected)
+  )
+
+  # Does a house predict that the expert stops at it? Where an expert left: the
+  # page after the last question answered. One row per expert and vignette the
+  # expert got to; the stop: an expert who did not complete and left on that
+  # vignette's page (an expert who answered Q6a and nothing after left on the
+  # first vignette's page). The stop on the attributes of that vignette, with the
+  # positions as fixed effects, clustered by expert: no attribute should predict
+  # it, or the answered vignettes are no random draw among those who answer.
+  at_risk <- drawn_arm %>%
+    select(resp_uid, vig_num, all_of(design_attributes)) %>%
+    left_join(experts %>% select(resp_uid, is_complete, last_question_position),
+              by = "resp_uid", relationship = "many-to-one") %>%
+    mutate(page_before = vignette_positions[vig_num] - 1) %>%
+    filter(is_complete | last_question_position >= page_before) %>%
+    mutate(stop = if_else(!is_complete & last_question_position == page_before, 1, 0))
+  stop_cells <- c(fmt_int(n_distinct(at_risk$resp_uid)), fmt_int(sum(at_risk$stop)),
+                  "--", "--")
+  if (sum(at_risk$stop) > 0) {
+    dummies <- attribute_dummies(at_risk)
+    at_risk <- bind_cols(at_risk, as_tibble(dummies$values))
+    # as.formula(): the text of the formula as a formula
+    stop_formula <- as.formula(paste(
+      "stop ~", paste(dummies$dummy_levels$column, collapse = " + "), "| vig_num"
+    ))
+    model <- fixest::feols(stop_formula, data = at_risk, cluster = ~resp_uid,
+                           ssc = fixest::ssc(K.adj = FALSE))
+    test <- joint_test(model, dummies$dummy_levels$column)
+    stop_cells[3] <- paste0(fmt_num(test$f, 2), " (", test$df1, ", ", test$df2, ")")
+    stop_cells[4] <- p_text(test$p)
+  }
+  draw_cells[[arm_code]] <- c(column, stop_cells)
+}
+id <- "tab_draw"
+table_custom(
+  draw_cells %>%
+    mutate(label = latex_text(label)),
+  file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    "Everyone with an arm. Drawn: the six vignettes of every expert, also of",
+    "those who stopped before them; answered: those with a recommendation. Each",
+    "questionnaire should show six different vignettes, drawn uniformly without",
+    "replacement from the", n_design, "of the design: no expert with a vignette",
+    "twice, and an equal count per vignette up to chance. Equal draws: Pearson's",
+    "chi-squared test of the counts per vignette against an equal count, scaled",
+    "for the draw without replacement, under which an expert's vignettes are not",
+    "independent draws. SD: of the counts over the vignettes. Pairs: how often",
+    "two vignettes were drawn for the same expert, over the",
+    fmt_int(n_design * (n_design - 1) / 2), "pairs of the design; Pearson's",
+    "statistic against its distribution in", PAIR_DRAWS, "draws of the same",
+    "numbers of different vignettes per expert, uniformly without replacement,",
+    "as the expected counts are too small for the chi-squared; p: the share of",
+    "these draws with a statistic at least as large. The agreement of the same",
+    "expert, behind the variance of the expert effects, needs the pairs of",
+    "houses to be drawn at random. An unanswered",
+    "vignette before an answered one: a skipped vignette, which the measures",
+    "without a model do not expect. Stopping at a house: an expert left on the",
+    "page after the last question answered, the last whose page has a response",
+    "time; one row per expert and vignette the",
+    "expert got to, whether the expert stopped there, on the attributes of that",
+    "vignette and its position, clustered by expert; F test of all attributes",
+    "with G - 1 degrees of freedom of the denominator. If experts stop because of",
+    "what they see, the answered vignettes are no random draw among those who",
+    "answer. -- : no expert stopped at a vignette."
+  )),
+  col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 24)),
+  panels = c("Drawn" = 9, "Answered" = 7, "Stopping at a house" = 4)
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table",
+  "Was each vignette drawn equally often and none twice, and do experts stop at particular houses?",
+  "appendix"
+))
+
+draw_points <- draw_points %>%
+  mutate(arm = factor(arm, levels = ARM_LABELS),
+         series = factor(series, levels = c("Drawn", "Answered")))
+expected_lines <- draw_points %>%
+  distinct(arm, series, expected)
+plot <- ggplot(draw_points, aes(x = vignette_id, y = n, colour = series)) +
+  geom_hline(data = expected_lines, aes(yintercept = expected, colour = series),
+             linewidth = 0.4, linetype = "22") +
+  geom_point(size = 0.8) +
+  facet_wrap(~arm) +
+  scale_colour_manual(values = c("Drawn" = COLOUR_INK, "Answered" = COLOUR_BAR)) +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.08))) +
+  labs(x = "Vignette of the design", y = "Experts", colour = NULL) +
+  SMALL_PANEL_TITLES
+id <- "fig_draw"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure", "How often was each vignette drawn and answered?",
+  "appendix",
+  note = paste(
+    "Everyone with an arm. Each point a vignette of the design: the experts of",
+    "the arm who drew it, and who answered it. Dashed: the count if every",
+    "vignette were drawn, or answered, equally often."
+  )
+))
+
+# The balance of the attributes on the expert: in the answered vignettes of the
+# sample, each level of an attribute on the characteristics of the main model,
+# coded as the models code them (code_characteristics(), a blank set to the
+# arm's value), and the arm, clustered by expert. Each fuel's price and expected
+# change enter as in the expert part of the measures without a model
+# (characteristic_columns()); the district heating's are 0 in the arm without the
+# option. The sample holds completers only, as a break-off's blanks after the
+# vignettes would flag that the expert stopped (Max, 2026-11-30).
+balance_data <- tibble()
+for (arm_code in ARMS) {
+  arm_sample <- sample %>%
+    filter(arm == arm_code)
+  # unname(): select() would rename the columns by the names of the vector
+  term_columns_arm <- unname(unlist(characteristic_columns(arm_code)))
+  coded <- code_characteristics(arm_sample, reference_values, arm_code)
+  # all_of(): the columns named in the vector
+  arm_terms <- coded %>%
+    select(resp_uid, all_of(term_columns_arm))
+  balance_data <- bind_rows(balance_data, answers %>%
+                              filter(arm == arm_code) %>%
+                              select(resp_uid, arm, all_of(design_attributes)) %>%
+                              left_join(arm_terms, by = "resp_uid",
+                                        relationship = "many-to-one"))
+}
+term_columns <- union(unname(unlist(characteristic_columns("fw"))),
+                      unname(unlist(characteristic_columns("nofw"))))
+# A term that is missing would become a column of zeros below and drop out of
+# the test without a message
+stopifnot(all(term_columns %in% names(balance_data)))
+# coalesce(): 0 where the other arm has no such term
+for (column in term_columns) {
+  balance_data[[column]] <- coalesce(balance_data[[column]], 0)
+}
+balance_data$is_fw <- if_else(balance_data$arm == "fw", 1, 0)
+regressors <- c(term_columns, "is_fw")
+# A regressor that does not vary cannot enter
+is_varying <- logical(length(regressors))
+for (k in seq_along(regressors)) {
+  is_varying[k] <- n_distinct(balance_data[[regressors[k]]]) > 1
+}
+regressors <- regressors[is_varying]
+
+# Two tests per level. First the terms asked before the vignettes, which no
+# vignette can have shaped: the profession, Q0a, Q3, Q6, the degree days of the
+# district and the arm. This is the test of the draw (Claude's recommendation
+# after the r-reviewer, agreed by Max, 2026-12-04). Then every characteristic,
+# most of them asked after the vignettes, where a level that predicts an answer
+# may show a vignette that shaped a later answer (anchoring) rather than a draw
+# that failed. The F distribution with G - 1 degrees of freedom rejects too
+# often with many terms clustered by expert (review of the measures, 5.3), so
+# each p is that of permutations: the experts' characteristics shuffled across
+# the experts, each expert's vignettes held; Holm over the levels of each test
+# (Claude's proposal after the r-reviewer, 2026-12-04, open). The seed is set
+# right before the permutations (project profile).
+before_terms <- c(CHARACTERISTIC_TERMS$profession, CHARACTERISTIC_TERMS$owner,
+                  CHARACTERISTIC_TERMS$employees, CHARACTERISTIC_TERMS$service_area,
+                  CHARACTERISTIC_TERMS$hdd, "is_fw")
+test_terms <- list(before = intersect(before_terms, regressors), all = regressors)
+BALANCE_PERMUTATIONS <- AGREEMENT_REPLICATES
+BALANCE_SEED <- 20261207
+
+#' The F statistics of the balance test for every level at once, from one row
+#' per expert: the regressors x, the same in each of the expert's answers; the
+#' expert's answers n; and how many of them have each level, one column per
+#' level. The same F as joint_test() on fixest's regression of the answers,
+#' clustered by expert with G/(G - 1), which the script checks on the data.
+balance_f <- function(x, n, counts) {
+  X <- cbind(1, x)
+  # crossprod(X * n, X): X' diag(n) X, the sums over the answers
+  inverse <- solve(crossprod(X * n, X))
+  n_experts <- nrow(X)
+  f <- numeric(ncol(counts))
+  for (k in seq_len(ncol(counts))) {
+    beta <- inverse %*% crossprod(X, counts[, k])
+    # Each expert's residuals summed over the expert's answers: times x, the
+    # expert's part of the score
+    residual_sum <- as.vector(counts[, k] - n * (X %*% beta))
+    meat <- crossprod(X * residual_sum)
+    V <- n_experts / (n_experts - 1) * inverse %*% meat %*% inverse
+    slopes <- beta[-1]
+    # solve(V, slopes): the inverse of V times the slopes
+    f[k] <- sum(slopes * solve(V[-1, -1, drop = FALSE], slopes)) / length(slopes)
+  }
+  f
+}
+
+# One row per expert: the answers, and per level how many of them have it.
+# rowsum(): the sums by expert, one row each, in the order of the sorted ids.
+dummies <- attribute_dummies(balance_data)
+dummy_levels <- dummies$dummy_levels
+expert_ids <- sort(unique(balance_data$resp_uid))
+first_row <- match(expert_ids, balance_data$resp_uid)
+answer_count <- tabulate(match(balance_data$resp_uid, expert_ids), length(expert_ids))
+level_counts <- rowsum(dummies$values, balance_data$resp_uid)
+stopifnot(identical(rownames(level_counts), as.character(expert_ids)))
+# A 0/1 term that only one expert has, or only one lacks, makes the F of every
+# level meaningless: that expert's answers are fitted exactly (nearly, where
+# blanks hold the arm's share), so the clustered variance learns nothing about
+# the term, and a permutation hands the term to another expert who is again
+# alone (the r-reviewer, 2026-12-04). Such a term stops the script; what to do
+# with it is for the researchers. A 0/1 term is one whose values all lie between
+# 0 and 1, as a blank holds the arm's share.
+lone_terms <- character(0)
+for (term in regressors) {
+  values <- balance_data[[term]][first_row]
+  is_dummy <- all(values >= 0 & values <= 1)
+  if (is_dummy && (sum(values == 1) == 1 || sum(values == 0) == 1)) {
+    lone_terms <- c(lone_terms, term)
+  }
+}
+if (length(lone_terms) > 0) {
+  stop("Only one expert has, or lacks, a term of the balance test: ",
+       paste(lone_terms, collapse = ", "))
+}
+f_observed <- list()
+expert_terms <- list()
+for (test_name in names(test_terms)) {
+  # fixest's F of each level, and the terms it keeps: those that are no
+  # combination of the others, which depend on the regressors, not the level.
+  # reformulate(): the formula level ~ the terms.
+  test_formula <- reformulate(test_terms[[test_name]], response = "level")
+  f_fixest <- numeric(nrow(dummy_levels))
+  for (k in seq_len(nrow(dummy_levels))) {
+    balance_data$level <- dummies$values[, dummy_levels$column[k]]
+    model <- fixest::feols(test_formula, data = balance_data, cluster = ~resp_uid,
+                           ssc = fixest::ssc(K.adj = FALSE))
+    f_fixest[k] <- joint_test(model, test_terms[[test_name]])$f
+  }
+  kept <- intersect(test_terms[[test_name]], names(coef(model)))
+  expert_terms[[test_name]] <- as.matrix(balance_data[first_row, kept])
+  f_observed[[test_name]] <- balance_f(expert_terms[[test_name]], answer_count,
+                                       level_counts)
+  # The permutations rest on balance_f(), so it must give fixest's F
+  stopifnot(isTRUE(all.equal(f_observed[[test_name]], f_fixest, tolerance = 1e-6)))
+}
+# One shuffle of the experts serves both tests and every level
+exceed <- list()
+for (test_name in names(test_terms)) {
+  exceed[[test_name]] <- numeric(nrow(dummy_levels))
+}
+set.seed(BALANCE_SEED)
+for (b in seq_len(BALANCE_PERMUTATIONS)) {
+  # sample.int(): the experts in a random order
+  shuffled <- sample.int(length(expert_ids))
+  for (test_name in names(test_terms)) {
+    f_b <- balance_f(expert_terms[[test_name]][shuffled, , drop = FALSE],
+                     answer_count, level_counts)
+    exceed[[test_name]] <- exceed[[test_name]] + (f_b >= f_observed[[test_name]])
+  }
+}
+balance_cells <- tibble(
+  label = latex_text(paste0(dummy_levels$attribute_label, ": ",
+                            dummy_levels$level_label)),
+  share = fmt_pct(colMeans(dummies$values))
+)
+for (test_name in names(test_terms)) {
+  p_permutation <- (1 + exceed[[test_name]]) / (1 + BALANCE_PERMUTATIONS)
+  # p.adjust(): Holm's adjustment over the levels
+  p_holm <- p.adjust(p_permutation, method = "holm")
+  balance_cells[[paste0(test_name, "_f")]] <- fmt_num(f_observed[[test_name]], 2)
+  balance_cells[[paste0(test_name, "_p")]] <- p_text(p_permutation)
+  balance_cells[[paste0(test_name, "_holm")]] <- p_text(p_holm)
+}
+sample_cells <- balance_cells[1:2, ]
+sample_cells[, ] <- ""
+sample_cells$label <- c("Answered vignettes", "Experts")
+sample_cells$share <- c(fmt_int(nrow(balance_data)), fmt_int(length(expert_ids)))
+balance_cells <- bind_rows(balance_cells, sample_cells)
+test_header <- c(" " = 2, 3, 3)
+names(test_header)[2:3] <- c(
+  paste0("Asked before the vignettes (", ncol(expert_terms$before), " terms)"),
+  paste0("All characteristics (", ncol(expert_terms$all), " terms)")
+)
+id <- "tab_draw_balance"
+table_custom(
+  balance_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    sample_sentence, "Their answered vignettes, both arms together. Each level of",
+    "an attribute, as a 0/1 variable, regressed on characteristics of the expert",
+    "and the firm, clustered by expert; F: the Wald statistic that none of them",
+    "predicts the level, over the number of terms. Asked before the vignettes:",
+    "the profession, Q0a, Q3, Q6, the degree days of the district and the arm,",
+    "which no vignette can have shaped, so this tests the draw. All",
+    "characteristics: every characteristic of the main model, coded as the",
+    "models code them (a blank set to the arm's mean or share, a blank price or",
+    "expected change with a dummy, each fuel's price and expected change as",
+    "terms of their own), and the arm; the price and the expected change of",
+    "district heating are 0 in the arm without the option. Most of them were",
+    "asked after the vignettes, so a level that predicts them may show a",
+    "vignette that shaped a later answer rather than a draw that failed. p: the",
+    "share of", BALANCE_PERMUTATIONS, "permutations of the characteristics",
+    "across the experts, each expert's vignettes held, with an F at least as",
+    "large, the observed F counted among them, as the F distribution rejects",
+    "too often with many terms clustered by expert; Holm: adjusted for testing",
+    nrow(dummy_levels), "levels. Balanced, as the draw makes it, means a large",
+    "p. Share: of the answered vignettes with the level."
+  )),
+  col_names = c("Level", "Share", "F", "p", "Holm", "F", "p", "Holm"),
+  header = test_header,
+  panels = c("Level of the attribute" = nrow(dummy_levels), "Sample" = 2)
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "Are the attributes of the vignettes unrelated to who the expert is?",
+  "appendix"
+))
+
+# 8. The recommendations by the position of the vignette -----------------------
+position_labels <- paste("Vignette", seq_len(N_VIGNETTES))
+position_answers <- answered %>%
+  transmute(resp_uid, panel = arm_label,
+            bar = factor(position_labels[vig_num], levels = position_labels),
+            segment = factor(technology, levels = technology_order))
+plot <- plot_stacked_shares(stack_answers(position_answers), TECHNOLOGY_COLOURS,
+                            "Share of the answered vignettes")
+id <- "fig_position"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure", "Do the recommendations change with the position of the vignette?",
+  "appendix",
+  note = paste(
+    sample_sentence, "Their answered vignettes by position, per arm; n:",
+    "vignettes. The experts answer the six vignettes in this order, each drawn",
+    "anew, so a change with the position would show fatigue or learning."
+  )
+))
+
+# 9. The availability of the characteristics -----------------------------------
+# The rule of 95% (02_define_sample.R): a characteristic enters the main model if
+# it was asked of every expert, not routed, and answered by at least 95% of the
+# completers in each arm. Next to it the share answered in the sample.
+availability <- reference_values$availability
+invisible(label_of(availability$candidate, AVAILABILITY_LABELS,
+                  "candidate of the rule of 95%"))
+candidates <- availability %>%
+  distinct(candidate, question, variable, blank, rule, passes)
+availability_cells <- tibble(
+  label = latex_text(paste0(AVAILABILITY_LABELS[candidates$candidate], " (",
+                            candidates$question, ")"))
+)
+for (arm_code in ARMS) {
+  in_arm <- availability %>%
+    filter(arm == arm_code)
+  # match(): the rows of the arm in the order of the candidates
+  rows_of_arm <- match(paste(candidates$candidate, candidates$variable),
+                       paste(in_arm$candidate, in_arm$variable))
+  availability_cells[[paste(arm_code, "completers")]] <-
+    fmt_pct(in_arm$share_answered[rows_of_arm])
+  availability_cells[[paste(arm_code, "sample")]] <-
+    fmt_pct(in_arm$share_answered_in_sample[rows_of_arm])
+}
+availability_cells$verdict <- if_else(candidates$rule,
+                                      if_else(candidates$passes, "passes", "fails"),
+                                      "")
+availability_cells$blank <- latex_text(candidates$blank)
+availability_header <- c(1, 2, 2, 2)
+names(availability_header) <- c(" ", multiline_header(ARM_LABELS[ARMS], width = 30), " ")
+id <- "tab_availability"
+table_custom(
+  availability_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste0(
+    sample_sentence, " Every characteristic that was asked of every expert. ",
+    "Completers: the share ",
+    "who answered among all completers of the arm, on which the rule of ",
+    fmt_num(100 * reference_values$availability_share, 0), "% judges whether a ",
+    "characteristic that was not routed enters the main model (README, \"How ",
+    "models are compared\"); sample: the share among the experts of the paper. ",
+    "Rule: the verdict, for the characteristics the rule decides; the others are ",
+    "in or out by argument. A blank in the models: what the models do with it. ",
+    "Having heard of the carbon price passes the rule but is in no model of the ",
+    "paper, as its coefficients would rest on the few who have not heard of it ",
+    "(README, \"Changes to the protocol\")."
+  )),
+  col_names = c("", "Completers", "Sample", "Completers", "Sample", "Rule",
+                "A blank in the models"),
+  align = c("l", "r", "r", "r", "r", "l", "l"),
+  header = availability_header
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "Which characteristics did the experts answer?", "appendix"
+))
+
+# 10. The cleaning of the professions ------------------------------------------
+# From the answer to Q2 (R_paper/cleaning/06_experts_vignettes.R, section 2):
+# several categories may be ticked; the trades take priority over energy advice,
+# and a text under "other" alone makes an energy adviser.
+ticked <- tibble(
+  hvac = experts$firm_cat_hvac %in% "Ja",
+  chimney = experts$firm_cat_chimney %in% "Ja",
+  energyadvice = experts$firm_cat_energyadvice %in% "Ja",
+  engineering = experts$firm_cat_engineering %in% "Ja",
+  other_text = !is.na(experts$firm_cat_other)
+)
+n_ticked <- rowSums(ticked)
+is_trade <- ticked$hvac | ticked$chimney
+is_advice <- ticked$energyadvice | ticked$engineering
+profession_rows <- list(
+  "Sanitary, heating, air conditioning" = ticked$hvac,
+  "Chimney sweep" = ticked$chimney,
+  "Energy advice office" = ticked$energyadvice,
+  "Architecture or engineering office" = ticked$engineering,
+  "Other, with a text" = ticked$other_text,
+  "One category" = n_ticked == 1,
+  "Several categories" = n_ticked > 1,
+  "\\quad HVAC and chimney sweep" = ticked$hvac & ticked$chimney,
+  "\\quad A trade and energy advice or engineering" = is_trade & is_advice,
+  "HVAC installers" = experts$profession %in% "HVAC installers",
+  "Chimney sweeps" = experts$profession %in% "Chimney sweeps",
+  "Energy advisers" = experts$profession %in% "Energy advisers",
+  "\\quad by a text under \"other\" alone" =
+    experts$profession %in% "Energy advisers" & !is_advice,
+  "No category ticked" = experts$expert_group_note %in% "no category ticked",
+  "Q2 not answered" = experts$expert_group_note %in% "Q2 not answered"
+)
+# Every person has a profession, or ticked nothing, or did not answer Q2
+n_assigned <- sum(!is.na(experts$profession))
+stopifnot(n_assigned + sum(profession_rows[["No category ticked"]]) +
+            sum(profession_rows[["Q2 not answered"]]) == nrow(experts),
+          all(!is.na(sample$profession)))
+in_sample <- experts$resp_uid %in% sample$resp_uid
+profession_cells <- tibble()
+for (row_name in names(profession_rows)) {
+  is_row <- profession_rows[[row_name]]
+  profession_cells <- bind_rows(profession_cells, tibble(
+    label = row_name, persons = fmt_int(sum(is_row)),
+    completed = fmt_int(sum(is_row & experts$is_complete)),
+    sample = fmt_int(sum(is_row & in_sample))
+  ))
+}
+profession_cells <- bind_rows(profession_cells, tibble(
+  label = "All", persons = fmt_int(nrow(experts)),
+  completed = fmt_int(sum(experts$is_complete)), sample = fmt_int(nrow(sample))
+))
+id <- "tab_cleaning_professions"
+table_custom(
+  profession_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    started_sentence, "Q2 asks for the categories of the firm and allows several",
+    "ticks; \"other\" with a text counts as a category. Each person gets one",
+    "profession, by this priority: HVAC installers if they ticked \"sanitary,",
+    "heating, air conditioning\"; then chimney sweeps if they ticked \"chimney",
+    "sweep\"; then energy advisers if they ticked \"energy advice office\" or",
+    "\"architecture or engineering office\", or wrote a text under \"other\" (project",
+    "team, September 2026). A person who did not answer Q2, or submitted it",
+    "without a category, has none and is not in the sample. Sample: the experts",
+    "of the paper."
+  )),
+  col_names = c("", "Persons", "Completed", "Sample"),
+  panels = c("Categories ticked in Q2" = 5, "How many" = 4,
+             "The profession" = 6, "Total" = 1)
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "How is the profession assigned?", "appendix"
+))
+
+# 11. The cleaning of the prices -----------------------------------------------
+# What happened to each stated price (price_<fuel>_treatment), among the experts
+# of the sample, and the rule of the cleaning with the median and the bounds of
+# each fuel (REPORT_DIR/price_rule.rds)
+fuels <- names(FUEL_LABELS)
+known_treatments <- c("blank", "as reported", "euro", "per litre or kg",
+                      "euro and per litre or kg", "not usable")
+price_columns <- list()
+for (fuel in fuels) {
+  treatment <- sample[[paste0("price_", fuel, "_treatment")]]
+  unknown_treatments <- setdiff(unique(treatment), known_treatments)
+  if (length(unknown_treatments) > 0) {
+    stop("price_", fuel, "_treatment has unknown values: ",
+         paste(unknown_treatments, collapse = ", "))
+  }
+  usable <- sample[[paste0("price_", fuel, "_kwh")]]
+  rule_of_fuel <- price_rule$rule[price_rule$rule$fuel == fuel, ]
+  stopifnot(nrow(rule_of_fuel) == 1)
+  is_per_unit_fuel <- fuel %in% c("oil", "pellet")
+  per_unit <- if_else(is_per_unit_fuel, fmt_int(sum(treatment == "per litre or kg")), "")
+  both <- if_else(is_per_unit_fuel,
+                  fmt_int(sum(treatment == "euro and per litre or kg")), "")
+  price_columns[[fuel]] <- c(
+    fmt_int(sum(treatment == "blank")), fmt_int(sum(treatment != "blank")),
+    fmt_int(sum(treatment == "as reported")), fmt_int(sum(treatment == "euro")),
+    per_unit, both, fmt_int(sum(treatment == "not usable")),
+    fmt_int(sum(!is.na(usable))), fmt_num(mean(usable, na.rm = TRUE), 1),
+    fmt_num(rule_of_fuel$median, 1),
+    paste0(fmt_num(rule_of_fuel$lower, 1), "--", fmt_num(rule_of_fuel$upper, 1))
+  )
+}
+# The bounds of the rule, not the smallest and largest price stated
+settings <- price_rule$settings
+price_cells <- tibble(label = c(
+  "Left blank", "Answered", "\\quad used as stated", "\\quad read as euro",
+  "\\quad read per litre or kg", "\\quad both of the above", "\\quad not usable",
+  "Usable", "Mean of the usable prices",
+  "Median of the completers with a profession",
+  paste0("Bounds of the rule (median $\\div$ and $\\times$ ", settings$valid_factor, ")")
+))
+for (fuel in fuels) {
+  price_cells[[fuel]] <- price_columns[[fuel]]
+}
+id <- "tab_cleaning_prices"
+table_custom(
+  price_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste0(
+    sample_sentence, " Q15 asks for the price per kWh that households among the ",
+    "expert's customers paid for the energy carrier in January and February 2026, ",
+    "in cent, with the rules of thumb that 1 litre of heating oil is about 10 kWh ",
+    "and 1 kg of pellets about 5 kWh. The rules of the cleaning, in this order: ",
+    "below ", settings$euro_below, " read as euro, times 100, and for heating oil ",
+    "up to ", settings$oil_euro_up_to, " (euro per litre); oil from ",
+    settings$oil_per_litre[1], " to ", settings$oil_per_litre[2], " read as cent ",
+    "per litre, divided by 10; pellets from ", settings$pellets_per_kg[1], " to ",
+    settings$pellets_per_kg[2], " read as cent per kg, divided by 5; more than ",
+    settings$valid_factor, " times above or below the median: not usable, counts ",
+    "as not stated. The median is that of all completers with a profession, after ",
+    "the conversions; the models take the log of the usable price as the price ",
+    "the expert states for the energy carrier. Prices in cent per kWh."
+  )),
+  col_names = c("", multiline_header(FUEL_LABELS[fuels], width = 12)),
+  panels = c("The experts' answers" = 9, "The rule" = 2)
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "How were the stated prices cleaned?", "appendix"
+))
+
+# 12. The heat pump by federal state -------------------------------------------
+# Four maps of the sample by the state of the expert's postcode: the heat pump's
+# share among the answered vignettes; its mean share among the firm's
+# recommendations of the last year (Q10b) and its installations in 2025 (Q11b),
+# over the experts who gave shares, each firm once; and the heat pumps funded by
+# BAFA up to 2023 per 1,000 buildings of the expert's district, the mean over the
+# experts, as for the other maps (Max, 2026-12-03)
+answered_states <- answered %>%
+  left_join(sample %>% select(resp_uid, bundesland), by = "resp_uid",
+            relationship = "many-to-one")
+vignette_states <- state_means(answered_states,
+                               as.numeric(answered_states$vig_rec == "Wärmepumpe"),
+                               digits = 0, percent = TRUE)
+recommended_states <- state_means(sample, sample$adv_share_hp_filled / 100,
+                                  digits = 0, percent = TRUE)
+installed_states <- state_means(sample, sample$mix25_hp_filled / 100, digits = 0,
+                                percent = TRUE)
+bafa_states <- state_means(sample, 1000 * sample$bafa_district_heat_pumps_per_building,
+                           digits = 1)
+map_titles <- theme(plot.title = element_text(size = figure_font_size - 1))
+map_vignettes <- plot_state_map(vignette_states, "Share",
+                                legend_labels = label_percent(accuracy = 1)) +
+  labs(title = "Recommended in the vignettes") +
+  map_titles
+map_recommended <- plot_state_map(recommended_states, "Share",
+                                  legend_labels = label_percent(accuracy = 1)) +
+  labs(title = "Recommended last year (Q10b)") +
+  map_titles
+map_installed <- plot_state_map(installed_states, "Share",
+                                legend_labels = label_percent(accuracy = 1)) +
+  labs(title = "Installed in 2025 (Q11b)") +
+  map_titles
+map_bafa <- plot_state_map(bafa_states, "Per 1,000\nbuildings") +
+  labs(title = "Funded by BAFA up to 2023") +
+  map_titles
+# patchwork: two maps side by side, twice
+plot <- (map_vignettes | map_recommended) / (map_installed | map_bafa)
+id <- "map_heat_pump"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "tall")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "map", "Where do the experts recommend and install heat pumps?",
+  "appendix",
+  note = paste(
+    sample_sentence, "By the federal state of the firm's postcode. Top left: the",
+    "share of their answered vignettes that recommend a heat pump. Top right and",
+    "bottom left: the mean share of heat pumps among the heating systems the firm",
+    "recommended in the last year (Q10b, energy advice and chimney sweeping) and",
+    "installed in 2025 (Q11b, HVAC firms), over the experts who gave shares, each",
+    "firm once, not weighted by its size. Bottom right: the heat pumps funded by",
+    "BAFA up to 2023 per 1,000 buildings of the expert's district (census 2022),",
+    "the mean over the experts. Grey and \"–\": no expert of the state."
+  )
+))
+
+# 13. The expected prices ------------------------------------------------------
+# Q17 by energy carrier, a panel for all experts and one per profession. One row
+# per expert and energy carrier answered: a blank drops out for that carrier only.
+expectation_answers <- tibble()
+for (fuel in fuels) {
+  # Read before tibble(), in which `fuel` would be its new column
+  answer <- as.character(sample[[paste0("pexp_", fuel)]])
+  expectation_answers <- bind_rows(expectation_answers, tibble(
+    resp_uid = sample$resp_uid, profession = sample$profession, fuel = fuel,
+    answer = answer
+  ))
+}
+expectation_answers <- expectation_answers %>%
+  filter(!is.na(answer)) %>%
+  mutate(bar = factor(FUEL_LABELS[fuel], levels = FUEL_LABELS),
+         segment = factor(label_of(answer, EXPECTATION_LABELS, "answer of Q17"),
+                          levels = EXPECTATION_LABELS))
+expectation_bars <- bind_rows(
+  expectation_answers %>%
+    mutate(panel = ALL_EXPERTS),
+  expectation_answers %>%
+    mutate(panel = profession)
+) %>%
+  mutate(panel = factor(panel, levels = groups))
+plot <- plot_stacked_shares(stack_answers(expectation_bars), EXPECTATION_COLOURS,
+                            "Share of the experts who answered", panel_rows = 2)
+id <- "fig_price_expectations"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "tall")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure", "Which price changes do the experts expect?", "appendix",
+  note = paste(
+    sample_sentence, "Q17: the price of the energy carrier in five years,",
+    "against the start of 2026, among the experts who answered for it, which",
+    "they were to leave blank if it is not available in their area; n: experts.",
+    "The models take the expected change of each technology's own energy carrier",
+    "(not heating oil); asked after the vignettes."
+  )
+))
+
+# 14. The barriers -------------------------------------------------------------
+# Q19a to Q19c by profession: the share ticking each option, among those who
+# answered the question. The options in the order of their share among all
+# experts in Q19a; "Other" and "I see no barriers" last.
+barrier_shares <- tibble()
+for (q in seq_len(nrow(BARRIER_QUESTIONS))) {
+  for (option in names(BARRIER_LABELS)) {
+    column <- paste0(BARRIER_QUESTIONS$prefix[q], option)
+    answer <- as.character(sample[[column]])
+    unknown_answers <- setdiff(answer[!is.na(answer)], c("Ja", "Nicht Gewählt"))
+    if (length(unknown_answers) > 0) {
+      stop("Answers other than Ja and Nicht Gewählt in ", column, ": ",
+           paste(unknown_answers, collapse = ", "))
+    }
+    for (group in groups) {
+      in_group <- rep(TRUE, nrow(sample))
+      if (group != ALL_EXPERTS) {
+        in_group <- sample$profession == group
+      }
+      group_answer <- answer[in_group & !is.na(answer)]
+      barrier_shares <- bind_rows(barrier_shares, tibble(
+        question = BARRIER_QUESTIONS$question[q], option = option, group = group,
+        n = length(group_answer), share = mean(group_answer == "Ja")
+      ))
+    }
+  }
+}
+# desc(): from the largest share
+option_order <- barrier_shares %>%
+  filter(question == "Q19a", group == ALL_EXPERTS, !(option %in% c("other", "none"))) %>%
+  arrange(desc(share)) %>%
+  pull(option)
+option_order <- c(option_order, "other", "none")
+question_titles <- paste0(BARRIER_HEADERS[BARRIER_QUESTIONS$question], " (",
+                          BARRIER_QUESTIONS$question, ")")
+names(question_titles) <- BARRIER_QUESTIONS$question
+barrier_points <- barrier_shares %>%
+  filter(group != ALL_EXPERTS) %>%
+  mutate(item = factor(BARRIER_LABELS[option], levels = rev(BARRIER_LABELS[option_order])),
+         panel = factor(question_titles[question], levels = question_titles),
+         group = factor(group, levels = EXPERT_GROUPS))
+# label_wrap_gen(), label_wrap(): titles and labels over several lines, so that
+# the three panels keep their width
+plot <- ggplot(barrier_points, aes(x = share, y = item, colour = group, shape = group)) +
+  geom_point(size = 1.4, na.rm = TRUE) +
+  facet_wrap(~panel, labeller = label_wrap_gen(width = 18)) +
+  scale_colour_manual(values = GROUP_COLOURS[EXPERT_GROUPS]) +
+  scale_y_discrete(labels = label_wrap(26)) +
+  scale_x_continuous(labels = label_percent(accuracy = 1), limits = c(0, NA),
+                     breaks = seq(0, 1, 0.25), expand = expansion(mult = c(0, 0.05))) +
+  labs(x = "Share of the experts who answered", y = NULL, colour = NULL, shape = NULL) +
+  theme(panel.grid.major.y = element_line(colour = COLOUR_GRID, linewidth = 0.2),
+        axis.text.y = element_text(size = figure_font_size - 2),
+        panel.spacing.x = unit(10, "pt")) +
+  SMALL_PANEL_TITLES
+id <- "fig_barriers"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "tall")
+n_answered_barriers <- barrier_shares %>%
+  filter(group == ALL_EXPERTS, option == "none")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure",
+  "Which barriers do the experts see for each kind of heating?", "appendix",
+  note = paste0(
+    sample_sentence, " Q19a to Q19c: thinking of the development of the demand ",
+    "for renewable heating (heat pumps included), district heating and ",
+    "conventional heating in existing buildings among your customers, which ",
+    "barriers do you see for a positive development? Several answers possible. ",
+    "The share of the experts of each profession who answered the question, ",
+    "of ", paste(fmt_int(n_answered_barriers$n), collapse = ", "),
+    " for the three questions. Asked after the vignettes."
+  )
+))
+
+# 15. What matters to the customers --------------------------------------------
+# Q28: the three criteria that matter most to the customers. The ranking of each
+# expert in weights that sum to 1: of k criteria named, the one on place r among
+# them gets (k + 1 - r) / (k (k + 1) / 2), so 3/6, 2/6 and 1/6 for three, and an
+# expert who named fewer counts as much (R/summary_statistics/
+# section_barriers_criteria.R; Max, 2026-12-03). The mean weight of each
+# criterion, in percent, over the experts of each profession who named one.
+criterion_ranks <- c("crit_rank1", "crit_rank2", "crit_rank3")
+criteria_named <- sample %>%
+  select(resp_uid, profession, all_of(criterion_ranks)) %>%
+  pivot_longer(all_of(criterion_ranks), names_to = "rank_column",
+               values_to = "criterion", values_drop_na = TRUE) %>%
+  mutate(rank_number = match(rank_column, criterion_ranks),
+         criterion = label_of(criterion, CRITERION_LABELS, "criterion")) %>%
+  group_by(resp_uid) %>%
+  # min_rank(): the place among those named, so that a skipped rank leaves no gap
+  mutate(n_named = n(),
+         place = min_rank(rank_number),
+         weight = (n_named + 1 - place) / (n_named * (n_named + 1) / 2)) %>%
+  ungroup()
+naming_experts <- criteria_named %>%
+  distinct(resp_uid, profession)
+criterion_weights <- tibble()
+for (group in groups) {
+  group_experts <- naming_experts
+  if (group != ALL_EXPERTS) {
+    group_experts <- naming_experts %>%
+      filter(profession == group)
+  }
+  for (criterion_label in CRITERION_LABELS) {
+    named_here <- criteria_named %>%
+      filter(criterion == criterion_label, resp_uid %in% group_experts$resp_uid)
+    criterion_weights <- bind_rows(criterion_weights, tibble(
+      group = group, criterion = criterion_label, n = nrow(group_experts),
+      weight = 100 * sum(named_here$weight) / nrow(group_experts)
+    ))
+  }
+}
+criterion_order <- criterion_weights %>%
+  filter(group == ALL_EXPERTS) %>%
+  arrange(desc(weight)) %>%
+  pull(criterion)
+criterion_points <- criterion_weights %>%
+  filter(group != ALL_EXPERTS) %>%
+  mutate(criterion = factor(criterion, levels = rev(criterion_order)),
+         group = factor(group, levels = EXPERT_GROUPS))
+plot <- ggplot(criterion_points, aes(x = weight, y = criterion, colour = group,
+                                     shape = group)) +
+  geom_point(size = 1.6) +
+  scale_colour_manual(values = GROUP_COLOURS[EXPERT_GROUPS]) +
+  scale_x_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
+  labs(x = "Mean weight of the criterion (%)", y = NULL, colour = NULL, shape = NULL) +
+  theme(panel.grid.major.y = element_line(colour = COLOUR_GRID, linewidth = 0.2))
+id <- "fig_customer_criteria"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+n_naming <- criterion_weights %>%
+  filter(criterion == CRITERION_LABELS[1])
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure", "What matters most to the experts' customers?", "appendix",
+  note = paste0(
+    sample_sentence, " Q28: which three of the following criteria matter most to ",
+    "your customers? The ranking of each expert in weights that sum to 100: of k ",
+    "criteria named, the one on place r among them gets (k + 1 - r) / (k (k + 1) ",
+    "/ 2), so 3/6, 2/6 and 1/6 for three; a criterion not named gets 0. The mean ",
+    "over the experts of each profession who named at least one (",
+    paste(paste0(GROUP_LABELS_SHORT[EXPERT_GROUPS], " ",
+                 fmt_int(n_naming$n[match(EXPERT_GROUPS, n_naming$group)])),
+          collapse = ", "),
+    "), so the weights of a profession sum to 100. Asked after the vignettes."
+  )
+))
+
+# 16. The list of exhibits -----------------------------------------------------
+register_exhibits(exhibits, SCRIPT_NAME)

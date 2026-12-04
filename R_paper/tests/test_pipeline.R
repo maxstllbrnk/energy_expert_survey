@@ -4,8 +4,9 @@
 # Inputs : the cleaned data and the sample of a synthetic run
 #          (R_paper/tests/simulate_data.R, R_paper/01_clean_data.R,
 #          R_paper/02_define_sample.R)
-# Outputs: one line per check in the log; files only in
-#          <synthetic folder>/test_pipeline/. Stops at the end if a check failed.
+# Outputs: one line per check in the log; files in
+#          <synthetic folder>/test_pipeline/, and what 03, 04, 05 and 10 write in
+#          the synthetic folder. Stops at the end if a check failed.
 # Checks : the answered vignettes are counted from the final rows, also for the
 #          expert who answered in both arms and for one whose only answer has a
 #          text and no code; the model's term of the employees keeps the largest
@@ -16,9 +17,18 @@
 #          read; the soft launch's "weiß nicht" at rank 1 of Q7 is a blank of
 #          the main customers, which the models fill with the arm's share;
 #          02_define_sample.R stops when the rule of 95% gives another verdict;
-#          06_estimate_models.R stops at an empty cell
+#          06_estimate_models.R stops at an empty cell; the rule of the prices
+#          that 04_validate_survey.R reads is the one the cleaning applied; the
+#          scripts 03, 04, 05 and 10 run, each lists exactly its exhibits and
+#          numbers, every listed exhibit has a file of this run and records the
+#          state of the code, the deck shows them all, and the expert part of
+#          05 counts the filled blanks of sample.rds; on a copy with a vignette
+#          drawn twice and one skipped, the counters of tab_draw show them and
+#          05_model_free.R stops; on a copy in which one expert alone has a term
+#          of the balance test, 04_validate_survey.R stops and names it
 ################################################################################
-# Run from the project root, in a session with CLAUDECODE=1:
+# Run from the project root, in a session with CLAUDECODE=1 (the test runs 03,
+# 04, 05 and 10_build_deck.R itself):
 #   Rscript R_paper/tests/simulate_data.R
 #   Rscript R_paper/01_clean_data.R
 #   Rscript R_paper/02_define_sample.R
@@ -417,9 +427,317 @@ outcomes <- c(outcomes, check(
                    recursive = FALSE)) == 0
 ))
 
-# 11. The verdict --------------------------------------------------------------
+# 11. The exhibits and the deck ------------------------------------------------
 # The paths of this session again, as the three stressed runs changed them
 source(file.path("R_paper", "setup.R"))
+# The rule of the prices, which 01_clean_data.R saves for 04_validate_survey.R,
+# is the rule that the cleaning applied: one row per fuel, its median between
+# its two bounds, and every price the cleaning kept within them
+price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
+kept_within <- logical(0)
+for (k in seq_len(nrow(price_rule))) {
+  kept <- test_experts[[paste0("price_", price_rule$fuel[k], "_kwh")]]
+  kept <- kept[!is.na(kept)]
+  kept_within[k] <- length(kept) > 0 && all(kept >= price_rule$lower[k] &
+                                             kept <= price_rule$upper[k])
+}
+outcomes <- c(outcomes, check(
+  "price_rule.rds: five fuels, each median between its bounds, every kept price within",
+  nrow(price_rule) == 5 && anyDuplicated(price_rule$fuel) == 0 &&
+    all(price_rule$lower < price_rule$median & price_rule$median < price_rule$upper) &&
+    all(kept_within)
+))
+
+# The scripts of the exhibits and the deck on the plain synthetic data, each in
+# an environment of its own. Sys.time(): when they started, so that a file of an
+# earlier run cannot pass for one of this run.
+started <- Sys.time()
+script_errors <- character(0)
+for (script in c("03_describe_sample.R", "04_validate_survey.R", "05_model_free.R",
+                 "10_build_deck.R")) {
+  script_errors[script] <- tryCatch({
+    source(file.path("R_paper", script), encoding = "UTF-8", local = new.env())
+    ""
+  }, error = function(e) conditionMessage(e))
+}
+outcomes <- c(outcomes, check(
+  "03, 04, 05 and 10_build_deck.R run without a stop",
+  all(script_errors == "")
+))
+if (any(script_errors != "")) {
+  print(script_errors[script_errors != ""])
+}
+# Each script lists exactly its exhibits, so that one that drops out of the list
+# fails here; a new exhibit joins its list
+expected_exhibits <- list(
+  "03_describe_sample.R" = c(
+    "tab_design", "tab_sample_flow", "tab_experts", "tab_arms", "map_experts",
+    "fig_recommendations", "fig_recommendations_attributes", "tab_within_expert",
+    "tab_practice", "fig_practice", "tab_practice_vignettes", "tab_response"
+  ),
+  "04_validate_survey.R" = c(
+    "tab_response_mailings", "map_response", "fig_survival", "tab_completers",
+    "tab_completers_vignettes", "tab_duration", "fig_vignette_time", "tab_draw",
+    "fig_draw", "tab_draw_balance", "fig_position", "tab_availability",
+    "tab_cleaning_professions", "tab_cleaning_prices", "map_heat_pump",
+    "fig_price_expectations", "fig_barriers", "fig_customer_criteria"
+  ),
+  "05_model_free.R" = c(
+    "tab_agreement", "tab_answer_variance", "tab_region_part", "tab_house_part",
+    "tab_explained_parts_answers", "fig_answer_counts", "fig_answer_counts_options",
+    "fig_house_ranking", "tab_house_ranking"
+  )
+)
+registry <- read_csv(file.path(EXHIBITS_DIR, "exhibits.csv"), show_col_types = FALSE,
+                     col_types = cols(.default = col_character()))
+for (script in names(expected_exhibits)) {
+  listed <- registry$id[registry$script == script]
+  outcomes <- c(outcomes, check(
+    paste0(script, " lists its ", length(expected_exhibits[[script]]),
+           " exhibits and no other"),
+    length(listed) == length(expected_exhibits[[script]]) &&
+      setequal(listed, expected_exhibits[[script]])
+  ))
+}
+# file.mtime(): when a file was last written
+of_block <- registry$script %in% names(expected_exhibits)
+exhibit_files <- file.path(EXHIBITS_DIR, registry$file)
+outcomes <- c(outcomes, check(
+  paste0("Every exhibit of the list has its file (", nrow(registry),
+         "), and those of 03 to 05 are of this run"),
+  nrow(registry) > 0 && all(file.exists(exhibit_files)) &&
+    all(file.mtime(exhibit_files[of_block]) >= started)
+))
+# Each exhibit of 03 to 05 records the state of the code that wrote it: in this
+# repository a commit, and whether the files of R_paper/ were as committed
+outcomes <- c(outcomes, check(
+  "The exhibits of 03 to 05 record when they were written, the commit and the code",
+  all(c("written", "commit", "code") %in% names(registry)) &&
+    all(!is.na(registry$written[of_block])) &&
+    all(grepl("^[0-9a-f]{7,}$", registry$commit[of_block])) &&
+    all(registry$code[of_block] %in% c("as committed", "changed"))
+))
+# The numbers of the text: each script writes exactly its own, none empty
+expected_numbers <- list(
+  "03_describe_sample.R" = c(
+    "nInvited", "nStarted", "nPersons", "nCompleted", "nExperts", "nExpertsFw",
+    "nExpertsNofw", "nAnswers", "nAnswersFw", "nAnswersNofw", "shareOneTechnology",
+    "meanTechnologies", "responseRateCompleted", "responseRateStarted"
+  ),
+  "05_model_free.R" = paste0(
+    rep(c("heatPumpNeverObserved", "heatPumpNeverExpected", "heatPumpAlwaysObserved",
+          "heatPumpAlwaysExpected", "heatPumpCountVarianceRatio", "expertsSixAnswers"),
+        each = 2),
+    c("Fw", "Nofw")
+  )
+)
+numbers <- read_csv(file.path(EXHIBITS_DIR, "numbers.csv"), show_col_types = FALSE,
+                    col_types = cols(.default = col_character()))
+numbers_as_expected <- logical(0)
+for (script in names(expected_numbers)) {
+  written <- numbers$name[numbers$script == script]
+  numbers_as_expected[script] <- length(written) == length(expected_numbers[[script]]) &&
+    setequal(written, expected_numbers[[script]])
+}
+outcomes <- c(outcomes, check(
+  "numbers.csv: 03 and 05 write their numbers and no other, none empty or NA",
+  all(numbers_as_expected) && !any(is.na(numbers$value)) &&
+    !any(numbers$value %in% c("", "NA", "NaN", "Inf", "-Inf"))
+))
+# The blanks that the expert part of 05 counts as filled with the arm's value
+# (model_free.rds, for the note of tab_explained_parts_answers) are those of
+# sample.rds among the arm's experts with two answers or more; the owner's and
+# the main customers', which the coding fills in place, are not 0
+model_free <- readRDS(file.path(RESULTS_DIR, "model_free.rds"))
+filled_columns <- c(age = "age", years_since_training = "years_since_training",
+                    education = "education_group", owner = "is_owner",
+                    employees = "log_employees", service_area = "service_area",
+                    main_customers = "private_main_customer")
+blanks_as_expected <- logical(0)
+for (arm_code in ARMS) {
+  two_or_more <- test_answers %>%
+    filter(arm == arm_code) %>%
+    count(resp_uid) %>%
+    filter(n >= 2)
+  arm_states <- test_sample[match(two_or_more$resp_uid, test_sample$resp_uid), ]
+  expected_blanks <- integer(0)
+  for (term in names(filled_columns)) {
+    expected_blanks[term] <- sum(is.na(arm_states[[filled_columns[[term]]]]))
+  }
+  saved_blanks <- model_free$arms[[arm_code]]$n_blank
+  blanks_as_expected[arm_code] <-
+    identical(names(saved_blanks), names(expected_blanks)) &&
+    all(saved_blanks == expected_blanks) &&
+    expected_blanks[["owner"]] > 0 && expected_blanks[["main_customers"]] > 0
+}
+outcomes <- c(outcomes, check(
+  "model_free.rds: the filled blanks of sample.rds, the owner's and main customers' too",
+  all(blanks_as_expected)
+))
+# The deck: compiled in this run, a slide for every exhibit of the list, none
+# listed without a file
+deck_pdf <- file.path(DECK_DIR, "paper_exhibits.pdf")
+deck_lines <- readLines(file.path(DECK_DIR, "paper_exhibits.tex"), encoding = "UTF-8")
+exhibit_slides <- sum(grepl("^\\\\input\\{|^\\\\includegraphics", deck_lines))
+outcomes <- c(outcomes, check(
+  paste0("The deck compiled in this run, ", exhibit_slides, " exhibits on slides, ",
+         "none listed without a file"),
+  file.exists(deck_pdf) && file.mtime(deck_pdf) >= started &&
+    exhibit_slides == nrow(registry) &&
+    any(deck_lines == "Every exhibit in the list has its file.")
+))
+
+# 12. The checks of the draw and of the balance test, on two copies ------------
+# The synthetic data draw without replacement and skip no vignette, so the
+# counters of tab_draw would be 0 whatever they count. A copy in which one
+# expert of arm fw got the first vignette again as the second, and another left
+# the second vignette blank and answered the rest: 04_validate_survey.R counts
+# each once in arm fw and none in arm nofw, and 05_model_free.R stops, as an
+# expert who answered a house twice would pair with themselves. Run last, as the
+# scripts set the paths of the copy in this session.
+stressed_dir <- file.path(synthetic_dir, "test_pipeline", "draw")
+stressed_data_dir <- file.path(stressed_dir, "paper", "data")
+# What 04 reads besides the data: the rule of the prices and the sampling frame,
+# in the folders that config.R gives them
+stressed_frame_dir <- file.path(stressed_dir, basename(dirname(FRAME_FILE)))
+unlink(stressed_dir, recursive = TRUE)
+dir.create(stressed_data_dir, recursive = TRUE)
+dir.create(file.path(stressed_dir, "paper", "cleaning"), recursive = TRUE)
+dir.create(stressed_frame_dir, recursive = TRUE)
+stopifnot(
+  file.copy(FRAME_FILE, file.path(stressed_frame_dir, basename(FRAME_FILE))),
+  file.copy(file.path(REPORT_DIR, "price_rule.rds"),
+            file.path(stressed_dir, "paper", "cleaning", "price_rule.rds"))
+)
+for (file_name in c("experts.rds", "reference_values.rds")) {
+  stopifnot(file.copy(file.path(data_dir, file_name),
+                      file.path(stressed_data_dir, file_name)))
+}
+six_answers <- test_sample %>%
+  filter(as.character(arm) == "fw", n_answered == N_VIGNETTES) %>%
+  arrange(resp_uid)
+repeated_uid <- six_answers$resp_uid[1]
+skipped_uid <- six_answers$resp_uid[2]
+design_columns <- c("vignette_id", grep("^att_", names(test_vignettes), value = TRUE))
+stressed_vignettes <- test_vignettes
+first_row <- which(stressed_vignettes$resp_uid == repeated_uid &
+                     stressed_vignettes$vig_num == 1)
+second_row <- which(stressed_vignettes$resp_uid == repeated_uid &
+                      stressed_vignettes$vig_num == 2)
+stressed_vignettes[second_row, design_columns] <-
+  stressed_vignettes[first_row, design_columns]
+skipped_row <- which(stressed_vignettes$resp_uid == skipped_uid &
+                       stressed_vignettes$vig_num == 2)
+stressed_vignettes$vig_rec[skipped_row] <- NA
+saveRDS(stressed_vignettes, file.path(stressed_data_dir, "vignettes.rds"))
+answer_columns <- intersect(design_columns, names(test_answers))
+stressed_answers <- test_answers
+first_answer <- which(stressed_answers$resp_uid == repeated_uid &
+                        stressed_answers$vig_num == 1)
+second_answer <- which(stressed_answers$resp_uid == repeated_uid &
+                         stressed_answers$vig_num == 2)
+stressed_answers[second_answer, answer_columns] <-
+  stressed_answers[first_answer, answer_columns]
+stressed_answers <- stressed_answers %>%
+  filter(!(resp_uid == skipped_uid & vig_num == 2))
+saveRDS(stressed_answers, file.path(stressed_data_dir, "answers.rds"))
+stressed_sample <- test_sample
+stressed_sample$n_answered[stressed_sample$resp_uid == skipped_uid] <- N_VIGNETTES - 1
+saveRDS(stressed_sample, file.path(stressed_data_dir, "sample.rds"))
+outcomes <- c(outcomes, check(
+  "Planted in arm fw: an expert with the first vignette again, one with the second blank",
+  length(c(first_row, second_row, skipped_row, first_answer, second_answer)) == 5 &&
+    nrow(stressed_answers) == nrow(test_answers) - 1
+))
+# A second copy, for the balance test of 04: every expert of the sample with a
+# service area of up to 20 km, but one expert of arm fw up to 100 km or
+# nationwide, who is then alone in the term area_100km (area_50km no longer
+# varies and drops out). 04 stops before the test and names that term.
+lone_dir <- file.path(synthetic_dir, "test_pipeline", "lone_term")
+lone_data_dir <- file.path(lone_dir, "paper", "data")
+lone_frame_dir <- file.path(lone_dir, basename(dirname(FRAME_FILE)))
+unlink(lone_dir, recursive = TRUE)
+dir.create(lone_data_dir, recursive = TRUE)
+dir.create(file.path(lone_dir, "paper", "cleaning"), recursive = TRUE)
+dir.create(lone_frame_dir, recursive = TRUE)
+stopifnot(
+  file.copy(FRAME_FILE, file.path(lone_frame_dir, basename(FRAME_FILE))),
+  file.copy(file.path(REPORT_DIR, "price_rule.rds"),
+            file.path(lone_dir, "paper", "cleaning", "price_rule.rds"))
+)
+for (file_name in c("experts.rds", "reference_values.rds", "vignettes.rds",
+                    "answers.rds")) {
+  stopifnot(file.copy(file.path(data_dir, file_name),
+                      file.path(lone_data_dir, file_name)))
+}
+lone_uid <- six_answers$resp_uid[3]
+lone_sample <- test_sample
+lone_sample$service_area <- "Up to 20 km"
+lone_sample$service_area[lone_sample$resp_uid == lone_uid] <- "Up to 100 km or nationwide"
+saveRDS(lone_sample, file.path(lone_data_dir, "sample.rds"))
+Sys.setenv(EES_SYNTHETIC_DIR = stressed_dir)
+draw_messages <- character(0)
+for (script in c("04_validate_survey.R", "05_model_free.R")) {
+  draw_messages[script] <- tryCatch({
+    source(file.path("R_paper", script), encoding = "UTF-8", local = new.env())
+    "no stop"
+  }, error = function(e) conditionMessage(e))
+}
+Sys.setenv(EES_SYNTHETIC_DIR = lone_dir)
+lone_message <- tryCatch({
+  source(file.path("R_paper", "04_validate_survey.R"), encoding = "UTF-8",
+         local = new.env())
+  "no stop"
+}, error = function(e) conditionMessage(e))
+Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+#' The cells of a row of a table, by its label: the text between the &s, without
+#' the \\ at the end of the row; NA if the label is not on exactly one line.
+#' strsplit(): the text cut at each " & "; trimws(): without the spaces at the
+#' ends.
+table_row_cells <- function(lines, label) {
+  line <- lines[grepl(paste0(label, " &"), lines, fixed = TRUE)]
+  if (length(line) != 1) {
+    return(NA_character_)
+  }
+  cells <- strsplit(sub("\\\\\\\\$", "", line), " & ", fixed = TRUE)[[1]]
+  trimws(cells[-1])
+}
+stressed_draw_file <- file.path(stressed_dir, "paper", "exhibits", "tables",
+                                "tab_draw.tex")
+draw_lines <- character(0)
+if (file.exists(stressed_draw_file)) {
+  draw_lines <- readLines(stressed_draw_file, encoding = "UTF-8")
+}
+counters <- c("Experts with a vignette drawn twice",
+              "Experts with a vignette answered twice",
+              "Experts with an unanswered vignette before an answered one")
+counters_as_planted <- logical(0)
+for (counter in counters) {
+  # The columns of tab_draw: arm fw, then arm nofw
+  counters_as_planted[counter] <- identical(table_row_cells(draw_lines, counter),
+                                            c("1", "0"))
+}
+outcomes <- c(outcomes, check(
+  "04 runs on the copy, and tab_draw counts each planted expert once in fw, none in nofw",
+  draw_messages[["04_validate_survey.R"]] == "no stop" && all(counters_as_planted)
+))
+if (draw_messages[["04_validate_survey.R"]] != "no stop") {
+  print(draw_messages[["04_validate_survey.R"]])
+}
+outcomes <- c(outcomes, check(
+  "05_model_free.R stops at the expert who answered a vignette twice",
+  grepl("^1 experts of arm fw answered a vignette twice", draw_messages[["05_model_free.R"]])
+))
+outcomes <- c(outcomes, check(
+  "04 stops at the term of the balance test that one expert alone has, and names it",
+  grepl("^Only one expert has, or lacks, a term of the balance test: area_100km$",
+        lone_message)
+))
+if (!grepl("area_100km$", lone_message)) {
+  print(lone_message)
+}
+
+# 13. The verdict --------------------------------------------------------------
 cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")
 if (!all(outcomes)) {
   stop(sum(!outcomes), " checks of R_paper/tests/test_pipeline.R failed")

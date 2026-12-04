@@ -38,7 +38,9 @@ figure_sizes <- list(
   full = c(width = 5.5, height = 2.3),
   half = c(width = 2.7, height = 2.3),
   tall = c(width = 5.5, height = 4.6),
-  map = c(width = 3.3, height = 3.2)
+  map = c(width = 3.3, height = 3.2),
+  # two maps side by side
+  map_pair = c(width = 5.5, height = 2.9)
 )
 figure_font_size <- 9
 

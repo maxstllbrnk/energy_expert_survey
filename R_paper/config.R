@@ -182,7 +182,8 @@ PLZ_PREFIX_MIN_PURITY <- 0.9
 # mean or a quantile there rests on at least 10 answers, as 02_define_sample.R
 # stops if a reference value or the value that fills a blank would rest on
 # fewer. MIN_N also marks a thin cell in check_results.txt. Every exhibit shows
-# every cell (Max, 2026-11-24).
+# every cell (Max, 2026-11-24; for the exhibits of R_paper/ and its deck, the
+# profile's exception of 2026-12-04).
 MIN_N <- 10
 # A name taken from free text is shown only if at least this many experts wrote
 # it, in every exhibit (Max, 2026-11-24; the number is Claude's proposal, open)
