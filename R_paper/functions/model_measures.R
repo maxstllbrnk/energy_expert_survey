@@ -58,7 +58,17 @@
 # of 2026-12-05 in Claude's reading, 14.6, open). The noise part of (a) is
 # subtracted once in every draw, as a draw does not fit the characteristics
 # again. The standard deviations and the MORs are reported as estimated
-# (2026-12-02).
+# (2026-12-02). The intervals are the 2.5th and 97.5th percentiles of the draws;
+# that of a ratio of 09 only where what it divides by lies more than 1.96
+# standard errors of its draws above 0, otherwise unbounded, as Fieller's
+# interval would be: for (b') and the parts (Max, 2026-12-05, decisions 14.16.1
+# (b)), and for (a), its noise part and (a) less it, which 14.16.1 left to
+# 14.13, by the rule agreed with it (Claude's reading, open). The ratios of 08
+# need no such rule: a correlation stays between -1 and 1, and the ICC and the
+# shares of the latent variance divide by a total that holds pi^2/3 (Claude's
+# reading, open). The mean and the standard deviation of each measure's draws
+# are saved next to its interval, for the check file, which must not read them
+# from an interval that the rule can make unbounded.
 
 # The seed of the joint draws of two models, set right before them (project
 # profile): new draws, never paired with a model's own
@@ -219,7 +229,8 @@ added_blocks <- function(added, outcomes, arm_name) {
 #' @param model_name the fit, for the rows
 #' @return list: measures (tibble: model, measure, technology_1, technology_2 (the
 #'   reference for a technology against it), estimate, ci_low, ci_high, and
-#'   draw_mean, the mean of the draws), draws (draws x measures, for the tests)
+#'   draw_mean and draw_sd, the mean and the standard deviation of the draws),
+#'   draws (draws x measures, for the tests)
 spread_measures <- function(results, houses, model_name) {
   # 1. What the measures need --------------------------------------------------
   outcomes <- results$outcomes
@@ -349,14 +360,15 @@ spread_measures <- function(results, houses, model_name) {
     ci_low = unname(apply(draw_values, 2, quantile, probs = 0.025, na.rm = TRUE)),
     ci_high = unname(apply(draw_values, 2, quantile, probs = 0.975, na.rm = TRUE)),
     # colMeans(): the mean of each column
-    draw_mean = unname(colMeans(draw_values))
+    draw_mean = unname(colMeans(draw_values)),
+    draw_sd = unname(apply(draw_values, 2, sd))
   )
   pair_keys <- paste0("pair_sd|", outcomes[pairs$a], "|", outcomes[pairs$b])
   measures <- bind_rows(measures, tibble(
     model = model_name, measure = "variance_error_share",
     technology_1 = outcomes[pairs$a], technology_2 = outcomes[pairs$b],
     estimate = pair_error / estimate[pair_keys]^2,
-    ci_low = NA_real_, ci_high = NA_real_, draw_mean = NA_real_
+    ci_low = NA_real_, ci_high = NA_real_, draw_mean = NA_real_, draw_sd = NA_real_
   ))
   list(measures = measures, draws = draw_values)
 }
@@ -372,11 +384,16 @@ spread_measures <- function(results, houses, model_name) {
 #' @param blocks                       added_blocks() of the larger model
 #' @param comparison                   "<smaller>_<larger>", for the rows
 #' @return list: explained (comparison, measure, technology_1, technology_2,
-#'   estimate, ci_low, ci_high, draw_mean), parts (comparison, technology, kind
+#'   estimate, ci_low, ci_high, and draw_mean and draw_sd, the mean and the
+#'   standard deviation of the draws), parts (comparison, technology, kind
 #'   (characteristic or block), name, screened (FALSE: every coefficient; TRUE:
 #'   without the screened ones), estimate, ci_low, ci_high), screened (the
 #'   coefficients the screen leaves out), joint_difference, n_draws, draws
-#'   (draws x the corrected variances of the shift, for the tests)
+#'   (draws x pairs, for the tests: the corrected variances of the shift, with
+#'   every coefficient and without the screened ones, each with its estimate,
+#'   and the variances of the tastes in both models). The interval of a ratio
+#'   is -Inf to Inf unless its denominator lies more than 1.96 standard errors
+#'   of its draws above 0 (14.16.1 (b); for (a) Claude's reading, open).
 explained_measures <- function(results_small, results_large, moves_small,
                                moves_large, contrasts, blocks, comparison) {
   # 1. The joint covariance matrix of both models' coefficients -----------------
@@ -498,27 +515,53 @@ explained_measures <- function(results_small, results_large, moves_small,
     share_adjusted = 1 - var_large / var_small - noise_part,
     share_within = var_shift / (var_shift + var_large)
   )
+  # What each ratio divides by: share (a), its noise part and (a) less it by
+  # Model 1's variance, (b') by the shift's variance plus the larger model's.
+  # A ratio's interval only where its denominator lies more than 1.96 standard
+  # errors of its draws above 0; otherwise unbounded, -Inf and Inf, as
+  # Fieller's interval would be (Max, 2026-12-05, decisions 14.16.1 (b), for
+  # (b'); for (a) and its two rows, which 14.16.1 left to 14.13, Claude's
+  # reading of the rule agreed with it, open)
+  denominators <- list(
+    share_residual = var_small,
+    noise_part = var_small,
+    share_adjusted = var_small,
+    share_within = var_shift + var_large
+  )
   explained <- tibble()
   for (measure in names(columns)) {
     values <- columns[[measure]]
+    ci_low <- apply(values[in_draws, , drop = FALSE], 2, quantile,
+                    probs = 0.025, na.rm = TRUE)
+    ci_high <- apply(values[in_draws, , drop = FALSE], 2, quantile,
+                     probs = 0.975, na.rm = TRUE)
+    if (measure %in% names(denominators)) {
+      denominator <- denominators[[measure]]
+      # apply(m, 2, sd): the standard deviation of each column, over the draws
+      bounded <- denominator[1, ] >
+        qnorm(0.975) * apply(denominator[in_draws, , drop = FALSE], 2, sd)
+      ci_low[!bounded] <- -Inf
+      ci_high[!bounded] <- Inf
+    }
     explained <- bind_rows(explained, tibble(
       comparison = comparison,
       measure = measure,
       technology_1 = pairs$technology_1,
       technology_2 = pairs$technology_2,
       estimate = values[1, ],
-      ci_low = apply(values[in_draws, , drop = FALSE], 2, quantile,
-                     probs = 0.025, na.rm = TRUE),
-      ci_high = apply(values[in_draws, , drop = FALSE], 2, quantile,
-                      probs = 0.975, na.rm = TRUE),
-      draw_mean = colMeans(values[in_draws, , drop = FALSE])
+      ci_low = ci_low,
+      ci_high = ci_high,
+      draw_mean = colMeans(values[in_draws, , drop = FALSE]),
+      draw_sd = apply(values[in_draws, , drop = FALSE], 2, sd)
     ))
   }
 
   # 7. The parts of the shift, per technology against the heat pump ------------
   # Cov(c_k, s) = theta_k' (S theta)_k, less its part of the noise, for each
   # characteristic and each block, over the shift's variance: they add to 100%.
-  # Once with every coefficient, once without the screened ones.
+  # Once with every coefficient, once without the screened ones. Their
+  # intervals only where the shift's variance lies more than 1.96 standard
+  # errors of its draws above 0, as in step 6.
   parts <- tibble()
   for (technology in technologies) {
     m <- which(pairs$technology_1 == technology & pairs$technology_2 == reference)
@@ -538,6 +581,7 @@ explained_measures <- function(results_small, results_large, moves_small,
       if (is_screened) {
         shift <- var_shift_screened[, m]
       }
+      bounded <- shift[1] > qnorm(0.975) * sd(shift[in_draws])
       groups <- list(characteristic = blocks$characteristic, block = blocks$block)
       for (kind in names(groups)) {
         for (group_name in unique(groups[[kind]])) {
@@ -545,12 +589,18 @@ explained_measures <- function(results_small, results_large, moves_small,
           part <- rowSums(theta_added[, own, drop = FALSE] * theta_S[, own, drop = FALSE]) -
             times_noise * sum(noise_by_column[own])
           share <- part / shift
+          ci_low <- -Inf
+          ci_high <- Inf
+          if (bounded) {
+            ci_low <- quantile(share[in_draws], 0.025, na.rm = TRUE, names = FALSE)
+            ci_high <- quantile(share[in_draws], 0.975, na.rm = TRUE, names = FALSE)
+          }
           parts <- bind_rows(parts, tibble(
             comparison = comparison, technology = technology, kind = kind,
             name = group_name, screened = is_screened,
             estimate = share[1],
-            ci_low = quantile(share[in_draws], 0.025, na.rm = TRUE, names = FALSE),
-            ci_high = quantile(share[in_draws], 0.975, na.rm = TRUE, names = FALSE)
+            ci_low = ci_low,
+            ci_high = ci_high
           ))
         }
       }
@@ -560,5 +610,9 @@ explained_measures <- function(results_small, results_large, moves_small,
   list(explained = explained, parts = parts, screened = screened,
        joint_difference = joint_difference, n_draws = n_draws,
        draws = list(var_shift = var_shift[in_draws, , drop = FALSE],
-                    var_shift_estimate = var_shift[1, ]))
+                    var_shift_estimate = var_shift[1, ],
+                    var_shift_screened = var_shift_screened[in_draws, , drop = FALSE],
+                    var_shift_screened_estimate = var_shift_screened[1, ],
+                    var_smaller = var_small[in_draws, , drop = FALSE],
+                    var_larger = var_large[in_draws, , drop = FALSE]))
 }

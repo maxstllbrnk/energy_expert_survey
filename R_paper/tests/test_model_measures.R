@@ -24,7 +24,18 @@
 #          rule (a) of 2026-12-05: over 20,000 Krinsky-Robb draws, the draws of
 #          the house's variance (spread_measures()) and of the variance of the
 #          predicted shift (explained_measures()) centre on the estimate, where
-#          the noise taken off once in a draw would not
+#          the noise taken off once in a draw would not; that the interval of a
+#          ratio of explained_measures() is unbounded exactly where its
+#          denominator does not lie more than 1.96 standard errors of its draws
+#          above 0 (14.16.1 (b)), row by row, with every coefficient and without
+#          the screened ones, on the fits as they are, with the added
+#          coefficients four times as large, and with planted cases that set off
+#          each branch of the rule (an option whose shift rests on one screened
+#          coefficient, an option whose row of L is near 0); and that
+#          taste_se_ratio()
+#          gives 1 for the same matrix twice and moves only the standard
+#          deviations and correlations of the option whose element of L is
+#          wider (14.16.2 (c))
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/06_estimate_models.R nofw:
@@ -459,7 +470,209 @@ outcomes <- c(outcomes, check(
 cat("    in Monte Carlo standard errors:", paste(round(z_shift, 1), collapse = ", "),
     "| once:", paste(round(z_shift_once, 1), collapse = ", "), "\n")
 
-# 9. The verdict ---------------------------------------------------------------
+# 9. The interval of a ratio (14.16.1 (b)) -------------------------------------
+# A ratio's interval only where its denominator lies more than 1.96 standard
+# errors of its draws above 0, otherwise -Inf to Inf (for (b') and the parts
+# Max, 2026-12-05; for (a) and its two rows Claude's reading, open). Checked
+# row by row against the denominators computed here from the draws: Model 1's
+# variance for (a), its noise part and (a) less it; the shift's variance plus
+# Model 2's for (b'); the shift's variance for the parts, with every
+# coefficient or without the screened ones. On three versions of the fits: as
+# they are; with the coefficients Model 2 adds four times as large (their
+# variance as it is), where the shift stands clear of 0; and with cases planted
+# so that each branch of the rule acts whatever the synthetic data hold. In the
+# last, every added coefficient is 0 but one HVAC coefficient of option A at 5,
+# above SCREEN_ESTIMATE, which the screen leaves out: A's parts are bounded with
+# every coefficient and unbounded without it, every other option's unbounded.
+# And option B's row of L is a hundredth of what it is in both models, so that
+# Model 1's variance of B, and the shift's plus Model 2's, cannot be told from 0.
+cat("\nThe interval of a ratio, only where its denominator stands clear of 0:\n")
+z_975 <- qnorm(0.975)
+#' Which rows of explained_measures() the rule leaves bounded, from the draws
+#' it returned and its estimates: per ratio row of explained (ratio: the
+#' measure) and per row of the parts (ratio "part"), TRUE where bounded. With
+#' "expected", what the rule implies; with "shown", what the function shows.
+ratio_rows <- function(measures) {
+  estimates <- measures$explained
+  of_measure <- function(name) {
+    rows <- estimates %>%
+      filter(measure == name)
+    rows$estimate
+  }
+  draws_sd <- function(draws) {
+    apply(draws, 2, sd)
+  }
+  denominators <- list(
+    share_residual = list(estimate = of_measure("var_smaller"),
+                          sd = draws_sd(measures$draws$var_smaller)),
+    share_within = list(estimate = of_measure("var_shift") + of_measure("var_larger"),
+                        sd = draws_sd(measures$draws$var_shift +
+                                        measures$draws$var_larger))
+  )
+  denominators$noise_part <- denominators$share_residual
+  denominators$share_adjusted <- denominators$share_residual
+  rows <- tibble()
+  for (name in names(denominators)) {
+    shown <- estimates %>%
+      filter(measure == name)
+    rows <- bind_rows(rows, tibble(
+      ratio = name, technology_1 = shown$technology_1,
+      technology_2 = shown$technology_2, screened = NA,
+      expected = denominators[[name]]$estimate > z_975 * denominators[[name]]$sd,
+      shown = is.finite(shown$ci_low) & is.finite(shown$ci_high)
+    ))
+  }
+  # The parts of each technology against the heat pump divide by its pair's
+  # shift, with every coefficient or without the screened ones: the column of
+  # the draws in the order of the rows of var_shift
+  shift_rows <- estimates %>%
+    filter(measure == "var_shift")
+  bounded_all <- measures$draws$var_shift_estimate >
+    z_975 * draws_sd(measures$draws$var_shift)
+  bounded_screened <- measures$draws$var_shift_screened_estimate >
+    z_975 * draws_sd(measures$draws$var_shift_screened)
+  parts <- measures$parts
+  m <- match(paste(parts$technology, REFERENCE_OPTION),
+             paste(shift_rows$technology_1, shift_rows$technology_2))
+  stopifnot(!anyNA(m))
+  bind_rows(rows, tibble(
+    ratio = "part", technology_1 = parts$technology,
+    technology_2 = REFERENCE_OPTION, screened = parts$screened,
+    expected = if_else(parts$screened, bounded_screened[m], bounded_all[m]),
+    shown = is.finite(parts$ci_low) & is.finite(parts$ci_high)
+  ))
+}
+rows_as_is <- ratio_rows(explained)
+strong_copy <- main$copy
+strong_copy$coefficients[contrasts$added] <- 4 * strong_copy$coefficients[contrasts$added]
+strong_copy$n_draws_kr <- 2000
+strong <- explained_measures(house$copy, strong_copy, moves_house, moves_main,
+                             contrasts, blocks, "house_main")
+rows_strong <- ratio_rows(strong)
+# The planted cases: option A, the first technology, and option B, the second
+option_a <- technologies[1]
+option_b <- technologies[2]
+planted <- hvac[[option_a]]
+stopifnot(planted %in% contrasts$added, SCREEN_ESTIMATE < 5)
+planted_large <- main$copy
+planted_large$coefficients[contrasts$added] <- 0
+planted_large$coefficients[planted] <- 5
+planted_small <- house$copy
+random_of_b <- paste0("(Intercept):", option_b)
+b_position <- match(random_of_b, planted_small$random$name)
+stopifnot(!is.na(b_position),
+          identical(planted_small$random$name, planted_large$random$name))
+row_of_b <- paste0("chol.", planted_small$random$name[seq_len(b_position)], ":",
+                   random_of_b)
+stopifnot(all(row_of_b %in% names(planted_small$coefficients)),
+          all(row_of_b %in% names(planted_large$coefficients)))
+planted_small$coefficients[row_of_b] <- planted_small$coefficients[row_of_b] / 100
+planted_large$coefficients[row_of_b] <- planted_large$coefficients[row_of_b] / 100
+planted_cases <- explained_measures(planted_small, planted_large, moves_house,
+                                    moves_main, contrasts, blocks, "house_main")
+rows_planted <- ratio_rows(planted_cases)
+versions <- list("as they are" = rows_as_is, "four times as large" = rows_strong,
+                 "planted" = rows_planted)
+for (version in names(versions)) {
+  rows <- versions[[version]]
+  outcomes <- c(outcomes, check(
+    paste0(version, ": every ratio bounded exactly where its denominator stands ",
+           "clear of 0 (", nrow(rows), " rows, ", sum(!rows$shown), " unbounded)"),
+    all(rows$expected == rows$shown)
+  ))
+}
+parts_strong <- rows_strong %>%
+  filter(ratio == "part", !screened)
+outcomes <- c(outcomes, check(
+  paste0("four times as large: parts of the shift now bounded (",
+         sum(parts_strong$shown), " of ", nrow(parts_strong), ")"),
+  any(parts_strong$shown)
+))
+parts_planted <- rows_planted %>%
+  filter(ratio == "part")
+of_a <- parts_planted %>%
+  filter(technology_1 == option_a)
+not_of_a <- parts_planted %>%
+  filter(technology_1 != option_a)
+outcomes <- c(outcomes, check(
+  paste0("planted: the screen leaves out exactly ", planted),
+  identical(unname(planted_cases$screened), planted)
+))
+outcomes <- c(outcomes, check(
+  paste0("planted: ", option_a, "'s parts bounded with every coefficient, ",
+         "unbounded without the screened one"),
+  nrow(of_a) > 0 && all(of_a$shown[!of_a$screened]) && !any(of_a$shown[of_a$screened]) &&
+    any(of_a$screened) && any(!of_a$screened)
+))
+outcomes <- c(outcomes, check(
+  paste0("planted: every other option's parts unbounded (", nrow(not_of_a), " rows)"),
+  nrow(not_of_a) > 0 && !any(not_of_a$shown)
+))
+b_rows <- rows_planted %>%
+  filter(technology_1 == option_b, technology_2 == REFERENCE_OPTION, ratio != "part")
+a_within <- rows_planted %>%
+  filter(technology_1 == option_a, technology_2 == REFERENCE_OPTION,
+         ratio == "share_within")
+outcomes <- c(outcomes, check(
+  paste0("planted: (a), its noise part, (a) less it and (b') of ", option_b,
+         " unbounded; (b') of ", option_a, " bounded"),
+  setequal(b_rows$ratio, c("share_residual", "noise_part", "share_adjusted",
+                           "share_within")) &&
+    !any(b_rows$shown) && nrow(a_within) == 1 && a_within$shown
+))
+unbounded_rows <- bind_rows(explained$explained, explained$parts,
+                            strong$explained, strong$parts,
+                            planted_cases$explained, planted_cases$parts) %>%
+  filter(!is.finite(ci_low) | !is.finite(ci_high))
+outcomes <- c(outcomes, check(
+  paste0("an unbounded interval runs from -Inf to Inf, never one-sided (",
+         nrow(unbounded_rows), " rows)"),
+  nrow(unbounded_rows) > 0 &&
+    all(unbounded_rows$ci_low == -Inf & unbounded_rows$ci_high == Inf)
+))
+
+# 10. taste_se_ratio(), for the check of the Newton step (14.16.2 (c)) ---------
+# The same covariance matrix twice gives ratios of exactly 1, as both draw from
+# the same normal draws. With a diagonal matrix, a larger variance of the last
+# option's diagonal element of L moves the standard errors of that option's
+# standard deviation, pairs and correlations, and leaves every other one exactly
+# as it is.
+cat("\ntaste_se_ratio(), for the check of the Newton step:\n")
+V_steps <- house$jackknife$vcov
+same <- taste_se_ratio(house$results, V_steps, V_steps)
+outcomes <- c(outcomes, check(
+  paste0("the same matrix twice: every ratio 1 (", length(same), " standard ",
+         "deviations and correlations)"),
+  all(abs(same - 1) < 1e-12)
+))
+random_names <- house$results$random$name
+last <- random_names[length(random_names)]
+others <- random_names[-length(random_names)]
+# diag(diag(V)): the diagonal of V as a diagonal matrix
+V_diagonal <- diag(diag(V_steps))
+dimnames(V_diagonal) <- dimnames(V_steps)
+V_wider <- V_diagonal
+last_element <- paste0("chol.", last, ":", last)
+stopifnot(last_element %in% rownames(V_wider))
+V_wider[last_element, last_element] <- 4 * V_wider[last_element, last_element]
+wider <- taste_se_ratio(house$results, V_diagonal, V_wider)
+moved <- c(paste0("sd.", last), paste0("pair_sd.", others, ":", last),
+           paste0("cor.", others, ":", last))
+stopifnot(all(moved %in% names(wider)))
+outcomes <- c(outcomes, check(
+  paste0("a wider element of L for ", last, ": its standard deviation's standard ",
+         "error grows"),
+  wider[[paste0("sd.", last)]] > 1
+))
+outcomes <- c(outcomes, check(
+  paste0("and every standard deviation and correlation without ", last, " stays (",
+         length(wider) - length(moved), ")"),
+  all(abs(wider[setdiff(names(wider), moved)] - 1) < 1e-8)
+))
+cat("    the ratios that move:",
+    paste0(names(wider[moved]), " ", round(wider[moved], 3), collapse = "; "), "\n")
+
+# 11. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

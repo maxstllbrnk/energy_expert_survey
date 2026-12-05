@@ -243,14 +243,28 @@ jackknife_experts <- function(model, results, h = 1e-4, n_workers = N_WORKERS,
 #'                  the jackknife's standard errors
 #' @param n_random  how many experts drawn at random among the others
 #' @param force     TRUE: compute even if nothing changed
+#' The verdict (Max, 2026-12-05, decisions of 3 December, 14.16.2 (c)) is
+#' taken on what the paper reports: the coefficients other than the elements of
+#' L, and the standard deviations and correlations of the tastes, which stand
+#' for L. The elements of L are reported on a line of their own: near 0 the
+#' likelihood is the same at L_jj and -L_jj, so it is not quadratic there and
+#' one step cannot follow it, while a standard deviation, the root of a sum of
+#' squares of a row of L, hardly moves with such an element.
+#'
 #' @return list (saved as newton_check.rds): checks (one row per expert checked,
 #'   without who it is: kind, rank, converged, iterations, scaled_gradient,
 #'   largest_difference, the largest difference between the step and the
 #'   maximum over the coefficients in units of their jackknife standard errors,
-#'   and log_likelihood_gain, how much higher the maximum lies than the step),
-#'   largest_se_change (the largest relative change of a standard error when
-#'   the maxima replace the steps), se_ratio (per coefficient, the standard
-#'   error with the maxima over that with the steps), fingerprint, date
+#'   and log_likelihood_gain, how much higher the maximum lies than the step);
+#'   the largest relative change of a standard error when the maxima replace the
+#'   steps: largest_change_coefficients (the coefficients other than the
+#'   elements of L), largest_change_tastes (the standard deviations and
+#'   correlations of the tastes), largest_se_change (the verdict's: the larger
+#'   of the two) and largest_change_L (the elements of L, apart); se_ratio (per
+#'   coefficient, the standard error with the maxima over that with the steps),
+#'   taste_se_ratio (the same per standard deviation and correlation,
+#'   taste_se_ratio()), is_L (which coefficients are elements of L),
+#'   centre_shift, fingerprint, date
 newton_check <- function(model, results, jackknife, exclude = character(0),
                          n_largest = 3, n_random = 2, force = FALSE) {
   name <- results$name
@@ -259,7 +273,8 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   # either computes anew (project profile)
   fingerprint <- rlang::hash(list(jackknife$fingerprint, sort(exclude, method = "radix"),
                                   n_largest, n_random,
-                                  "BFGS from the step, moves from the true maximum"))
+                                  "BFGS from the step, moves from the true maximum",
+                                  "verdict of 14.16.2 (c): L apart, the tastes for it"))
   if (!force && file.exists(check_file)) {
     saved <- readRDS(check_file)
     if (identical(saved$fingerprint, fingerprint)) {
@@ -353,11 +368,35 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   # nor the sandwich holds (synthetic run of 2026-12-05).
   se_ratio <- sqrt(diag(V_check)) / se_jackknife
   names(se_ratio) <- names(theta_hat)
+
+  # 4. The verdict: the coefficients without L, and the tastes in place of L ---
+  # The elements of L by their exact names, "chol.<column>:<row>", as
+  # constants_covariance() reads them
+  random_names <- results$random$name
+  L_names <- c()
+  for (i in seq_along(random_names)) {
+    for (j in seq_len(i)) {
+      L_names <- c(L_names, paste0("chol.", random_names[j], ":", random_names[i]))
+    }
+  }
+  is_L <- names(theta_hat) %in% L_names
+  if (!any(is_L) || all(is_L)) {
+    stop("Model ", name, ": the check needs coefficients of both kinds, elements of ",
+         "L and others")
+  }
+  taste_ratio <- taste_se_ratio(results, jackknife$vcov, V_check)
+  largest_change_coefficients <- max(abs(se_ratio[!is_L] - 1))
+  largest_change_tastes <- max(abs(taste_ratio - 1))
   check <- list(
     name = name,
     checks = checks,
-    largest_se_change = max(abs(se_ratio - 1)),
+    largest_change_coefficients = largest_change_coefficients,
+    largest_change_tastes = largest_change_tastes,
+    largest_se_change = max(largest_change_coefficients, largest_change_tastes),
+    largest_change_L = max(abs(se_ratio[is_L] - 1)),
     se_ratio = se_ratio,
+    taste_se_ratio = taste_ratio,
+    is_L = setNames(is_L, names(theta_hat)),
     # how far the true maximum lies from the estimate, the largest over the
     # coefficients in units of their jackknife standard errors
     centre_shift = max(abs(centre) / se_jackknife),
@@ -366,9 +405,82 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   )
   saveRDS(check, check_file)
   message("Model ", name, ": check of the Newton step, ", nrow(checks),
-          " experts; the standard errors change by at most ",
-          round(100 * check$largest_se_change, 1), "%")
+          " experts; the standard errors of the coefficients without L and of ",
+          "the standard deviations and correlations of the tastes change by at most ",
+          round(100 * check$largest_se_change, 1), "% (the elements of L, apart: ",
+          round(100 * check$largest_change_L, 1), "%)")
   check
+}
+
+#' How much the standard errors of the standard deviations and correlations of
+#' the tastes change from one covariance matrix of the coefficients to another,
+#' for the check of the Newton step, which judges L by them (Max, 2026-12-05,
+#' decisions 14.16.2 (c)). From Krinsky-Robb draws, as the paper's intervals
+#' are, and from the same standard normal draws z for both matrices, so that the
+#' ratio shows the change of the matrix and not new draws: theta_hat + z V^(1/2),
+#' V^(1/2) the symmetric square root Q diag(sqrt(lambda)) Q', which changes
+#' little where the matrix changes little.
+#'
+#' @param results  the results of the model
+#' @param V_steps  the jackknife's covariance matrix, from the steps
+#' @param V_maxima the same with some steps replaced by the true maxima
+#' @return named vector, the standard error from V_maxima over that from
+#'   V_steps: per option the standard deviation of its taste against the heat
+#'   pump ("sd.<option>"), per pair of other options the standard deviation of
+#'   the taste for one against the other ("pair_sd.<option>:<option>") and the
+#'   correlation of their tastes ("cor.<option>:<option>")
+taste_se_ratio <- function(results, V_steps, V_maxima) {
+  theta_hat <- results$coefficients
+  K <- length(theta_hat)
+  technologies <- results$random$technology
+  random_names <- results$random$name
+  pairs <- tibble()
+  for (i in seq_along(technologies)) {
+    for (j in seq_len(i - 1)) {
+      pairs <- bind_rows(pairs, tibble(i = i, j = j))
+    }
+  }
+  names_of_tastes <- c(
+    paste0("sd.", random_names),
+    paste0("pair_sd.", random_names[pairs$j], ":", random_names[pairs$i]),
+    paste0("cor.", random_names[pairs$j], ":", random_names[pairs$i])
+  )
+  # The standard deviations and correlations at one value of the coefficients;
+  # cbind(rows, columns): the cells at these positions
+  tastes_at <- function(theta) {
+    Sigma <- constants_covariance(theta, results)[technologies, technologies,
+                                                  drop = FALSE]
+    sds <- sqrt(diag(Sigma))
+    pair_variance <- Sigma[cbind(pairs$i, pairs$i)] + Sigma[cbind(pairs$j, pairs$j)] -
+      2 * Sigma[cbind(pairs$i, pairs$j)]
+    c(sds, sqrt(pmax(pair_variance, 0)),
+      Sigma[cbind(pairs$i, pairs$j)] / (sds[pairs$i] * sds[pairs$j]))
+  }
+  # The seed right here (project profile)
+  set.seed(JACKKNIFE_SEED)
+  n_draws <- results$n_draws_kr
+  z <- matrix(rnorm(n_draws * K), n_draws, K)
+  standard_errors <- list()
+  covariances <- list(steps = V_steps, maxima = V_maxima)
+  for (version in names(covariances)) {
+    # eigen(symmetric = TRUE): the eigenvalues and eigenvectors of the matrix;
+    # a value below 0 by rounding counts as 0
+    decomposition <- eigen(covariances[[version]][names(theta_hat), names(theta_hat)],
+                           symmetric = TRUE)
+    root <- decomposition$vectors %*%
+      diag(sqrt(pmax(decomposition$values, 0)), nrow = K) %*%
+      t(decomposition$vectors)
+    # sweep(m, 2, v, "+"): adds to each column of m its element of v
+    draws <- sweep(z %*% root, 2, theta_hat, "+")
+    colnames(draws) <- names(theta_hat)
+    values <- matrix(NA_real_, n_draws, length(names_of_tastes))
+    for (s in seq_len(n_draws)) {
+      values[s, ] <- tastes_at(draws[s, ])
+    }
+    # apply(m, 2, sd): the standard deviation of each column, over the draws
+    standard_errors[[version]] <- apply(values, 2, sd)
+  }
+  setNames(standard_errors$maxima / standard_errors$steps, names_of_tastes)
 }
 
 #' A copy of a model's results with the jackknife's variance: its covariance

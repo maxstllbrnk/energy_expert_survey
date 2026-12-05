@@ -48,6 +48,10 @@ FIT_NESTS <- list(
   main_without_yd = "house_without_yd"
 )
 
+# The option "no recommendation", whose variance section 19 of check_results.R
+# looks into (decisions of 3 December, 3.8), and so does its test
+NONE_OPTION <- "Keine Empfehlung"
+
 # The options in the names of the numbers of the text (register_numbers(),
 # which takes letters only)
 OUTCOME_MACRO_NAMES <- c(
@@ -120,16 +124,35 @@ draws_sentence <- function(n_draws) {
          "out once.")
 }
 
-#' An interval as the text of a table cell, "[low, high]"; empty where a bound
-#' is missing
+#' An interval as the text of a table cell, "[low, high]"; "unbounded" where a
+#' bound is infinite (Fieller's interval of 03 and 05, and a ratio of 09 whose
+#' denominator cannot be told from 0); empty where a bound is missing
 #'
 #' @param low, high the bounds
 #' @param digits    decimals
 interval_text <- function(low, high, digits) {
   text <- paste0("[", fmt_num(low, digits), ", ", fmt_num(high, digits), "]")
+  text[is.infinite(low) | is.infinite(high)] <- "unbounded"
   text[is.na(low) | is.na(high)] <- ""
   text
 }
+
+# The interval of a ratio in the notes of 09: for (b') and the parts of the
+# shift, Max, 2026-12-05, decisions of 3 December, 14.16.1 (b); for share (a),
+# its noise part and (a) less it, Claude's reading of the rule agreed with it,
+# open
+RATIO_INTERVAL_SENTENCE <- paste(
+  "The interval of a ratio is shown only where what it divides by lies more",
+  "than 1.96 standard errors of its draws above 0; otherwise it is unbounded,",
+  "as Fieller's interval would be."
+)
+# The arms side by side, in the notes of 08 and 09 (Max, 2026-12-05, decisions
+# of 3 December, 14.16.4)
+ARMS_NOT_RANDOM_SENTENCE <- paste(
+  "The arms were not drawn at random: an expert saw the district-heating option",
+  "if district heating exists in their service area (Q6a), so a difference",
+  "between the arms mixes the options offered with who the experts are."
+)
 
 #' The options of a model in the order of the tables (OUTCOME_LABELS), without
 #' the heat pump

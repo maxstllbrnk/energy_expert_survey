@@ -22,8 +22,15 @@
 #          one expert in arm nofw is counted in section 6 and holds up one
 #          coefficient alone in section 13 (the tests of section 15 are those
 #          09 saved before the plant; test_alone_cell.R runs 09 on such a
-#          cell). The aggregates of 07 to 09
-#          are of the fits on the drive (sections 12 and 17). On a second
+#          cell). The verdict of the Newton check without the elements of L
+#          and with the tastes, its line for L and its five largest changes of
+#          each kind are those 06 saved (section 14). In each arm one interval
+#          of share (a) is planted unbounded: "[unbounded]" prints in section
+#          19 as often as 09 saved such an interval, an infinite bound never
+#          as a number, and how far the planted row's draws lie from its
+#          estimate as the number its saved mean and standard deviation give.
+#          The aggregates of 07 to 09 are of the fits on the drive (sections
+#          12 and 17). On a second
 #          copy, the same groups have MIN_N experts and their values print:
 #          the searches of the first copy would have found them.
 ################################################################################
@@ -67,9 +74,9 @@ check <- function(label, passed) {
 #'
 #' @param copy_dir  the copy's folder, in place of the synthetic folder
 #' @param planted_n the experts behind each planted mean or quantile
-#' @return list: printed (the lines of the check file), check_file, answers
-#'   (the copy's), cells_with_one (in cells.rds of arm nofw), n_options (of arm
-#'   nofw)
+#' @return list: printed (the lines of the check file), check_file, copy_dir,
+#'   answers (the copy's), n_options (of arm nofw), planted_19 (the rows of
+#'   share (a) made unbounded, one per arm)
 check_file_with_plants <- function(copy_dir, planted_n) {
   # 1. The copy: every file at the same place below the copy's folder as below
   # the synthetic folder. No model.rds and no scores.rds: the check script
@@ -179,7 +186,30 @@ check_file_with_plants <- function(copy_dir, planted_n) {
   cells$experts_choosing[alone_row] <- 1
   saveRDS(cells, cells_file)
 
-  # 6. The check script on the copy. It takes its folders from config.R, which
+  # 6. Section 19: in each arm, the interval of share (a) of one option, Model 2
+  # against Model 1, made unbounded, as 09 saves it where Model 1's variance
+  # cannot be told from 0. It must print "[unbounded]", and how far its draws
+  # lie from the estimate must still print as a number, as the check script
+  # reads the draws' standard deviation from its saved column, not from the
+  # interval.
+  explained_file <- copies[[file.path(RESULTS_DIR, "explained.rds")]]
+  explained_copy <- readRDS(explained_file)
+  planted_19 <- tibble()
+  for (arm_name in ARMS) {
+    row <- which(explained_copy$explained$arm == arm_name &
+                   explained_copy$explained$comparison == "house_main" &
+                   explained_copy$explained$measure == "share_residual" &
+                   explained_copy$explained$technology_2 == REFERENCE_OPTION &
+                   explained_copy$explained$technology_1 != NONE_OPTION &
+                   is.finite(explained_copy$explained$ci_low))[1]
+    stopifnot(!is.na(row))
+    explained_copy$explained$ci_low[row] <- -Inf
+    explained_copy$explained$ci_high[row] <- Inf
+    planted_19 <- bind_rows(planted_19, explained_copy$explained[row, ])
+  }
+  saveRDS(explained_copy, explained_file)
+
+  # 7. The check script on the copy. It takes its folders from config.R, which
   # reads EES_SYNTHETIC_DIR when the script sources R_paper/setup.R; setup.R
   # again afterwards gives back the folders of the synthetic run. Sys.setenv():
   # sets an environment variable for this R session.
@@ -192,7 +222,8 @@ check_file_with_plants <- function(copy_dir, planted_n) {
   stopifnot(startsWith(check_file, copy_dir))
 
   list(printed = readLines(check_file, encoding = "UTF-8"), check_file = check_file,
-       copy_dir = copy_dir, answers = answers, n_options = length(sweeps))
+       copy_dir = copy_dir, answers = answers, n_options = length(sweeps),
+       planted_19 = planted_19)
 }
 
 #' The lines of section `number` of a check file, of arm `arm_name` or, NA, of
@@ -543,24 +574,70 @@ for (arm_name in ARMS) {
   ))
 
   # Section 14, arm nofw: the rank and the iterations of each maximum, as 06
-  # saved them
+  # saved them; the verdict's two numbers and the elements of L apart (14.16.2
+  # (c)); the five largest changes of each kind, from the ratios 06 saved
   if (arm_name == "nofw") {
     section_14 <- section_text(printed, "14", arm_name)
     fit_lines <- which(str_detect(section_14, "^   [a-z_]+, computed "))
     same_14 <- length(fit_lines) == 2
+    verdict_14 <- length(fit_lines) == 2
+    largest_14 <- length(fit_lines) == 2
     for (k in seq_along(fit_lines)) {
       fit_name <- str_match(section_14[fit_lines[k]], "^   ([a-z_]+), computed ")[, 2]
       end <- c(fit_lines[-1], length(section_14) + 1)[k]
-      rows_14 <- matched_rows(section_14[fit_lines[k]:(end - 1)],
+      lines_of_fit <- section_14[fit_lines[k]:(end - 1)]
+      rows_14 <- matched_rows(lines_of_fit,
                               "^ *(largest move|drawn at random) +([0-9]+) +\\S+ +([0-9]+) ")
-      saved <- readRDS(in_copy(file.path(est_dir, fit_name, "newton_check.rds")))$checks
+      saved_check <- readRDS(in_copy(file.path(est_dir, fit_name, "newton_check.rds")))
+      saved <- saved_check$checks
       same_14 <- same_14 && nrow(rows_14) == nrow(saved) &&
         all(as.numeric(rows_14[, 3]) == saved$rank) &&
         all(as.numeric(rows_14[, 4]) == saved$iterations)
+      verdict <- matched_rows(lines_of_fit, paste0(
+        "without the elements of L change by at most ([0-9.]+)%, those of the ",
+        "standard deviations and correlations of the tastes by at most ([0-9.]+)%"))
+      L_line <- matched_rows(lines_of_fit,
+                             "^   Apart from the verdict, the elements of L: at most ([0-9.]+)%$")
+      verdict_14 <- verdict_14 && nrow(verdict) == 1 && nrow(L_line) == 1 &&
+        as.numeric(verdict[1, 2]) == round(100 * saved_check$largest_change_coefficients, 1) &&
+        as.numeric(verdict[1, 3]) == round(100 * saved_check$largest_change_tastes, 1) &&
+        as.numeric(L_line[1, 2]) == round(100 * saved_check$largest_change_L, 1) &&
+        isTRUE(all.equal(saved_check$largest_se_change,
+                         max(saved_check$largest_change_coefficients,
+                             saved_check$largest_change_tastes)))
+      # The five largest of each kind, counted here from the saved ratios
+      ratios <- bind_rows(
+        tibble(kind = if_else(unname(saved_check$is_L), "element of L", "coefficient"),
+               parameter = names(saved_check$se_ratio),
+               change_pct = round(100 * (unname(saved_check$se_ratio) - 1), 1)),
+        tibble(kind = "taste", parameter = names(saved_check$taste_se_ratio),
+               change_pct = round(100 * (unname(saved_check$taste_se_ratio) - 1), 1))
+      )
+      expected_largest <- tibble()
+      for (kind_name in c("coefficient", "taste", "element of L")) {
+        expected_largest <- bind_rows(expected_largest, ratios %>%
+                                        filter(kind == kind_name) %>%
+                                        arrange(desc(abs(change_pct))) %>%
+                                        head(5))
+      }
+      rows_largest <- matched_rows(lines_of_fit, paste0(
+        "^ *(coefficient|taste|element of L) +(.+?) +(-?[0-9.]+)( +([0-9]+|NA))?$"))
+      largest_14 <- largest_14 && nrow(rows_largest) == nrow(expected_largest) &&
+        all(rows_largest[, 2] == expected_largest$kind) &&
+        all(rows_largest[, 3] == expected_largest$parameter) &&
+        all(as.numeric(rows_largest[, 4]) == expected_largest$change_pct)
     }
     outcomes <- c(outcomes, check(
       "14, nofw: the rank and the iterations of the five maxima of house and main",
       same_14
+    ))
+    outcomes <- c(outcomes, check(
+      "14, nofw: the verdict without L, with the tastes, and L apart, as 06 saved them",
+      verdict_14
+    ))
+    outcomes <- c(outcomes, check(
+      "14, nofw: the five largest changes of each kind, counted from the saved ratios",
+      largest_14
     ))
   }
 
@@ -640,6 +717,56 @@ for (arm_name in ARMS) {
       all(as.numeric(rows_17[, 3]) == expected_17[rows_17[, 2]]) &&
       nrow(rows_effects) == length(expected_effects) &&
       all(rows_effects[, 3] == expected_effects[rows_effects[, 2]])
+  ))
+
+  # Section 19: a ratio whose denominator cannot be told from 0 prints
+  # "[unbounded]" (14.16.1 (b); for share (a) Claude's reading, open), as
+  # often as 09 saved such an interval among
+  # the rows the section prints, the planted one included, and an infinite
+  # bound never prints as a number. How far the planted row's draws lie from
+  # its estimate prints as the number its saved mean and standard deviation
+  # give, in the line of Model 2 against Model 1.
+  explained_saved <- readRDS(in_copy(file.path(RESULTS_DIR, "explained.rds")))
+  rows_19 <- explained_saved$explained %>%
+    filter(arm == arm_name, technology_2 == REFERENCE_OPTION)
+  screened_19 <- explained_saved$screened[[paste(arm_name, "house_main")]]
+  parts_19 <- explained_saved$parts %>%
+    filter(arm == arm_name, comparison == "house_main", kind == "block",
+           !screened | length(screened_19) > 0)
+  share_a_none <- rows_19 %>%
+    filter(comparison == "house_main", technology_1 == NONE_OPTION,
+           measure == "share_residual")
+  expected_19 <- sum(is.infinite(rows_19$ci_low)) + sum(is.infinite(parts_19$ci_low)) +
+    sum(is.infinite(share_a_none$ci_low))
+  section_19 <- section_text(printed, "19", arm_name)
+  printed_19 <- sum(str_count(section_19, fixed("[unbounded]")))
+  planted_row <- run$planted_19 %>%
+    filter(arm == arm_name)
+  planted_off_centre <- as.character(round(
+    (planted_row$draw_mean - planted_row$estimate) /
+      (planted_row$draw_sd / sqrt(explained_saved$n_draws_kr)), 1))
+  planted_entry <- paste0("share_residual ", planted_row$technology_1, " ",
+                          planted_off_centre)
+  header_19 <- which(startsWith(section_19, "   house_main, screened: "))
+  off_centre_19 <- which(startsWith(section_19,
+                                    "   The mean of the draws less the estimate"))
+  line_19 <- ""
+  if (length(header_19) == 1 && any(off_centre_19 > header_19)) {
+    line_19 <- section_19[min(off_centre_19[off_centre_19 > header_19])]
+  }
+  outcomes <- c(outcomes, check(
+    paste0("19, ", arm_name, ": \"[unbounded]\" as often as 09 saved an unbounded ",
+           "interval, the planted one included (", expected_19, "), no infinite ",
+           "bound as a number"),
+    nrow(planted_row) == 1 && printed_19 == expected_19 &&
+      !any(str_detect(section_19, "-?Inf\\b"))
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("19, ", arm_name, ": the planted unbounded share (a) still prints how far ",
+           "its draws lie from the estimate (", planted_off_centre, ")"),
+    nrow(planted_row) == 1 &&
+      (str_detect(line_19, fixed(paste0("; ", planted_entry, ";"))) ||
+         endsWith(line_19, paste0("; ", planted_entry)))
   ))
 }
 

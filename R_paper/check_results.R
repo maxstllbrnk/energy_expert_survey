@@ -47,9 +47,6 @@ SPREAD_MEASURES <- c("sd", "mor", "var_house", "icc", "share_house", "share_expe
 # The measures of 09, in the order printed
 EXPLAINED_MEASURES <- c("var_smaller", "var_larger", "var_shift", "share_residual",
                         "noise_part", "share_adjusted", "share_within")
-# The option "no recommendation", whose variance section 19 looks into
-# (decisions of 3 December, 3.8)
-NONE_OPTION <- "Keine Empfehlung"
 
 #' A count as the file shows it: the number, however small (Max, 2026-12-04:
 #' the minimum cell is there so that no answer can be assigned to an expert,
@@ -89,20 +86,27 @@ mean_with_se <- function(mean, se, n_experts, digits, over_experts = TRUE) {
 }
 
 #' An estimate with its interval, "estimate [low, high]", three significant
-#' digits
+#' digits; "estimate [unbounded]" where a bound is infinite (a ratio of 09
+#' whose denominator cannot be told from 0, 14.16.1 (b) and the rule agreed
+#' with it)
 estimate_with_interval <- function(estimate, low, high) {
   text <- paste0(signif(estimate, 3), " [", signif(low, 3), ", ", signif(high, 3), "]")
+  unbounded <- is.infinite(low) | is.infinite(high)
+  text[unbounded] <- paste0(signif(estimate[unbounded], 3), " [unbounded]")
   text[is.na(low) | is.na(high)] <- as.character(signif(estimate[is.na(low) | is.na(high)], 3))
   text
 }
 
 #' How far the mean of the Krinsky-Robb draws lies from the estimate, in Monte
-#' Carlo standard errors of that mean: the standard deviation of the draws,
-#' read from the width of the 95% interval, over the root of their number.
-#' Near 0 where the draws centre on the estimate (rule (a) of 2026-12-05).
-draws_off_centre <- function(estimate, draw_mean, low, high, n_draws) {
-  draw_sd <- (high - low) / (2 * qnorm(0.975))
-  round((draw_mean - estimate) / (draw_sd / sqrt(n_draws)), 1)
+#' Carlo standard errors of that mean: the standard deviation of the draws, as
+#' 08 and 09 saved it, over the root of their number, as text. Near 0 where the
+#' draws centre on the estimate (rule (a) of 2026-12-05). The standard
+#' deviation is the saved one, never one read from the interval shown, which
+#' the rule of 14.16.1 can make unbounded; "not saved" where the file has none
+#' (08 or 09 before 5 December).
+draws_off_centre <- function(estimate, draw_mean, draw_sd, n_draws) {
+  off_centre <- round((draw_mean - estimate) / (draw_sd / sqrt(n_draws)), 1)
+  if_else(is.na(off_centre), "not saved", as.character(off_centre))
 }
 
 #' The state of the code that record_code_state() recorded: "as committed",
@@ -758,28 +762,45 @@ tryCatch({
                                largest_difference = round(largest_difference, 3),
                                log_likelihood_gain = formatC(log_likelihood_gain,
                                                              format = "e", digits = 2)))
+          if (is.null(check$taste_se_ratio)) {
+            cat("   The check predates the verdict of 14.16.2 (c): run 06 nofw again\n")
+            next
+          }
           verdict <- "within 10%: the steps are good enough for a standard error"
           if (check$largest_se_change > 0.1) {
             verdict <- "ABOVE 10%: Max sees the numbers before any test is quoted"
           }
           cat("   With the five maxima in place of the five steps, the standard ",
-              "errors change by at most ", round(100 * check$largest_se_change, 1),
-              "%: ", verdict, " (reading of 14.9)\n", sep = "")
-          if (is.null(check$se_ratio)) {
-            cat("   The check predates the ratio per coefficient: run 06 nofw again\n")
-            next
+              "errors of the coefficients without the elements of L change by at ",
+              "most ", round(100 * check$largest_change_coefficients, 1), "%, those ",
+              "of the standard deviations and correlations of the tastes by at most ",
+              round(100 * check$largest_change_tastes, 1), "%: ", verdict,
+              " (14.9; 14.16.2 (c))\n", sep = "")
+          cat("   Apart from the verdict, the elements of L: at most ",
+              round(100 * check$largest_change_L, 1), "%\n", sep = "")
+          changes <- bind_rows(
+            tibble(kind = if_else(unname(check$is_L), "element of L", "coefficient"),
+                   parameter = names(check$se_ratio),
+                   change_pct = round(100 * (unname(check$se_ratio) - 1), 1)),
+            tibble(kind = "taste",
+                   parameter = names(check$taste_se_ratio),
+                   change_pct = round(100 * (unname(check$taste_se_ratio) - 1), 1))
+          )
+          # The five largest changes of each kind
+          largest <- tibble()
+          for (kind_name in c("coefficient", "taste", "element of L")) {
+            largest <- bind_rows(largest, changes %>%
+                                   filter(kind == kind_name) %>%
+                                   arrange(desc(abs(change_pct))) %>%
+                                   head(5))
           }
-          changes <- tibble(parameter = names(check$se_ratio),
-                            change_pct = round(100 * (unname(check$se_ratio) - 1), 1)) %>%
-            arrange(desc(abs(change_pct))) %>%
-            head(5)
           if (!is.null(support[[model_name]])) {
-            changes <- changes %>%
+            largest <- largest %>%
               left_join(support[[model_name]] %>%
                           select(parameter, fewest),
                         by = "parameter", relationship = "one-to-one")
           }
-          print_table(changes)
+          print_table(largest)
           cat("   The true maximum lies at most ", signif(check$centre_shift, 2),
               " jackknife standard errors from the estimate in any coefficient\n",
               sep = "")
@@ -789,10 +810,16 @@ tryCatch({
           "and the true move (from the true maximum without the expert to the true",
           "maximum with all), over the coefficients, in jackknife standard errors.",
           "log_likelihood_gain: how much higher the maximum without the expert lies",
-          "than the step. fewest as in section 13; for an element of L, the mixers",
-          "of its options. A diagonal element of L near 0 is the expected case for",
-          "a large change: the likelihood is the same at L_jj and -L_jj, so it is",
-          "not quadratic there."
+          "than the step. The verdict (14.16.2 (c)) is taken on the coefficients",
+          "other than the elements of L and on the tastes: sd.<option>, the",
+          "standard deviation of the taste for the option against the heat pump;",
+          "pair_sd.<option>:<option>, of the taste for one option against the",
+          "other; cor.<option>:<option>, the correlation of the two tastes; their",
+          "standard errors over Krinsky-Robb draws from both covariance matrices,",
+          "from the same normal draws. The elements of L stand apart: near a",
+          "diagonal element of 0 the likelihood is the same at L_jj and -L_jj, so",
+          "it is not quadratic there and one step cannot follow it. fewest as in",
+          "section 13; for an element of L, the mixers of its options."
         )
       })
 
@@ -926,6 +953,11 @@ tryCatch({
         }
         measures <- aggregates$spread$measures %>%
           filter(arm == arm_name)
+        # A file of 08 before 5 December has no standard deviation of the
+        # draws: it reads as missing (project profile)
+        if (!"draw_sd" %in% names(measures)) {
+          measures$draw_sd <- NA_real_
+        }
         n_draws <- aggregates$spread$n_draws_kr
         for (model_name in unique(measures$model)) {
           of_model <- measures %>%
@@ -945,8 +977,7 @@ tryCatch({
               "Carlo standard errors: ",
               paste0(house_variance$technology_1, " ",
                      draws_off_centre(house_variance$estimate, house_variance$draw_mean,
-                                      house_variance$ci_low, house_variance$ci_high,
-                                      n_draws),
+                                      house_variance$draw_sd, n_draws),
                      collapse = ", "), "\n", sep = "")
         }
         cat("   Model 1, every pair of options:\n")
@@ -968,21 +999,29 @@ tryCatch({
 
       section(paste0("19. What the characteristics explain (09): per option against ",
                      "the heat pump, estimate [95% interval over the joint draws of ",
-                     "both models from the jackknife]"), {
+                     "both models from the jackknife]; a ratio's interval only where ",
+                     "what it divides by lies more than 1.96 standard errors of its ",
+                     "draws above 0, otherwise [unbounded] (14.16.1 (b); for (a) ",
+                     "Claude's reading, open)"), {
         explained <- aggregates$explained
         if (is.null(explained)) {
           stop("09 has not run")
         }
         of_arm <- explained$explained %>%
           filter(arm == arm_name, technology_2 == REFERENCE_OPTION)
+        # A file of 09 before 5 December has no standard deviation of the
+        # draws: it reads as missing (project profile)
+        if (!"draw_sd" %in% names(of_arm)) {
+          of_arm$draw_sd <- NA_real_
+        }
         n_draws <- explained$n_draws_kr
         for (comparison_name in unique(of_arm$comparison)) {
           of_comparison <- of_arm %>%
             filter(comparison == comparison_name) %>%
             mutate(measure = factor(measure, levels = EXPLAINED_MEASURES),
                    value = estimate_with_interval(estimate, ci_low, ci_high),
-                   off_centre = draws_off_centre(estimate, draw_mean, ci_low,
-                                                 ci_high, n_draws)) %>%
+                   off_centre = draws_off_centre(estimate, draw_mean, draw_sd,
+                                                 n_draws)) %>%
             arrange(measure)
           cat("   ", comparison_name, ", screened: ",
               length(explained$screened[[paste(arm_name, comparison_name)]]),

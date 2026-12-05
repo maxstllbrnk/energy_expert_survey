@@ -300,7 +300,7 @@ table_custom(
     "second, from the variance of the difference of the two random constants,",
     "which does not depend on which option is the reference; median odds ratio,",
     "exp(√2 × 0.674 × SD), as in the table of the spread. The pairs with the",
-    "heat pump repeat that table.", interval_sentence
+    "heat pump repeat that table.", interval_sentence, ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", rep(c("SD", "Median odds ratio"), length(ARMS))),
   header = c(" " = 1, arm_header)
@@ -337,7 +337,7 @@ table_custom(
     "tastes for two options, each against the heat pump: positive where the",
     "experts who favour one option over the heat pump also favour the other.",
     "Unlike the pairs, the correlations depend on the heat pump being the",
-    "reference.", interval_sentence
+    "reference.", interval_sentence, ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 22))
 )

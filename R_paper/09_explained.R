@@ -273,9 +273,6 @@ for (arm_code in ARMS) {
       if (nrow(share) == 1) {
         text[1] <- fmt_pct(share$estimate)
         text[2] <- interval_text(100 * share$ci_low, 100 * share$ci_high, 1)
-        if (is.infinite(share$ci_low) || is.infinite(share$ci_high)) {
-          text[2] <- "unbounded"
-        }
       }
       row_estimate[[paste0("free_", set_name)]] <- text[1]
       row_interval[[paste0("free_", set_name)]] <- text[2]
@@ -292,6 +289,7 @@ table_custom(
     "The facts: the characteristics of Model 2 without the stated prices and",
     "the expected changes. Per option against the heat pump, the heat pump",
     "being the reference of the tastes.", comparison_sentence, interval_sentence,
+    RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE,
     "Without a model: the share of the variance of the expert effects, each",
     "expert's probability of naming the option over the houses, that all",
     "characteristics or the profession alone explain, from the regression of",
@@ -337,17 +335,24 @@ block_parts <- parts %>%
          arm_label = factor(label_of(arm, ARM_LABELS, "arm"),
                             levels = unname(ARM_LABELS[ARMS])),
          series = factor(screen_labels[as.character(screened)],
-                         levels = unname(screen_labels)))
-# position_dodge(): the two series side by side within each block
+                         levels = unname(screen_labels)),
+         interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
+                            "unbounded"))
+# position_dodge(): the two series side by side within each block, grouped by
+# the series alone, so that a dashed line stays next to its point. An unbounded
+# interval, from -Inf to Inf, runs dashed across the whole panel.
 plot <- ggplot(block_parts, aes(x = estimate, y = block, colour = series,
                                 shape = series)) +
   geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
-  geom_linerange(aes(xmin = ci_low, xmax = ci_high), linewidth = 0.4,
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series,
+                     linetype = interval), linewidth = 0.4,
                  position = position_dodge(width = 0.6)) +
   geom_point(size = 1.1, position = position_dodge(width = 0.6)) +
   scale_x_continuous(labels = label_percent(accuracy = 1)) +
   scale_colour_manual(values = c(COLOUR_BAR, COLOUR_INK)) +
   scale_shape_manual(values = SERIES_SHAPES[1:2]) +
+  scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"),
+                        guide = "none") +
   facet_grid(arm_label ~ outcome, scales = "free_x",
              labeller = labeller(arm_label = label_wrap_gen(width = 18))) +
   labs(x = "Part of the variance of the predicted shift", y = NULL,
@@ -380,7 +385,10 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "coefficients of a continuous term are on the scale of its unit and stay.",
     "Lines: 95% intervals,",
     "percentiles over joint Krinsky-Robb draws of both models from the",
-    "jackknife over experts.",
+    "jackknife over experts. A dashed line across the whole panel: the",
+    "interval is unbounded, as the variance of the predicted shift does not lie",
+    "more than 1.96 standard errors of its draws above 0, where Fieller's",
+    "interval would be unbounded too.",
     sub("In the columns", "In the panels", short_columns_note(all_technologies))
   )
 ))
@@ -504,7 +512,7 @@ for (arm_code in ARMS) {
       "coefficients: the", n_screened, "coefficients of a 0/1 term whose",
       "jackknife standard error is above", SCREEN_SE, "or whose estimate is",
       "above", SCREEN_ESTIMATE, "in absolute value set to 0.", interval_sentence,
-      short_columns_note(technologies[[arm_code]])
+      RATIO_INTERVAL_SENTENCE, short_columns_note(technologies[[arm_code]])
     )),
     col_names = c("", label_of(technologies[[arm_code]], OUTCOME_LABELS_SHORT, "outcome")),
     panels = panels
@@ -552,7 +560,8 @@ table_custom(
     "not depend on which option is the reference.", comparison_sentence,
     "(b'): the variance of the shift that Model 2's characteristics predict",
     "for the pair, less its noise, over itself plus the variance of the tastes",
-    "that Model 2 leaves, both from Model 2.", interval_sentence
+    "that Model 2 leaves, both from Model 2.", interval_sentence,
+    RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", rep(c("(a)", "(a) less noise", "(b')"), length(ARMS))) %>%
     multiline_header(width = 10),
@@ -767,7 +776,7 @@ table_custom(
     "without the term for a house built in 2000 at 70 kWh/m². SD of the taste",
     "and median odds ratio as in the table of the spread, from Model 1;",
     "(a) less noise as in the table of what the characteristics explain, Model",
-    "2 against Model 1.", interval_sentence
+    "2 against Model 1.", interval_sentence, RATIO_INTERVAL_SENTENCE
   )),
   col_names = c("", rep(c("With", "Without"), 3)),
   header = c(" " = 1, "SD of the taste" = 2, "Median odds ratio" = 2,
@@ -906,6 +915,14 @@ effects_note <- paste(
   "draws of the coefficients from the covariance matrix of the jackknife over",
   "experts (CV3)."
 )
+# What the effects of the characteristics are (Max, 2026-12-05, decisions of 3
+# December, 14.16.3)
+ASSOCIATION_SENTENCE <- paste(
+  "The characteristics vary only between experts: each number compares experts",
+  "who differ in it, all else held fixed, and is not an effect of the",
+  "characteristic. The stated prices and the expected changes were asked after",
+  "the vignettes."
+)
 id <- "tab_profession_effects"
 notes_text <- paste(
   sample_sentence, fits_sentence("main", n_draws_model), effects_note,
@@ -913,7 +930,7 @@ notes_text <- paste(
   "the other profession. As they are: the probability of the experts of the",
   "profession less that of the energy advisers, each with their own",
   "characteristics, so that it also holds how the professions differ in every",
-  "other characteristic.", REFERENCE_VIGNETTE_SENTENCE,
+  "other characteristic.", ASSOCIATION_SENTENCE, REFERENCE_VIGNETTE_SENTENCE,
   short_columns_note(all_options)
 )
 if (any_alone) {
@@ -927,7 +944,7 @@ table_custom(
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "table",
-  "How does the profession change the advice at the same house?", "main"
+  "How the advice differs by profession, at the same house", "main"
 ))
 
 # 14. Every characteristic -----------------------------------------------------
@@ -975,7 +992,7 @@ for (arm_code in ARMS) {
     "their 25th to their 75th percentile; the 0/1 characteristics from 0 to 1;",
     "a category from its base level. An expert whose own answer to the",
     "question a change sets is blank is left out of that change's average.",
-    short_columns_note(options_of_arm)
+    ASSOCIATION_SENTENCE, short_columns_note(options_of_arm)
   )
   if (length(effects[[arm_code]]$alone) > 0) {
     notes_text <- paste(notes_text, ALONE_EFFECTS_NOTE)
@@ -988,7 +1005,7 @@ for (arm_code in ARMS) {
   )
   exhibits <- bind_rows(exhibits, exhibit_row(
     "characteristics", id, "table",
-    paste0("What each characteristic changes at the same house. ",
+    paste0("How the advice differs with each characteristic, at the same house. ",
            ARM_LABELS[[arm_code]]),
     "appendix"
   ))
