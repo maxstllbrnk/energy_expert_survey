@@ -77,10 +77,11 @@
 # noise correction of a variance explained is computed anew in every replicate,
 # for the experts the replicate draws, in the house part (house_noise()) as in
 # the expert part (expert_noise()), as a bootstrap applies the whole estimator to
-# each draw: Claude's proposal for both parts, built after Max asked on
-# 2026-12-05 that the problem of the correction held fixed be fixed ("we should
-# make sure that the econometrics always checks out"); open until he confirms
-# that this is the fix he meant. Until 2026-12-05 the house part held its
+# each draw: Claude's proposal for both parts after Max asked on 2026-12-05 that
+# the problem of the correction held fixed be fixed ("we should make sure that
+# the econometrics always checks out"), agreed by Max the same day. So the
+# replicates centre on the estimate, which tests/test_estimators.R, section 10,
+# checks (project profile, 2026-12-05). Until 2026-12-05 the house part held its
 # correction fixed (agreed by Max, 2026-11-30).
 
 # The bootstrap: replicates, and the seed, set right before the draws (project
@@ -419,10 +420,15 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # here once and held fixed in every replicate (agreed by Max, 2026-11-30); the
   # expert part showed that a correction held fixed can make an interval too
   # narrow (section 4), so both parts now compute it anew (Claude's proposal
-  # after Max's request of 2026-12-05, open; see the header). The estimate does
-  # not change: at equal weights house_noise() gives the correction of fixest's
-  # clustered variance, which was used here before (tests/test_estimators.R,
-  # section 9).
+  # after Max's request of 2026-12-05, agreed by Max; see the header). The
+  # estimate does not change: at equal weights house_noise() gives the
+  # correction of fixest's clustered variance, which was used here before
+  # (tests/test_estimators.R, section 9). The house part keeps that clustered
+  # variance where the expert part takes the leave-one-out variance: at the
+  # size of the arms the two differ by a few percent of the correction (the
+  # r-reviewer's estimate of 2026-12-05, not kept). Kept on Claude's
+  # recommendation, agreed by Max, 2026-12-05; the econometrics report will say
+  # so (R_paper/README.md, "Still to come").
   dummies <- attribute_dummies(vignette_levels)
   X_v <- dummies$values
   dummy_levels <- dummies$dummy_levels
@@ -480,8 +486,9 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # share of 50% in 89% of the 100 data sets of tests/test_coverage.R as
   # committed in eba168a, run on the code before that commit, at the size of the
   # smaller arm, and in 99% computed anew (Claude's proposal of 2026-12-05,
-  # open; see the header). The test of 2026-12-05, with 400 data sets that each
-  # draw their experts anew, covers that share in 97.8%. The other experts get 0
+  # agreed by Max; see the header). The test of 2026-12-05, with 400 data sets
+  # that each draw their experts anew, covers that share in 97.8%. The other
+  # experts get 0
   # and no weight.
   in_sample <- n_answers >= 2
   columns_by_term <- characteristic_columns(arm_code)

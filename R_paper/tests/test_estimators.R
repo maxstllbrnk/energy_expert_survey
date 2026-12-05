@@ -23,8 +23,9 @@
 #          the noise corrections of both parts in a bootstrap replicate by hand,
 #          with an expert drawn twice and with an expert alone in a level only
 #          in the replicate, and the house part's at equal weights against
-#          fixest's clustered variance. Block 3 adds the measures of the tastes
-#          and one effect.
+#          fixest's clustered variance; and that the bootstrap replicates of both
+#          parts centre on the estimate, where a correction held fixed would not.
+#          Block 3 adds the measures of the tastes and one effect.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after
 # R_paper/02_define_sample.R:
@@ -879,7 +880,76 @@ cat(sprintf(paste0("    largest relative difference: expert part %.2e, house par
             relative_difference(house_explained_r, house_hand$explained),
             100 * expert_fixed, 100 * house_fixed))
 
-# 10. The verdict --------------------------------------------------------------
+# 10. The replicates centre on the estimate ------------------------------------
+# A correction subtracted from an estimate is computed anew in every bootstrap
+# replicate, and its test checks that the replicates centre on the estimate
+# (project profile, 2026-12-05). A replicate adds the noise of the coefficients
+# a second time, and its own correction, about twice the estimate's, takes both
+# off again: the mean over the replicates of the variance explained less its
+# correction should be the estimate, up to the Monte Carlo error. Held fixed,
+# the estimate's correction would leave the replicates above the estimate by
+# about the correction itself; the check shows that it can tell. One data set
+# of section 6 (arm fw of the synthetic sample; the attributes explain half of
+# the house effects of the heat pump, the profession half of its expert
+# effects), all characteristics, 297 replicates.
+set.seed(20261215)
+own_part <- sample(c(-own_size, own_size), nrow(sample_fw), replace = TRUE)
+n_answers <- if_else(runif(nrow(sample_fw)) < 0.1, 3L, 6L)
+answers_c <- draw_answers(as.character(sample_fw$resp_uid), profession_part + own_part,
+                          n_answers, house_effect)
+prepared_c <- prepare_answers(sample_fw, answers_c, "fw", reference_values)
+n_experts_c <- length(prepared_c$expert_ids)
+j <- match(heat_pump, prepared_c$outcomes)
+centring_parts <- c(house = paste0("house_explained.", heat_pump, ".all"),
+                    expert = paste0("expert_explained.", heat_pump, ".all"))
+estimate_c <- answer_measures(prepared_c, rep(1, n_experts_c))[centring_parts]
+names(estimate_c) <- names(centring_parts)
+correction_c <- c(house = house_correction(prepared_c)[j],
+                  expert = noise_correction(prepared_c)[j])
+# Three sets of 99 replicates, each with a seed of its own (bootstrap_weights())
+weights_c <- rbind(bootstrap_weights(n_experts_c, seed = 30261215),
+                   bootstrap_weights(n_experts_c, seed = 30261216),
+                   bootstrap_weights(n_experts_c, seed = 30261217))
+corrected_c <- matrix(NA_real_, nrow(weights_c), 2,
+                      dimnames = list(NULL, names(centring_parts)))
+corrections_r <- corrected_c
+for (r in seq_len(nrow(weights_c))) {
+  corrected_c[r, ] <- answer_measures(prepared_c, weights_c[r, ])[centring_parts]
+  # The corrections that answer_measures() took off in this replicate, as in
+  # section 9
+  weights_g <- weights_c[r, ] * prepared_c$expert$in_sample
+  corrections_r[r, "house"] <- house_noise(prepared_c$house$X, prepared_c$Y,
+                                           prepared_c$answer_expert,
+                                           prepared_c$answer_vignette,
+                                           weights_c[r, ])$correction[j]
+  corrections_r[r, "expert"] <- expert_noise(kept_characteristics(prepared_c$expert,
+                                                                  weights_g),
+                                             prepared_c$expert$shares,
+                                             weights_g)$correction[j]
+}
+# With the estimate's correction held fixed: each replicate's own correction
+# added back, the estimate's taken off. sweep(): each column less its number.
+held_fixed <- sweep(corrected_c + corrections_r, 2, correction_c)
+# Per part: how far the mean of the replicates lies from the estimate, and its
+# Monte Carlo standard error, as computed and held fixed
+gap <- colMeans(corrected_c) - estimate_c
+monte_carlo_se <- apply(corrected_c, 2, sd) / sqrt(nrow(corrected_c))
+fixed_gap <- colMeans(held_fixed) - estimate_c
+fixed_se <- apply(held_fixed, 2, sd) / sqrt(nrow(held_fixed))
+outcomes <- c(outcomes, check(
+  "The replicates centre on the estimate in both parts, and held fixed they would not",
+  all(abs(gap) <= 4 * monte_carlo_se) && all(abs(fixed_gap) > 4 * fixed_se)
+))
+for (part_name in names(centring_parts)) {
+  cat(sprintf(paste0("    %s part: estimate %.5f; replicates %+.5f from it (Monte Carlo ",
+                     "standard error %.5f), held fixed %+.5f (%.5f); a replicate's ",
+                     "correction %.2f times the estimate's\n"),
+              part_name, estimate_c[[part_name]], gap[[part_name]],
+              monte_carlo_se[[part_name]], fixed_gap[[part_name]], fixed_se[[part_name]],
+              mean(corrections_r[, part_name]) / correction_c[[part_name]]))
+}
+
+# 11. The verdict --------------------------------------------------------------
 cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")
 if (!all(outcomes)) {
   stop(sum(!outcomes), " checks of R_paper/tests/test_estimators.R failed")

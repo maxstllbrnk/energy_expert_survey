@@ -27,12 +27,14 @@
 #          a copy with a vignette drawn twice and one skipped, the counters of
 #          tab_draw show them and 05_model_free.R stops, the two tests of the
 #          pairs reject the same six houses of one heat demand given to 60
-#          experts of arm fw, only the test of the shared levels rejects six
-#          different houses of one heat demand given to each of 12 experts of
-#          arm nofw, and a term of the balance test on all characteristics that
-#          one expert alone has is left out and named; on a copy in which one
-#          expert alone has a term asked before the vignettes,
-#          04_validate_survey.R stops and names it
+#          experts of arm fw, only the test of levels shared more often rejects
+#          six different houses of one heat demand given to each of 12 experts
+#          of arm nofw, and a term of the balance test on all characteristics
+#          that one expert alone has is left out and named; on a copy in which
+#          one expert alone has a term asked before the vignettes,
+#          04_validate_survey.R stops and names it, and only the test of levels
+#          shared less often rejects six houses that split every attribute
+#          evenly, given to each of 30 experts of arm nofw
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 (the test runs 03,
 # 04, 05 and 10_build_deck.R itself):
@@ -721,13 +723,13 @@ for (uid in alike_uids) {
     stressed_answers[answer_row, answer_columns] <- chosen[k, answer_columns]
   }
 }
-# A departure that only the test of the shared levels must reject, in arm nofw
-# (project profile, 2026-12-05: the departure planted for a new test of the draw
-# is one the existing tests do not reject): 12 experts with six answers get six
-# different houses each, drawn at random for each expert among those with a heat
-# demand of 120. Their pairs of houses spread over the 1,128 pairs of that
-# demand, too thinly for the test over all pairs, but every one of them shares
-# the heat demand, which a uniform draw gives about a third of the pairs.
+# A departure that only the test of levels shared more often must reject, in
+# arm nofw (project profile, 2026-12-05: the departure planted for a new test of
+# the draw is one the existing tests do not reject): 12 experts with six answers
+# get six different houses each, drawn at random for each expert among those
+# with a heat demand of 120. Their pairs of houses spread over the 1,128 pairs
+# of that demand, too thinly for the test over all pairs, but every one of them
+# shares the heat demand, which a uniform draw gives about a third of the pairs.
 nofw_alike_uids <- sort(as.character(
   test_sample$resp_uid[as.character(test_sample$arm) == "nofw" &
                          test_sample$n_answered == N_VIGNETTES]
@@ -780,7 +782,8 @@ outcomes <- c(outcomes, check(
     all(nofw_alike_rows$att_heat_demand == "120") &&
     n_distinct(nofw_alike_rows$resp_uid, nofw_alike_rows$vignette_id) == 12 * N_VIGNETTES
 ))
-# A second copy, for the balance test of 04: every expert of the sample with a
+# A second copy, for the balance test of 04 and for the test of levels shared
+# less often (below). For the balance test: every expert of the sample with a
 # service area of up to 20 km, but one expert of arm fw up to 100 km or
 # nationwide, who is then alone in the term area_100km (area_50km no longer
 # varies and drops out), a term asked before the vignettes. 04 stops before the
@@ -797,8 +800,7 @@ stopifnot(
   file.copy(file.path(REPORT_DIR, "price_rule.rds"),
             file.path(lone_dir, "paper", "cleaning", "price_rule.rds"))
 )
-for (file_name in c("experts.rds", "reference_values.rds", "vignettes.rds",
-                    "answers.rds")) {
+for (file_name in c("experts.rds", "reference_values.rds")) {
   stopifnot(file.copy(file.path(data_dir, file_name),
                       file.path(lone_data_dir, file_name)))
 }
@@ -807,6 +809,70 @@ lone_sample <- test_sample
 lone_sample$service_area <- "Up to 20 km"
 lone_sample$service_area[lone_sample$resp_uid == lone_uid] <- "Up to 100 km or nationwide"
 saveRDS(lone_sample, file.path(lone_data_dir, "sample.rds"))
+# The same copy carries a departure that only the test of levels shared less
+# often must reject (project profile, 2026-12-05: the departure planted for a
+# new test of the draw is one the existing tests do not reject), as 04 writes
+# tab_draw before it stops at the lone term. 30 experts of arm nofw with six
+# answers get six houses each that split every attribute as evenly as six
+# houses can: three and three, and the heat demand two, two and two, as a
+# design in balanced blocks would give them. Each expert's six are drawn at
+# random among such sets, so their pairs spread over the design. An even set
+# takes three houses built in 2000, all with gas heating, and three built in
+# 1970 with oil heating, as the design has no house built in 2000 with oil
+# heating or a heat demand of 200.
+unlike_uids <- sort(as.character(
+  test_sample$resp_uid[as.character(test_sample$arm) == "nofw" &
+                         test_sample$n_answered == N_VIGNETTES]
+))[seq_len(30)]
+built_2000_rows <- which(vignette_design$att_build_year == "2000")
+oil_rows <- which(vignette_design$att_build_year == "1970" &
+                    vignette_design$att_current_heating == "Ölheizung")
+lone_vignettes <- test_vignettes
+lone_answers <- test_answers
+set.seed(20261214)
+for (uid in unlike_uids) {
+  # About one try in a thousand gives an even set; the cap stops the test, rather
+  # than let it run on, if a change of the design leaves none
+  is_even <- FALSE
+  tries <- 0
+  while (!is_even) {
+    tries <- tries + 1
+    if (tries > 100000) {
+      stop("No six houses of the design split every attribute evenly")
+    }
+    houses <- vignette_design[c(sample(built_2000_rows, 3), sample(oil_rows, 3)), ]
+    is_even <- TRUE
+    for (attribute in unique(DESIGN_LEVELS$attribute)) {
+      attribute_levels <- DESIGN_LEVELS$level[DESIGN_LEVELS$attribute == attribute]
+      counts <- table(factor(houses[[attribute]], levels = attribute_levels))
+      if (any(counts != N_VIGNETTES / length(attribute_levels))) {
+        is_even <- FALSE
+        break
+      }
+    }
+  }
+  # In a random order, so that no attribute goes with the position
+  houses <- houses[sample(N_VIGNETTES), ]
+  for (k in seq_len(N_VIGNETTES)) {
+    vignette_row <- which(lone_vignettes$resp_uid == uid & lone_vignettes$vig_num == k)
+    lone_vignettes[vignette_row, design_columns] <- houses[k, design_columns]
+    answer_row <- which(lone_answers$resp_uid == uid & lone_answers$vig_num == k)
+    lone_answers[answer_row, answer_columns] <- houses[k, answer_columns]
+  }
+}
+saveRDS(lone_vignettes, file.path(lone_data_dir, "vignettes.rds"))
+saveRDS(lone_answers, file.path(lone_data_dir, "answers.rds"))
+unlike_rows <- lone_vignettes %>%
+  filter(resp_uid %in% unlike_uids)
+unlike_demand <- unlike_rows %>%
+  count(resp_uid, att_heat_demand)
+outcomes <- c(outcomes, check(
+  "Planted in arm nofw of the copy with the lone term: 30 with six houses that split evenly",
+  !anyNA(unlike_uids) && nrow(unlike_rows) == 30 * N_VIGNETTES &&
+    n_distinct(unlike_rows$resp_uid, unlike_rows$vignette_id) == 30 * N_VIGNETTES &&
+    nrow(unlike_demand) == 30 * 3 && all(unlike_demand$n == 2) &&
+    sum(unlike_rows$att_build_year == "2000") == 30 * 3
+))
 Sys.setenv(EES_SYNTHETIC_DIR = stressed_dir)
 draw_messages <- character(0)
 for (script in c("04_validate_survey.R", "05_model_free.R")) {
@@ -862,32 +928,69 @@ if (draw_messages[["04_validate_survey.R"]] != "no stop") {
 # p_text() writes a p as fmt_num() with three decimals)
 smallest_p <- 1 / (1 + AGREEMENT_REPLICATES)
 smallest_p_text <- if (smallest_p < 0.001) "$<$0.001" else fmt_num(smallest_p, 3)
+more_label <- "Levels shared no more often than a uniform draw implies, p"
+less_label <- "Levels shared no less often than a uniform draw implies, p"
 pairs_p <- table_row_cells(draw_lines, "Pairs drawn together equally often, p")
-shared_p <- table_row_cells(
-  draw_lines, "Levels shared no more often than a uniform draw implies, p"
-)
+more_p <- table_row_cells(draw_lines, more_label)
+less_p <- table_row_cells(draw_lines, less_label)
 heat_demand_ratio <- table_row_cells(
   draw_lines, "Same heat demand (renovation), observed over expected"
 )
 outcomes <- c(outcomes, check(
   "On the copy, both tests of the pairs reject the planted departure in fw",
-  identical(pairs_p[1], smallest_p_text) && identical(shared_p[1], smallest_p_text) &&
+  identical(pairs_p[1], smallest_p_text) && identical(more_p[1], smallest_p_text) &&
     isTRUE(as.numeric(heat_demand_ratio[1]) > 1)
 ))
-cat("    fw: pairs p", pairs_p[1], "| shared levels p", shared_p[1],
+cat("    fw: pairs p", pairs_p[1], "| shared more often p", more_p[1],
     "| same heat demand, observed over expected", heat_demand_ratio[1], "\n")
 # The 12 experts of arm nofw with six different houses of one heat demand: the
-# test of the shared levels gives the smallest p its draws allow, the test over
-# all pairs does not reject at 5% (a p written as "$<$0.001" reads as NA, and
-# fails; suppressWarnings(): without the warning that as.numeric() gives then)
+# test of levels shared more often gives the smallest p its draws allow, the
+# test over all pairs and that of levels shared less often do not reject at 5%
+# (a p written as "$<$0.001" reads as NA, and fails; suppressWarnings(): without
+# the warning that as.numeric() gives then)
 outcomes <- c(outcomes, check(
-  "On the copy, only the test of the shared levels rejects the departure planted in nofw",
-  identical(shared_p[2], smallest_p_text) &&
+  "On the copy, only the test of levels shared more often rejects the departure planted in nofw",
+  identical(more_p[2], smallest_p_text) &&
     isTRUE(suppressWarnings(as.numeric(pairs_p[2])) > 0.05) &&
+    isTRUE(suppressWarnings(as.numeric(less_p[2])) > 0.05) &&
     isTRUE(as.numeric(heat_demand_ratio[2]) > 1)
 ))
-cat("    nofw: pairs p", pairs_p[2], "| shared levels p", shared_p[2],
+cat("    nofw: pairs p", pairs_p[2], "| shared more often p", more_p[2],
+    "| shared less often p", less_p[2],
     "| same heat demand, observed over expected", heat_demand_ratio[2], "\n")
+# The 30 experts of arm nofw in the copy with the lone term, whose six houses
+# split every attribute evenly: the test of levels shared less often gives the
+# smallest p its draws allow, the test over all pairs and that of levels shared
+# more often do not reject at 5%
+lone_draw_file <- file.path(lone_dir, "paper", "exhibits", "tables", "tab_draw.tex")
+lone_draw_lines <- character(0)
+if (file.exists(lone_draw_file)) {
+  lone_draw_lines <- readLines(lone_draw_file, encoding = "UTF-8")
+}
+lone_pairs_p <- table_row_cells(lone_draw_lines, "Pairs drawn together equally often, p")
+lone_more_p <- table_row_cells(lone_draw_lines, more_label)
+lone_less_p <- table_row_cells(lone_draw_lines, less_label)
+outcomes <- c(outcomes, check(
+  "On the copy with the lone term, only the test of levels shared less often rejects in nofw",
+  identical(lone_less_p[2], smallest_p_text) &&
+    isTRUE(suppressWarnings(as.numeric(lone_pairs_p[2])) > 0.05) &&
+    isTRUE(suppressWarnings(as.numeric(lone_more_p[2])) > 0.05)
+))
+cat("    nofw: pairs p", lone_pairs_p[2], "| shared more often p", lone_more_p[2],
+    "| shared less often p", lone_less_p[2], "\n")
+# The same rows on the data without a plant, from the run of 04 in section 11,
+# so that the log shows how far each plant in arm nofw moves the tests it must
+# not set off (r-reviewer, 2026-12-05)
+base_draw_file <- file.path(synthetic_dir, "paper", "exhibits",
+                            exhibit_path("tab_draw", "table"))
+base_draw_lines <- character(0)
+if (file.exists(base_draw_file)) {
+  base_draw_lines <- readLines(base_draw_file, encoding = "UTF-8")
+}
+cat("    nofw without a plant: pairs p",
+    table_row_cells(base_draw_lines, "Pairs drawn together equally often, p")[2],
+    "| shared more often p", table_row_cells(base_draw_lines, more_label)[2],
+    "| shared less often p", table_row_cells(base_draw_lines, less_label)[2], "\n")
 # The expert alone in expecting district heating to get cheaper: the term is
 # named in the note of the balance test, and the test on all characteristics
 # has one term fewer than in the run on the synthetic data

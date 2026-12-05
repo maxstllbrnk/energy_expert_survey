@@ -674,18 +674,21 @@ count_check <- function(rows) {
 # Do two vignettes come together in one questionnaire as often as a uniform draw
 # implies? The agreement of the same expert, from which the measures without a
 # model take the variance of the expert effects, compares pairs of houses that
-# the draw should pair at random (review of the measures, 5.5). Two tests on the
-# same draws: Pearson's statistic over the pairs of vignettes of the design; and,
-# per attribute, how often two vignettes of one expert share its level, joined
-# over the attributes, as an expert whose houses are alike would agree with
-# themselves more for that reason alone. Each against its distribution in draws
-# of the same numbers of different vignettes per expert, uniformly without
-# replacement, as about one draw per pair is too few for the chi-squared
-# (Claude's recommendations after the r-reviewer, agreed by Max, 2026-12-04).
-# The test of the shared levels is one-sided: only a level shared more often
-# than a uniform draw implies counts, as only that inflates the variance of the
-# expert effects (r-reviewer, 2026-12-05; Max, 2026-12-05). The seed is set
-# right before the draws (project profile).
+# the draw should pair at random (review of the measures, 5.5). Three tests on
+# the same draws: Pearson's statistic over the pairs of vignettes of the design;
+# and, per attribute, how often two vignettes of one expert share its level,
+# joined over the attributes once for the levels shared more often and once for
+# those shared less often than a uniform draw implies. Each against its
+# distribution in draws of the same numbers of different vignettes per expert,
+# uniformly without replacement, as about one draw per pair is too few for the
+# chi-squared (Claude's recommendations after the r-reviewer, agreed by Max,
+# 2026-12-04). The shared levels are tested in each direction on its own. More
+# often: an expert whose houses are alike would agree with themselves more for
+# that reason alone, which would inflate the variance of the expert effects
+# (r-reviewer, 2026-12-05; Max, 2026-12-05). Less often: houses unlike would
+# shrink that variance, so that the share of it that the characteristics
+# explain would come out too large (Claude's recommendation, agreed by Max,
+# 2026-12-05). The seed is set right before the draws (project profile).
 PAIR_DRAWS <- AGREEMENT_REPLICATES
 PAIR_SEED <- 20261206
 # The vignettes of the design, numbered 1 to n_design as the draws number them,
@@ -753,6 +756,7 @@ pair_statistic <- function(draws_by_size) {
 #' expert that share its level over their expected number; and the same share of
 #' draws for the sum over the attributes of the squared excesses over the
 #' expected numbers, each over its standard deviation in the draws, a shortfall
+#' counting 0, and for the same sum of the squared shortfalls, an excess
 #' counting 0
 pair_check <- function(rows) {
   # A vignette has the same attributes wherever it was drawn, so that distinct()
@@ -811,24 +815,36 @@ pair_check <- function(rows) {
   }
   # Each attribute's excess over its expected number over its standard
   # deviation in the draws, a shortfall set to 0 (pmax(): the larger of the two),
-  # squared and summed over the attributes. apply(..., 2, sd): the standard
-  # deviation of each column; matrix(byrow = TRUE): the expected numbers and the
-  # standard deviations in every row.
+  # squared and summed over the attributes; and the same with the shortfalls, an
+  # excess set to 0 (pmin(): the smaller of the two). apply(..., 2, sd): the
+  # standard deviation of each column; matrix(byrow = TRUE): the expected
+  # numbers and the standard deviations in every row.
   spread <- apply(simulated_shared, 2, sd)
-  joint <- sum(pmax((observed_shared - expected_shared) / spread, 0)^2)
+  deviation <- (observed_shared - expected_shared) / spread
   expected_rows <- matrix(expected_shared, PAIR_DRAWS, length(spread), byrow = TRUE)
   spread_rows <- matrix(spread, PAIR_DRAWS, length(spread), byrow = TRUE)
-  joint_simulated <- rowSums(pmax((simulated_shared - expected_rows) / spread_rows, 0)^2)
+  deviation_simulated <- (simulated_shared - expected_rows) / spread_rows
+  more <- sum(pmax(deviation, 0)^2)
+  more_simulated <- rowSums(pmax(deviation_simulated, 0)^2)
+  less <- sum(pmin(deviation, 0)^2)
+  less_simulated <- rowSums(pmin(deviation_simulated, 0)^2)
   list(expected = n_pairs / (n_design * (n_design - 1) / 2),
        p = (1 + sum(simulated >= observed)) / (1 + PAIR_DRAWS),
        shared_ratio = observed_shared / expected_shared,
-       shared_p = (1 + sum(joint_simulated >= joint)) / (1 + PAIR_DRAWS))
+       shared_more_p = (1 + sum(more_simulated >= more)) / (1 + PAIR_DRAWS),
+       shared_less_p = (1 + sum(less_simulated >= less)) / (1 + PAIR_DRAWS))
 }
 
 attribute_labels <- DESIGN_LEVELS$attribute_label[match(design_attributes,
                                                         DESIGN_LEVELS$attribute)]
+# Houses can share a level only a little less often than by chance: six houses
+# share the level of an attribute with two levels in at least 6 of their 15
+# pairs (three houses of each level), against this many under a uniform draw
+# where both levels are equally common, as those of the income
+even_shared <- choose(N_VIGNETTES, 2) * share_chance[["att_income"]]
 shared_rows <- c(paste0("Same ", tolower(attribute_labels), ", observed over expected"),
-                 "Levels shared no more often than a uniform draw implies, p")
+                 "Levels shared no more often than a uniform draw implies, p",
+                 "Levels shared no less often than a uniform draw implies, p")
 draw_cells <- tibble(label = c(
   "Experts", "Vignettes drawn", "Experts whose six vignettes differ",
   "Experts with a vignette drawn twice", "Draws per vignette, expected",
@@ -862,7 +878,8 @@ for (arm_code in ARMS) {
     fmt_int(drawn_check$n_all_different), fmt_int(drawn_check$n_twice),
     fmt_num(drawn_check$expected, 1), fmt_num(drawn_check$sd, 1),
     p_text(drawn_check$p), fmt_num(drawn_pairs$expected, 2), p_text(drawn_pairs$p),
-    fmt_num(drawn_pairs$shared_ratio, 2), p_text(drawn_pairs$shared_p),
+    fmt_num(drawn_pairs$shared_ratio, 2), p_text(drawn_pairs$shared_more_p),
+    p_text(drawn_pairs$shared_less_p),
     fmt_int(answered_check$n_experts), fmt_int(answered_check$n_rows),
     fmt_int(answered_check$n_twice), fmt_int(sum(gaps$has_gap)),
     fmt_num(answered_check$expected, 1), fmt_num(answered_check$sd, 1),
@@ -931,11 +948,18 @@ table_custom(
     "these draws with a statistic at least as large. Same attribute: the pairs",
     "of vignettes of one expert that share its level, over their number under a",
     "uniform draw, by which two vignettes share the level as often as the pairs",
-    "within its levels make up the pairs of the design; p: the share of the same",
-    "draws in which the sum over the attributes of the squared excesses, each",
-    "over its standard deviation in the draws and a shortfall counting 0, is at",
-    "least as large, as houses alike more often than by chance would inflate",
-    "the variance of the expert effects. The",
+    "within its levels make up the pairs of the design. No more often, p: the",
+    "share of the same draws in which the sum over the attributes of the squared",
+    "excesses, each over its standard deviation in the draws and a shortfall",
+    "counting 0, is at least as large, as houses alike more often than by chance",
+    "would inflate the variance of the expert effects. No less often, p: the",
+    "same with the shortfalls, an excess counting 0, as houses alike less often",
+    "than by chance would shrink that variance, so that the share of it that the",
+    "characteristics explain would come out too large. This test has little",
+    "power: six houses share the level of an attribute with two levels in at",
+    "least 6 of their 15 pairs, against", fmt_num(even_shared, 1), "under a",
+    "uniform draw where both levels are equally common, so it sees a departure",
+    "only in many experts. The",
     "agreement of the same expert, behind the variance of the expert effects,",
     "needs the pairs of houses to be drawn at random: an expert whose houses are",
     "alike would agree with themselves more for that reason alone. An unanswered",

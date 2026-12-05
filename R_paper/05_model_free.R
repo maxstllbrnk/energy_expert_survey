@@ -91,7 +91,8 @@ wide_note <- paste(
 # near 0, have Fieller's interval (fieller_interval() in functions/model_free.R;
 # Claude's recommendation after the r-reviewer, agreed by Max, 2026-12-04). Both
 # parts compute their noise correction anew in each replicate (house_noise(),
-# expert_noise(); Claude's proposal after Max's request of 2026-12-05, open).
+# expert_noise(); Claude's proposal after Max's request of 2026-12-05, agreed by
+# Max the same day).
 # In tests/test_coverage.R (400 simulated data sets per share at the size of the
 # smaller arm, 2026-12-05), Fieller's interval covered the true share that the
 # attributes explain in 99.5% and 99.2% (two sizes of the house effects), that

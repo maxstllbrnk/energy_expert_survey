@@ -17,13 +17,14 @@
 #          its 400 data sets with an interval are covered, and if at least half
 #          of all its data sets have a bounded interval: an unbounded interval
 #          covers whatever the truth, so a check where most are unbounded would
-#          say nothing (the second condition is Claude's proposal, open,
-#          2026-12-04). 400 data sets and a bar of 92% fail a true coverage of
-#          90% about 9 times in 10 and pass a valid 95% interval almost always;
-#          the log prints both chances (project profile, 2026-12-05: a coverage
-#          check is sized to fail the undercoverage that motivated it). The
-#          effects are set large enough for the second condition, each kind of
-#          data set large where its own measures are checked.
+#          say nothing (the second condition: Claude's proposal of 2026-12-04,
+#          agreed by Max on 2026-12-05). 400 data sets and a bar of 92% fail a
+#          true coverage of 90% about 9 times in 10 and pass a valid 95%
+#          interval almost always; the log prints both chances (project
+#          profile, 2026-12-05: a coverage check is sized to fail the
+#          undercoverage that motivated it). The effects are set large enough
+#          for the second condition, each kind of data set large where its own
+#          measures are checked.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after
 # R_paper/02_define_sample.R. The data sets run on N_WORKERS R sessions
@@ -167,7 +168,7 @@ house_small <- sqrt(0.00125) * (linear_part + unexplained)
 # characteristics anew, was wider than the spread over the data sets. One in ten
 # experts answers three vignettes, the others six. Four kinds of data set (the
 # redraw of the experts and the fourth kind: Claude's proposals of 2026-12-05,
-# open):
+# agreed by Max the same day):
 #   houses: the large house effects for the heat pump, and an expert effect of
 #   +0.05 or -0.05 at random. The truth: the main effects of the attributes
 #   explain half of the house effects' variance;
