@@ -66,12 +66,34 @@ saved <- list(sample_hash = reference_values$sample_hash,
               arms = list())
 for (arm_code in ARMS) {
   prepared <- results[[arm_code]]$prepared
+  estimate <- results[[arm_code]]$estimate
+  replicates <- results[[arm_code]]$replicates
+  # The shares of the expert effects that all characteristics and the profession
+  # alone explain, with Fieller's interval (section 6), which 09_explained.R sets
+  # next to the models' shares: the replicates stay here. Infinite bounds: the
+  # interval is unbounded.
+  share_intervals <- tibble()
+  for (option in prepared$options) {
+    outcome_label <- OUTCOME_LABELS[[option]]
+    for (set_name in c("all", "profession")) {
+      numerator <- paste0("expert_explained.", outcome_label, ".", set_name)
+      denominator <- paste0("expert_explained.", outcome_label, ".variance")
+      bounds <- fieller_interval(estimate[[numerator]], estimate[[denominator]],
+                                 replicates[, numerator], replicates[, denominator])
+      share_intervals <- bind_rows(share_intervals, tibble(
+        option = option, set = set_name,
+        estimate = estimate[[paste0("expert_part.", outcome_label, ".", set_name)]],
+        ci_low = bounds[1], ci_high = bounds[2]
+      ))
+    }
+  }
   saved$arms[[arm_code]] <- list(
-    estimate = results[[arm_code]]$estimate, se = results[[arm_code]]$se,
+    estimate = estimate, se = results[[arm_code]]$se,
     options = prepared$options, outcomes = prepared$outcomes,
     n_experts = length(prepared$expert_ids), n_answers = sum(prepared$n_answers),
     n_expert_part = sum(prepared$n_answers >= 2),
-    n_blank = prepared$expert$n_blank, n_alone = prepared$expert$n_alone
+    n_blank = prepared$expert$n_blank, n_alone = prepared$expert$n_alone,
+    share_intervals = share_intervals
   )
 }
 saveRDS(saved, file.path(RESULTS_DIR, "model_free.rds"))

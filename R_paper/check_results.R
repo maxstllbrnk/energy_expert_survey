@@ -2,23 +2,31 @@
 # check_results.R — a text summary of a run of the paper's scripts, for someone
 #                   without access to the secure drive
 # Inputs : REPORT_DIR/sample_flow.rds, unread_values.rds;
-#          CLEAN_DATA_DIR/reference_values.rds; MODELS_DIR/<arm>/cells.rds and
-#          MODELS_DIR/<arm>/<model>/results.rds and code_state.rds (QUICK_RUN in
-#          config.R picks paper/quick/)
+#          CLEAN_DATA_DIR/reference_values.rds and answers.rds;
+#          MODELS_DIR/<arm>/cells.rds; MODELS_DIR/<arm>/<fit>/results.rds,
+#          code_state.rds, jackknife.rds, newton_check.rds and
+#          jackknife/results.rds; RESULTS_DIR/house.rds, spread.rds and
+#          explained.rds (07 to 09). QUICK_RUN in config.R picks paper/quick/.
 # Outputs: CHECK_FILE (check_results.txt in the folder of the run), the same as
 #          the console
 # Checks : aggregates only: no answer, no text and no respondent ID. Counts and
-#          shares print as they are, however small (Max, 2026-12-04); the means
-#          and quartiles of section 4 rest on at least MIN_N answers, as
-#          02_define_sample.R stops before one would rest on fewer
+#          shares print as they are, however small (Max, 2026-12-04). A mean or
+#          a quartile over fewer than MIN_N experts prints as "<10": the effects
+#          of 09 over the experts of a profession, and, should 02 ever let one
+#          through, a reference value or the arm's mean that fills a blank
+#          (project profile, "Confidential data"). R_paper/tests/
+#          test_check_results.R plants both and an extreme answer.
 ################################################################################
 # To have a run checked by Claude: source this script and share
-# check_results.txt. It reads only what the scripts 01 to 06 saved and changes
+# check_results.txt. It reads only what the scripts 01 to 09 saved and changes
 # nothing. A section that cannot be shown says why, and the others follow;
-# warnings and messages go into the file too. Coefficients and the standard
-# deviations and correlations of the constants are printed as they are, as they
-# rest on the whole estimation sample: an exception to the minimum cell (project
-# profile, Max, 2026-11-14).
+# warnings and messages go into the file too. Coefficients, standard errors,
+# the standard deviations and correlations of the constants and the measures
+# of questions 2 and 3 are printed as they are, as they rest on the whole
+# estimation sample: an exception to the minimum cell (project profile, Max,
+# 2026-11-14). The effects of the house in Model 1 are those of one expert at
+# the reference values, as the model has no term of the expert, and print as
+# they are too.
 source(file.path("R_paper", "setup.R"))
 
 # 1. Settings ------------------------------------------------------------------
@@ -33,6 +41,15 @@ NESTED_FITS <- tribble(
   "facts",            "main",
   "house",            "main"
 )
+# The measures of 08 per option against the heat pump, in the order printed
+SPREAD_MEASURES <- c("sd", "mor", "var_house", "icc", "share_house", "share_expert",
+                     "share_noise", "or_demand_70", "or_demand_200")
+# The measures of 09, in the order printed
+EXPLAINED_MEASURES <- c("var_smaller", "var_larger", "var_shift", "share_residual",
+                        "noise_part", "share_adjusted", "share_within")
+# The option "no recommendation", whose variance section 19 looks into
+# (decisions of 3 December, 3.8)
+NONE_OPTION <- "Keine Empfehlung"
 
 #' A count as the file shows it: the number, however small (Max, 2026-12-04:
 #' the minimum cell is there so that no answer can be assigned to an expert,
@@ -51,6 +68,55 @@ estimate_with_z <- function(estimate, z, digits) {
          formatC(z, format = "f", digits = 1), ")")
 }
 
+#' A prediction with its standard error, "mean (se)". A mean over experts prints
+#' as "<10" unless it rests on at least MIN_N experts: a mean of the model's
+#' predictions over a few experts says much about each (Claude's recommendation
+#' after the r-reviewer, agreed by Max on 2026-12-04, project profile). Without
+#' a count (n_experts NULL or NA) it prints as "<10" too, so that the mask fails
+#' closed (project profile). over_experts = FALSE: one expert at the reference
+#' values (the effects of 07), not a mean over experts.
+mean_with_se <- function(mean, se, n_experts, digits, over_experts = TRUE) {
+  text <- paste0(formatC(mean, format = "f", digits = digits), " (",
+                 formatC(se, format = "f", digits = digits), ")")
+  text[is.na(mean)] <- "--"
+  if (over_experts) {
+    if (is.null(n_experts)) {
+      n_experts <- NA
+    }
+    text[is.na(n_experts) | n_experts < MIN_N] <- paste0("<", MIN_N)
+  }
+  text
+}
+
+#' An estimate with its interval, "estimate [low, high]", three significant
+#' digits
+estimate_with_interval <- function(estimate, low, high) {
+  text <- paste0(signif(estimate, 3), " [", signif(low, 3), ", ", signif(high, 3), "]")
+  text[is.na(low) | is.na(high)] <- as.character(signif(estimate[is.na(low) | is.na(high)], 3))
+  text
+}
+
+#' How far the mean of the Krinsky-Robb draws lies from the estimate, in Monte
+#' Carlo standard errors of that mean: the standard deviation of the draws,
+#' read from the width of the 95% interval, over the root of their number.
+#' Near 0 where the draws centre on the estimate (rule (a) of 2026-12-05).
+draws_off_centre <- function(estimate, draw_mean, low, high, n_draws) {
+  draw_sd <- (high - low) / (2 * qnorm(0.975))
+  round((draw_mean - estimate) / (draw_sd / sqrt(n_draws)), 1)
+}
+
+#' The state of the code that record_code_state() recorded: "as committed",
+#' "changed", or "unknown" where git could not be asked
+code_state_text <- function(state) {
+  if (isTRUE(state$git_clean)) {
+    return("as committed")
+  }
+  if (isFALSE(state$git_clean)) {
+    return("changed")
+  }
+  "unknown"
+}
+
 #' A field of results.rds, or NA if it is not there
 value_or_na <- function(x) {
   if (is.null(x) || length(x) == 0) NA else x
@@ -59,6 +125,12 @@ value_or_na <- function(x) {
 #' A table in full, without row numbers
 print_table <- function(x) {
   print(as.data.frame(x), row.names = FALSE, right = TRUE)
+}
+
+#' A note under a table, broken into lines
+print_note <- function(...) {
+  # strwrap(): breaks a long text into lines of at most `width`
+  cat(strwrap(paste(...), width = 150, indent = 3, exdent = 3), sep = "\n")
 }
 
 # guarded() and section(), which keep the summary going when a part of it fails
@@ -81,13 +153,28 @@ tryCatch({
       "| run:", basename(RUN_DIR), "| QUICK_RUN:", QUICK_RUN,
       "| synthetic data:", USE_SYNTHETIC_DATA,
       "| code now at git", git_commit, "| MIN_N:", MIN_N, "\n")
-  cat("Counts and shares print as they are, however small (Max, 2026-12-04).\n")
+  cat("Counts and shares print as they are, however small (Max, 2026-12-04); a",
+      "mean over fewer than", MIN_N, "experts prints as <", MIN_N, ".\n", sep = " ")
 
   cat("\n\n==================== the sample ====================\n")
   reference_values <- NULL
   guarded(failure = "The reference values could not be read:", code = {
     reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
   })
+  answers <- NULL
+  guarded(failure = "The answers could not be read:", code = {
+    answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
+  })
+  # The aggregates of 07 to 09, each missing where its script has not run
+  aggregates <- list()
+  for (file_name in c("house", "spread", "explained")) {
+    aggregate_file <- file.path(RESULTS_DIR, paste0(file_name, ".rds"))
+    if (file.exists(aggregate_file)) {
+      guarded(failure = paste0(file_name, ".rds could not be read:"), code = {
+        aggregates[[file_name]] <- readRDS(aggregate_file)
+      })
+    }
+  }
 
   section("1. From the started questionnaires to the sample (02_define_sample.R)", {
     sample_flow <- readRDS(file.path(REPORT_DIR, "sample_flow.rds"))
@@ -161,10 +248,17 @@ tryCatch({
         reference_values$n_experts, " (",
         paste(names(reference_values$n_experts_by_arm),
               reference_values$n_experts_by_arm, collapse = ", "), ")\n", sep = "")
+    # A mean or a quartile over fewer than MIN_N answers prints as "<10";
+    # 02_define_sample.R stops before one would, so this is the second guard
+    masked <- paste0("<", MIN_N)
     cat("   Stated prices, cent per kWh:\n")
-    print_table(reference_values$prices %>%
-                  mutate(mean = round(mean, 2), q25 = round(q25, 2),
-                         q75 = round(q75, 2)))
+    prices <- reference_values$prices %>%
+      mutate(mean = as.character(round(mean, 2)), q25 = as.character(round(q25, 2)),
+             q75 = as.character(round(q75, 2)))
+    prices$mean[prices$n < MIN_N] <- masked
+    prices$q25[prices$n < MIN_N] <- masked
+    prices$q75[prices$n < MIN_N] <- masked
+    print_table(prices)
     continuous <- tibble(variable = "hdd", n = reference_values$hdd$n,
                          mean = reference_values$hdd$mean,
                          q25 = reference_values$hdd$q25,
@@ -176,19 +270,61 @@ tryCatch({
         q25 = covariate$q25, q75 = covariate$q75
       ))
     }
+    continuous <- continuous %>%
+      mutate(mean = as.character(signif(mean, 4)), q25 = as.character(signif(q25, 4)),
+             q75 = as.character(signif(q75, 4)))
+    continuous$mean[continuous$n < MIN_N] <- masked
+    continuous$q25[continuous$n < MIN_N] <- masked
+    continuous$q75[continuous$n < MIN_N] <- masked
     cat("   Degree days and the continuous characteristics:\n")
-    print_table(continuous %>%
-                  mutate(mean = signif(mean, 4), q25 = signif(q25, 4),
-                         q75 = signif(q75, 4)))
+    print_table(continuous)
+    # A fill that is a mean prints as "<10" where it rests on fewer than MIN_N
+    # answers of the arm's experts in the sample (the availability table counts
+    # them), or where they cannot be counted; a share prints as it is
     cat("   What fills a blank, by arm (a mean, a share, or a share per level):\n")
+    availability <- reference_values$availability
     for (arm_name in names(reference_values$arm_values)) {
       fill <- reference_values$arm_values[[arm_name]]
-      for (variable in names(fill)) {
-        cat("      ", arm_name, ", ", variable, ": ",
-            paste(names(fill[[variable]]), signif(fill[[variable]], 3),
-                  collapse = "; "), "\n", sep = "")
+      for (variable_name in names(fill)) {
+        of_variable <- availability$arm == arm_name &
+          availability$variable == variable_name
+        answers_behind <- round(availability$in_sample[of_variable] *
+                                  availability$share_answered_in_sample[of_variable])
+        is_mean <- !any(availability$blank[of_variable] %in%
+                          c("the arm's share", "the arm's shares"))
+        # A share per level carries the level's name; a mean or a share, none
+        fill_values <- signif(fill[[variable_name]], 3)
+        fill_text <- paste(fill_values, collapse = "; ")
+        if (!is.null(names(fill_values))) {
+          fill_text <- paste(names(fill_values), fill_values, collapse = "; ")
+        }
+        if (is_mean && !isTRUE(answers_behind >= MIN_N)) {
+          fill_text <- masked
+        }
+        cat("      ", arm_name, ", ", variable_name, ": ", fill_text, "\n", sep = "")
       }
     }
+  })
+
+  section(paste0("5. The aggregates of 07 to 09 (RESULTS_DIR): when written, the ",
+                 "state of the code, and whether they are of this sample"), {
+    if (length(aggregates) == 0) {
+      cat("   None: 07 to 09 have not run\n")
+    }
+    for (file_name in names(aggregates)) {
+      state <- aggregates[[file_name]]$code_state
+      changed_text <- ""
+      if (isFALSE(state$git_clean)) {
+        changed_text <- paste0(" (", paste(trimws(state$git_changed_files),
+                                           collapse = ", "), ")")
+      }
+      cat("   ", file_name, ".rds: written ", format(state$recorded, "%Y-%m-%d %H:%M"),
+          ", code at git ", state$git_commit, ", ", code_state_text(state),
+          changed_text, "; of the sample of the reference values: ",
+          identical(aggregates[[file_name]]$sample_hash, reference_values$sample_hash),
+          "\n", sep = "")
+    }
+    print_note("Whether they are of the fits now on the drive: per arm, in section 12.")
   })
 
   # 3. One summary per arm -----------------------------------------------------
@@ -197,15 +333,19 @@ tryCatch({
     cat("\n\n==================== arm", arm_name, "====================\n")
     guarded(failure = "This arm could not be summarised:", code = {
 
-      section(paste0("5. The experts behind each value of a characteristic x ",
+      cells <- NULL
+      cells_file <- file.path(est_dir, "cells.rds")
+      if (file.exists(cells_file)) {
+        cells <- readRDS(cells_file)
+      }
+
+      section(paste0("6. The experts behind each value of a characteristic x ",
                      "option, and behind each side of a 0/1 term with one ",
                      "coefficient for all options (06_estimate_models.R, before ",
                      "the estimation)"), {
-        cells_file <- file.path(est_dir, "cells.rds")
-        if (!file.exists(cells_file)) {
+        if (is.null(cells)) {
           cat("   No cells.rds: 06_estimate_models.R has not run for this arm\n")
         } else {
-          cells <- readRDS(cells_file)
           # Thin: fewer than MIN_N experts with the value chose the option, so
           # that coefficient rests on few experts. A 0/1 term with one
           # coefficient for all options has two rows, its value 1: the experts
@@ -215,7 +355,8 @@ tryCatch({
           thin_cells <- cells %>%
             filter(experts_choosing < MIN_N)
           cat("   Cells: ", nrow(cells), "; with fewer than ", MIN_N,
-              " experts choosing: ", nrow(thin_cells), "; empty: ",
+              " experts choosing: ", nrow(thin_cells), "; with one: ",
+              sum(cells$experts_choosing == 1), "; empty: ",
               sum(cells$experts_choosing == 0), "\n", sep = "")
           for (i in seq_len(nrow(thin_cells))) {
             cat("      ", thin_cells$characteristic[i], " = ", thin_cells$value[i],
@@ -252,10 +393,9 @@ tryCatch({
       results <- results[order(n_parameters, names(results))]
       model_names <- names(results)
 
-      section("6. The fits: formula, fit and convergence", {
+      section("7. The fits: formula, fit and convergence", {
         for (model_name in model_names) {
           r <- results[[model_name]]
-          # strwrap(): breaks a long text into lines of at most `width`
           cat(strwrap(paste0(model_name, " (", r$label, "), reference option ",
                              r$reference, ": ", r$formula),
                       width = 150, indent = 3, exdent = 7), sep = "\n")
@@ -279,12 +419,8 @@ tryCatch({
           code_state <- "not recorded"
           if (file.exists(state_file)) {
             state <- readRDS(state_file)
-            code_state <- "unknown"
-            if (isTRUE(state$git_clean)) {
-              code_state <- "as committed"
-            }
+            code_state <- code_state_text(state)
             if (isFALSE(state$git_clean)) {
-              code_state <- "changed"
               # trimws(): the text without the spaces at its ends
               changed_files[model_name] <- paste(trimws(state$git_changed_files),
                                                  collapse = ", ")
@@ -351,9 +487,18 @@ tryCatch({
           ))
         }
         print_table(nesting)
+        # sqrt(g' H^-1 g) bounds how far the estimate can lie from the true
+        # maximum in any one coefficient, in model-based standard errors
+        # (Cauchy-Schwarz): |(H^-1 g)_k| <= sqrt((H^-1)_kk) sqrt(g' H^-1 g)
+        print_note("The square root of the scaled gradient is the most the",
+                   "estimate can lie from the maximum of its likelihood in any",
+                   "one coefficient, in model-based standard errors: ",
+                   paste0(model_names, " ",
+                          signif(sqrt(fit_table$scaled_gradient), 2),
+                          collapse = ", "))
       })
 
-      section("7. Recommendations in the estimation sample: answers and % of the answers", {
+      section("8. Recommendations in the estimation sample: answers and % of the answers", {
         shares_table <- tibble(option = results[[model_names[1]]]$outcomes)
         counts <- results[[model_names[1]]]$choice_counts
         shares_table$answers <- as.numeric(counts[shares_table$option])
@@ -377,7 +522,7 @@ tryCatch({
         })
       }
 
-      section("8. Coefficients common to all options: estimate (z)", {
+      section("9. Coefficients common to all options: estimate (z, sandwich)", {
         common <- coefficients %>%
           filter(is.na(technology)) %>%
           mutate(value = estimate_with_z(estimate, z, 3)) %>%
@@ -391,8 +536,8 @@ tryCatch({
         }
       })
 
-      section(paste0("9. Coefficients per option, against the reference ",
-                     "option: estimate (z)"), {
+      section(paste0("10. Coefficients per option, against the reference ",
+                     "option: estimate (z, sandwich)"), {
         for (model_name in unique(coefficients$model)) {
           cat("  ", model_name, "\n")
           print_table(coefficients %>%
@@ -404,8 +549,8 @@ tryCatch({
         }
       })
 
-      section(paste0("10. Random constants: standard deviations [95% ",
-                     "Krinsky-Robb interval], and correlations"), {
+      section(paste0("11. Random constants: standard deviations [95% ",
+                     "Krinsky-Robb interval, sandwich], and correlations"), {
         sds <- tibble()
         correlation_notes <- character(0)
         for (model_name in model_names) {
@@ -443,8 +588,492 @@ tryCatch({
         cat(strwrap(correlation_notes, width = 150, indent = 3, exdent = 7),
             sep = "\n")
       })
+
+      # The jackknife of each fit, and the experts behind each coefficient
+      # (functions/jackknife.R); each fit on its own, as above
+      mixers <- NULL
+      if (!is.null(answers)) {
+        mixers <- option_mixers(answers %>%
+                                  filter(arm == arm_name))
+      }
+      jackknives <- list()
+      support <- list()
+      for (model_name in model_names) {
+        jackknife_file <- file.path(est_dir, model_name, "jackknife.rds")
+        if (file.exists(jackknife_file)) {
+          guarded(failure = paste0("The jackknife of ", model_name,
+                                   " could not be read:"), code = {
+            jackknives[[model_name]] <- readRDS(jackknife_file)
+          })
+        }
+        if (!is.null(cells) && !is.null(mixers)) {
+          guarded(failure = paste0("The experts behind the coefficients of ",
+                                   model_name, " could not be counted:"), code = {
+            support[[model_name]] <- coefficient_cells(results[[model_name]], cells,
+                                                       mixers)
+          })
+        }
+      }
+
+      section(paste0("12. The standard errors: model-based (the inverse Hessian), ",
+                     "the cluster-robust sandwich and the jackknife over experts ",
+                     "(CV3, one Newton step per expert)"), {
+        if (length(jackknives) == 0) {
+          stop("no fit of this arm has a jackknife: run 06_estimate_models.R")
+        }
+        summary_table <- tibble()
+        for (model_name in names(jackknives)) {
+          jackknife <- jackknives[[model_name]]
+          se <- jackknife$se
+          summary_table <- bind_rows(summary_table, tibble(
+            fit = model_name,
+            of_these_results = identical(
+              jackknife$fingerprint,
+              jackknife_fingerprint(results[[model_name]], jackknife$h)
+            ),
+            experts = jackknife$n_experts,
+            minutes = jackknife$minutes,
+            not_pos_definite = jackknife$not_positive_definite,
+            hessian_difference = formatC(jackknife$hessian_difference, format = "e",
+                                         digits = 1),
+            cv3_cv3j = round(jackknife$largest_mean_move, 3),
+            median_sw_model = round(median(se$se_sandwich / se$se_model), 3),
+            median_jk_sw = round(median(se$se_jackknife / se$se_sandwich), 3),
+            largest_jk_sw = round(max(se$se_jackknife / se$se_sandwich), 2),
+            fewest_effective = round(min(se$effective_experts), 1)
+          ))
+        }
+        print_table(summary_table)
+        print_note(
+          "of_these_results: the jackknife is of the fit's results now.",
+          "not_pos_definite: experts for whom H - H_g is not positive definite",
+          "(their move from the generalised inverse). hessian_difference: how far",
+          "the experts' parts of the Hessian are from the saved Hessian",
+          "(relative; 06 stops above 1e-6). cv3_cv3j: the largest mean move over",
+          "the coefficients, in jackknife standard errors: how far CV3 and CV3J",
+          "can differ. The medians and the largest ratio: over the coefficients.",
+          "fewest_effective: of all coefficients, the fewest experts that",
+          "effectively carry one, (sum of the moves^2)^2 / sum of the moves^4."
+        )
+        # Whether 07 to 09 ran on these fits: their aggregates record each
+        # fit's copy with the jackknife's variance
+        for (file_name in names(aggregates)) {
+          recorded <- aggregates[[file_name]]$fingerprints[[arm_name]]
+          current <- c()
+          for (fit_name in names(recorded)) {
+            current[fit_name] <- !is.null(jackknives[[fit_name]]) &&
+              identical(recorded[[fit_name]],
+                        copy_fingerprint(results[[fit_name]], jackknives[[fit_name]]))
+          }
+          cat("   ", file_name, ".rds is of these fits: ",
+              paste0(names(current), " ", current, collapse = ", "), "\n", sep = "")
+        }
+        # Per fit, the coefficients whose standard errors differ most: the six
+        # largest ratios of the sandwich's to the model-based (decisions of 3
+        # December, section 9) and the six largest of the jackknife's to the
+        # sandwich's. head(): the first rows.
+        for (model_name in names(jackknives)) {
+          ratios <- jackknives[[model_name]]$se %>%
+            mutate(sw_model = se_sandwich / se_model,
+                   jk_model = se_jackknife / se_model,
+                   jk_sw = se_jackknife / se_sandwich)
+          if (!is.null(support[[model_name]])) {
+            ratios <- ratios %>%
+              left_join(support[[model_name]] %>%
+                          select(parameter, fewest, alone),
+                        by = "parameter", relationship = "one-to-one")
+          }
+          largest_sandwich <- ratios %>%
+            arrange(desc(sw_model)) %>%
+            head(6)
+          largest_jackknife <- ratios %>%
+            arrange(desc(jk_sw)) %>%
+            head(6)
+          shown <- bind_rows(largest_sandwich, largest_jackknife) %>%
+            distinct(parameter, .keep_all = TRUE) %>%
+            mutate(estimate = signif(estimate, 3), se_model = signif(se_model, 3),
+                   se_sandwich = signif(se_sandwich, 3),
+                   se_jackknife = signif(se_jackknife, 3),
+                   sw_model = round(sw_model, 2), jk_model = round(jk_model, 2),
+                   jk_sw = round(jk_sw, 2),
+                   effective_experts = round(effective_experts, 1)) %>%
+            select(-se_centred)
+          cat("   ", model_name, ": the six largest ratios sandwich / model-based ",
+              "and the six largest jackknife / sandwich\n", sep = "")
+          print_table(shown)
+        }
+      })
+
+      section(paste0("13. Who carries the coefficients: per option, the experts who ",
+                     "never chose it, chose it in some but not all of their answered ",
+                     "vignettes (the mixers, on whom its variance rests) and in all; ",
+                     "per fit, the coefficients on fewer than ", MIN_N, " experts"), {
+        if (is.null(mixers)) {
+          stop("the answers could not be read")
+        }
+        n_experts_arm <- n_distinct(answers$resp_uid[answers$arm == arm_name])
+        print_table(mixers %>%
+                      mutate(never = n_experts_arm - experts_choosing,
+                             in_all = experts_choosing - mixers) %>%
+                      select(option, never, mixers, in_all))
+        for (model_name in names(support)) {
+          of_fit <- support[[model_name]]
+          thin <- of_fit %>%
+            filter(fewest < MIN_N) %>%
+            arrange(fewest, parameter)
+          cat("   ", model_name, ": ", nrow(of_fit), " coefficients; on fewer than ",
+              MIN_N, " experts: ", nrow(thin), "; held up by one expert alone: ",
+              sum(of_fit$alone), "\n", sep = "")
+          if (nrow(thin) > 0 && model_name %in% c("house", "main")) {
+            print_table(thin)
+          }
+        }
+        print_note(
+          "fewest: the smallest count among the cells the coefficient compares",
+          "(section 6: the experts with a value who ever chose the option, or the",
+          "heat pump; the two sides of a 0/1 term with one coefficient), December's",
+          "count (the experts with the term in the option's rows, and those of them",
+          "who chose it), and for an element of L the mixers of its options. alone:",
+          "fewest is 1, so the coefficient has no estimate without that expert; the",
+          "tables show no jackknife standard error for it, and the jackknife's Wald",
+          "test leaves out the direction the cell leaves without an estimate."
+        )
+      })
+
+      section(paste0("14. The check of the Newton step: the maxima of the likelihood ",
+                     "without five experts against the one step (arm nofw, Models 1 ",
+                     "and 2; decisions of 3 December, 14.2)"), {
+        for (model_name in c("house", "main")) {
+          check_file <- file.path(est_dir, model_name, "newton_check.rds")
+          if (!file.exists(check_file)) {
+            cat("   ", model_name, ": no check (it runs in arm nofw only)\n", sep = "")
+            next
+          }
+          check <- readRDS(check_file)
+          cat("   ", model_name, ", computed ", as.character(check$date), ":\n", sep = "")
+          # formatC(format = "e"): the number in scientific notation
+          print_table(check$checks %>%
+                        mutate(scaled_gradient = formatC(scaled_gradient, format = "e",
+                                                         digits = 1),
+                               largest_difference = round(largest_difference, 3),
+                               log_likelihood_gain = formatC(log_likelihood_gain,
+                                                             format = "e", digits = 2)))
+          verdict <- "within 10%: the steps are good enough for a standard error"
+          if (check$largest_se_change > 0.1) {
+            verdict <- "ABOVE 10%: Max sees the numbers before any test is quoted"
+          }
+          cat("   With the five maxima in place of the five steps, the standard ",
+              "errors change by at most ", round(100 * check$largest_se_change, 1),
+              "%: ", verdict, " (reading of 14.9)\n", sep = "")
+          if (is.null(check$se_ratio)) {
+            cat("   The check predates the ratio per coefficient: run 06 nofw again\n")
+            next
+          }
+          changes <- tibble(parameter = names(check$se_ratio),
+                            change_pct = round(100 * (unname(check$se_ratio) - 1), 1)) %>%
+            arrange(desc(abs(change_pct))) %>%
+            head(5)
+          if (!is.null(support[[model_name]])) {
+            changes <- changes %>%
+              left_join(support[[model_name]] %>%
+                          select(parameter, fewest),
+                        by = "parameter", relationship = "one-to-one")
+          }
+          print_table(changes)
+          cat("   The true maximum lies at most ", signif(check$centre_shift, 2),
+              " jackknife standard errors from the estimate in any coefficient\n",
+              sep = "")
+        }
+        print_note(
+          "largest_difference: per expert, the largest gap between the one step",
+          "and the true move (from the true maximum without the expert to the true",
+          "maximum with all), over the coefficients, in jackknife standard errors.",
+          "log_likelihood_gain: how much higher the maximum without the expert lies",
+          "than the step. fewest as in section 13; for an element of L, the mixers",
+          "of its options. A diagonal element of L near 0 is the expected case for",
+          "a large change: the likelihood is the same at L_jj and -L_jj, so it is",
+          "not quadratic there."
+        )
+      })
+
+      section(paste0("15. The protocol's Wald tests (07 and 09), with the jackknife's ",
+                     "variance and with the sandwich's; p after Holm within each ",
+                     "family"), {
+        tests <- tibble()
+        if (!is.null(aggregates$house)) {
+          tests <- bind_rows(tests, aggregates$house$tests)
+        }
+        if (!is.null(aggregates$explained)) {
+          tests <- bind_rows(tests, aggregates$explained$tests %>%
+                               mutate(fit = "main"))
+        }
+        if (nrow(tests) == 0) {
+          stop("07 and 09 have not run")
+        }
+        jackknife_tests <- tests %>%
+          filter(arm == arm_name, variance == "jackknife") %>%
+          select(fit, family, block, df, left_out, w_jk = statistic, p_jk = p_holm)
+        sandwich_tests <- tests %>%
+          filter(arm == arm_name, variance == "sandwich") %>%
+          select(fit, family, block, df_sw = df, w_sw = statistic, p_sw = p_holm)
+        both <- jackknife_tests %>%
+          left_join(sandwich_tests, by = c("fit", "family", "block"),
+                    relationship = "one-to-one") %>%
+          mutate(differ_at_5pct = (p_jk < 0.05) != (p_sw < 0.05),
+                 w_jk = round(w_jk, 2), p_jk = signif(p_jk, 3),
+                 w_sw = round(w_sw, 2), p_sw = signif(p_sw, 3))
+        print_table(both)
+        print_note(
+          "left_out: the directions that one expert alone holds up, which the",
+          "jackknife's test leaves out (df counts fewer); the sandwich's test keeps",
+          "every coefficient. differ_at_5pct: one variance rejects at 5% after",
+          "Holm and the other does not."
+        )
+      })
+
+      section(paste0("16. The effects of the house (07): Model 1, at the reference ",
+                     "vignette, for an expert drawn at random from the arm; in ",
+                     "percentage points (standard error, jackknife), the first row ",
+                     "the probability in %"), {
+        house_effects <- aggregates$house$effects[[arm_name]]
+        if (is.null(house_effects)) {
+          stop("07 has not run")
+        }
+        baseline <- house_effects$baseline %>%
+          filter(profile == ALL_EXPERTS)
+        effects <- house_effects$table %>%
+          filter(profile == ALL_EXPERTS)
+        options_of_arm <- baseline$outcome
+        rows <- tibble(row = "probability at the reference vignette")
+        for (option in options_of_arm) {
+          of_option <- baseline %>%
+            filter(outcome == option)
+          rows[[option]] <- mean_with_se(100 * of_option$probability,
+                                         100 * of_option$se, NA, 1,
+                                         over_experts = FALSE)
+        }
+        for (effect_name in unique(effects$effect)) {
+          row <- tibble(row = effect_name)
+          for (option in options_of_arm) {
+            of_option <- effects %>%
+              filter(effect == effect_name, outcome == option)
+            row[[option]] <- mean_with_se(100 * of_option$ame, 100 * of_option$se,
+                                          NA, 1, over_experts = FALSE)
+          }
+          rows <- bind_rows(rows, row)
+        }
+        print_table(rows)
+      })
+
+      section(paste0("17. The effects of the characteristics (09): Model 2, over the ",
+                     "experts of the arm, each at the reference vignette with their ",
+                     "own characteristics; in percentage points (standard error, ",
+                     "jackknife); a mean over fewer than ", MIN_N, " experts prints ",
+                     "as <", MIN_N), {
+        copy_file <- file.path(est_dir, "main", "jackknife", "results.rds")
+        if (!file.exists(copy_file) || is.null(jackknives$main)) {
+          stop("09 has not computed the effects")
+        }
+        copy_results <- readRDS(copy_file)
+        ames <- copy_results$ames$characteristics
+        if (is.null(ames)) {
+          stop("09 has not computed the effects")
+        }
+        cat("   Of the current Model 2 and its jackknife: ",
+            identical(copy_results$fingerprint,
+                      copy_fingerprint(results$main, jackknives$main)), "\n", sep = "")
+        options_of_arm <- unique(ames$baseline$outcome)
+        cat("   The probability at the reference vignette, in %, per profession:\n")
+        rows <- tibble()
+        for (profile_name in unique(ames$baseline$profile)) {
+          of_profile <- ames$baseline %>%
+            filter(profile == profile_name)
+          row <- tibble(profile = profile_name, experts = of_profile$n_experts[1])
+          for (option in options_of_arm) {
+            of_option <- of_profile %>%
+              filter(outcome == option)
+            row[[option]] <- mean_with_se(100 * of_option$probability,
+                                          100 * of_option$se, of_option$n_experts, 1)
+          }
+          rows <- bind_rows(rows, row)
+        }
+        print_table(rows)
+        cat("   Each effect over all experts of the arm (experts: those it averages",
+            "over, without those whose answer to the question it sets is blank):\n")
+        effects <- ames$table %>%
+          filter(profile == ALL_EXPERTS)
+        rows <- tibble()
+        for (effect_name in unique(effects$effect)) {
+          of_effect <- effects %>%
+            filter(effect == effect_name)
+          row <- tibble(effect = effect_name, experts = of_effect$n_experts[1])
+          for (option in options_of_arm) {
+            of_option <- of_effect %>%
+              filter(outcome == option)
+            row[[option]] <- mean_with_se(100 * of_option$ame, 100 * of_option$se,
+                                          of_option$n_experts, 1)
+          }
+          rows <- bind_rows(rows, row)
+        }
+        print_table(rows)
+      })
+
+      section(paste0("18. The spread of the tastes (08): Model 1, per option against ",
+                     "the heat pump, estimate [95% interval over the Krinsky-Robb ",
+                     "draws of the jackknife]"), {
+        if (is.null(aggregates$spread)) {
+          stop("08 has not run")
+        }
+        measures <- aggregates$spread$measures %>%
+          filter(arm == arm_name)
+        n_draws <- aggregates$spread$n_draws_kr
+        for (model_name in unique(measures$model)) {
+          of_model <- measures %>%
+            filter(model == model_name, technology_2 == REFERENCE_OPTION,
+                   measure %in% SPREAD_MEASURES) %>%
+            mutate(measure = factor(measure, levels = SPREAD_MEASURES),
+                   value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+            arrange(measure)
+          cat("   ", model_name, ":\n", sep = "")
+          print_table(of_model %>%
+                        select(measure, technology_1, value) %>%
+                        pivot_wider(names_from = technology_1, values_from = value))
+          # The draws of the house's variance centre on the estimate (14.6)
+          house_variance <- of_model %>%
+            filter(measure == "var_house")
+          cat("   var_house, the mean of the draws less the estimate, in Monte ",
+              "Carlo standard errors: ",
+              paste0(house_variance$technology_1, " ",
+                     draws_off_centre(house_variance$estimate, house_variance$draw_mean,
+                                      house_variance$ci_low, house_variance$ci_high,
+                                      n_draws),
+                     collapse = ", "), "\n", sep = "")
+        }
+        cat("   Model 1, every pair of options:\n")
+        pairs <- measures %>%
+          filter(model == "house",
+                 measure %in% c("pair_sd", "correlation", "variance_error_share")) %>%
+          mutate(value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+          select(technology_1, technology_2, measure, value) %>%
+          pivot_wider(names_from = measure, values_from = value, values_fill = ".")
+        print_table(pairs)
+        print_note(
+          "var_house: the variance of the house's part of the log-odds over the",
+          "128 houses less the noise of the coefficients, once at the estimate and",
+          "twice in a draw, so that the draws centre on it. variance_error_share:",
+          "the part of each pair's variance that the estimation error of L adds,",
+          "to first order, reported and not taken off (2026-12-02)."
+        )
+      })
+
+      section(paste0("19. What the characteristics explain (09): per option against ",
+                     "the heat pump, estimate [95% interval over the joint draws of ",
+                     "both models from the jackknife]"), {
+        explained <- aggregates$explained
+        if (is.null(explained)) {
+          stop("09 has not run")
+        }
+        of_arm <- explained$explained %>%
+          filter(arm == arm_name, technology_2 == REFERENCE_OPTION)
+        n_draws <- explained$n_draws_kr
+        for (comparison_name in unique(of_arm$comparison)) {
+          of_comparison <- of_arm %>%
+            filter(comparison == comparison_name) %>%
+            mutate(measure = factor(measure, levels = EXPLAINED_MEASURES),
+                   value = estimate_with_interval(estimate, ci_low, ci_high),
+                   off_centre = draws_off_centre(estimate, draw_mean, ci_low,
+                                                 ci_high, n_draws)) %>%
+            arrange(measure)
+          cat("   ", comparison_name, ", screened: ",
+              length(explained$screened[[paste(arm_name, comparison_name)]]),
+              " coefficients; the joint jackknife reproduces each model's own to ",
+              signif(explained$joint_difference[[paste(arm_name, comparison_name)]], 2),
+              ":\n", sep = "")
+          print_table(of_comparison %>%
+                        select(measure, technology_1, value) %>%
+                        pivot_wider(names_from = technology_1, values_from = value))
+          off_centre <- of_comparison %>%
+            filter(measure %in% c("var_shift", "share_residual"))
+          cat("   The mean of the draws less the estimate, in Monte Carlo standard ",
+              "errors (var_shift should centre; share_residual need not, 14.6): ",
+              paste0(off_centre$measure, " ", off_centre$technology_1, " ",
+                     off_centre$off_centre, collapse = "; "), "\n", sep = "")
+        }
+        # The rows without the screened coefficients only where the screen left
+        # some out; otherwise they repeat the rows of all coefficients
+        screened_coefficients <- explained$screened[[paste(arm_name, "house_main")]]
+        show_screened_rows <- length(screened_coefficients) > 0
+        cat("   Model 2 against Model 1, each block's share of the variance of the",
+            "predicted shift (the shares add to 1):\n")
+        print_table(explained$parts %>%
+                      filter(arm == arm_name, comparison == "house_main",
+                             kind == "block", !screened | show_screened_rows) %>%
+                      mutate(value = estimate_with_interval(estimate, ci_low, ci_high),
+                             series = if_else(screened, "screened", "all")) %>%
+                      select(series, name, technology, value) %>%
+                      pivot_wider(names_from = technology, values_from = value))
+        cat("   Screened in Model 2 (a 0/1 term with a jackknife standard error",
+            "above", SCREEN_SE, "or an estimate above", SCREEN_ESTIMATE, "in absolute",
+            "value):", if (show_screened_rows) paste(screened_coefficients, collapse = ", ")
+            else "none", "\n")
+        # The four diagnostics of "no recommendation" (decisions of 3 December,
+        # 3.8): who chose it, the rise of its variance against the prices' share
+        # of the predicted shift, the interval of (a), and how close the fits are
+        # to a maximum
+        if (NONE_OPTION %in% of_arm$technology_1) {
+          none_rows <- of_arm %>%
+            filter(comparison == "house_main", technology_1 == NONE_OPTION)
+          var_smaller <- none_rows$estimate[none_rows$measure == "var_smaller"]
+          var_larger <- none_rows$estimate[none_rows$measure == "var_larger"]
+          var_shift <- none_rows$estimate[none_rows$measure == "var_shift"]
+          prices_part <- explained$parts %>%
+            filter(arm == arm_name, comparison == "house_main", kind == "block",
+                   technology == NONE_OPTION, name == "Prices", !screened)
+          share_a <- none_rows %>%
+            filter(measure == "share_residual")
+          none_mixers <- mixers %>%
+            filter(option == NONE_OPTION)
+          cat("   No recommendation (3.8): experts who chose it in some but not all ",
+              "of their vignettes: ", none_mixers$mixers, " | in all: ",
+              none_mixers$experts_choosing - none_mixers$mixers,
+              " | its variance in Model 1 ", signif(var_smaller, 3), ", in Model 2 ",
+              signif(var_larger, 3), " (rise ", signif(var_larger - var_smaller, 3),
+              ") | the variance of the predicted shift ", signif(var_shift, 3),
+              ", the prices' share of it ", signif(prices_part$estimate, 3),
+              " | (a) ", estimate_with_interval(share_a$estimate, share_a$ci_low,
+                                                share_a$ci_high),
+              " | the square roots of the scaled gradients of house and main: ",
+              "section 7\n", sep = "")
+        }
+      })
     })
   }
+
+  # 4. The pooled test of year x demand ------------------------------------------
+  section(paste0("20. The pooled test of year x demand on the paper's sample (09): ",
+                 "reported, it decides nothing (README, 2026-12-03)"), {
+    explained <- aggregates$explained
+    if (is.null(explained)) {
+      stop("09 has not run")
+    }
+    print_table(explained$year_demand %>%
+                  mutate(lr = round(lr, 2), p_classical = signif(p_classical, 3),
+                         p_robust = signif(p_robust, 3),
+                         critical_value = round(critical_value, 2),
+                         mean_weight = round(mean_weight, 3),
+                         noise_sd = round(noise_sd, 2)))
+    for (arm_name in names(explained$arm_tests)) {
+      arm_test <- explained$arm_tests[[arm_name]]
+      cat("   ", arm_name, ": LR ", round(arm_test$lr, 2), " on ", arm_test$df,
+          " df, noise SD ", round(arm_test$noise_sd, 2), ", ", arm_test$validity,
+          "\n", sep = "")
+    }
+    print_note(
+      "The robust test against the weighted sum of chi-squared(1) with every",
+      "arm's weights from the sandwich (README, 2026-12-04); near_critical_value:",
+      "the LR lies within two noise SDs of the critical value."
+    )
+  })
 }, finally = {
   sink()
   options(old_options)

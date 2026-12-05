@@ -1,0 +1,564 @@
+################################################################################
+# model_measures.R — how much the experts differ (question 2) and how much of it
+#                    the characteristics predict (question 3), from the saved
+#                    fits: the measures of December (R/functions/
+#                    heterogeneity_measures.R) as the paper keeps them
+# Inputs : the results of the fits with the jackknife's variance
+#          (jackknife_results()); for question 3 the experts' moves of both
+#          models (jackknife_moves.rds) and the larger model's data (model.rds)
+# Outputs: none; 08_heterogeneity.R and 09_explained.R save what they return
+# Checks : the joint covariance matrix of two models reproduces each model's own;
+#          the larger model adds only terms of the expert; every added term has
+#          its block
+################################################################################
+# The measures (heterogeneity note, sections 3 to 7; Max, 2026-11-26 to
+# 2026-12-02; for the paper, decisions of 3 December, 8.4, 3.10 and 3.11). A
+# model has random constants eta_i ~ N(0, Sigma): each expert's taste for each
+# option against the heat pump.
+#   sd_j       the standard deviation of the taste for j
+#   MOR        exp(sqrt(2) z_0.75 sd_j): the median ratio of the odds of two
+#              experts drawn at random (Larsen and Merlo 2005)
+#   ICC        sd_j^2 / (sd_j^2 + pi^2/3)
+#   house      Var(x_v' beta_j) over the 128 houses of the design, less its
+#              noise (below); with sd_j^2 and pi^2/3 the shares of the house, the
+#              expert and the rest (McKelvey and Zavoina 1975)
+#   OR         one expert's odds ratio of each change of the house against the
+#              reference vignette, exp(beta), at a house built in 1970 for heat
+#              demand (3.10): the yardstick next to the MOR
+#   pairs      the standard deviation and MOR of every pair of options j, k from
+#              Var(eta_j - eta_k), which does not depend on the reference, and
+#              the correlations of the tastes
+# Gone (8.4): P90/P10, the house MOR, the probability of superiority, share (b),
+# the sums over the pairs.
+#
+# A comparison: Model 1 (`house`) and a larger model that adds terms of the
+# expert (`main`, `facts`), on the same experts. Per pair of options:
+#   (a)        1 - Var_larger / Var_smaller, from the two models' constants: the
+#              headline (8.4 i)
+#   noise      tr(S V_added) / Var_smaller: the part of (a) that noise alone
+#              produces, as added terms that explain nothing would still lower
+#              the larger model's variance by about tr(S V_added) (review of 3
+#              December, 4.7); (a) less it is the number the text quotes, the
+#              counterpart of an adjusted R^2
+#   (b')       Var(s_i) / (Var(s_i) + Var_larger), from the larger model alone:
+#              s_i the shift the added terms give expert i's taste
+#   parts      each characteristic's and each block's part of Var(s_i),
+#              Cov(c_ik, s_i), as a share of Var(s_i): they add to 100% and
+#              say which characteristics carry the prediction, not which share
+#              of the heterogeneity each explains (review, 4.5); once more
+#              without the barely identified coefficients (the screen, 4.7)
+# Inference: Krinsky-Robb draws from the jackknife's variance (14.5), of one
+# model for its own measures, and for a comparison joint draws of both models
+# from each expert's stacked moves, as December stacked the scores. A variance of
+# fitted values, Var(x'beta) or Var(s_i), is too large by the noise of the
+# coefficients: its estimate subtracts tr(S V), S the covariance of the
+# regressors and V that of the coefficients (Kline, Saggio and Sølvsten 2020),
+# and a draw, which adds the same noise once more, twice, so that the draws
+# centre on the estimate (Claude's proposal, agreed by Max, 2026-12-01; rule (a)
+# of 2026-12-05 in Claude's reading, 14.6, open). The noise part of (a) is
+# subtracted once in every draw, as a draw does not fit the characteristics
+# again. The standard deviations and the MORs are reported as estimated
+# (2026-12-02).
+
+# The seed of the joint draws of two models, set right before them (project
+# profile): new draws, never paired with a model's own
+HETEROGENEITY_SEED <- 20261201
+
+# The screen of barely identified coefficients (review of 3 December, 4.7): a
+# standard error above this, or an estimate above this in absolute value, with
+# the jackknife's standard error (14.9), for the 0/1 terms only (explained_measures())
+SCREEN_SE <- 1.5
+SCREEN_ESTIMATE <- 4
+
+#' The covariance matrix of the random constants, with the reference outcome:
+#' Sigma = L L', from the elements of L in theta, and a row and column of zeros
+#' for the reference, in the order of the outcomes
+#'
+#' @param theta   the coefficients, named as in results$coefficients
+#' @param results the results of the model
+#' @return matrix, outcomes x outcomes
+constants_covariance <- function(theta, results) {
+  random_names <- results$random$name
+  K_r <- length(random_names)
+  L <- matrix(0, K_r, K_r)
+  for (i in seq_len(K_r)) {
+    for (j in seq_len(i)) {
+      parameter <- paste0("chol.", random_names[j], ":", random_names[i])
+      if (parameter %in% names(theta)) {
+        L[i, j] <- theta[[parameter]]
+      }
+    }
+  }
+  Sigma <- L %*% t(L)
+  outcomes <- results$outcomes
+  Sigma_full <- matrix(0, length(outcomes), length(outcomes),
+                       dimnames = list(outcomes, outcomes))
+  Sigma_full[results$random$technology, results$random$technology] <- Sigma
+  Sigma_full
+}
+
+#' Every pair of outcomes once: technology_1 after technology_2 in the order of
+#' the outcomes, so that the reference, the first outcome, is always
+#' technology_2. a and b are the positions.
+outcome_pairs <- function(outcomes) {
+  pairs <- tibble()
+  for (a in seq_along(outcomes)) {
+    for (b in seq_len(a - 1)) {
+      pairs <- bind_rows(pairs, tibble(a = a, b = b, technology_1 = outcomes[a],
+                                       technology_2 = outcomes[b]))
+    }
+  }
+  pairs
+}
+
+#' The houses of the design: every combination of the levels inside it, coded as
+#' the models code them (code_attributes()), one row per house
+#'
+#' @return matrix, 128 houses x the terms of the house (ATTRIBUTE_TERMS and
+#'   YEAR_X_DEMAND)
+design_houses <- function() {
+  # expand.grid(): every combination of the levels, one column per attribute
+  combinations <- expand.grid(split(DESIGN_LEVELS$level, DESIGN_LEVELS$attribute),
+                              stringsAsFactors = FALSE)
+  combinations <- combinations[is_in_design(combinations), ]
+  houses <- code_attributes(as_tibble(combinations))
+  as.matrix(houses[, c(ATTRIBUTE_TERMS, YEAR_X_DEMAND)])
+}
+
+#' The terms a larger model adds, per expert: their value in each outcome's row
+#' less that in the reference's row, the shift they give the expert's taste
+#'
+#' @param model         the larger model, from model.rds
+#' @param results_small the results of the smaller model
+#' @param results_large the results of the larger model
+#' @return list: experts (resp_uid), added (the coefficients the larger model
+#'   adds), contrasts (by outcome: experts x added; all 0 for the reference)
+expert_contrasts <- function(model, results_small, results_large) {
+  # One row per decision x alternative; model.matrix(): one column per
+  # coefficient that is not an element of L
+  X_long <- model.matrix(model)
+  # idx(): the index of the model's data, the decision (chid), the alternative
+  # and the expert of each row (package dfidx, which mlogit uses)
+  index <- idx(model)
+  expert <- as.character(index$resp_uid)
+  alternative <- as.character(index$alternative)
+  decision <- as.character(index$chid)
+  reference <- results_large$reference
+  added <- setdiff(colnames(X_long), names(results_small$coefficients))
+  if (length(added) == 0) {
+    stop("The larger model adds no term to the smaller")
+  }
+  # The added terms must be the expert's, the same in all of an expert's
+  # decisions: each row against the first row of its expert and alternative.
+  # match(): the position of the first equal key.
+  key <- paste(expert, alternative, sep = "|")
+  first_row <- match(key, key)
+  differs <- abs(X_long[, added, drop = FALSE] -
+                   X_long[first_row, added, drop = FALSE]) > 1e-12
+  if (any(differs)) {
+    stop("The terms the larger model adds must be the same in all of an ",
+         "expert's decisions; these vary: ",
+         paste(added[colSums(differs) > 0], collapse = ", "))
+  }
+  # The added terms in each expert's first decision
+  experts <- unique(expert)
+  first_decision <- decision[match(experts, expert)]
+  is_first <- decision %in% first_decision
+  reference_rows <- which(is_first & alternative == reference)
+  reference_rows <- reference_rows[match(experts, expert[reference_rows])]
+  contrasts <- list()
+  for (outcome in results_large$outcomes) {
+    rows <- which(is_first & alternative == outcome)
+    rows <- rows[match(experts, expert[rows])]
+    contrasts[[outcome]] <- X_long[rows, added, drop = FALSE] -
+      X_long[reference_rows, added, drop = FALSE]
+    rownames(contrasts[[outcome]]) <- NULL
+  }
+  list(experts = experts, added = added, contrasts = contrasts)
+}
+
+#' The block of the paper (CHARACTERISTIC_BLOCKS) and the characteristic of each
+#' coefficient a larger model adds
+#'
+#' @param added    the names of the added coefficients
+#' @param outcomes the outcomes of the model
+#' @param arm_name "fw" or "nofw", for the fuels of the generic terms
+#' @return tibble: parameter, column, characteristic, block
+added_blocks <- function(added, outcomes, arm_name) {
+  # Every name a coefficient of a characteristic can have, with its term and
+  # its characteristic: "<term>:<option>", or the term itself for the terms
+  # with one coefficient for all options, which belong to the prices and the
+  # expectations (generic_terms())
+  characteristic_terms <- c(CHARACTERISTIC_TERMS, generic_terms(arm_name))
+  known <- tibble()
+  for (characteristic in names(characteristic_terms)) {
+    for (column in characteristic_terms[[characteristic]]) {
+      known <- bind_rows(known, tibble(
+        parameter = c(column, paste0(column, ":", outcomes)),
+        column = column,
+        characteristic = characteristic
+      ))
+    }
+  }
+  k <- match(added, known$parameter)
+  if (anyNA(k)) {
+    stop("No characteristic in CHARACTERISTIC_TERMS or generic_terms() for ",
+         paste(added[is.na(k)], collapse = ", "))
+  }
+  tibble(parameter = added, column = known$column[k],
+         characteristic = known$characteristic[k],
+         block = unname(CHARACTERISTIC_BLOCKS[known$characteristic[k]]))
+}
+
+#' The measures of how much the experts differ, for one model: at the estimate,
+#' with percentile intervals over its Krinsky-Robb draws
+#'
+#' @param results    the results of the model, with the jackknife's variance
+#'                   and draws (jackknife_results())
+#' @param houses     design_houses()
+#' @param model_name the fit, for the rows
+#' @return list: measures (tibble: model, measure, technology_1, technology_2 (the
+#'   reference for a technology against it), estimate, ci_low, ci_high, and
+#'   draw_mean, the mean of the draws), draws (draws x measures, for the tests)
+spread_measures <- function(results, houses, model_name) {
+  # 1. What the measures need --------------------------------------------------
+  outcomes <- results$outcomes
+  reference <- results$reference
+  technologies <- setdiff(outcomes, reference)
+  pairs <- outcome_pairs(outcomes)
+  z_75 <- qnorm(0.75)
+  noise <- pi^2 / 3
+  # The terms of the house that the model has: every attribute, and the term
+  # for a house built in 2000 at 70 kWh where the model has it (not the fits
+  # *_without_yd)
+  has_term <- c()
+  for (term in colnames(houses)) {
+    has_term[term] <- all(paste0(term, ":", technologies) %in% names(results$coefficients))
+  }
+  if (!all(has_term[ATTRIBUTE_TERMS])) {
+    stop("Model ", model_name, " lacks attributes of the house: ",
+         paste(ATTRIBUTE_TERMS[!has_term[ATTRIBUTE_TERMS]], collapse = ", "))
+  }
+  houses <- houses[, has_term, drop = FALSE]
+  # Each technology's coefficients of the house, and the noise they add to the
+  # variance of x'beta over the houses: tr(S V), S the covariance of the houses'
+  # columns, with equal weights as the design draws every house equally often.
+  # scale(scale = FALSE): each column less its mean. crossprod(A): t(A) %*% A.
+  S_houses <- crossprod(scale(houses, scale = FALSE)) / nrow(houses)
+  house_parameters <- list()
+  correction <- c()
+  for (technology in technologies) {
+    parameters <- paste0(colnames(houses), ":", technology)
+    if (!all(parameters %in% names(results$coefficients))) {
+      stop("Model ", model_name, " lacks terms of the house for ", technology)
+    }
+    house_parameters[[technology]] <- parameters
+    correction[technology] <- sum(diag(
+      S_houses %*% results$vcov[parameters, parameters, drop = FALSE]
+    ))
+  }
+  # The estimation error in the variance of each pair of tastes, to first order:
+  # with Sigma = L L' that variance is the sum over the columns k of L of
+  # (L_ak - L_bk)^2, so it is too large by the sum of Var(L_ak - L_bk). Kept as
+  # a check, not taken off (2026-12-02). L[row, k] is "chol.<name k>:<name row>".
+  random_names <- results$random$name
+  random_row <- match(outcomes, results$random$technology)
+  pair_error <- numeric(nrow(pairs))
+  for (m in seq_len(nrow(pairs))) {
+    for (k in seq_along(random_names)) {
+      weights <- c()
+      if (!is.na(random_row[pairs$a[m]]) && k <= random_row[pairs$a[m]]) {
+        weights[paste0("chol.", random_names[k], ":",
+                       random_names[random_row[pairs$a[m]]])] <- 1
+      }
+      if (!is.na(random_row[pairs$b[m]]) && k <= random_row[pairs$b[m]]) {
+        weights[paste0("chol.", random_names[k], ":",
+                       random_names[random_row[pairs$b[m]]])] <- -1
+      }
+      weights <- weights[names(weights) %in% names(results$coefficients)]
+      if (length(weights) > 0) {
+        V_elements <- results$vcov[names(weights), names(weights), drop = FALSE]
+        pair_error[m] <- pair_error[m] + as.numeric(t(weights) %*% V_elements %*% weights)
+      }
+    }
+  }
+
+  # 2. Every measure at one value of the coefficients --------------------------
+  # times_noise: how often the noise is subtracted from Var(x'beta), once at the
+  # estimate and twice in a draw. The names: measure|technology_1|technology_2.
+  measures_at <- function(theta, times_noise) {
+    Sigma <- constants_covariance(theta, results)
+    values <- c()
+    for (technology in technologies) {
+      variance <- Sigma[technology, technology]
+      fitted <- as.numeric(houses %*% theta[house_parameters[[technology]]])
+      var_house <- mean((fitted - mean(fitted))^2) -
+        times_noise * correction[[technology]]
+      total <- var_house + variance + noise
+      key <- paste0("|", technology, "|", reference)
+      values[paste0("sd", key)] <- sqrt(variance)
+      values[paste0("mor", key)] <- exp(sqrt(2) * z_75 * sqrt(variance))
+      values[paste0("icc", key)] <- variance / (variance + noise)
+      values[paste0("var_house", key)] <- var_house
+      values[paste0("share_house", key)] <- var_house / total
+      values[paste0("share_expert", key)] <- variance / total
+      values[paste0("share_noise", key)] <- noise / total
+      # The odds ratio of each change of the house against the reference
+      # vignette, as one expert sees it
+      for (term in colnames(houses)) {
+        values[paste0("or_", term, key)] <- exp(theta[[paste0(term, ":", technology)]])
+      }
+    }
+    for (m in seq_len(nrow(pairs))) {
+      a <- pairs$a[m]
+      b <- pairs$b[m]
+      pair_variance <- Sigma[a, a] + Sigma[b, b] - 2 * Sigma[a, b]
+      pair_sd <- sqrt(max(pair_variance, 0))
+      key <- paste0("|", outcomes[a], "|", outcomes[b])
+      values[paste0("pair_sd", key)] <- pair_sd
+      values[paste0("pair_mor", key)] <- exp(sqrt(2) * z_75 * pair_sd)
+      # The correlation of two tastes against the heat pump; none with the
+      # reference, whose taste is 0
+      if (outcomes[b] != reference) {
+        values[paste0("correlation", key)] <- Sigma[a, b] / sqrt(Sigma[a, a] * Sigma[b, b])
+      }
+    }
+    values
+  }
+
+  # 3. At the estimate and in every draw ---------------------------------------
+  estimate <- measures_at(results$coefficients, times_noise = 1)
+  draws <- results$theta_draws
+  colnames(draws) <- names(results$coefficients)
+  draw_values <- matrix(NA_real_, nrow(draws), length(estimate),
+                        dimnames = list(NULL, names(estimate)))
+  for (s in seq_len(nrow(draws))) {
+    draw_values[s, ] <- measures_at(draws[s, ], times_noise = 2)
+  }
+
+  # 4. One row per measure, and the check of each pair's variance --------------
+  # str_split_fixed(): the parts of each name between the "|"
+  parts <- str_split_fixed(names(estimate), fixed("|"), 3)
+  measures <- tibble(
+    model = model_name,
+    measure = parts[, 1],
+    technology_1 = parts[, 2],
+    technology_2 = parts[, 3],
+    estimate = unname(estimate),
+    # apply(m, 2, f): f applied to each column, i.e. over the draws
+    ci_low = unname(apply(draw_values, 2, quantile, probs = 0.025, na.rm = TRUE)),
+    ci_high = unname(apply(draw_values, 2, quantile, probs = 0.975, na.rm = TRUE)),
+    # colMeans(): the mean of each column
+    draw_mean = unname(colMeans(draw_values))
+  )
+  pair_keys <- paste0("pair_sd|", outcomes[pairs$a], "|", outcomes[pairs$b])
+  measures <- bind_rows(measures, tibble(
+    model = model_name, measure = "variance_error_share",
+    technology_1 = outcomes[pairs$a], technology_2 = outcomes[pairs$b],
+    estimate = pair_error / estimate[pair_keys]^2,
+    ci_low = NA_real_, ci_high = NA_real_, draw_mean = NA_real_
+  ))
+  list(measures = measures, draws = draw_values)
+}
+
+#' What the terms of a larger model predict of the spread of Model 1: share (a),
+#' its noise part, (b'), and the parts of the predicted shift by characteristic
+#' and by block, also without the barely identified coefficients
+#'
+#' @param results_small, results_large the two models' results with the
+#'                                     jackknife's variance (jackknife_results())
+#' @param moves_small, moves_large     their jackknife_moves.rds
+#' @param contrasts                    expert_contrasts() of the larger model
+#' @param blocks                       added_blocks() of the larger model
+#' @param comparison                   "<smaller>_<larger>", for the rows
+#' @return list: explained (comparison, measure, technology_1, technology_2,
+#'   estimate, ci_low, ci_high, draw_mean), parts (comparison, technology, kind
+#'   (characteristic or block), name, screened (FALSE: every coefficient; TRUE:
+#'   without the screened ones), estimate, ci_low, ci_high), screened (the
+#'   coefficients the screen leaves out), joint_difference, n_draws, draws
+#'   (draws x the corrected variances of the shift, for the tests)
+explained_measures <- function(results_small, results_large, moves_small,
+                               moves_large, contrasts, blocks, comparison) {
+  # 1. The joint covariance matrix of both models' coefficients -----------------
+  # Each expert's moves of both models side by side, in the order of the experts
+  # of the contrasts and of the coefficients of each model:
+  # (G - 1) / G sum_g d_g d_g', the jackknife of both models at once
+  # setequal(): the same elements, in any order
+  if (!setequal(moves_small$experts, moves_large$experts) ||
+      !setequal(moves_large$experts, contrasts$experts)) {
+    stop(comparison, ": the two models' moves and the contrasts are not of the ",
+         "same experts")
+  }
+  names_small <- names(results_small$coefficients)
+  names_large <- names(results_large$coefficients)
+  K_s <- length(names_small)
+  K_l <- length(names_large)
+  stacked <- cbind(
+    moves_small$moves[match(contrasts$experts, moves_small$experts), names_small,
+                      drop = FALSE],
+    moves_large$moves[match(contrasts$experts, moves_large$experts), names_large,
+                      drop = FALSE]
+  )
+  G <- nrow(stacked)
+  in_small <- seq_len(K_s)
+  in_large <- K_s + seq_len(K_l)
+  V_joint <- (G - 1) / G * crossprod(stacked)
+  # Each diagonal block must be the model's own jackknife: otherwise the moves
+  # are not those of the results, or the coefficients are not matched
+  largest <- max(abs(results_small$vcov), abs(results_large$vcov))
+  joint_difference <- max(
+    abs(V_joint[in_small, in_small] - results_small$vcov[names_small, names_small]),
+    abs(V_joint[in_large, in_large] - results_large$vcov[names_large, names_large])
+  ) / largest
+  if (joint_difference > 1e-6) {
+    stop(comparison, ": the joint covariance matrix does not reproduce the ",
+         "models' own (relative difference ", signif(joint_difference, 3), ")")
+  }
+
+  # 2. The estimate and the joint draws ----------------------------------------
+  # Row 1 is the estimate, the others are the draws. The seed right here.
+  n_draws <- results_large$n_draws_kr
+  theta_hat <- c(unname(results_small$coefficients),
+                 unname(results_large$coefficients))
+  set.seed(HETEROGENEITY_SEED)
+  joint_draws <- MASS::mvrnorm(n_draws, mu = theta_hat, Sigma = V_joint)
+  theta_rows <- rbind(theta_hat, joint_draws)
+  times_noise <- c(1, rep(2, n_draws))
+  in_draws <- seq_len(n_draws) + 1
+
+  # 3. The variance of every pair's tastes in both models, in every row ---------
+  outcomes <- results_large$outcomes
+  reference <- results_large$reference
+  technologies <- setdiff(outcomes, reference)
+  pairs <- outcome_pairs(outcomes)
+  var_small <- matrix(NA_real_, nrow(theta_rows), nrow(pairs))
+  var_large <- matrix(NA_real_, nrow(theta_rows), nrow(pairs))
+  for (r in seq_len(nrow(theta_rows))) {
+    # setNames(): the values, with these names
+    Sigma_small <- constants_covariance(setNames(theta_rows[r, in_small], names_small),
+                                        results_small)
+    Sigma_large <- constants_covariance(setNames(theta_rows[r, in_large], names_large),
+                                        results_large)
+    # cbind(rows, columns): the cells at these positions
+    var_small[r, ] <- Sigma_small[cbind(pairs$a, pairs$a)] +
+      Sigma_small[cbind(pairs$b, pairs$b)] - 2 * Sigma_small[cbind(pairs$a, pairs$b)]
+    var_large[r, ] <- Sigma_large[cbind(pairs$a, pairs$a)] +
+      Sigma_large[cbind(pairs$b, pairs$b)] - 2 * Sigma_large[cbind(pairs$a, pairs$b)]
+  }
+
+  # 4. The screen: the added coefficients that are barely identified -----------
+  added <- contrasts$added
+  if (!setequal(added, blocks$parameter)) {
+    stop(comparison, ": the blocks are not of the added coefficients")
+  }
+  # The thresholds are on the scale of a 0/1 term, so only those are screened: a
+  # continuous term (the degree days per 1,000, age per 10 years, the log
+  # price) has coefficients on the scale of its unit, and no thin cells
+  # (independent check of 2026-12-05; Claude's reading, open)
+  se_added <- sqrt(diag(results_large$vcov))[added]
+  estimate_added <- results_large$coefficients[added]
+  continuous_columns <- c(unlist(CHARACTERISTIC_TERMS[CONTINUOUS_CHARACTERISTICS],
+                                 use.names = FALSE), "log_price")
+  is_dummy <- !blocks$column[match(added, blocks$parameter)] %in% continuous_columns
+  screened <- added[is_dummy &
+                      (se_added > SCREEN_SE | abs(estimate_added) > SCREEN_ESTIMATE)]
+
+  # 5. The variance of the shift the added terms give each pair ----------------
+  # theta' S theta for every row at once: rowSums((Theta S) * Theta). With the
+  # screen, the screened coefficients count as 0 and their noise as none.
+  theta_added <- theta_rows[, K_s + match(added, names_large), drop = FALSE]
+  V_added <- results_large$vcov[added, added, drop = FALSE]
+  keep <- !added %in% screened
+  var_shift <- matrix(NA_real_, nrow(theta_rows), nrow(pairs))
+  var_shift_screened <- matrix(NA_real_, nrow(theta_rows), nrow(pairs))
+  noise_of_pair <- numeric(nrow(pairs))
+  for (m in seq_len(nrow(pairs))) {
+    contrast <- contrasts$contrasts[[pairs$technology_1[m]]] -
+      contrasts$contrasts[[pairs$technology_2[m]]]
+    S <- crossprod(scale(contrast, scale = FALSE)) / nrow(contrast)
+    noise_of_pair[m] <- sum(diag(S %*% V_added))
+    var_shift[, m] <- rowSums((theta_added %*% S) * theta_added) -
+      times_noise * noise_of_pair[m]
+    S_kept <- S[keep, keep, drop = FALSE]
+    theta_kept <- theta_added[, keep, drop = FALSE]
+    var_shift_screened[, m] <- rowSums((theta_kept %*% S_kept) * theta_kept) -
+      times_noise * sum(diag(S_kept %*% V_added[keep, keep, drop = FALSE]))
+  }
+
+  # 6. The shares, per pair ------------------------------------------------------
+  # The noise part of (a) is the same in every row but for its denominator.
+  # sweep(m, 2, v, "*"): multiplies each column of m by its element of v
+  noise_part <- sweep(1 / var_small, 2, noise_of_pair, "*")
+  columns <- list(
+    var_smaller = var_small,
+    var_larger = var_large,
+    var_shift = var_shift,
+    share_residual = 1 - var_large / var_small,
+    noise_part = noise_part,
+    share_adjusted = 1 - var_large / var_small - noise_part,
+    share_within = var_shift / (var_shift + var_large)
+  )
+  explained <- tibble()
+  for (measure in names(columns)) {
+    values <- columns[[measure]]
+    explained <- bind_rows(explained, tibble(
+      comparison = comparison,
+      measure = measure,
+      technology_1 = pairs$technology_1,
+      technology_2 = pairs$technology_2,
+      estimate = values[1, ],
+      ci_low = apply(values[in_draws, , drop = FALSE], 2, quantile,
+                     probs = 0.025, na.rm = TRUE),
+      ci_high = apply(values[in_draws, , drop = FALSE], 2, quantile,
+                      probs = 0.975, na.rm = TRUE),
+      draw_mean = colMeans(values[in_draws, , drop = FALSE])
+    ))
+  }
+
+  # 7. The parts of the shift, per technology against the heat pump ------------
+  # Cov(c_k, s) = theta_k' (S theta)_k, less its part of the noise, for each
+  # characteristic and each block, over the shift's variance: they add to 100%.
+  # Once with every coefficient, once without the screened ones.
+  parts <- tibble()
+  for (technology in technologies) {
+    m <- which(pairs$technology_1 == technology & pairs$technology_2 == reference)
+    contrast <- contrasts$contrasts[[technology]]
+    S <- crossprod(scale(contrast, scale = FALSE)) / nrow(contrast)
+    for (is_screened in c(FALSE, TRUE)) {
+      kept <- rep(TRUE, length(added))
+      if (is_screened) {
+        kept <- keep
+      }
+      S_kept <- S
+      S_kept[!kept, ] <- 0
+      S_kept[, !kept] <- 0
+      theta_S <- theta_added %*% S_kept
+      noise_by_column <- diag(S_kept %*% V_added)
+      shift <- var_shift[, m]
+      if (is_screened) {
+        shift <- var_shift_screened[, m]
+      }
+      groups <- list(characteristic = blocks$characteristic, block = blocks$block)
+      for (kind in names(groups)) {
+        for (group_name in unique(groups[[kind]])) {
+          own <- which(groups[[kind]] == group_name)
+          part <- rowSums(theta_added[, own, drop = FALSE] * theta_S[, own, drop = FALSE]) -
+            times_noise * sum(noise_by_column[own])
+          share <- part / shift
+          parts <- bind_rows(parts, tibble(
+            comparison = comparison, technology = technology, kind = kind,
+            name = group_name, screened = is_screened,
+            estimate = share[1],
+            ci_low = quantile(share[in_draws], 0.025, na.rm = TRUE, names = FALSE),
+            ci_high = quantile(share[in_draws], 0.975, na.rm = TRUE, names = FALSE)
+          ))
+        }
+      }
+    }
+  }
+
+  list(explained = explained, parts = parts, screened = screened,
+       joint_difference = joint_difference, n_draws = n_draws,
+       draws = list(var_shift = var_shift[in_draws, , drop = FALSE],
+                    var_shift_estimate = var_shift[1, ]))
+}

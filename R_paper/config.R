@@ -114,9 +114,16 @@ if (USE_SYNTHETIC_DATA) {
 #                answers.rds (one row per expert x answered vignette) and
 #                reference_values.rds                             personal data
 #   cleaning/    the codebook and what the cleaning counted
-#   models/      <arm>/<model>/model.rds, scores.rds (personal data),
-#                results.rds, results.xlsx
-#   results/     the saved numbers of the scripts 05 and 07 to 09 (aggregates)
+#   models/      <arm>/cells.rds and cells.csv (the experts behind each cell),
+#                likelihood_noise.rds (the likelihood ratio of year x demand on
+#                fresh draws); <arm>/<model>/model.rds, scores.rds and
+#                jackknife_moves.rds (each expert's move)     personal data
+#                results.rds, results.xlsx, code_state.rds, jackknife.rds,
+#                newton_check.rds (arm nofw, house and main), and jackknife/
+#                with results.rds and .xlsx: the effects of 07 and 09, drawn
+#                with the jackknife's variance (house and main)  aggregates
+#   results/     the saved numbers of the scripts 05 and 07 to 09: model_free,
+#                house, spread and explained.rds (aggregates)
 #   exhibits/    tables/, figures/, maps/, numbers.tex, exhibits.csv: what goes
 #                into the slides and the paper
 #   deck/        the deck of every exhibit

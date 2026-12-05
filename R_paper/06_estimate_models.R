@@ -9,13 +9,18 @@
 #          MODELS_DIR/<arm>/<model>/: model.rds and scores.rds, which hold data
 #          of the experts, and results.rds and results.xlsx (aggregates), and
 #          code_state.rds: the commit of the code that made the fit, and whether
-#          the files of R_paper/ were as committed
+#          the files of R_paper/ were as committed; jackknife.rds (aggregates)
+#          and jackknife_moves.rds (each expert's move, data of the experts);
+#          in arm nofw, newton_check.rds for `house` and `main` (aggregates);
+#          MODELS_DIR/<arm>/likelihood_noise.rds: the log-likelihoods of
+#          main_without_yd and main on 12 sets of fresh draws (aggregates)
 # Checks : one row per expert x answered vignette; the answers are those of the
 #          sample that the reference values were computed on; no empty cell of a
 #          characteristic x option or of a 0/1 term with one coefficient; the
 #          stops of fit_mixed_logit() (no missing value, every option chosen,
 #          independent terms, convergence) and of post_estimation() (a positive
-#          definite Hessian)
+#          definite Hessian); the experts' parts of the Hessian add up to the
+#          Hessian of post_estimation()
 ################################################################################
 # One arm per run, so that both arms can run at once, each with about half the
 # cores of the computer. In a terminal (PowerShell), from the project folder:
@@ -136,26 +141,63 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # Not counted: the continuous characteristics. The 0/1 terms with one
 # coefficient for all options are counted in section 5, and the run stops after
 # both counts.
+# Each cell also names the term that is 1 at its value, as the models code it
+# (code_characteristics()), and NA at the base value, so that the jackknife
+# knows which coefficients compare which cells (coefficient_cells() in
+# functions/jackknife.R). experts_alone: the experts who alone fill a cell; the
+# check of the Newton step leaves them out, as the likelihood without them has
+# no maximum. They stay in this session.
 discrete_sources <- DISCRETE_CHARACTERISTICS[names(DISCRETE_CHARACTERISTICS) %in%
                                                names(CHARACTERISTIC_TERMS)]
+coded_experts <- code_characteristics(experts_arm, reference_values, arm_name)
 cells <- tibble()
+experts_alone <- character(0)
 for (characteristic in names(discrete_sources)) {
   values <- as.character(experts_arm[[discrete_sources[[characteristic]]]])
   for (value in unique(values[!is.na(values)])) {
-    experts_with_value <- experts_arm$resp_uid[values %in% value]
+    has_value <- values %in% value
+    experts_with_value <- experts_arm$resp_uid[has_value]
+    # The term that every expert with this value has at 1; none at the base
+    terms_at_1 <- c()
+    for (term in CHARACTERISTIC_TERMS[[characteristic]]) {
+      if (all(coded_experts[[term]][has_value] == 1)) {
+        terms_at_1 <- c(terms_at_1, term)
+      }
+    }
+    if (length(terms_at_1) > 1) {
+      stop("The value ", value, " of ", characteristic, " sets several terms to 1")
+    }
+    term_of_value <- NA_character_
+    if (length(terms_at_1) == 1) {
+      term_of_value <- terms_at_1
+    }
     for (option_name in options_of_arm) {
       chose_option <- answers_arm$option == option_name &
         answers_arm$resp_uid %in% experts_with_value
+      choosing <- unique(answers_arm$resp_uid[chose_option])
+      if (length(choosing) == 1) {
+        experts_alone <- c(experts_alone, as.character(choosing))
+      }
       cells <- bind_rows(cells, tibble(
         arm = arm_name,
         characteristic = characteristic,
         value = value,
+        term = term_of_value,
         option = option_name,
         experts = length(experts_with_value),
-        experts_choosing = n_distinct(answers_arm$resp_uid[chose_option])
+        experts_choosing = length(choosing)
       ))
     }
   }
+}
+# Every characteristic has one base value, with no term at 1
+base_values <- cells %>%
+  distinct(characteristic, value, term) %>%
+  group_by(characteristic) %>%
+  summarise(n_base = sum(is.na(term)))
+if (any(base_values$n_base != 1)) {
+  stop("A characteristic without exactly one base value: ",
+       paste(base_values$characteristic[base_values$n_base != 1], collapse = ", "))
 }
 
 # 4. The data in mlogit's format -----------------------------------------------
@@ -224,13 +266,18 @@ for (term in generic_dummies) {
   }
   for (side in c(1, 0)) {
     chose_side <- term_rows$chosen & term_rows$value == side
+    choosing <- unique(term_rows$resp_uid[chose_side])
+    if (length(choosing) == 1) {
+      experts_alone <- c(experts_alone, as.character(choosing))
+    }
     cells <- bind_rows(cells, tibble(
       arm = arm_name,
       characteristic = term,
       value = "1",
+      term = term,
       option = if_else(side == 1, "its options", "the other options"),
       experts = experts_with_term,
-      experts_choosing = n_distinct(term_rows$resp_uid[chose_side])
+      experts_choosing = length(choosing)
     ))
   }
 }
@@ -298,6 +345,7 @@ if (!isTRUE(code_state$git_clean)) {
 }
 
 models <- list()
+results_of_fit <- list()
 fit_table <- tibble()
 for (fit_name in fits) {
   plan <- fit_plan %>%
@@ -314,6 +362,7 @@ for (fit_name in fits) {
                            REFERENCE_OPTION, est_dir, start_from = start_model)
   results <- post_estimation(model, est_dir, label = plan$label)
   models[[fit_name]] <- model
+  results_of_fit[[fit_name]] <- results
   # The state of the code beside the fit, as above. file.mtime(): when a file
   # was last written; a file that this run wrote is not older than the run.
   model_dir <- file.path(est_dir, fit_name)
@@ -341,5 +390,56 @@ for (fit_name in fits) {
 }
 # as.data.frame(): printed with every digit of the log-likelihood
 print(as.data.frame(fit_table), row.names = FALSE)
+
+# 8. The jackknife, its check, and the noise of the test of year x demand -----
+# (a) The jackknife over experts (CV3) of every fit, next to the sandwich (Max,
+# 2026-12-04; README, "Changes to the protocol"): each expert's move by one
+# Newton step from the estimate, from that expert's part of the Hessian, so that
+# no model is estimated again (functions/jackknife.R). A fit whose results have
+# not changed loads its jackknife.
+jackknife_table <- tibble()
+for (fit_name in fits) {
+  jackknife <- jackknife_experts(models[[fit_name]], results_of_fit[[fit_name]])
+  jackknife_table <- bind_rows(jackknife_table, tibble(
+    fit = fit_name,
+    minutes = jackknife$minutes,
+    not_positive_definite = jackknife$not_positive_definite,
+    # the median ratio of the jackknife's to the sandwich's standard error
+    median_ratio = round(median(jackknife$se$se_jackknife / jackknife$se$se_sandwich), 3)
+  ))
+  # (b) Its check, in arm nofw, where coefficients rest on fewer experts: for
+  # five experts the maximum of the likelihood without them, against the step
+  # (decisions of 3 December, 14.2). Not for the experts who alone fill a cell,
+  # as the likelihood without them has no maximum (14.4).
+  if (arm_name == "nofw" && fit_name %in% c("house", "main")) {
+    newton_check(models[[fit_name]], results_of_fit[[fit_name]], jackknife,
+                 exclude = unique(experts_alone))
+  }
+}
+print(as.data.frame(jackknife_table), row.names = FALSE)
+
+# (c) The noise of the likelihood ratio of year x demand, main_without_yd
+# against main, on 12 sets of fresh draws, for the pooled test on the paper's
+# sample, which is reported and decides nothing (README, 2026-12-03). Loaded if
+# neither fit has changed.
+if (all(c("main_without_yd", "main") %in% fits)) {
+  noise_file <- file.path(est_dir, "likelihood_noise.rds")
+  noise_fits <- c("main_without_yd", "main")
+  noise_fingerprint <- rlang::hash(list(
+    results_of_fit$main_without_yd$fingerprint, results_of_fit$main$fingerprint,
+    "12 sets of shifted Halton draws"
+  ))
+  if (!file.exists(noise_file) ||
+      !identical(readRDS(noise_file)$fingerprint, noise_fingerprint)) {
+    values <- likelihood_noise(models[noise_fits], results_of_fit[noise_fits])
+    lr_fresh <- 2 * (values[, "main"] - values[, "main_without_yd"])
+    saveRDS(list(log_likelihoods = values, lr = lr_fresh, sd = sd(lr_fresh),
+                 fingerprint = noise_fingerprint),
+            noise_file)
+  }
+  message("The likelihood ratio of year x demand on fresh draws: SD ",
+          round(readRDS(noise_file)$sd, 2))
+}
 message("Arm ", arm_name, " is done: ", est_dir,
-        "\nNext, once both arms are done: R_paper/check_results.R")
+        "\nNext, once both arms are done: R_paper/07_house_effects.R, ",
+        "08_heterogeneity.R, 09_explained.R, then R_paper/check_results.R")

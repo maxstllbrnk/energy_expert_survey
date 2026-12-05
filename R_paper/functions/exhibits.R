@@ -40,6 +40,9 @@ latex_text <- function(text) {
   text <- gsub("→", "$\\rightarrow$", text, fixed = TRUE)
   text <- gsub("†", "$^\\dagger$", text, fixed = TRUE)
   text <- gsub("ø", "{\\o}", text, fixed = TRUE)
+  text <- gsub("√", "$\\surd$", text, fixed = TRUE)
+  text <- gsub("π", "$\\pi$", text, fixed = TRUE)
+  text <- gsub("⁻¹", "$^{-1}$", text, fixed = TRUE)
   gsub("€", "\\texteuro{}", text, fixed = TRUE)
 }
 
@@ -540,6 +543,16 @@ check_listed_answers <- function(rows, data) {
            paste(setdiff(listed, levels(values)), collapse = ", "))
     }
   }
+}
+
+#' A p-value as the text of a table cell, in LaTeX: "<0.001" below 0.001, "--"
+#' if there is none
+#'
+#' @param p_value numeric vector
+p_text <- function(p_value) {
+  text <- fmt_num(p_value, 3)
+  text[!is.na(p_value) & p_value < 0.001] <- "$<$0.001"
+  text
 }
 
 #' Text as the header of a table column over several lines: LaTeX, in \makecell

@@ -83,12 +83,6 @@ technology_order <- intersect(names(TECHNOLOGY_COLOURS), TECHNOLOGY_LABELS)
 label_size <- (figure_font_size - 2) / .pt
 exhibits <- tibble()
 
-#' A p-value as text: "<0.001" below 0.001, "--" if there is none
-p_text <- function(p_value) {
-  if_else(is.na(p_value), "--",
-          if_else(p_value < 0.001, "$<$0.001", fmt_num(p_value, 3)))
-}
-
 #' The F test that every coefficient of `columns` is 0, with fixest's variance
 #' (clustered by expert) and G - 1 degrees of freedom of the denominator. As
 #' joint_test() of R/functions/answer_measures.R.
@@ -959,7 +953,10 @@ table_custom(
     "power: six houses share the level of an attribute with two levels in at",
     "least 6 of their 15 pairs, against", fmt_num(even_shared, 1), "under a",
     "uniform draw where both levels are equally common, so it sees a departure",
-    "only in many experts. The",
+    "only in many experts. The two rows of the shared levels ask one question,",
+    "one direction each; they and the other p-values of the table are not",
+    "corrected for multiple tests, as the table checks the survey and no result",
+    "of the paper rests on its tests. The",
     "agreement of the same expert, behind the variance of the expert effects,",
     "needs the pairs of houses to be drawn at random: an expert whose houses are",
     "alike would agree with themselves more for that reason alone. An unanswered",

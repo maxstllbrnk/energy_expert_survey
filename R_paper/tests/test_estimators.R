@@ -25,7 +25,8 @@
 #          in the replicate, and the house part's at equal weights against
 #          fixest's clustered variance; and that the bootstrap replicates of both
 #          parts centre on the estimate, where a correction held fixed would not.
-#          Block 3 adds the measures of the tastes and one effect.
+#          The estimators of block 3 (the jackknife, the Wald tests, the
+#          measures of the tastes) are tested in test_model_measures.R.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after
 # R_paper/02_define_sample.R:

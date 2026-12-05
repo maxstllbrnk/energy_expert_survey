@@ -594,6 +594,15 @@ TERM_LABELS <- bind_rows(TERM_LABELS, tibble(
             paste(SLOPE_LABELS, "× chimney sweeps")),
   panel = "The household"
 ))
+# The constant and the profession of the paper's models, whose tables show the
+# profession as two terms against the energy advisers (Claude's draft,
+# 2026-12-05)
+TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
+  ~term,          ~label,                                       ~panel,
+  "(Intercept)",  "Constant",                                   "The expert",
+  "is_hvac",      "HVAC installer (against energy adviser)",    "The expert",
+  "is_sweep",     "Chimney sweep (against energy adviser)",     "The expert"
+))
 EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
   ~effect,                  ~label,                                     ~block,        ~unit,
   "owner",                  "Owner or managing director",               "The expert",  "",
@@ -611,6 +620,13 @@ EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
   "criterion_technical",    "Customers' main criterion technical",      "The expert",  "",
   "criterion_future_proof", "Customers' main criterion future-proof",   "The expert",  "",
   "bafa_heat_pumps",        "Heat pumps funded by BAFA at the postcode", "The expert", "log of 1 + funded heat pumps"
+))
+# The profession as a change, every other characteristic of the expert held
+# fixed (the paper's tab_characteristics_effects; Claude's draft, 2026-12-05)
+EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
+  ~effect,             ~label,                                        ~block,        ~unit,
+  "profession_hvac",   "HVAC installer rather than energy adviser",   "The expert",  "",
+  "profession_sweep",  "Chimney sweep rather than energy adviser",    "The expert",  ""
 ))
 
 # 8. The measures of the answers without a model -------------------------------

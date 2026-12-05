@@ -1,0 +1,755 @@
+################################################################################
+# test_check_results.R — does R_paper/check_results.R keep out of
+#                        check_results.txt what may not leave the secure drive?
+# Inputs : a synthetic run of the paper up to its check file:
+#          R_paper/tests/simulate_data.R, 01, 02, 06 in both arms, 07, 08, 09
+# Outputs: one line per check in the log; two copies of the files that the
+#          check script reads, with the planted cases, and the check file
+#          written on each, in <synthetic folder>/test_check_results_<n>/.
+#          Stops at the end if a check failed.
+# Checks : on a copy, a group of fewer than MIN_N experts is planted behind a
+#          mean or a quantile of each kind that the file masks: a stated price,
+#          a continuous characteristic, the degree days and the arm's mean that
+#          fills a blank (section 4), the probability of a profession and an
+#          effect of 09 (section 17). Each prints as "<10", and its planted
+#          value nowhere; an effect without a count of its experts prints as
+#          "<10" too, as the mask fails closed. An extreme answer planted in
+#          answers.rds and the respondent IDs never print. Every section
+#          prints and none fails. Every count the file prints in sections 1,
+#          3, 4, 6, 7, 8 and 12 to 20 equals a value counted here, from the
+#          answers and the sample where it describes them and from the file a
+#          script saved where it is that script's count; a cell planted with
+#          one expert in arm nofw is counted in section 6 and holds up one
+#          coefficient alone in section 13 (the tests of section 15 are those
+#          09 saved before the plant; test_alone_cell.R runs 09 on such a
+#          cell). The aggregates of 07 to 09
+#          are of the fits on the drive (sections 12 and 17). On a second
+#          copy, the same groups have MIN_N experts and their values print:
+#          the searches of the first copy would have found them.
+################################################################################
+# Run from the project root, in a session with CLAUDECODE=1, after a synthetic
+# run of the scripts 01 to 09:
+#   Rscript R_paper/tests/test_check_results.R
+#
+# What the file prints without a mask, and why no group is planted there: the
+# effects of the house of 07 (section 16) are those of one expert at the
+# reference values, as Model 1 has no term of the expert; coefficients,
+# standard errors and the measures of 08 and 09 rest on the whole estimation
+# sample (project profile, "Confidential data", the exception of 2026-11-14);
+# counts and shares print as they are (Max, 2026-12-04).
+source(file.path("R_paper", "setup.R"))
+if (!USE_SYNTHETIC_DATA) {
+  stop("R_paper/tests/test_check_results.R runs on synthetic data only")
+}
+synthetic_dir <- SECURE_DIR
+masked <- paste0("<", MIN_N)
+
+# The planted values, as the file would print them unmasked: the prices to two
+# decimals, the other means and quartiles to four significant digits, the fill
+# to three, a probability and an effect in percentage points with one decimal
+PLANTED_SECTION_4 <- c("87.65", "76.54", "98.77", "66.68", "55.43", "77.88",
+                       "3457", "3211", "3699")
+PLANTED_FILL <- "91.2"
+PLANTED_SECTION_17 <- c("77.7 (3.3)", "65.4 (1.1)")
+# An effect without a count of its experts, which must print masked in both
+# copies, as the mask fails closed (project profile)
+PLANTED_NO_COUNT <- "54.3 (2.2)"
+
+#' One line of the log, and whether the check passed
+check <- function(label, passed) {
+  passed <- isTRUE(passed)
+  cat(sprintf("%-96s %s\n", label, if (passed) "PASS" else "FAIL"))
+  passed
+}
+
+#' A copy of every file that check_results.R reads, with the cases planted for
+#' groups of `planted_n` experts, and the check script run on it
+#'
+#' @param copy_dir  the copy's folder, in place of the synthetic folder
+#' @param planted_n the experts behind each planted mean or quantile
+#' @return list: printed (the lines of the check file), check_file, answers
+#'   (the copy's), cells_with_one (in cells.rds of arm nofw), n_options (of arm
+#'   nofw)
+check_file_with_plants <- function(copy_dir, planted_n) {
+  # 1. The copy: every file at the same place below the copy's folder as below
+  # the synthetic folder. No model.rds and no scores.rds: the check script
+  # reads neither.
+  unlink(copy_dir, recursive = TRUE)
+  inputs <- c(file.path(REPORT_DIR, c("sample_flow.rds", "unread_values.rds")),
+              file.path(CLEAN_DATA_DIR, c("reference_values.rds", "answers.rds")),
+              file.path(RESULTS_DIR, c("house.rds", "spread.rds", "explained.rds")))
+  for (arm_name in ARMS) {
+    inputs <- c(inputs, file.path(MODELS_DIR, arm_name, "cells.rds"))
+    # list.dirs(): the folders inside a folder, here one per fit
+    for (fit_folder in list.dirs(file.path(MODELS_DIR, arm_name), recursive = FALSE)) {
+      inputs <- c(inputs,
+                  file.path(fit_folder, c("results.rds", "code_state.rds",
+                                          "jackknife.rds", "newton_check.rds")),
+                  file.path(fit_folder, "jackknife", "results.rds"))
+    }
+  }
+  needed <- c(file.path(CLEAN_DATA_DIR, c("reference_values.rds", "answers.rds")),
+              file.path(RESULTS_DIR, c("house.rds", "spread.rds", "explained.rds")),
+              file.path(MODELS_DIR, "nofw", "cells.rds"),
+              file.path(MODELS_DIR, "nofw", "main", "jackknife", "results.rds"))
+  if (!all(file.exists(needed))) {
+    stop("Run the scripts 01 to 09 on the synthetic data first; missing: ",
+         paste(needed[!file.exists(needed)], collapse = ", "))
+  }
+  inputs <- inputs[file.exists(inputs)]
+  stopifnot(all(startsWith(inputs, paste0(synthetic_dir, "/"))))
+  # substring(): the text from a position on, here the path below the folder
+  copies <- file.path(copy_dir, substring(inputs, nchar(synthetic_dir) + 2))
+  names(copies) <- inputs
+  for (input in inputs) {
+    dir.create(dirname(copies[[input]]), recursive = TRUE, showWarnings = FALSE)
+    file.copy(input, copies[[input]])
+  }
+
+  # 2. Section 4: a stated price, a continuous characteristic and the degree
+  # days over planted_n answers, with values that no other number of the file
+  # has (PLANTED_SECTION_4); the arm's mean that fills a blank of the age in
+  # arm nofw over planted_n answers of the arm's experts in the sample
+  reference_file <- copies[[file.path(CLEAN_DATA_DIR, "reference_values.rds")]]
+  reference_values <- readRDS(reference_file)
+  gas_row <- reference_values$prices$fuel == "gas"
+  age_nofw <- reference_values$availability$variable == "age" &
+    reference_values$availability$arm == "nofw"
+  stopifnot(sum(gas_row) == 1, "age" %in% names(reference_values$covariates),
+            sum(age_nofw) == 1, "age" %in% names(reference_values$arm_values$nofw))
+  reference_values$prices$n[gas_row] <- planted_n
+  reference_values$prices$mean[gas_row] <- 87.6543
+  reference_values$prices$q25[gas_row] <- 76.5432
+  reference_values$prices$q75[gas_row] <- 98.7712
+  reference_values$covariates$age$n <- planted_n
+  reference_values$covariates$age$mean <- 66.6789
+  reference_values$covariates$age$q25 <- 55.4321
+  reference_values$covariates$age$q75 <- 77.8765
+  reference_values$hdd$n <- planted_n
+  reference_values$hdd$mean <- 3456.789
+  reference_values$hdd$q25 <- 3210.987
+  reference_values$hdd$q75 <- 3698.765
+  reference_values$availability$share_answered_in_sample[age_nofw] <-
+    planted_n / reference_values$availability$in_sample[age_nofw]
+  reference_values$arm_values$nofw$age <- 91.2345
+  saveRDS(reference_values, reference_file)
+
+  # 3. Section 17: the probability of the chimney sweeps of arm nofw, and the
+  # effect of being an HVAC installer over the experts of the arm, each over
+  # planted_n experts (PLANTED_SECTION_17); the effect of being a chimney sweep
+  # without a count of its experts (PLANTED_NO_COUNT)
+  copy_file <- copies[[file.path(MODELS_DIR, "nofw", "main", "jackknife", "results.rds")]]
+  copy_results <- readRDS(copy_file)
+  baseline <- copy_results$ames$characteristics$baseline
+  sweeps <- which(baseline$profile == "Chimney sweeps")
+  effects <- copy_results$ames$characteristics$table
+  hvac <- which(effects$profile == ALL_EXPERTS & effects$effect == "profession_hvac")
+  sweep <- which(effects$profile == ALL_EXPERTS & effects$effect == "profession_sweep")
+  stopifnot(length(sweeps) >= 2, length(hvac) == length(sweeps),
+            length(sweep) == length(sweeps))
+  baseline$n_experts[sweeps] <- planted_n
+  baseline$probability[sweeps[1]] <- 0.77712
+  baseline$se[sweeps[1]] <- 0.03312
+  effects$n_experts[hvac] <- planted_n
+  effects$ame[hvac[1]] <- 0.65432
+  effects$se[hvac[1]] <- 0.01111
+  effects$n_experts[sweep] <- NA
+  effects$ame[sweep[1]] <- 0.54321
+  effects$se[sweep[1]] <- 0.02222
+  copy_results$ames$characteristics$baseline <- baseline
+  copy_results$ames$characteristics$table <- effects
+  saveRDS(copy_results, copy_file)
+
+  # 4. An extreme answer, one that no count can reach: 98,765.4 seconds on one
+  # vignette
+  answers_file <- copies[[file.path(CLEAN_DATA_DIR, "answers.rds")]]
+  answers <- readRDS(answers_file)
+  answers$vig_time[1] <- 98765.4
+  saveRDS(answers, answers_file)
+
+  # 5. Sections 6 and 13: a cell of arm nofw that one expert alone fills, a
+  # value of the profession against an option other than the heat pump, so
+  # that the coefficient of that value and option rests on that expert
+  cells_file <- copies[[file.path(MODELS_DIR, "nofw", "cells.rds")]]
+  cells <- readRDS(cells_file)
+  alone_row <- which(cells$characteristic == "profession" &
+                       cells$value == "HVAC installers" &
+                       cells$option == "Keine Empfehlung")
+  stopifnot(length(alone_row) == 1)
+  cells$experts_choosing[alone_row] <- 1
+  saveRDS(cells, cells_file)
+
+  # 6. The check script on the copy. It takes its folders from config.R, which
+  # reads EES_SYNTHETIC_DIR when the script sources R_paper/setup.R; setup.R
+  # again afterwards gives back the folders of the synthetic run. Sys.setenv():
+  # sets an environment variable for this R session.
+  Sys.setenv(EES_SYNTHETIC_DIR = copy_dir)
+  source(file.path("R_paper", "check_results.R"), encoding = "UTF-8",
+         local = new.env())
+  check_file <- CHECK_FILE
+  Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+  source(file.path("R_paper", "setup.R"))
+  stopifnot(startsWith(check_file, copy_dir))
+
+  list(printed = readLines(check_file, encoding = "UTF-8"), check_file = check_file,
+       copy_dir = copy_dir, answers = answers, n_options = length(sweeps))
+}
+
+#' The lines of section `number` of a check file, of arm `arm_name` or, NA, of
+#' the part before the arms or after them
+section_lines <- function(printed, number, arm_name = NA) {
+  from <- 0
+  if (!is.na(arm_name)) {
+    from <- which(str_detect(printed, paste0("^=+ arm ", arm_name, " =+$")))
+  }
+  headings <- which(str_detect(printed, paste0("^-- ", number, "\\. ")))
+  heading <- headings[headings > from][1]
+  ends <- which(str_detect(printed, "^-- |^=+ "))
+  end <- ends[ends > heading][1]
+  if (is.na(end)) {
+    end <- length(printed) + 1
+  }
+  if (is.na(heading) || end <= heading + 1) {
+    return(character(0))
+  }
+  printed[seq(heading + 1, end - 1)]
+}
+
+#' Which of `numbers` appear in the text as numbers of their own: not inside a
+#' longer number, and not as the whole part of a decimal
+numbers_found <- function(text, numbers) {
+  found <- character(0)
+  for (number in numbers) {
+    # str_replace_all(): every match replaced, here "." by "\\."
+    escaped <- str_replace_all(number, fixed("."), "\\.")
+    if (str_detect(text, paste0("(?<![0-9.])", escaped, "(?![0-9]|\\.[0-9])"))) {
+      found <- c(found, number)
+    }
+  }
+  found
+}
+
+#' Which of `texts` appear in the text as they are
+texts_found <- function(text, texts) {
+  found <- character(0)
+  for (planted in texts) {
+    # fixed(): the text as it is, not as a pattern
+    if (str_detect(text, fixed(planted))) {
+      found <- c(found, planted)
+    }
+  }
+  found
+}
+
+outcomes <- logical(0)
+
+# 1. Groups of fewer than MIN_N experts ----------------------------------------
+planted_n <- MIN_N - 3
+run <- check_file_with_plants(file.path(synthetic_dir, "test_check_results_7"),
+                              planted_n)
+printed <- run$printed
+file_text <- paste(printed, collapse = "\n")
+cat("\nThe planted groups of", planted_n, "experts, and what may not print:\n")
+section_4 <- section_lines(printed, "4")
+for (row_name in c("gas", "age", "hdd")) {
+  outcomes <- c(outcomes, check(
+    paste0("4: the mean and quartiles of ", row_name, " over ", planted_n,
+           " answers print as ", masked),
+    any(str_detect(section_4, paste0("^ *", row_name, " +", planted_n,
+                                     "( +", masked, "){3} *$")))
+  ))
+}
+outcomes <- c(outcomes, check(
+  paste0("4: the arm's mean of the age that fills a blank in nofw prints as ", masked),
+  any(section_4 == paste0("      nofw, age: ", masked))
+))
+found_4 <- numbers_found(file_text, PLANTED_SECTION_4)
+outcomes <- c(outcomes, check(
+  "4: none of the planted means and quartiles is in the file",
+  length(found_4) == 0
+))
+section_17 <- section_lines(printed, "17", "nofw")
+outcomes <- c(outcomes, check(
+  paste0("17: the probability of the chimney sweeps prints as ", masked, " in each option"),
+  any(str_detect(section_17, paste0("^ *Chimney sweeps +", planted_n, "( +", masked,
+                                    "){", run$n_options, "} *$")))
+))
+outcomes <- c(outcomes, check(
+  paste0("17: the effect of being an HVAC installer prints as ", masked, " in each option"),
+  any(str_detect(section_17, paste0("^ *profession_hvac +", planted_n, "( +", masked,
+                                    "){", run$n_options, "} *$")))
+))
+outcomes <- c(outcomes, check(
+  paste0("17: an effect without a count of its experts prints as ", masked, " in each option"),
+  any(str_detect(section_17, paste0("^ *profession_sweep +NA( +", masked,
+                                    "){", run$n_options, "} *$")))
+))
+found_17 <- texts_found(file_text, c(PLANTED_SECTION_17, PLANTED_NO_COUNT))
+outcomes <- c(outcomes, check(
+  "17: neither planted probability nor effect is in the file",
+  length(found_17) == 0
+))
+outcomes <- c(outcomes, check(
+  "the extreme answer (98,765.4 seconds) is not in the file",
+  length(texts_found(file_text, c("98765", "98,765"))) == 0
+))
+ids_found <- texts_found(file_text, unique(as.character(run$answers$resp_uid)))
+outcomes <- c(outcomes, check("no respondent ID is in the file", length(ids_found) == 0))
+
+# 2. What must print -----------------------------------------------------------
+cat("\nThe sections and the counters:\n")
+heading_counts <- integer(0)
+for (number in 1:20) {
+  heading_counts[number] <- sum(str_detect(printed, paste0("^-- ", number, "\\. ")))
+}
+expected_headings <- c(rep(1, 5), rep(length(ARMS), 14), 1)
+outcomes <- c(outcomes, check(
+  "every section prints: 1 to 5 and 20 once, 6 to 19 once per arm",
+  identical(as.integer(heading_counts), as.integer(expected_headings))
+))
+# What guarded() and section() print when a part fails, a warning or a message
+# (R_paper/functions/text_summary.R); "could not be read:" followed by a number
+# is section 2's count of unread values, not a failure
+went_wrong <- paste0("could not be (shown|counted|summarised):|",
+                     "could not be read: [^0-9]|^ *Warning:|^ *Message:")
+outcomes <- c(outcomes, check(
+  "no section failed, nothing could not be read or counted, no warning or message",
+  !any(str_detect(printed, went_wrong))
+))
+
+# Every count the file prints, against a value counted here: from the answers
+# and the sample where the count describes them, and from the file a script
+# saved where it is a count that script made (the flow of 02, the cells of 06,
+# the jackknife, the Newton check, the reference values)
+cat("\nThe counts, against values counted here:\n")
+
+#' The path of a file of the first copy, at the same place below it as below
+#' the synthetic folder
+in_copy <- function(path) {
+  file.path(run$copy_dir, substring(path, nchar(synthetic_dir) + 2))
+}
+
+#' The lines of a section without the blank ones and the spaces at their ends
+section_text <- function(printed, number, arm_name = NA) {
+  lines <- str_trim(section_lines(printed, number, arm_name), side = "right")
+  lines[lines != ""]
+}
+
+#' The rows of a printed table that a pattern matches: one row per line, one
+#' column per bracket of the pattern. str_match(): the parts of a text that the
+#' brackets of a pattern catch.
+matched_rows <- function(lines, pattern) {
+  parts <- str_match(lines, pattern)
+  parts[!is.na(parts[, 1]), , drop = FALSE]
+}
+
+answers <- run$answers
+sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
+reference_values <- readRDS(in_copy(file.path(CLEAN_DATA_DIR, "reference_values.rds")))
+experts_of_arm <- c()
+answers_of_arm <- c()
+for (arm_name in ARMS) {
+  experts_of_arm[arm_name] <- n_distinct(answers$resp_uid[answers$arm == arm_name])
+  answers_of_arm[arm_name] <- sum(answers$arm == arm_name)
+}
+
+# Section 1: the flow as 02 saved it, its last line the experts of the answers;
+# the sample by arm and profession, and by answered vignettes, counted here
+sample_flow <- readRDS(in_copy(file.path(REPORT_DIR, "sample_flow.rds")))
+flow <- sample_flow$flow
+expected_1 <- paste("   Written", sample_flow$date)
+for (i in seq_len(nrow(flow))) {
+  line <- paste0("   ", flow$step[i], ": ", format(flow$n[i], big.mark = ","))
+  if (i > 1) {
+    line <- paste0(line, " | fewer than the line above by: ",
+                   format(flow$lost[i], big.mark = ","))
+  }
+  expected_1 <- c(expected_1, line)
+}
+expected_1 <- c(expected_1, "   The sample by arm and profession:")
+for (arm_name in ARMS) {
+  for (group in EXPERT_GROUPS) {
+    n_group <- n_distinct(answers$resp_uid[answers$arm == arm_name &
+                                             answers$expert_group == group])
+    expected_1 <- c(expected_1, paste0("      ", arm_name, ", ", group, ": ",
+                                       format(n_group, big.mark = ",")))
+  }
+}
+expected_1 <- c(expected_1, "   Experts by the number of vignettes they answered:")
+per_expert <- answers %>%
+  count(arm, resp_uid, name = "n_answered")
+for (arm_name in ARMS) {
+  of_arm <- per_expert$n_answered[per_expert$arm == arm_name]
+  for (n_answered in sort(unique(of_arm))) {
+    expected_1 <- c(expected_1, paste0("      ", arm_name, ", ", n_answered, " answered: ",
+                                       format(sum(of_arm == n_answered), big.mark = ",")))
+  }
+}
+expected_1 <- c(expected_1, paste0("   Experts whose state is that of their NUTS 3 ",
+                                   "code, not that of the lookup of postcodes: ",
+                                   format(sample_flow$n_state_moved, big.mark = ",")))
+printed_1 <- section_text(printed, "1")
+outcomes <- c(outcomes, check(
+  "1: the flow, the sample by arm and profession and by answered vignettes",
+  length(printed_1) == length(expected_1) && setequal(printed_1, expected_1) &&
+    flow$n[nrow(flow)] == n_distinct(answers$resp_uid)
+))
+
+# Section 3: the arm's experts in the sample, counted here; the completers of
+# the arm as the reference values hold them
+rows_3 <- matched_rows(section_text(printed, "3"), paste0(
+  "^ *\\S+ +\\S+ +(\\S+) +.+? +(TRUE|FALSE|NA) +(fw|nofw) +([0-9]+) +\\S+ +",
+  "([0-9]+) +\\S+ +(TRUE|FALSE|NA)$"))
+availability <- reference_values$availability
+row_of <- match(paste(rows_3[, 2], rows_3[, 4]),
+                paste(availability$variable, availability$arm))
+outcomes <- c(outcomes, check(
+  paste0("3: completers and experts in the sample in all ", nrow(rows_3), " rows"),
+  nrow(rows_3) >= 10 && !anyNA(row_of) &&
+    all(as.numeric(rows_3[, 5]) == availability$completers[row_of]) &&
+    all(as.numeric(rows_3[, 6]) == experts_of_arm[rows_3[, 4]])
+))
+
+# Section 4: the experts of the sample, counted here; the answers behind each
+# reference value, as saved (the gas price, the age and the degree days are
+# the planted ones)
+section_4 <- section_text(printed, "4")
+experts_4 <- str_match(section_4[1], "experts: ([0-9,]+) \\(fw ([0-9,]+), nofw ([0-9,]+)\\)")
+expected_n <- setNames(reference_values$prices$n, reference_values$prices$fuel)
+expected_n[["hdd"]] <- reference_values$hdd$n
+for (variable in names(reference_values$covariates)) {
+  expected_n[[variable]] <- reference_values$covariates[[variable]]$n
+}
+rows_4 <- matched_rows(section_4, "^ *([a-z_]+) +([0-9]+) ")
+rows_4 <- rows_4[rows_4[, 2] %in% names(expected_n), , drop = FALSE]
+outcomes <- c(outcomes, check(
+  paste0("4: the experts of the sample, and the answers behind ", nrow(rows_4),
+         " reference values"),
+  identical(as.numeric(str_remove_all(experts_4[1, 2:4], ",")),
+            as.numeric(c(sum(experts_of_arm), experts_of_arm[["fw"]],
+                         experts_of_arm[["nofw"]]))) &&
+    nrow(rows_4) == length(expected_n) &&
+    all(as.numeric(rows_4[, 3]) == expected_n[rows_4[, 2]])
+))
+
+for (arm_name in ARMS) {
+  est_dir <- file.path(MODELS_DIR, arm_name)
+  # The fits of the arm, as the copy has them
+  fits <- list()
+  for (fit_folder in list.dirs(in_copy(est_dir), recursive = FALSE)) {
+    if (file.exists(file.path(fit_folder, "results.rds"))) {
+      fits[[basename(fit_folder)]] <- readRDS(file.path(fit_folder, "results.rds"))
+    }
+  }
+  answers_arm <- answers %>%
+    filter(arm == arm_name)
+
+  # Section 6: the counts of the cells, as 06 saved them in cells.rds
+  cells_arm <- readRDS(in_copy(file.path(est_dir, "cells.rds")))
+  thin_cells <- cells_arm %>%
+    filter(experts_choosing < MIN_N)
+  expected_6 <- paste0("   Cells: ", nrow(cells_arm), "; with fewer than ", MIN_N,
+                       " experts choosing: ", nrow(thin_cells), "; with one: ",
+                       sum(cells_arm$experts_choosing == 1), "; empty: ",
+                       sum(cells_arm$experts_choosing == 0))
+  for (i in seq_len(nrow(thin_cells))) {
+    expected_6 <- c(expected_6, paste0(
+      "      ", thin_cells$characteristic[i], " = ", thin_cells$value[i], " x ",
+      thin_cells$option[i], ": ", thin_cells$experts_choosing[i], " of ",
+      thin_cells$experts[i], " experts with the value"
+    ))
+  }
+  printed_6 <- section_text(printed, "6", arm_name)
+  outcomes <- c(outcomes, check(
+    paste0("6, ", arm_name, ": the cells, thin, with one and empty, and each thin cell"),
+    length(printed_6) == length(expected_6) && all(printed_6 == expected_6)
+  ))
+
+  # Section 7: experts, answers and coefficients of each fit
+  rows_7 <- matched_rows(section_text(printed, "7", arm_name),
+                         "^ *(\\S+) +([0-9]+) +([0-9]+) +(TRUE|FALSE) +([0-9]+) ")
+  rows_7 <- rows_7[rows_7[, 2] %in% names(fits), , drop = FALSE]
+  parameters <- c()
+  for (fit_name in rows_7[, 2]) {
+    parameters[fit_name] <- length(fits[[fit_name]]$coefficients)
+  }
+  outcomes <- c(outcomes, check(
+    paste0("7, ", arm_name, ": experts, answers and coefficients of each of the ",
+           length(fits), " fits"),
+    nrow(rows_7) == length(fits) &&
+      all(as.numeric(rows_7[, 3]) == experts_of_arm[[arm_name]]) &&
+      all(as.numeric(rows_7[, 4]) == answers_of_arm[[arm_name]]) &&
+      all(as.numeric(rows_7[, 6]) == parameters[rows_7[, 2]])
+  ))
+
+  # Section 8: the answers per option and their share, counted here
+  rows_8 <- matched_rows(section_text(printed, "8", arm_name),
+                         "^ *(.+?) +([0-9]+) +([0-9.]+)$")
+  expected_8 <- answers_arm %>%
+    count(option, name = "answers") %>%
+    mutate(pct = round(100 * answers / sum(answers), 1))
+  row_of <- match(rows_8[, 2], expected_8$option)
+  outcomes <- c(outcomes, check(
+    paste0("8, ", arm_name, ": the answers per option and their share"),
+    nrow(rows_8) == nrow(expected_8) && !anyNA(row_of) &&
+      all(as.numeric(rows_8[, 3]) == expected_8$answers[row_of]) &&
+      all(abs(as.numeric(rows_8[, 4]) - expected_8$pct[row_of]) < 1e-9)
+  ))
+
+  # Section 12: the experts of each jackknife, counted here; the experts whose
+  # H - H_g is not positive definite, as 06 saved them
+  rows_12 <- matched_rows(section_text(printed, "12", arm_name),
+                          "^ *(\\S+) +(TRUE|FALSE) +([0-9]+) +\\S+ +([0-9]+) ")
+  not_positive <- c()
+  for (fit_name in rows_12[, 2]) {
+    not_positive[fit_name] <- readRDS(in_copy(file.path(
+      est_dir, fit_name, "jackknife.rds")))$not_positive_definite
+  }
+  outcomes <- c(outcomes, check(
+    paste0("12, ", arm_name, ": the experts of each jackknife and those whose H - H_g ",
+           "is not positive definite"),
+    nrow(rows_12) == length(fits) &&
+      all(as.numeric(rows_12[, 4]) == experts_of_arm[[arm_name]]) &&
+      all(as.numeric(rows_12[, 5]) == not_positive[rows_12[, 2]])
+  ))
+
+  # Section 13: per fit, its coefficients, those on fewer than MIN_N experts and
+  # those held up by one expert alone (coefficient_cells(), which
+  # test_model_measures.R checks by hand); in nofw, the planted cell holds up
+  # the one coefficient of HVAC installers x no recommendation in each fit
+  # with the profession
+  mixers_arm <- option_mixers(answers_arm)
+  rows_13 <- matched_rows(section_text(printed, "13", arm_name), paste0(
+    "^   (\\S+): ([0-9]+) coefficients; on fewer than ", MIN_N,
+    " experts: ([0-9]+); held up by one expert alone: ([0-9]+)$"))
+  expected_13 <- tibble()
+  for (fit_name in rows_13[, 2]) {
+    support <- coefficient_cells(fits[[fit_name]], cells_arm, mixers_arm)
+    has_profession <- "is_hvac:Keine Empfehlung" %in% names(fits[[fit_name]]$coefficients)
+    expected_13 <- bind_rows(expected_13, tibble(
+      fit = fit_name, coefficients = length(fits[[fit_name]]$coefficients),
+      thin = sum(support$fewest < MIN_N), alone = sum(support$alone),
+      planted = as.numeric(arm_name == "nofw" && has_profession)
+    ))
+  }
+  outcomes <- c(outcomes, check(
+    paste0("13, ", arm_name, ": per fit its coefficients, those on fewer than ", MIN_N,
+           " experts and those held up alone"),
+    nrow(rows_13) == length(fits) &&
+      all(as.numeric(rows_13[, 3]) == expected_13$coefficients) &&
+      all(as.numeric(rows_13[, 4]) == expected_13$thin) &&
+      all(as.numeric(rows_13[, 5]) == expected_13$alone) &&
+      all(expected_13$alone == expected_13$planted)
+  ))
+
+  # Section 14, arm nofw: the rank and the iterations of each maximum, as 06
+  # saved them
+  if (arm_name == "nofw") {
+    section_14 <- section_text(printed, "14", arm_name)
+    fit_lines <- which(str_detect(section_14, "^   [a-z_]+, computed "))
+    same_14 <- length(fit_lines) == 2
+    for (k in seq_along(fit_lines)) {
+      fit_name <- str_match(section_14[fit_lines[k]], "^   ([a-z_]+), computed ")[, 2]
+      end <- c(fit_lines[-1], length(section_14) + 1)[k]
+      rows_14 <- matched_rows(section_14[fit_lines[k]:(end - 1)],
+                              "^ *(largest move|drawn at random) +([0-9]+) +\\S+ +([0-9]+) ")
+      saved <- readRDS(in_copy(file.path(est_dir, fit_name, "newton_check.rds")))$checks
+      same_14 <- same_14 && nrow(rows_14) == nrow(saved) &&
+        all(as.numeric(rows_14[, 3]) == saved$rank) &&
+        all(as.numeric(rows_14[, 4]) == saved$iterations)
+    }
+    outcomes <- c(outcomes, check(
+      "14, nofw: the rank and the iterations of the five maxima of house and main",
+      same_14
+    ))
+  }
+
+  # Section 15: per test its coefficients (df of the sandwich), counted here from
+  # the names of the fit's coefficients, and df of the jackknife's test. The
+  # file prints the tests that 07 and 09 saved, computed before the cell was
+  # planted in the copy, when no cell held one expert: no direction is left out
+  # (test_alone_cell.R runs 09 itself on such a cell).
+  rows_15 <- matched_rows(section_text(printed, "15", arm_name), paste0(
+    "^ *(\\S+) +(.+?) +(\\S+) +([0-9]+) +([0-9]+) +\\S+ +\\S+ +([0-9]+) +\\S+ +\\S+ +",
+    "(TRUE|FALSE|NA)$"))
+  same_15 <- nrow(rows_15) >= 10
+  for (r in seq_len(nrow(rows_15))) {
+    fit_name <- rows_15[r, 2]
+    family <- rows_15[r, 3]
+    block <- rows_15[r, 4]
+    columns <- block
+    if (family == "The characteristics") {
+      columns <- CHARACTERISTIC_TERMS[[block]]
+    }
+    if (family == "Prices and expectations") {
+      columns <- generic_terms(arm_name)[[block]]
+    }
+    terms <- coefficient_parts(fits[[fit_name]])$terms
+    in_block <- sum(terms$column %in% columns)
+    same_15 <- same_15 && in_block > 0 &&
+      as.numeric(rows_15[r, 7]) == in_block &&
+      as.numeric(rows_15[r, 6]) == 0 &&
+      as.numeric(rows_15[r, 5]) == in_block
+  }
+  outcomes <- c(outcomes, check(
+    paste0("15, ", arm_name, ": the coefficients and df of all ", nrow(rows_15),
+           " tests, none with a direction left out"),
+    same_15
+  ))
+
+  # Section 17: the experts of each profession, counted here; of each effect,
+  # the experts of the sample with an answer to every question the change sets
+  # (as compute_ames() leaves out a blank), counted here from the sample. The
+  # planted rows of nofw: the chimney sweeps and the effect of being an HVAC
+  # installer over planted_n experts, that of being a chimney sweep without a
+  # count.
+  section_17_arm <- section_text(printed, "17", arm_name)
+  rows_17 <- matched_rows(section_17_arm, paste0(
+    "^ *(", ALL_EXPERTS, "|", paste(EXPERT_GROUPS, collapse = "|"), ") +(\\S+) "))
+  expected_17 <- c()
+  expected_17[ALL_EXPERTS] <- experts_of_arm[[arm_name]]
+  for (group in EXPERT_GROUPS) {
+    expected_17[group] <- n_distinct(answers_arm$resp_uid[answers_arm$expert_group == group])
+  }
+  sample_arm <- sample %>%
+    filter(arm == arm_name)
+  changes <- effect_changes(arm_name, readRDS(file.path(CLEAN_DATA_DIR,
+                                                        "reference_values.rds")))
+  expected_effects <- c()
+  for (effect_name in names(changes$characteristics)) {
+    change <- changes$characteristics[[effect_name]]
+    keep <- rep(TRUE, nrow(sample_arm))
+    for (variable in union(names(change$from), names(change$to))) {
+      if (!anyNA(c(change$from[[variable]], change$to[[variable]]))) {
+        keep <- keep & !is.na(sample_arm[[variable]])
+      }
+    }
+    expected_effects[effect_name] <- as.character(sum(keep))
+  }
+  if (arm_name == "nofw") {
+    expected_17["Chimney sweeps"] <- planted_n
+    expected_effects["profession_hvac"] <- as.character(planted_n)
+    expected_effects["profession_sweep"] <- "NA"
+  }
+  rows_effects <- matched_rows(section_17_arm, "^ *([a-z][a-z0-9_]*) +(\\S+) ")
+  rows_effects <- rows_effects[rows_effects[, 2] %in% names(expected_effects), , drop = FALSE]
+  outcomes <- c(outcomes, check(
+    paste0("17, ", arm_name, ": the experts of each profession and of each of the ",
+           length(expected_effects), " effects"),
+    nrow(rows_17) == length(expected_17) &&
+      all(as.numeric(rows_17[, 3]) == expected_17[rows_17[, 2]]) &&
+      nrow(rows_effects) == length(expected_effects) &&
+      all(rows_effects[, 3] == expected_effects[rows_effects[, 2]])
+  ))
+}
+
+# Section 20: df of the pooled test of year x demand, per arm the coefficients
+# that main adds to main_without_yd, counted here from their names
+added_of_arm <- c()
+for (arm_name in ARMS) {
+  with_term <- readRDS(in_copy(file.path(MODELS_DIR, arm_name, "main", "results.rds")))
+  without_term <- readRDS(in_copy(file.path(MODELS_DIR, arm_name, "main_without_yd",
+                                            "results.rds")))
+  added_of_arm[arm_name] <- length(setdiff(names(with_term$coefficients),
+                                           names(without_term$coefficients)))
+}
+section_20 <- section_text(printed, "20")
+rows_20 <- matched_rows(section_20, "^ *\\S+ +([0-9]+) .* (pooled|fw|nofw)$")
+lines_20 <- matched_rows(section_20, "^   (fw|nofw): LR \\S+ on ([0-9]+) df")
+expected_20 <- c(added_of_arm, pooled = sum(added_of_arm))
+outcomes <- c(outcomes, check(
+  "20: df of the pooled test and of each arm",
+  nrow(rows_20) == 3 && all(as.numeric(rows_20[, 2]) == expected_20[rows_20[, 3]]) &&
+    nrow(lines_20) == 2 && all(as.numeric(lines_20[, 3]) == expected_20[lines_20[, 2]])
+))
+
+section_13 <- section_lines(printed, "13", "nofw")
+
+# The mixers per option, counted here from the answers of arm nofw: per expert,
+# how many of the answered vignettes chose the option
+of_arm <- run$answers %>%
+  filter(arm == "nofw")
+expected_mixers <- tibble()
+for (option_name in unique(of_arm$option)) {
+  per_expert <- of_arm %>%
+    group_by(resp_uid) %>%
+    summarise(chosen = sum(option == option_name), answered = n(), .groups = "drop")
+  expected_mixers <- bind_rows(expected_mixers, tibble(
+    option = option_name,
+    never = sum(per_expert$chosen == 0),
+    mixers = sum(per_expert$chosen > 0 & per_expert$chosen < per_expert$answered),
+    in_all = sum(per_expert$chosen == per_expert$answered)
+  ))
+}
+# The table of the options: the lines before the first fit's line
+first_fit_line <- which(str_detect(section_13, "^   [a-z_]+: [0-9]+ coefficients"))[1]
+table_parts <- str_match(section_13[seq_len(first_fit_line - 1)],
+                         "^ *(.+?) +([0-9]+) +([0-9]+) +([0-9]+)$")
+table_parts <- table_parts[!is.na(table_parts[, 1]), , drop = FALSE]
+printed_mixers <- tibble(option = table_parts[, 2],
+                         never = as.numeric(table_parts[, 3]),
+                         mixers = as.numeric(table_parts[, 4]),
+                         in_all = as.numeric(table_parts[, 5]))
+mixers_compared <- expected_mixers %>%
+  full_join(printed_mixers, by = "option", suffix = c("_expected", "_printed"),
+            relationship = "one-to-one")
+outcomes <- c(outcomes, check(
+  paste0("13: never, mixers and in all per option in nofw, as counted here (",
+         nrow(expected_mixers), " options)"),
+  nrow(expected_mixers) >= 2 &&
+    nrow(mixers_compared) == nrow(expected_mixers) &&
+    isTRUE(all(mixers_compared$never_expected == mixers_compared$never_printed &
+                 mixers_compared$mixers_expected == mixers_compared$mixers_printed &
+                 mixers_compared$in_all_expected == mixers_compared$in_all_printed))
+))
+
+# The aggregates of 07 to 09 and 09's copy of Model 2 are of the fits on the
+# drive, in both arms: the copy did not change a fingerprint
+for (arm_name in ARMS) {
+  of_fits_lines <- str_subset(section_lines(printed, "12", arm_name),
+                              "is of these fits: ")
+  outcomes <- c(outcomes, check(
+    paste0("12: house.rds, spread.rds and explained.rds are of the fits of ", arm_name),
+    length(of_fits_lines) == 3 && !any(str_detect(of_fits_lines, "FALSE"))
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("17: the effects of 09 are of the current Model 2 of ", arm_name),
+    any(section_lines(printed, "17", arm_name) ==
+          "   Of the current Model 2 and its jackknife: TRUE")
+  ))
+}
+
+# 3. The control: groups of MIN_N experts print --------------------------------
+# The same plants over MIN_N experts are shown, so the searches above find a
+# planted value wherever the file prints it
+control <- check_file_with_plants(file.path(synthetic_dir, "test_check_results_10"),
+                                  MIN_N)
+control_text <- paste(control$printed, collapse = "\n")
+cat("\nThe control, the same groups with", MIN_N, "experts:\n")
+outcomes <- c(outcomes, check(
+  "4: every planted mean and quartile is in the file",
+  setequal(numbers_found(control_text, PLANTED_SECTION_4), PLANTED_SECTION_4)
+))
+outcomes <- c(outcomes, check(
+  "4: the planted arm's mean of the age in nofw is in the file",
+  any(section_lines(control$printed, "4") == paste0("      nofw, age: ", PLANTED_FILL))
+))
+outcomes <- c(outcomes, check(
+  "17: the planted probability and effect are in the file",
+  setequal(texts_found(control_text, PLANTED_SECTION_17), PLANTED_SECTION_17)
+))
+outcomes <- c(outcomes, check(
+  paste0("17: the effect without a count of its experts still prints as ", masked),
+  length(texts_found(control_text, PLANTED_NO_COUNT)) == 0 &&
+    any(str_detect(section_lines(control$printed, "17", "nofw"),
+                   paste0("^ *profession_sweep +NA( +", masked, "){",
+                          control$n_options, "} *$")))
+))
+
+if (!all(outcomes)) {
+  cat("Planted values found in the first file:",
+      paste(c(found_4, found_17), collapse = ", "), "\n")
+  stop(sum(!outcomes), " of ", length(outcomes), " checks failed; the files: ",
+       run$check_file, ", ", control$check_file)
+}
+cat("\nAll", length(outcomes), "checks passed\n")

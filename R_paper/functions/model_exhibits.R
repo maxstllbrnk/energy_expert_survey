@@ -1,0 +1,391 @@
+################################################################################
+# model_exhibits.R — what the scripts of the models (07 to 09) and
+#                    check_results.R share: a fit with its jackknife, the
+#                    sentences of their notes, the names of their numbers
+# Inputs : MODELS_DIR/<arm>/<fit>/results.rds and jackknife.rds
+#          (06_estimate_models.R)
+# Outputs: none
+# Checks : a fit is of the sample of the reference values, and its jackknife
+#          is of its results
+################################################################################
+
+# What each fit is, for the notes (06_estimate_models.R, fit_plan)
+FIT_DESCRIPTIONS <- c(
+  house = paste(
+    "Model 1: the attributes of the house, with one coefficient per option",
+    "each, and a random constant per option, normal and correlated, the heat",
+    "pump the option whose utility is 0"
+  ),
+  main = paste(
+    "Model 2: Model 1 and every characteristic of the expert and the firm",
+    "that was asked of every expert and answered by at least 95%"
+  ),
+  facts = paste(
+    "Model 2 without the stated prices and the expected price changes"
+  ),
+  house_without_yd = paste(
+    "Model 1 without the term for a house built in 2000 at 70 kWh/m²"
+  ),
+  main_without_yd = paste(
+    "Model 2 without the term for a house built in 2000 at 70 kWh/m²"
+  )
+)
+
+# Each fit in the rows of a table
+FIT_LABELS_SHORT <- c(
+  house = "Model 1",
+  main = "Model 2",
+  facts = "Model 2 without the prices",
+  house_without_yd = "Model 1 without year × demand",
+  main_without_yd = "Model 2 without year × demand"
+)
+# The fits each fit nests, for the check that it ends at least as high
+FIT_NESTS <- list(
+  house = "house_without_yd",
+  main = c("house", "facts", "main_without_yd"),
+  facts = "house",
+  house_without_yd = character(0),
+  main_without_yd = "house_without_yd"
+)
+
+# The options in the names of the numbers of the text (register_numbers(),
+# which takes letters only)
+OUTCOME_MACRO_NAMES <- c(
+  "Wärmepumpe" = "HeatPump",
+  "Pelletheizung" = "Pellet",
+  "Hybridheizung" = "Hybrid",
+  "Gas- oder Ölheizung" = "GasOil",
+  "Gasheizung" = "Gas",
+  "Ölheizung" = "Oil",
+  "Fernwärme" = "District",
+  "Keine Empfehlung" = "None"
+)
+
+#' One fit of one arm with its jackknife, and the copy of its results with the
+#' jackknife's variance and draws (jackknife_results()), which every exhibit of
+#' the models takes (decisions of 3 December, 14.5)
+#'
+#' @param arm_code         "fw" or "nofw"
+#' @param fit_name         the fit, e.g. "house"
+#' @param reference_values reference_values.rds (02_define_sample.R)
+#' @return list: results (the fit's own, with the sandwich), jackknife
+#'   (jackknife.rds), copy (with the jackknife's variance)
+load_fit <- function(arm_code, fit_name, reference_values) {
+  fit_dir <- file.path(MODELS_DIR, arm_code, fit_name)
+  results_file <- file.path(fit_dir, "results.rds")
+  jackknife_file <- file.path(fit_dir, "jackknife.rds")
+  if (!file.exists(results_file) || !file.exists(jackknife_file)) {
+    stop("The fit ", fit_name, " of arm ", arm_code, " has no results or no ",
+         "jackknife: run 06_estimate_models.R ", arm_code, " first (", fit_dir, ")")
+  }
+  results <- readRDS(results_file)
+  # Where the fit is now, as post_estimation() sets it when it loads a fit: the
+  # saved path is where it was estimated, and the effects that 07 and 09 save
+  # go into the folder below it
+  results$folder <- fit_dir
+  if (!identical(results$sample_hash, reference_values$sample_hash[[arm_code]])) {
+    stop("The fit ", fit_name, " of arm ", arm_code, " is not of the sample of ",
+         "the reference values: run 06_estimate_models.R ", arm_code, " again")
+  }
+  jackknife <- readRDS(jackknife_file)
+  if (!identical(jackknife$fingerprint, jackknife_fingerprint(results, jackknife$h))) {
+    stop("The jackknife of the fit ", fit_name, " of arm ", arm_code, " is of ",
+         "other results: run 06_estimate_models.R ", arm_code, " again")
+  }
+  list(results = results, jackknife = jackknife,
+       copy = jackknife_results(results, jackknife))
+}
+
+#' The sentence of a note that says which fits a table shows and how they were
+#' estimated
+#'
+#' @param fit_names the fits, e.g. c("house", "main")
+#' @param n_draws   the Halton draws per expert of the estimation
+#' @return plain text
+fits_sentence <- function(fit_names, n_draws) {
+  descriptions <- label_of(fit_names, FIT_DESCRIPTIONS, "fit")
+  paste0(paste(descriptions, collapse = ". "), ". Each estimated per arm by ",
+         "simulated maximum likelihood, with ", fmt_int(n_draws), " Halton draws ",
+         "per expert.")
+}
+
+#' The sentence of a note on intervals from the jackknife's Krinsky-Robb draws
+#'
+#' @param n_draws the Krinsky-Robb draws
+#' @return plain text
+draws_sentence <- function(n_draws) {
+  paste0("In brackets, 95% intervals: the 2.5th and 97.5th percentiles over ",
+         fmt_int(n_draws), " Krinsky-Robb draws of the coefficients from the ",
+         "covariance matrix of the jackknife over experts (CV3), each expert left ",
+         "out once.")
+}
+
+#' An interval as the text of a table cell, "[low, high]"; empty where a bound
+#' is missing
+#'
+#' @param low, high the bounds
+#' @param digits    decimals
+interval_text <- function(low, high, digits) {
+  text <- paste0("[", fmt_num(low, digits), ", ", fmt_num(high, digits), "]")
+  text[is.na(low) | is.na(high)] <- ""
+  text
+}
+
+#' The options of a model in the order of the tables (OUTCOME_LABELS), without
+#' the heat pump
+#'
+#' @param results the results of the model
+technologies_of <- function(results) {
+  ordered <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in% results$outcomes]
+  setdiff(ordered, results$reference)
+}
+
+# The marks of a coefficient in the tables of the models (decisions of 3
+# December, 14.4 and 14.9; Claude's recommendation, open)
+MARK_FEW_EXPERTS <- "$^{a}$"
+MARK_ALONE <- "$^{b}$"
+MARKS_NOTE <- paste(
+  "a: the coefficient rests on fewer than 10 experts, in a cell that it",
+  "compares (the experts with a value who chose the option, or the heat pump)",
+  "or in the count of December (the experts with the term in the option's rows,",
+  "and those of them who chose it). b: one expert alone fills such a cell, so",
+  "the coefficient has no estimate without that expert and no jackknife",
+  "standard error (--)."
+)
+
+#' The reference vignette: every attribute at its reference level
+#' (DESIGN_LEVELS), in the source variables of make_regressors()
+#'
+#' @return named list, one value per attribute
+reference_vignette <- function() {
+  reference_levels <- DESIGN_LEVELS %>%
+    filter(is_reference)
+  # as.list(setNames()): a list with one element per attribute
+  as.list(setNames(reference_levels$level, reference_levels$attribute))
+}
+# The reference vignette in the notes, as reference_vignette() sets it
+REFERENCE_VIGNETTE_SENTENCE <- paste(
+  "The reference vignette: a couple in their mid-40s with €65,000 gross a year,",
+  "a gas heating due in the next few years, built in 1970, 120 kWh/m²,",
+  "radiators."
+)
+
+#' An expert at the reference values: an energy adviser at the means of the
+#' prices, the degree days and the continuous characteristics, who expects no
+#' price to change and is at the base level of every other characteristic, as
+#' December's at_neutral. For the effects of Model 1, which has no term of the
+#' expert, so that these values change nothing but let the regressors be built.
+#'
+#' @param reference_values reference_values.rds
+#' @param arm_name         "fw" or "nofw", for the fuels of the arm
+#' @return named list, one value per source variable of the expert
+reference_expert <- function(reference_values, arm_name) {
+  expert <- list(
+    expert_group = "Energy advisers",
+    hdd = reference_values$hdd$mean,
+    own_heating_group = "Conventional",
+    years_since_training = reference_values$covariates$years_since_training$mean,
+    age = reference_values$covariates$age$mean,
+    hp_course = 0,
+    is_owner = 0,
+    log_employees = reference_values$covariates$log_employees$mean,
+    service_area = "Up to 20 km",
+    private_main_customer = 0,
+    education_group = "Vocational training"
+  )
+  for (fuel in ARM_FUELS[[arm_name]]) {
+    prices <- reference_values$prices
+    expert[[paste0("price_", fuel, "_kwh")]] <- prices$mean[prices$fuel == fuel]
+    expert[[paste0("pexp_", fuel)]] <- "ungefähr gleich"
+  }
+  if (!setequal(names(expert), characteristic_sources(arm_name))) {
+    stop("reference_expert() does not set the source variables of ",
+         "characteristic_sources(): add the new one")
+  }
+  expert
+}
+
+#' The changes of the effects, in the source variables of make_regressors(), as
+#' December's estimation scripts defined them (R/estimation/*_grouped.R, section
+#' 6): each attribute from its reference level, and year and demand together;
+#' the profession from an energy adviser to each other profession, every other
+#' characteristic held fixed (decisions of 3 December, plan 4.4); each fuel's
+#' price from its 25th to its 75th percentile, a blank price against the mean
+#' ("price not known"), each fuel's expected change from "about the same"; the
+#' other continuous characteristics from their 25th to their 75th percentile;
+#' the 0/1 characteristics from 0 to 1, a category from its base level to each
+#' other. With `from` wherever the effect is over the experts of the sample, so
+#' that it is the same change for every expert.
+#'
+#' @param arm_name         "fw" or "nofw", for the fuels of the arm
+#' @param reference_values reference_values.rds
+#' @return list: attributes, characteristics (each a list of changes for
+#'   compute_ames()), and of_characteristic (tibble: effect, characteristic, the
+#'   name in CHARACTERISTIC_TERMS or "prices", "expectations")
+effect_changes <- function(arm_name, reference_values) {
+  attributes <- list(
+    age_60 = list(to = list(att_couple_age = "Mitte 60")),
+    income_low = list(to = list(att_income = "unter 40.000 € brutto im Jahr")),
+    heating_oil = list(to = list(att_current_heating = "Ölheizung")),
+    replacement_urgent = list(to = list(
+      att_replacement_timing = "ist defekt und muss kurzfristig ersetzt werden"
+    )),
+    built_2000 = list(to = list(att_build_year = "2000")),
+    demand_70 = list(to = list(att_heat_demand = "70")),
+    demand_200 = list(to = list(att_heat_demand = "200")),
+    floor_heating = list(to = list(att_heat_distribution = "eine Fußbodenheizung")),
+    # Year and demand together: the term for a house built in 2000 at 70 kWh
+    # shows here, against the sum of built_2000 and demand_70
+    built_2000_demand_70 = list(
+      from = list(att_build_year = "1970", att_heat_demand = "120"),
+      to = list(att_build_year = "2000", att_heat_demand = "70")
+    )
+  )
+
+  fuels <- ARM_FUELS[[arm_name]]
+  prices <- reference_values$prices
+  covariates <- reference_values$covariates
+  characteristics <- list(
+    profession_hvac = list(from = list(expert_group = "Energy advisers"),
+                           to = list(expert_group = "HVAC installers")),
+    profession_sweep = list(from = list(expert_group = "Energy advisers"),
+                            to = list(expert_group = "Chimney sweeps"))
+  )
+  of_characteristic <- tibble(effect = c("profession_hvac", "profession_sweep"),
+                              characteristic = "profession")
+  # setNames(list(value), variable): a list with the variable's name
+  for (fuel in fuels) {
+    variable <- paste0("price_", fuel, "_kwh")
+    is_fuel <- prices$fuel == fuel
+    characteristics[[paste0("price_", fuel)]] <- list(
+      from = setNames(list(prices$q25[is_fuel]), variable),
+      to = setNames(list(prices$q75[is_fuel]), variable)
+    )
+    characteristics[[paste0("price_na_", fuel)]] <- list(
+      from = setNames(list(prices$mean[is_fuel]), variable),
+      to = setNames(list(NA_real_), variable)
+    )
+    of_characteristic <- bind_rows(of_characteristic, tibble(
+      effect = paste0(c("price_", "price_na_"), fuel), characteristic = "prices"
+    ))
+  }
+  for (fuel in fuels) {
+    variable <- paste0("pexp_", fuel)
+    no_change <- setNames(list("ungefähr gleich"), variable)
+    characteristics[[paste0("expects_rise_", fuel)]] <- list(
+      from = no_change, to = setNames(list("bis zu 10 % höher"), variable)
+    )
+    characteristics[[paste0("expects_large_rise_", fuel)]] <- list(
+      from = no_change, to = setNames(list("mehr als 10% höher"), variable)
+    )
+    characteristics[[paste0("expects_fall_", fuel)]] <- list(
+      from = no_change, to = setNames(list("bis zu 10 % niedriger"), variable)
+    )
+    characteristics[[paste0("rise_na_", fuel)]] <- list(
+      from = no_change, to = setNames(list(NA_character_), variable)
+    )
+    of_characteristic <- bind_rows(of_characteristic, tibble(
+      effect = paste0(c("expects_rise_", "expects_large_rise_", "expects_fall_",
+                        "rise_na_"), fuel),
+      characteristic = "expectations"
+    ))
+  }
+  more <- list(
+    hdd = list(from = list(hdd = reference_values$hdd$q25),
+               to = list(hdd = reference_values$hdd$q75)),
+    expert_age = list(from = list(age = covariates$age$q25),
+                      to = list(age = covariates$age$q75)),
+    years_since_training = list(
+      from = list(years_since_training = covariates$years_since_training$q25),
+      to = list(years_since_training = covariates$years_since_training$q75)
+    ),
+    education_university = list(from = list(education_group = "Vocational training"),
+                                to = list(education_group = "University degree")),
+    hp_course = list(from = list(hp_course = 0), to = list(hp_course = 1)),
+    heat_pump_at_home = list(from = list(own_heating_group = "Conventional"),
+                             to = list(own_heating_group = "Heat pump")),
+    renewable_at_home = list(from = list(own_heating_group = "Conventional"),
+                             to = list(own_heating_group = "Other renewable")),
+    other_at_home = list(from = list(own_heating_group = "Conventional"),
+                         to = list(own_heating_group = "Other or not stated")),
+    owner = list(from = list(is_owner = 0), to = list(is_owner = 1)),
+    log_employees = list(from = list(log_employees = covariates$log_employees$q25),
+                         to = list(log_employees = covariates$log_employees$q75)),
+    area_50km = list(from = list(service_area = "Up to 20 km"),
+                     to = list(service_area = "Up to 50 km")),
+    area_100km = list(from = list(service_area = "Up to 20 km"),
+                      to = list(service_area = "Up to 100 km or nationwide")),
+    private_main_customer = list(from = list(private_main_customer = 0),
+                                 to = list(private_main_customer = 1))
+  )
+  characteristics <- c(characteristics, more)
+  of_characteristic <- bind_rows(of_characteristic, tibble(
+    effect = names(more),
+    characteristic = c("hdd", "age", "years_since_training", "education",
+                       "hp_course", "heating_at_home", "heating_at_home",
+                       "heating_at_home", "owner", "employees", "service_area",
+                       "service_area", "main_customers")
+  ))
+  # Every characteristic of the main model has its effect
+  missing_characteristics <- setdiff(c(names(CHARACTERISTIC_TERMS), "prices",
+                                       "expectations"),
+                                     of_characteristic$characteristic)
+  if (length(missing_characteristics) > 0) {
+    stop("effect_changes() has no change for ",
+         paste(missing_characteristics, collapse = ", "))
+  }
+  list(attributes = attributes, characteristics = characteristics,
+       of_characteristic = of_characteristic)
+}
+
+#' The cells of a table of coefficients: one panel per fit, one row per term and
+#' one column per option; below each estimate, in parentheses, its standard
+#' errors of the jackknife and of the sandwich, and the marks (MARKS_NOTE)
+#'
+#' @param fits         named list, one element per panel, its name the panel's
+#'                     label: list(results (the fit's own, with the sandwich),
+#'                     jackknife, support (coefficient_cells()))
+#' @param terms        named character vector: term -> its label, in the order of
+#'                     the rows
+#' @param technologies the options of the columns, in their order
+#' @return list: cells (label and one column per option, LaTeX), panels (the
+#'   rows of each panel, for table_custom())
+coefficient_table_cells <- function(fits, terms, technologies) {
+  cells <- tibble()
+  panels <- c()
+  for (panel in names(fits)) {
+    results <- fits[[panel]]$results
+    se <- fits[[panel]]$jackknife$se
+    support <- fits[[panel]]$support
+    n_rows <- 0
+    for (term in names(terms)) {
+      row_estimate <- tibble(label = latex_text(terms[[term]]))
+      row_se <- tibble(label = "")
+      for (technology in technologies) {
+        parameter <- paste0(term, ":", technology)
+        estimate_text <- ""
+        se_text <- ""
+        if (parameter %in% names(results$coefficients)) {
+          k <- match(parameter, se$parameter)
+          s <- match(parameter, support$parameter)
+          mark <- ""
+          se_jackknife <- fmt_num(se$se_jackknife[k], 3)
+          if (support$alone[s]) {
+            mark <- MARK_ALONE
+            se_jackknife <- "--"
+          } else if (support$fewest[s] < MIN_N) {
+            mark <- MARK_FEW_EXPERTS
+          }
+          estimate_text <- paste0(fmt_num(se$estimate[k], 3), mark)
+          se_text <- paste0("(", se_jackknife, "; ", fmt_num(se$se_sandwich[k], 3), ")")
+        }
+        row_estimate[[technology]] <- estimate_text
+        row_se[[technology]] <- se_text
+      }
+      cells <- bind_rows(cells, row_estimate, row_se)
+      n_rows <- n_rows + 2
+    }
+    panels[latex_text(panel)] <- n_rows
+  }
+  list(cells = cells, panels = panels)
+}
