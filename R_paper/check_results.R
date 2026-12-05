@@ -198,14 +198,20 @@ tryCatch({
     guarded(failure = "This arm could not be summarised:", code = {
 
       section(paste0("5. The experts behind each value of a characteristic x ",
-                     "option (06_estimate_models.R, before the estimation)"), {
+                     "option, and behind each side of a 0/1 term with one ",
+                     "coefficient for all options (06_estimate_models.R, before ",
+                     "the estimation)"), {
         cells_file <- file.path(est_dir, "cells.rds")
         if (!file.exists(cells_file)) {
           cat("   No cells.rds: 06_estimate_models.R has not run for this arm\n")
         } else {
           cells <- readRDS(cells_file)
           # Thin: fewer than MIN_N experts with the value chose the option, so
-          # that coefficient rests on few experts. An empty cell stops the run.
+          # that coefficient rests on few experts. A 0/1 term with one
+          # coefficient for all options has two rows, its value 1: the experts
+          # with the term at 1 who ever chose an option where it is 1 ("its
+          # options"), and one where it is 0 ("the other options"). An empty
+          # cell stops the run.
           thin_cells <- cells %>%
             filter(experts_choosing < MIN_N)
           cat("   Cells: ", nrow(cells), "; with fewer than ", MIN_N,

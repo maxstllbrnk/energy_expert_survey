@@ -4,16 +4,18 @@
 # Inputs : sample.rds, answers.rds, reference_values.rds (CLEAN_DATA_DIR;
 #          02_define_sample.R)
 # Outputs: MODELS_DIR/<arm>/cells.rds and cells.csv: the experts behind each
-#          value of a characteristic x option (counts);
+#          value of a characteristic x option, and behind each side of a 0/1
+#          term with one coefficient for all options (counts);
 #          MODELS_DIR/<arm>/<model>/: model.rds and scores.rds, which hold data
 #          of the experts, and results.rds and results.xlsx (aggregates), and
 #          code_state.rds: the commit of the code that made the fit, and whether
 #          the files of R_paper/ were as committed
 # Checks : one row per expert x answered vignette; the answers are those of the
 #          sample that the reference values were computed on; no empty cell of a
-#          characteristic x option; the stops of fit_mixed_logit() (no missing
-#          value, every option chosen, independent terms, convergence) and of
-#          post_estimation() (a positive definite Hessian)
+#          characteristic x option or of a 0/1 term with one coefficient; the
+#          stops of fit_mixed_logit() (no missing value, every option chosen,
+#          independent terms, convergence) and of post_estimation() (a positive
+#          definite Hessian)
 ################################################################################
 # One arm per run, so that both arms can run at once, each with about half the
 # cores of the computer. In a terminal (PowerShell), from the project folder:
@@ -131,12 +133,9 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # characteristic is hit. Fixing a coefficient is not built, as the estimation
 # core estimates every coefficient of its formula. Until it is, the run stops at
 # every empty cell and names it (Claude's proposal, agreed by Max, 2026-12-04).
-# Not counted: the continuous characteristics, and the terms with one
-# coefficient for all options (the prices and the expected changes), whose two
-# sides are the options a fuel prices and all the others. Of those,
-# fit_mixed_logit() checks the dummies for a blank price or expectation of the
-# fuels that price one option; nothing checks those of electricity, which prices
-# two, or the three dummies of the expected change.
+# Not counted: the continuous characteristics. The 0/1 terms with one
+# coefficient for all options are counted in section 5, and the run stops after
+# both counts.
 discrete_sources <- DISCRETE_CHARACTERISTICS[names(DISCRETE_CHARACTERISTICS) %in%
                                                names(CHARACTERISTIC_TERMS)]
 cells <- tibble()
@@ -157,24 +156,6 @@ for (characteristic in names(discrete_sources)) {
       ))
     }
   }
-}
-saveRDS(cells, file.path(est_dir, "cells.rds"))
-write_csv(cells, file.path(est_dir, "cells.csv"))
-empty_cells <- cells %>%
-  filter(experts_choosing == 0)
-message("Cells of a characteristic x option: ", nrow(cells), ", the smallest with ",
-        min(cells$experts_choosing), " experts (", file.path(est_dir, "cells.csv"),
-        ")")
-# The message names the cell, as this log stays on the secure drive. What is
-# shared is check_results.txt, which shows the same cells.
-if (nrow(empty_cells) > 0) {
-  stop("Nobody with this value ever chose this option, so its coefficient has no ",
-       "finite estimate: ",
-       paste0(empty_cells$characteristic, " = ", empty_cells$value, " x ",
-              empty_cells$option, collapse = "; "),
-       ". Decide with Max what to do before any model is estimated. To share ",
-       "the state of this run, source R_paper/check_results.R and share its file, ",
-       "not this message")
 }
 
 # 4. The data in mlogit's format -----------------------------------------------
@@ -211,7 +192,69 @@ choice_data <- dfidx(choice_long,
                      idx = list(c("chid", "resp_uid"), "alternative"),
                      choice = "chosen", shape = "long")
 
-# 5. The formulas --------------------------------------------------------------
+# 5. The experts behind each side of a 0/1 term with one coefficient -----------
+# Each fuel's dummies for a blank price and a blank expected change, and the
+# three dummies of the expected change, have one coefficient for all options and
+# enter the rows of the options whose fuel they describe (expand_options() in
+# functions/regressors.R). Such a term has no finite estimate where, in the
+# decisions in which it differs between the options, nobody ever chose an option
+# where it is 1, or nobody ever chose one where it is 0. So two cells per term,
+# counted from the rows of the decisions: the experts with the term at 1 for an
+# option, and of them those who ever chose an option where it is 1 ("its
+# options") and where it is 0 ("the other options"). fit_mixed_logit() checks
+# only the first side, and only for a term in one option's rows; it cannot see
+# the dummies of electricity, which prices two options, or the dummies of the
+# expected change, which the fuels share (r-reviewer, 2026-12-05; Max,
+# 2026-12-05). A term that no expert has at 1 is left to fit_mixed_logit(),
+# which stops and names it. The same rule as for the characteristics: the run
+# stops at every empty cell, before any estimation.
+generic_dummies <- setdiff(unlist(generic_terms(arm_name), use.names = FALSE),
+                           "log_price")
+for (term in generic_dummies) {
+  # all_of(): the column named in `term`; the decisions in which it differs
+  # between the options
+  term_rows <- choice_long %>%
+    select(chid, resp_uid, chosen, value = all_of(term)) %>%
+    group_by(chid) %>%
+    filter(n_distinct(value) > 1) %>%
+    ungroup()
+  experts_with_term <- n_distinct(term_rows$resp_uid)
+  if (experts_with_term == 0) {
+    next
+  }
+  for (side in c(1, 0)) {
+    chose_side <- term_rows$chosen & term_rows$value == side
+    cells <- bind_rows(cells, tibble(
+      arm = arm_name,
+      characteristic = term,
+      value = "1",
+      option = if_else(side == 1, "its options", "the other options"),
+      experts = experts_with_term,
+      experts_choosing = n_distinct(term_rows$resp_uid[chose_side])
+    ))
+  }
+}
+saveRDS(cells, file.path(est_dir, "cells.rds"))
+write_csv(cells, file.path(est_dir, "cells.csv"))
+empty_cells <- cells %>%
+  filter(experts_choosing == 0)
+message("Cells of a characteristic x option and of a 0/1 term with one ",
+        "coefficient: ", nrow(cells), ", the smallest with ",
+        min(cells$experts_choosing), " experts (", file.path(est_dir, "cells.csv"),
+        ")")
+# The message names the cell, as this log stays on the secure drive. What is
+# shared is check_results.txt, which shows the same cells.
+if (nrow(empty_cells) > 0) {
+  stop("Nobody with this value ever chose this option, so its coefficient has no ",
+       "finite estimate: ",
+       paste0(empty_cells$characteristic, " = ", empty_cells$value, " x ",
+              empty_cells$option, collapse = "; "),
+       ". Decide with Max what to do before any model is estimated. To share ",
+       "the state of this run, source R_paper/check_results.R and share its file, ",
+       "not this message")
+}
+
+# 6. The formulas --------------------------------------------------------------
 # With one coefficient per option (after the |): the constants, the attributes
 # of the house and the characteristics of the expert and the firm. With one
 # coefficient for all options (before the |): the stated prices and the expected
@@ -232,7 +275,7 @@ formulas <- list(
                               c(terms_house, YEAR_X_DEMAND, terms_facts))
 )
 
-# 6. The estimation ------------------------------------------------------------
+# 7. The estimation ------------------------------------------------------------
 # Each fit: the estimation by simulated maximum likelihood (fit_mixed_logit()),
 # then the standard errors clustered by expert, the Krinsky-Robb draws, the
 # standard deviations and correlations of the constants, the fit and the

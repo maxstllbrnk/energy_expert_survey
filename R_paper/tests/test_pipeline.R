@@ -17,18 +17,22 @@
 #          read; the soft launch's "weiß nicht" at rank 1 of Q7 is a blank of
 #          the main customers, which the models fill with the arm's share;
 #          02_define_sample.R stops when the rule of 95% gives another verdict;
-#          06_estimate_models.R stops at an empty cell; the rule of the prices
-#          that 04_validate_survey.R reads is the one the cleaning applied; the
-#          scripts 03, 04, 05 and 10 run, each lists exactly its exhibits and
-#          numbers, every listed exhibit has a file of this run and records the
-#          state of the code, the deck shows them all, and the expert part of
-#          05 counts the filled blanks of sample.rds; on a copy with a vignette
-#          drawn twice and one skipped, the counters of tab_draw show them and
-#          05_model_free.R stops, the two tests of the pairs reject the same six
-#          houses of one heat demand given to 60 experts, and a term of the
-#          balance test on all characteristics that one expert alone has is left
-#          out and named; on a copy in which one expert alone has a term asked
-#          before the vignettes, 04_validate_survey.R stops and names it
+#          06_estimate_models.R stops at an empty cell of a characteristic, and
+#          at an empty side of a 0/1 term with one coefficient for all options;
+#          the rule of the prices that 04_validate_survey.R reads is the one the
+#          cleaning applied; the scripts 03, 04, 05 and 10 run, each lists
+#          exactly its exhibits and numbers, every listed exhibit has a file of
+#          this run and records the state of the code, the deck shows them all,
+#          and the expert part of 05 counts the filled blanks of sample.rds; on
+#          a copy with a vignette drawn twice and one skipped, the counters of
+#          tab_draw show them and 05_model_free.R stops, the two tests of the
+#          pairs reject the same six houses of one heat demand given to 60
+#          experts of arm fw, only the test of the shared levels rejects six
+#          different houses of one heat demand given to each of 12 experts of
+#          arm nofw, and a term of the balance test on all characteristics that
+#          one expert alone has is left out and named; on a copy in which one
+#          expert alone has a term asked before the vignettes,
+#          04_validate_survey.R stops and names it
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 (the test runs 03,
 # 04, 05 and 10_build_deck.R itself):
@@ -429,6 +433,58 @@ outcomes <- c(outcomes, check(
   length(list.dirs(file.path(stressed_dir, "paper", "models", "nofw"),
                    recursive = FALSE)) == 0
 ))
+# A second copy, for a 0/1 term with one coefficient for all options: every
+# expert of arm nofw states a price of heat pump electricity but one, who never
+# recommends the heat pump or the hybrid heating, the two options that this
+# price enters. fit_mixed_logit() cannot see this, as the dummy enters two
+# options; 06_estimate_models.R counts the two sides of the term before it
+# estimates, stops and names the empty side.
+generic_dir <- file.path(synthetic_dir, "test_pipeline", "empty_generic_cell")
+generic_data_dir <- file.path(generic_dir, "paper", "data")
+unlink(generic_dir, recursive = TRUE)
+dir.create(generic_data_dir, recursive = TRUE)
+saveRDS(test_reference, file.path(generic_data_dir, "reference_values.rds"))
+nofw_six_uids <- sort(as.character(
+  test_sample$resp_uid[test_sample$arm == "nofw" & test_sample$n_answered == N_VIGNETTES]
+))
+blank_uid <- nofw_six_uids[1]
+generic_sample <- test_sample
+in_nofw <- generic_sample$arm == "nofw"
+stated_prices <- generic_sample$price_hpelec_kwh[in_nofw &
+                                                   !is.na(generic_sample$price_hpelec_kwh)]
+generic_sample$price_hpelec_kwh[in_nofw & is.na(generic_sample$price_hpelec_kwh)] <-
+  median(stated_prices)
+generic_sample$price_hpelec_kwh[generic_sample$resp_uid == blank_uid] <- NA
+saveRDS(generic_sample, file.path(generic_data_dir, "sample.rds"))
+generic_answers <- test_answers
+of_blank <- generic_answers$resp_uid == blank_uid
+generic_answers$vig_rec[of_blank] <- "Gasheizung"
+generic_answers$option[of_blank] <- "Gas- oder Ölheizung"
+saveRDS(generic_answers, file.path(generic_data_dir, "answers.rds"))
+outcomes <- c(outcomes, check(
+  paste0("Planted: one expert of arm nofw alone without a price of electricity, ",
+         "who recommends only the gas heating (", sum(of_blank), " answers)"),
+  sum(is.na(generic_sample$price_hpelec_kwh[in_nofw])) == 1 && sum(of_blank) > 0
+))
+Sys.setenv(EES_SYNTHETIC_DIR = generic_dir, EES_ARM = "nofw")
+generic_message <- tryCatch({
+  source(file.path("R_paper", "06_estimate_models.R"), encoding = "UTF-8",
+         local = new.env())
+  "no stop"
+}, error = function(e) conditionMessage(e))
+Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+Sys.unsetenv("EES_ARM")
+outcomes <- c(outcomes, check(
+  "06_estimate_models.R stops at the empty side of a term with one coefficient, and names it",
+  grepl("hpelec_price_na = 1 x its options", generic_message, fixed = TRUE)
+))
+generic_cells <- readRDS(file.path(generic_dir, "paper", "models", "nofw", "cells.rds"))
+outcomes <- c(outcomes, check(
+  "cells.rds of that run has exactly one empty cell, and no model was estimated",
+  sum(generic_cells$experts_choosing == 0) == 1 &&
+    length(list.dirs(file.path(generic_dir, "paper", "models", "nofw"),
+                     recursive = FALSE)) == 0
+))
 
 # 11. The exhibits and the deck ------------------------------------------------
 # The paths of this session again, as the three stressed runs changed them
@@ -665,6 +721,29 @@ for (uid in alike_uids) {
     stressed_answers[answer_row, answer_columns] <- chosen[k, answer_columns]
   }
 }
+# A departure that only the test of the shared levels must reject, in arm nofw
+# (project profile, 2026-12-05: the departure planted for a new test of the draw
+# is one the existing tests do not reject): 12 experts with six answers get six
+# different houses each, drawn at random for each expert among those with a heat
+# demand of 120. Their pairs of houses spread over the 1,128 pairs of that
+# demand, too thinly for the test over all pairs, but every one of them shares
+# the heat demand, which a uniform draw gives about a third of the pairs.
+nofw_alike_uids <- sort(as.character(
+  test_sample$resp_uid[as.character(test_sample$arm) == "nofw" &
+                         test_sample$n_answered == N_VIGNETTES]
+))[seq_len(12)]
+set.seed(20261212)
+for (uid in nofw_alike_uids) {
+  houses <- vignette_design[match(sample(alike_pool, N_VIGNETTES),
+                                  vignette_design$vignette_id), ]
+  for (k in seq_len(N_VIGNETTES)) {
+    vignette_row <- which(stressed_vignettes$resp_uid == uid &
+                            stressed_vignettes$vig_num == k)
+    stressed_vignettes[vignette_row, design_columns] <- houses[k, design_columns]
+    answer_row <- which(stressed_answers$resp_uid == uid & stressed_answers$vig_num == k)
+    stressed_answers[answer_row, answer_columns] <- houses[k, answer_columns]
+  }
+}
 saveRDS(stressed_vignettes, file.path(stressed_data_dir, "vignettes.rds"))
 stressed_answers <- stressed_answers %>%
   filter(!(resp_uid == skipped_uid & vig_num == 2))
@@ -682,10 +761,12 @@ stressed_sample$pexp_dh[stressed_sample$resp_uid == lone_fall_uid] <- fall_answe
 saveRDS(stressed_sample, file.path(stressed_data_dir, "sample.rds"))
 alike_rows <- stressed_vignettes %>%
   filter(resp_uid %in% alike_uids)
+nofw_alike_rows <- stressed_vignettes %>%
+  filter(resp_uid %in% nofw_alike_uids)
 outcomes <- c(outcomes, check(
   paste("Planted in arm fw: an expert with the first vignette again, one with the",
         "second blank, 60 with the same six houses of one heat demand, one alone",
-        "expecting a fall"),
+        "expecting a fall; in arm nofw: 12 with six different houses of one heat demand"),
   length(c(first_row, second_row, skipped_row, first_answer, second_answer)) == 5 &&
     nrow(stressed_answers) == nrow(test_answers) - 1 &&
     !anyNA(alike_uids) && nrow(alike_rows) == 60 * N_VIGNETTES &&
@@ -694,7 +775,10 @@ outcomes <- c(outcomes, check(
     n_distinct(alike_rows$vignette_id) == N_VIGNETTES &&
     sum(stressed_sample$pexp_dh %in% fall_answers) == 1 &&
     !anyNA(lone_fall_uid) &&
-    !(lone_fall_uid %in% c(repeated_uid, skipped_uid, alike_uids))
+    !(lone_fall_uid %in% c(repeated_uid, skipped_uid, alike_uids)) &&
+    !anyNA(nofw_alike_uids) && nrow(nofw_alike_rows) == 12 * N_VIGNETTES &&
+    all(nofw_alike_rows$att_heat_demand == "120") &&
+    n_distinct(nofw_alike_rows$resp_uid, nofw_alike_rows$vignette_id) == 12 * N_VIGNETTES
 ))
 # A second copy, for the balance test of 04: every expert of the sample with a
 # service area of up to 20 km, but one expert of arm fw up to 100 km or
@@ -779,7 +863,9 @@ if (draw_messages[["04_validate_survey.R"]] != "no stop") {
 smallest_p <- 1 / (1 + AGREEMENT_REPLICATES)
 smallest_p_text <- if (smallest_p < 0.001) "$<$0.001" else fmt_num(smallest_p, 3)
 pairs_p <- table_row_cells(draw_lines, "Pairs drawn together equally often, p")
-shared_p <- table_row_cells(draw_lines, "Levels shared as often as a uniform draw implies, p")
+shared_p <- table_row_cells(
+  draw_lines, "Levels shared no more often than a uniform draw implies, p"
+)
 heat_demand_ratio <- table_row_cells(
   draw_lines, "Same heat demand (renovation), observed over expected"
 )
@@ -790,6 +876,18 @@ outcomes <- c(outcomes, check(
 ))
 cat("    fw: pairs p", pairs_p[1], "| shared levels p", shared_p[1],
     "| same heat demand, observed over expected", heat_demand_ratio[1], "\n")
+# The 12 experts of arm nofw with six different houses of one heat demand: the
+# test of the shared levels gives the smallest p its draws allow, the test over
+# all pairs does not reject at 5% (a p written as "$<$0.001" reads as NA, and
+# fails; suppressWarnings(): without the warning that as.numeric() gives then)
+outcomes <- c(outcomes, check(
+  "On the copy, only the test of the shared levels rejects the departure planted in nofw",
+  identical(shared_p[2], smallest_p_text) &&
+    isTRUE(suppressWarnings(as.numeric(pairs_p[2])) > 0.05) &&
+    isTRUE(as.numeric(heat_demand_ratio[2]) > 1)
+))
+cat("    nofw: pairs p", pairs_p[2], "| shared levels p", shared_p[2],
+    "| same heat demand, observed over expected", heat_demand_ratio[2], "\n")
 # The expert alone in expecting district heating to get cheaper: the term is
 # named in the note of the balance test, and the test on all characteristics
 # has one term fewer than in the run on the synthetic data

@@ -89,16 +89,17 @@ wide_note <- paste(
 )
 # The shares of the variance of the house or the expert effects, which can be
 # near 0, have Fieller's interval (fieller_interval() in functions/model_free.R;
-# Claude's recommendation after the r-reviewer, agreed by Max, 2026-12-04). For
-# the part that the attributes explain, the bootstrap variance of the variance
-# explained carries the noise of the fitted values a second time, as the house's
-# noise correction is held fixed in every replicate, so its interval errs on the
-# wide side; the note of the house part says so (agreed by Max, 2026-12-04). The
-# expert part computes its correction anew in each replicate (Claude's proposal,
-# open, 2026-12-05): held fixed, it moved the noise of the explained variance
-# together with Var(a), and with all characteristics Fieller's interval covered a
-# true share of 50% in only 89% of the 100 data sets of tests/test_coverage.R at
-# the size of the smaller arm; computed anew, in 99%.
+# Claude's recommendation after the r-reviewer, agreed by Max, 2026-12-04). Both
+# parts compute their noise correction anew in each replicate (house_noise(),
+# expert_noise(); Claude's proposal after Max's request of 2026-12-05, open).
+# In tests/test_coverage.R (400 simulated data sets per share at the size of the
+# smaller arm, 2026-12-05), Fieller's interval covered the true share that the
+# attributes explain in 99.5% and 99.2% (two sizes of the house effects), that
+# all characteristics explain in 97.8% to 99.8%, and that the profession alone
+# explains in 94.5% to 99.8%, about 95% where it explains part of the effects.
+# So the notes give these numbers, and say that the house part's intervals and
+# those of all characteristics err on the wide side (for the expert part: Max,
+# 2026-12-05, "Yes please say so").
 share_interval_note <- paste(
   "A share of the variance of the house or the expert effects has Fieller's",
   "interval instead: the shares that a test at 5% does not reject, from the",
@@ -107,13 +108,18 @@ share_interval_note <- paste(
 )
 parts_interval_note <- c(
   house = paste(
-    "These intervals, Fieller's included, err on the wide side, as each",
-    "replicate adds the noise of an average of squares, and of the fitted",
-    "values, a second time."
+    "Each replicate takes the noise of the coefficients out anew. These",
+    "intervals, Fieller's included, err on the wide side, as each replicate",
+    "adds the noise of an average of squares a second time: in simulated data",
+    "at the size of the smaller arm, Fieller's interval of the share that all",
+    "attributes explain contained the true share in 99% of the data sets."
   ),
   expert = paste(
-    "Each replicate takes the noise of the coefficients out anew, so the",
-    "intervals of the variances explained do not carry it twice."
+    "Each replicate takes the noise of the coefficients out anew. In simulated",
+    "data at the size of the smaller arm, Fieller's interval of the share that",
+    "all characteristics explain contained the true share in 98% to 100% of the",
+    "data sets, so it errs on the wide side; that of the profession alone in",
+    "94% to 100%."
   )
 )
 

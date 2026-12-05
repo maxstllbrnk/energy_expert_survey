@@ -682,7 +682,10 @@ count_check <- function(rows) {
 # of the same numbers of different vignettes per expert, uniformly without
 # replacement, as about one draw per pair is too few for the chi-squared
 # (Claude's recommendations after the r-reviewer, agreed by Max, 2026-12-04).
-# The seed is set right before the draws (project profile).
+# The test of the shared levels is one-sided: only a level shared more often
+# than a uniform draw implies counts, as only that inflates the variance of the
+# expert effects (r-reviewer, 2026-12-05; Max, 2026-12-05). The seed is set
+# right before the draws (project profile).
 PAIR_DRAWS <- AGREEMENT_REPLICATES
 PAIR_SEED <- 20261206
 # The vignettes of the design, numbered 1 to n_design as the draws number them,
@@ -748,8 +751,9 @@ pair_statistic <- function(draws_by_size) {
 #' under the uniform draw whose statistic is at least the observed one (plus
 #' one, over the draws plus one); per attribute, the pairs of vignettes of one
 #' expert that share its level over their expected number; and the same share of
-#' draws for the sum over the attributes of the squared deviations from the
-#' expected numbers, each over its standard deviation in the draws
+#' draws for the sum over the attributes of the squared excesses over the
+#' expected numbers, each over its standard deviation in the draws, a shortfall
+#' counting 0
 pair_check <- function(rows) {
   # A vignette has the same attributes wherever it was drawn, so that distinct()
   # keeps one row per expert and vignette
@@ -805,15 +809,16 @@ pair_check <- function(rows) {
     simulated[b] <- pair_statistic(draws_b)
     simulated_shared[b, ] <- shared_levels(codes_b)
   }
-  # Each attribute's deviation from its expected number over its standard
-  # deviation in the draws, squared and summed over the attributes.
-  # apply(..., 2, sd): the standard deviation of each column; matrix(byrow =
-  # TRUE): the expected numbers and the standard deviations in every row.
+  # Each attribute's excess over its expected number over its standard
+  # deviation in the draws, a shortfall set to 0 (pmax(): the larger of the two),
+  # squared and summed over the attributes. apply(..., 2, sd): the standard
+  # deviation of each column; matrix(byrow = TRUE): the expected numbers and the
+  # standard deviations in every row.
   spread <- apply(simulated_shared, 2, sd)
-  joint <- sum(((observed_shared - expected_shared) / spread)^2)
+  joint <- sum(pmax((observed_shared - expected_shared) / spread, 0)^2)
   expected_rows <- matrix(expected_shared, PAIR_DRAWS, length(spread), byrow = TRUE)
   spread_rows <- matrix(spread, PAIR_DRAWS, length(spread), byrow = TRUE)
-  joint_simulated <- rowSums(((simulated_shared - expected_rows) / spread_rows)^2)
+  joint_simulated <- rowSums(pmax((simulated_shared - expected_rows) / spread_rows, 0)^2)
   list(expected = n_pairs / (n_design * (n_design - 1) / 2),
        p = (1 + sum(simulated >= observed)) / (1 + PAIR_DRAWS),
        shared_ratio = observed_shared / expected_shared,
@@ -823,7 +828,7 @@ pair_check <- function(rows) {
 attribute_labels <- DESIGN_LEVELS$attribute_label[match(design_attributes,
                                                         DESIGN_LEVELS$attribute)]
 shared_rows <- c(paste0("Same ", tolower(attribute_labels), ", observed over expected"),
-                 "Levels shared as often as a uniform draw implies, p")
+                 "Levels shared no more often than a uniform draw implies, p")
 draw_cells <- tibble(label = c(
   "Experts", "Vignettes drawn", "Experts whose six vignettes differ",
   "Experts with a vignette drawn twice", "Draws per vignette, expected",
@@ -927,8 +932,10 @@ table_custom(
     "of vignettes of one expert that share its level, over their number under a",
     "uniform draw, by which two vignettes share the level as often as the pairs",
     "within its levels make up the pairs of the design; p: the share of the same",
-    "draws in which the sum over the attributes of the squared deviations, each",
-    "over its standard deviation in the draws, is at least as large. The",
+    "draws in which the sum over the attributes of the squared excesses, each",
+    "over its standard deviation in the draws and a shortfall counting 0, is at",
+    "least as large, as houses alike more often than by chance would inflate",
+    "the variance of the expert effects. The",
     "agreement of the same expert, behind the variance of the expert effects,",
     "needs the pairs of houses to be drawn at random: an expert whose houses are",
     "alike would agree with themselves more for that reason alone. An unanswered",
@@ -1085,8 +1092,9 @@ stopifnot(identical(rownames(level_counts), as.character(expert_ids)))
 # the vignettes such a term stops the script, as it would change the test of the
 # draw. In the test on all characteristics it is left out and named in the note
 # (Claude's recommendation, agreed by Max, 2026-12-04): there it can be a fuel's
-# dummy for a rise, a fall or a blank, which the count of the cells of
-# 06_estimate_models.R does not cover.
+# dummy for a rise, a fall or a blank. The models give these one coefficient for
+# all options, the rises and falls pooled over the fuels, and since 2026-12-05
+# 06_estimate_models.R counts the cells of those terms and stops at an empty one.
 lone_terms <- character(0)
 for (term in regressors) {
   values <- balance_data[[term]][first_row]

@@ -74,10 +74,14 @@
 # so does a value that 03_describe_sample.R corrects by a reliability
 # (practice_validation()). Each use was checked for coverage at a known truth at
 # the size of the smaller arm (tests/test_coverage.R; project profile). The
-# noise correction of a variance explained is held fixed in every replicate for
-# the house part (Claude's proposal, agreed by Max, 2026-11-30) and computed anew
-# in each for the expert part (prepare_answers(), section 4; Claude's proposal,
-# open, 2026-12-05).
+# noise correction of a variance explained is computed anew in every replicate,
+# for the experts the replicate draws, in the house part (house_noise()) as in
+# the expert part (expert_noise()), as a bootstrap applies the whole estimator to
+# each draw: Claude's proposal for both parts, built after Max asked on
+# 2026-12-05 that the problem of the correction held fixed be fixed ("we should
+# make sure that the econometrics always checks out"); open until he confirms
+# that this is the fix he meant. Until 2026-12-05 the house part held its
+# correction fixed (agreed by Max, 2026-11-30).
 
 # The bootstrap: replicates, and the seed, set right before the draws (project
 # profile). Fewer in a synthetic run, which only tests the code.
@@ -111,11 +115,14 @@ attribute_dummies <- function(data) {
 #'
 #' @param n_experts the experts, as many as weights
 #' @param rows      the experts drawn from; the others keep a weight of 0
+#' @param seed      AGREEMENT_SEED in the scripts; tests/test_coverage.R gives
+#'   each simulated data set a seed of its own, so that their replicates differ
 #' @return matrix, one row per replicate (AGREEMENT_REPLICATES), one column per
 #'   expert
-bootstrap_weights <- function(n_experts, rows = seq_len(n_experts)) {
+bootstrap_weights <- function(n_experts, rows = seq_len(n_experts),
+                              seed = AGREEMENT_SEED) {
   weights <- matrix(0, AGREEMENT_REPLICATES, n_experts)
-  set.seed(AGREEMENT_SEED)
+  set.seed(seed)
   for (r in seq_len(AGREEMENT_REPLICATES)) {
     # sample.int(): the experts drawn with replacement; tabulate(): how often
     # each was drawn, its weight in the replicate
@@ -211,6 +218,71 @@ expert_noise <- function(X, shares, weights) {
   list(correction = correction, by_column = by_column, n_alone = sum(is_alone))
 }
 
+#' The noise that the coefficients of the house part add to the variance of its
+#' fitted values, tr(Sigma V), for experts weighted as a bootstrap replicate draws
+#' them. The coefficients are those of the vignettes' shares of each option on the
+#' dummies of the attributes, each vignette with an answer with equal weight; they
+#' are also those of each answer on its vignette's dummies, weighted by the
+#' expert's weight over the vignette's weighted answers, the regression whose
+#' variance V is. V is clustered by expert, with G/(G - 1), as everywhere in the
+#' project. An expert drawn k times is one cluster whose answers count k times,
+#' as the copies are one and the same answers, as in expert_noise(). At equal
+#' weights V is the variance of fixest::feols() with cluster = ~resp_uid and
+#' ssc(K.adj = FALSE), from which the correction was computed until 2026-12-05
+#' (tests/test_estimators.R, section 9, checks the two against each other).
+#'
+#' @param X       the dummies of the attributes, one row per vignette of the arm;
+#'   no column a combination of the others among the vignettes with an answer
+#' @param Y       the answers, one row per answer, one 0/1 column per option
+#' @param answer_expert,answer_vignette the expert and the vignette of each
+#'   answer, as positions
+#' @param weights one number per expert; 0 leaves the expert out
+#' @return list: correction, one number per option; by_column, each column's part
+#'   of it (a matrix, the columns of X by the options)
+house_noise <- function(X, Y, answer_expert, answer_vignette, weights) {
+  answer_weight <- weights[answer_expert]
+  # The weighted answers of each vignette (rowsum(): one row per vignette, as
+  # every vignette of the arm has an answer at equal weights), the vignettes
+  # with an answer among the experts weighted, and each answer's weight in the
+  # regression: 0 for an expert left out
+  per_vignette <- rowsum(answer_weight, answer_vignette)[, 1]
+  has_answer <- per_vignette > 0
+  regression_weight <- if_else(answer_weight > 0,
+                               answer_weight / per_vignette[answer_vignette], 0)
+  # The coefficients, with the constant: the vignettes' shares on the dummies,
+  # each vignette with an answer with equal weight. solve(crossprod(A)): the
+  # inverse of t(A) %*% A, the bread of the variance.
+  X1 <- cbind(1, X)
+  X1_answered <- X1[has_answer, , drop = FALSE]
+  bread <- solve(crossprod(X1_answered))
+  shares <- rowsum(Y * answer_weight, answer_vignette)[has_answer, , drop = FALSE] /
+    per_vignette[has_answer]
+  coefficients <- bread %*% crossprod(X1_answered, shares)
+  # Each answer less the fitted share of its vignette
+  residual <- Y - (X1 %*% coefficients)[answer_vignette, , drop = FALSE]
+  # The covariance of the dummies over the vignettes with an answer, each with
+  # equal weight, as the variance of the fitted values is taken over them.
+  # sweep(): each column less its mean.
+  centred <- sweep(X1_answered[, -1, drop = FALSE], 2,
+                   colMeans(X1_answered[, -1, drop = FALSE]))
+  Sigma <- crossprod(centred) / nrow(centred)
+  # The clusters: the experts drawn who have an answer
+  n_clusters <- sum(weights > 0 & tabulate(answer_expert, length(weights)) > 0)
+  X1_answers <- X1[answer_vignette, , drop = FALSE]
+  correction <- numeric(ncol(Y))
+  by_column <- matrix(0, ncol(X), ncol(Y))
+  for (j in seq_len(ncol(Y))) {
+    # Each expert's score, the sum over their answers, all copies in one
+    # (rowsum(): one row per expert), and the clustered variance
+    scores <- rowsum(X1_answers * (regression_weight * residual[, j]), answer_expert)
+    V <- n_clusters / (n_clusters - 1) * bread %*% crossprod(scores) %*% bread
+    product <- Sigma %*% V[-1, -1, drop = FALSE]
+    correction[j] <- sum(diag(product))
+    by_column[, j] <- diag(product)
+  }
+  list(correction = correction, by_column = by_column)
+}
+
 #' The answers of one arm, prepared once for answer_measures(): every count and
 #' matrix that does not depend on the weights of the experts
 #'
@@ -221,8 +293,7 @@ expert_noise <- function(X, shares, weights) {
 #' @param reference_values the list of 02_define_sample.R, for
 #'                         code_characteristics(); only if regressions is TRUE
 #' @param regressions      TRUE: also what the parts by attribute and by
-#'                         characteristic need, the house part's noise
-#'                         corrections included
+#'                         characteristic need
 #' @return list; NULL if fewer than two experts answered in the arm
 prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
                             regressions = TRUE) {
@@ -342,10 +413,16 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # Saggio and Sølvsten 2020). V is clustered by expert, from the regression of
   # each answer on its vignette's dummies weighted by one over the vignette's
   # answers: its coefficients are those of the vignettes' shares regressed with
-  # equal weights, as in answer_measures(). The correction is computed here once
-  # and held fixed in every bootstrap replicate, which leaves out its own
-  # sampling error, a second-order term (Claude's proposal, agreed by Max,
-  # 2026-11-30).
+  # equal weights, as in answer_measures(). The correction is computed in
+  # answer_measures(), for the experts of the estimate and anew for those of
+  # each bootstrap replicate (house_noise()). Until 2026-12-05 it was computed
+  # here once and held fixed in every replicate (agreed by Max, 2026-11-30); the
+  # expert part showed that a correction held fixed can make an interval too
+  # narrow (section 4), so both parts now compute it anew (Claude's proposal
+  # after Max's request of 2026-12-05, open; see the header). The estimate does
+  # not change: at equal weights house_noise() gives the correction of fixest's
+  # clustered variance, which was used here before (tests/test_estimators.R,
+  # section 9).
   dummies <- attribute_dummies(vignette_levels)
   X_v <- dummies$values
   dummy_levels <- dummies$dummy_levels
@@ -354,47 +431,19 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
     is_varying[k] <- n_distinct(X_v[, k]) > 1
   }
   if (sum(is_varying) > 0 && n_vignettes > sum(is_varying) + 1) {
-    house_data <- as_tibble(X_v[answer_vignette, is_varying, drop = FALSE])
-    house_data$resp_uid <- answered$resp_uid
-    house_data$weight <- 1 / tabulate(answer_vignette, n_vignettes)[answer_vignette]
-    # reformulate(): the formula y ~ the dummies
-    house_formula <- reformulate(colnames(X_v)[is_varying], response = "y")
+    # The columns that are no combination of the others among the vignettes, as
+    # lm.fit() keeps them (least squares; a coefficient of NA for the others).
+    # Which columns it keeps does not depend on the answer, here 0.
+    fit <- lm.fit(cbind(1, X_v[, is_varying, drop = FALSE]), rep(0, n_vignettes))
+    kept <- colnames(X_v)[is_varying][!is.na(fit$coefficients[-1])]
     attributes <- unique(dummy_levels$attribute)
-    correction <- numeric(ncol(Y))
-    attribute_correction <- matrix(0, length(attributes), ncol(Y))
-    kept <- character(0)
-    for (j in seq_len(ncol(Y))) {
-      # An option that nobody, or everybody, chose has no noise to correct
-      if (n_distinct(Y[, j]) < 2) {
-        next
-      }
-      house_data$y <- Y[, j]
-      # The standard errors as everywhere in the project: clustered by expert,
-      # with G/(G-1) only (ssc(K.adj = FALSE))
-      model <- fixest::feols(house_formula, data = house_data, weights = ~weight,
-                             cluster = ~resp_uid, ssc = fixest::ssc(K.adj = FALSE))
-      kept <- intersect(names(coef(model)), colnames(X_v))
-      # cov() divides by n - 1: the covariance over the vignettes, with equal
-      # weights, divides by n
-      Sigma <- cov(X_v[, kept, drop = FALSE]) * (n_vignettes - 1) / n_vignettes
-      product <- Sigma %*% vcov(model)[kept, kept, drop = FALSE]
-      correction[j] <- sum(diag(product))
-      for (a in seq_along(attributes)) {
-        is_attribute <- kept %in% dummy_levels$column[dummy_levels$attribute ==
-                                                        attributes[a]]
-        attribute_correction[a, j] <- sum(diag(product)[is_attribute])
-      }
-    }
-    if (length(kept) > 0) {
-      prepared$house <- list(
-        X = X_v[, kept, drop = FALSE],
-        attribute = dummy_levels$attribute[match(kept, dummy_levels$column)],
-        attributes = attributes,
-        labels = DESIGN_LEVELS$attribute_label[match(attributes,
-                                                     DESIGN_LEVELS$attribute)],
-        correction = correction, attribute_correction = attribute_correction
-      )
-    }
+    prepared$house <- list(
+      X = X_v[, kept, drop = FALSE],
+      attribute = dummy_levels$attribute[match(kept, dummy_levels$column)],
+      attributes = attributes,
+      labels = DESIGN_LEVELS$attribute_label[match(attributes,
+                                                   DESIGN_LEVELS$attribute)]
+    )
   }
 
   # 4. The expert part: the characteristics ------------------------------------
@@ -419,7 +468,7 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # the noise of the simulation (tests/test_estimators.R, section 7; Claude's
   # recommendation after the r-reviewer, agreed by Max, 2026-12-04). An expert
   # alone in a level of a characteristic has no fit without them: their variance
-  # is the mean of the others', and they are counted (expert_noise()). Unlike the
+  # is the mean of the others', and they are counted (expert_noise()). As the
   # house's, the correction is computed anew in every bootstrap replicate, for
   # the experts that the replicate draws (answer_measures()). Held fixed, it let
   # a replicate that draws an expert twice add that expert's noise to the
@@ -428,9 +477,12 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # they explain, that doubled the bootstrap's covariance of the two (a
   # diagnostic of 2026-12-05 on 300 simulated data sets, not kept) and made
   # Fieller's interval of the share they explain too narrow: it covered a true
-  # share of 50% in 89% of the 100 data sets of tests/test_coverage.R at the
-  # size of the smaller arm, and in 99% computed anew (Claude's proposal, open,
-  # 2026-12-05). The other experts get 0 and no weight.
+  # share of 50% in 89% of the 100 data sets of tests/test_coverage.R as
+  # committed in eba168a, run on the code before that commit, at the size of the
+  # smaller arm, and in 99% computed anew (Claude's proposal of 2026-12-05,
+  # open; see the header). The test of 2026-12-05, with 400 data sets that each
+  # draw their experts anew, covers that share in 97.8%. The other experts get 0
+  # and no weight.
   in_sample <- n_answers >= 2
   columns_by_term <- characteristic_columns(arm_code)
   states <- sample[match(expert_ids, sample$resp_uid), ]
@@ -708,8 +760,18 @@ answer_measures <- function(prepared, weights) {
     # lm.fit(): least squares of every column of shares on X, coefficients only;
     # NA for a dummy that does not vary in the replicate, which then adds nothing
     slopes <- lm.fit(cbind(1, X), shares)$coefficients[-1, , drop = FALSE]
+    is_kept <- !is.na(slopes[, 1])
     slopes[is.na(slopes)] <- 0
     fitted <- X %*% slopes
+    # The noise of the coefficients for these experts (prepare_answers(),
+    # section 3), and each attribute's part of it, for its Shapley value
+    noise <- house_noise(house$X[, is_kept, drop = FALSE], prepared$Y,
+                         prepared$answer_expert, prepared$answer_vignette, weights)
+    attribute_noise <- matrix(0, length(house$attributes), length(outcomes))
+    for (a in seq_along(house$attributes)) {
+      is_attribute <- house$attribute[is_kept] == house$attributes[a]
+      attribute_noise[a, ] <- colSums(noise$by_column[is_attribute, , drop = FALSE])
+    }
     for (j in seq_along(outcomes)) {
       centred <- fitted[, j] - mean(fitted[, j])
       shapley <- numeric(length(house$attributes))
@@ -720,10 +782,9 @@ answer_measures <- function(prepared, weights) {
           next
         }
         part <- X[, is_attribute, drop = FALSE] %*% slopes[is_attribute, j]
-        shapley[a] <- mean((part - mean(part)) * centred) -
-          house$attribute_correction[a, j]
+        shapley[a] <- mean((part - mean(part)) * centred) - attribute_noise[a, j]
       }
-      explained_variance <- mean(centred^2) - house$correction[j]
+      explained_variance <- mean(centred^2) - noise$correction[j]
       explained <- explained_variance / core$var_h[j]
       parts <- c(explained, 1 - explained, shapley / core$var_h[j])
       names(parts) <- c("all", "rest", house$labels)
@@ -830,14 +891,11 @@ answer_measures <- function(prepared, weights) {
 #' bootstrap variances as in Willan and O'Brien 1996). Unlike the estimate plus
 #' or minus 1.96 standard errors of the ratio, it holds where the denominator is
 #' near 0: where the denominator cannot be told from 0 at 5%, the set of ratios
-#' is unbounded. The replicates of the numerator may centre away from the
-#' estimate, as those of the house's explained variance do, since each replicate
-#' adds the noise of the fitted values again while that noise correction stays
-#' fixed: only their variances and covariance enter, not their location. (A
-#' percentile interval would take their location, and with it that noise.) The
+#' is unbounded. Only the variances and the covariance of the replicates enter,
+#' not their location, which a noise correction held fixed would move. The
 #' covariance must be right, though: a replicate that moves the numerator's
-#' noise together with the denominator narrows the interval, which is why the
-#' expert part computes its correction anew in each replicate.
+#' noise together with the denominator narrows the interval, which is why both
+#' parts compute their noise correction anew in each replicate.
 #'
 #' @param numerator,denominator the two estimates
 #' @param numerator_replicates,denominator_replicates their values in the
@@ -874,13 +932,14 @@ fieller_interval <- function(numerator, denominator, numerator_replicates,
 #' the replicates, which the intervals of the shares need (fieller_interval())
 #'
 #' @param prepared from prepare_answers()
+#' @param seed     of the bootstrap's draws (bootstrap_weights())
 #' @return list: prepared; estimate and se, named numeric vectors with the names
 #'   of answer_measures(), NA where a measure is not defined; replicates, a
 #'   matrix with one row per replicate and these names as columns
-bootstrap_measures <- function(prepared) {
+bootstrap_measures <- function(prepared, seed = AGREEMENT_SEED) {
   n_experts <- length(prepared$expert_ids)
   estimate <- answer_measures(prepared, rep(1, n_experts))
-  weights <- bootstrap_weights(n_experts)
+  weights <- bootstrap_weights(n_experts, seed = seed)
   replicates <- matrix(NA_real_, nrow(weights), length(estimate),
                        dimnames = list(NULL, names(estimate)))
   for (r in seq_len(nrow(weights))) {
@@ -1005,19 +1064,20 @@ validation_measures <- function(prepared, own, weights) {
 #' @param own         as for validation_measures(); the rows outside in_question
 #'   are not read
 #' @param in_question TRUE for each expert the comparison holds, FALSE otherwise
+#' @param seed        of the bootstrap's draws (bootstrap_weights())
 #' @return tibble, one row per technology: outcome, n, own, vignette, slope,
 #'   slope_se, reliability (NA where it is not positive), corrected_slope,
 #'   corrected_slope_low and _high, correlation, corrected_correlation,
 #'   corrected_correlation_low and _high (NA where there is no corrected value,
 #'   -Inf and Inf where unbounded)
-practice_validation <- function(prepared, own, in_question) {
+practice_validation <- function(prepared, own, in_question, seed = AGREEMENT_SEED) {
   # A weight of 0 leaves an expert out; their own shares are set to 0 so that a
   # blank among them does not turn the sums into NA
   own[!in_question, ] <- 0
   weights <- 1 * in_question
   estimate <- validation_measures(prepared, own, weights)
   # The bootstrap over these experts, as for the measures without a model
-  draws <- bootstrap_weights(length(weights), rows = which(in_question))
+  draws <- bootstrap_weights(length(weights), rows = which(in_question), seed = seed)
   replicates <- matrix(NA_real_, nrow(draws), length(estimate),
                        dimnames = list(NULL, names(estimate)))
   for (r in seq_len(nrow(draws))) {
