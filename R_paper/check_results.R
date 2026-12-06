@@ -379,7 +379,11 @@ tryCatch({
           # coefficient for all options has two rows, its value 1: the experts
           # with the term at 1 who ever chose an option where it is 1 ("its
           # options"), and one where it is 0 ("the other options"). An empty
-          # cell stops the run.
+          # cell stops the run. A value of a characteristic is the answer, or
+          # for the heating at home the group of the models; in brackets the
+          # term that is 1 at that value, or "the base" where none is, so that
+          # a recoding cannot change unseen which side a cell is (2026-12-06,
+          # when the main customers' base became the private households).
           thin_cells <- cells %>%
             filter(experts_choosing < MIN_N)
           cat("   Cells: ", nrow(cells), "; with fewer than ", MIN_N,
@@ -387,8 +391,14 @@ tryCatch({
               sum(cells$experts_choosing == 1), "; empty: ",
               sum(cells$experts_choosing == 0), "\n", sep = "")
           for (i in seq_len(nrow(thin_cells))) {
+            side <- ""
+            if (is.na(thin_cells$term[i])) {
+              side <- " (the base)"
+            } else if (thin_cells$term[i] != thin_cells$characteristic[i]) {
+              side <- paste0(" (", thin_cells$term[i], ")")
+            }
             cat("      ", thin_cells$characteristic[i], " = ", thin_cells$value[i],
-                " x ", thin_cells$option[i], ": ",
+                side, " x ", thin_cells$option[i], ": ",
                 count_shown(thin_cells$experts_choosing[i]), " of ",
                 count_shown(thin_cells$experts[i]), " experts with the value\n",
                 sep = "")

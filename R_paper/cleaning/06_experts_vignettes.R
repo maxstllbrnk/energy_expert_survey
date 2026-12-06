@@ -95,9 +95,10 @@ PEXP_RISE <- c("bis zu 10 % höher", "mehr als 10% höher")
 # Heating at home (Q20)
 OWN_HEATING_ANSWERS <- c("Wärmepumpe", "Pelletheizung", "Fernwärme", "Gasheizung",
                          "Ölheizung", "Hybridheizung", "Sonstiges")
-# ... and its four groups (Max, 2026-11-14). Conventional heating is the reference
-# of the models; "Sonstiges", a blank and an expert who never saw Q20 form a group
-# of their own.
+# ... and its four groups (Max, 2026-11-14). "Sonstiges", a blank and an expert
+# who never saw Q20 form a group of their own, which the models count with the
+# conventional heating, their reference (Max, 2026-12-06; OWN_HEATING_MODEL_GROUP
+# in R_paper/functions/regressors.R).
 OWN_HEATING_GROUPS <- c(
   "Wärmepumpe" = "Heat pump",
   "Pelletheizung" = "Other renewable", "Fernwärme" = "Other renewable",

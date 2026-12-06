@@ -2,7 +2,8 @@
 # test_paper_equivalence.R — the scripts of the paper (R_paper/) against the
 #                            scripts of the run of December 2026 (R/): the same
 #                            cleaned data and the same regressors, apart from
-#                            the changes decided on 3 December 2026
+#                            the changes decided on 3 December 2026 and on 6
+#                            December 2026
 # Inputs : the cleaned data of both: CLEAN_DATA_DIR (R/run_cleaning.R) and
 #          SECURE_DIR/paper/data (R_paper/01_clean_data.R);
 #          R/estimation/*_grouped.R and R_paper/06_estimate_models.R, of which
@@ -21,11 +22,14 @@
 #          there only as intended. (B) On the data and the sample of December,
 #          make_regressors() of R_paper/06_estimate_models.R gives the columns
 #          that make_regressors() of each grouped script gives; the formulas
-#          hold the same terms, apart from "heard of the carbon price", and
-#          `facts` is `main` without the prices. (C) mlogit gets the same design
-#          matrix, index and choices. (D) At December's estimates, the new
-#          regressors give December's log-likelihood, so December's models
-#          stand on these data and this coding. (E) The function files that
+#          hold the same terms, apart from "heard of the carbon price" and the
+#          three terms changed on 6 December 2026 (below), and `facts` is
+#          `main` without the prices. (C) mlogit gets the same design matrix,
+#          index and choices, apart from the columns of those terms, each by
+#          its exact name. (D) At December's estimates, the new regressors give
+#          December's log-likelihood, so December's models stand on these data
+#          and this coding; the columns of the four terms the paper changed or
+#          left out are December's there. (E) The function files that
 #          R_paper/ copies without a change are the same as in R/functions/.
 ################################################################################
 # On the real data, after R_paper/01_clean_data.R: source this script, from the
@@ -209,6 +213,15 @@ old_scripts <- c(fw = "district_heating_grouped", nofw = "no_district_heating_gr
 # The one term of December's main model that the paper leaves out (Max,
 # 2026-12-04; README, "How models are compared")
 carbon_price_terms <- "heard_carbon_price"
+# The terms of December's main model that the paper changed (Max, 2026-12-06;
+# README, "Changes to the protocol"), by their exact names: the heating at home
+# "other or not stated" is in the reference group, so its term is gone; the
+# owner's term is a column of its own, as the coding no longer fills the answer
+# in place, with December's values; the main customers' term is 1 if another
+# group than the private households is ranked first, 1 less December's.
+dropped_terms <- c(carbon_price_terms, "own_other_heating")
+renamed_terms <- c(is_owner = "owner_or_manager")
+flipped_terms <- c(private_main_customer = "other_main_customer")
 # The fits of the paper, each next to the model of December that it continues.
 # has_characteristics: the fits with the characteristics of the expert, which
 # leave out having heard of the carbon price. with_likelihood: (D) is for the two
@@ -267,10 +280,22 @@ for (arm_name in names(old_scripts)) {
       identical(old_long$alternative, new_long$alternative) &&
       identical(old_long$chosen, new_long$chosen)
   ))
-  old_terms <- setdiff(all.vars(old$formula_r2_yd), c("chosen", carbon_price_terms))
+  # A term that the paper renamed is compared with its new column; a flipped
+  # term's new column with 1 less the old, as the new script computes it, so
+  # that the two are the same to the last digit
+  old_terms <- setdiff(all.vars(old$formula_r2_yd), c("chosen", dropped_terms))
   differing_terms <- character(0)
   for (term in old_terms) {
-    if (!identical(as.numeric(old_long[[term]]), as.numeric(new_long[[term]]))) {
+    old_values <- as.numeric(old_long[[term]])
+    new_values <- as.numeric(new_long[[term]])
+    if (term %in% names(renamed_terms)) {
+      new_values <- as.numeric(new_long[[renamed_terms[[term]]]])
+    }
+    if (term %in% names(flipped_terms)) {
+      old_values <- 1 - old_values
+      new_values <- as.numeric(new_long[[flipped_terms[[term]]]])
+    }
+    if (!identical(old_values, new_values)) {
       differing_terms <- c(differing_terms, term)
     }
   }
@@ -288,11 +313,13 @@ for (arm_name in names(old_scripts)) {
     "The formula of `house` holds the terms of December's r1_yd",
     setequal(new_house_terms, all.vars(old$formula_r1_yd))
   ))
+  changed_terms <- c(names(renamed_terms), names(flipped_terms))
   outcomes <- c(outcomes, check(
-    "The formula of `main` holds the terms of December's r2_yd, without heard_carbon_price",
+    "The formula of `main` holds the terms of December's r2_yd, but the four left out or renamed",
     setequal(setdiff(all.vars(old$formula_r2_yd), new_main_terms),
-             carbon_price_terms) &&
-      length(setdiff(new_main_terms, all.vars(old$formula_r2_yd))) == 0
+             c(dropped_terms, changed_terms)) &&
+      setequal(setdiff(new_main_terms, all.vars(old$formula_r2_yd)),
+               c(renamed_terms, flipped_terms))
   ))
   # `facts`: the main model without the terms of the prices, which are the terms
   # with one coefficient for all options
@@ -311,26 +338,52 @@ for (arm_name in names(old_scripts)) {
     old_inputs <- mlogit_inputs(old_formula, old_long)
     new_inputs <- mlogit_inputs(new$formulas[[fit_name]], new_long)
     old_columns <- colnames(old_inputs$X)
-    # The columns of December's design matrix that the new one leaves out:
-    # having heard of the carbon price, by the exact names of its columns, one
-    # per option but the heat pump, and only in a fit with the characteristics
+    new_columns <- colnames(new_inputs$X)
+    # The columns of the terms the paper left out or changed, by their exact
+    # names, one per option but the heat pump, and only in a fit with the
+    # characteristics: December's that the new design matrix leaves out, and
+    # December's that it has under a new name (named: December's; value: the
+    # new), with the same values or, flipped, the option's constant less them
     excused_columns <- character(0)
+    renamed_columns <- character(0)
+    flipped_columns <- character(0)
+    option_of_flipped <- character(0)
     if (pairs$has_characteristics[k]) {
-      excused_columns <- paste0("heard_carbon_price:",
-                                setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION))
+      for (option_name in setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION)) {
+        excused_columns <- c(excused_columns, paste0(dropped_terms, ":", option_name))
+        renamed_columns[paste0(names(renamed_terms), ":", option_name)] <-
+          paste0(renamed_terms, ":", option_name)
+        flipped_columns[paste0(names(flipped_terms), ":", option_name)] <-
+          paste0(flipped_terms, ":", option_name)
+        option_of_flipped[paste0(names(flipped_terms), ":", option_name)] <- option_name
+      }
     }
-    shared_columns <- setdiff(old_columns, excused_columns)
+    shared_columns <- setdiff(old_columns, c(excused_columns, names(renamed_columns),
+                                             names(flipped_columns)))
     outcomes <- c(outcomes, check(
       paste0("mlogit's design matrix of `", fit_name, "`: the columns of December's (",
-             length(shared_columns), ") and no other"),
-      setequal(colnames(new_inputs$X), shared_columns) &&
-        all(excused_columns %in% old_columns)
+             length(shared_columns), "), ", length(renamed_columns) + length(flipped_columns),
+             " renamed, and no other"),
+      setequal(new_columns, c(shared_columns, renamed_columns, flipped_columns)) &&
+        all(c(excused_columns, names(renamed_columns), names(flipped_columns)) %in%
+              old_columns)
     ))
+    # The flipped columns: the option's constant, 1 in its rows, less December's
+    flipped_as_intended <- TRUE
+    for (old_column in names(flipped_columns)) {
+      constant <- old_inputs$X[, paste0("(Intercept):", option_of_flipped[[old_column]])]
+      flipped_as_intended <- flipped_as_intended &&
+        identical(unname(constant - old_inputs$X[, old_column]),
+                  unname(new_inputs$X[, flipped_columns[[old_column]]]))
+    }
     outcomes <- c(outcomes, check(
       paste0("mlogit's design matrix of `", fit_name, "`: the same values, index and ",
-             "choices"),
+             "choices, the renamed columns as intended"),
       identical(unname(old_inputs$X[, shared_columns]),
                 unname(new_inputs$X[, shared_columns])) &&
+        identical(unname(old_inputs$X[, names(renamed_columns), drop = FALSE]),
+                  unname(new_inputs$X[, unname(renamed_columns), drop = FALSE])) &&
+        flipped_as_intended &&
         identical(old_inputs$index, new_inputs$index) &&
         identical(old_inputs$chosen, new_inputs$chosen)
     ))
@@ -351,14 +404,18 @@ for (arm_name in names(old_scripts)) {
             ": (D) left out\n")
       } else {
         december <- readRDS(results_file)
-        # December's main model holds the term that the paper leaves out and the
-        # new script no longer codes: that one column is December's, by its
-        # exact name, in a fit with the characteristics. The rows are the same,
-        # in the same order (B), so every other term is the new script's.
+        # December's main model holds the terms that the paper leaves out or
+        # changed: those columns are December's, by their exact names, in a fit
+        # with the characteristics ((B) and (C) compare them with the new ones).
+        # The rows are the same, in the same order (B), so every other term is
+        # the new script's.
         likelihood_long <- new_long
         if (pairs$has_characteristics[k]) {
-          likelihood_long[[carbon_price_terms]] <- old_long[[carbon_price_terms]]
-          cat("  ", carbon_price_terms, "in (D): December's column\n")
+          for (term in c(dropped_terms, changed_terms)) {
+            likelihood_long[[term]] <- old_long[[term]]
+          }
+          cat("  ", paste(c(dropped_terms, changed_terms), collapse = ", "),
+              "in (D): December's columns\n")
         }
         new_data <- dfidx(likelihood_long,
                           idx = list(c("chid", "resp_uid"), "alternative"),

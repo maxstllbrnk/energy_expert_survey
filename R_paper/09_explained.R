@@ -765,7 +765,8 @@ for (arm_code in ARMS) {
       "the expected changes, with one coefficient for all options, in the table",
       "of the prices. The continuous characteristics are centred at their means",
       "over the sample, so the constant is that of an energy adviser at the",
-      "means, with a conventional heating at home and the base level of every",
+      "means, with a gas or oil heating at home, another heating or none stated,",
+      "private households the main customers, and the base level of every",
       "other characteristic.", coefficient_note,
       short_columns_note(technologies[[arm_code]])
     )),

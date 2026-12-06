@@ -85,11 +85,11 @@ CHARACTERISTIC_TERMS <- list(
   years_since_training = "years_since_training_c",
   education = "education_university",
   hp_course = "hp_course",
-  heating_at_home = c("own_heat_pump", "own_renewable", "own_other_heating"),
-  owner = "is_owner",
+  heating_at_home = c("own_heat_pump", "own_renewable"),
+  owner = "owner_or_manager",
   employees = "log_employees_c",
   service_area = c("area_50km", "area_100km"),
-  main_customers = "private_main_customer"
+  main_customers = "other_main_customer"
 )
 # Having heard of the carbon price (Q18) passes the rule of 95% and was a term of
 # December's main model, but is in no model of the paper (Max, 2026-12-04; README,
@@ -118,12 +118,14 @@ CHARACTERISTIC_BLOCKS <- c(
 BLOCK_ORDER <- c("Profession", "Prices", "Heating degree days", "Person", "Firm")
 # The characteristics that take a few values, each with the variable whose
 # answered values 06_estimate_models.R counts the experts by, before any
-# estimation; and the continuous ones, which have no such count
+# estimation, as code_characteristics() returns it: the answer, or for the
+# heating at home the groups of the models; and the continuous ones, which have
+# no such count
 DISCRETE_CHARACTERISTICS <- c(
   profession = "expert_group",
   education = "education_group",
   hp_course = "hp_course",
-  heating_at_home = "own_heating_group",
+  heating_at_home = "own_heating_model",
   owner = "is_owner",
   service_area = "service_area",
   main_customers = "private_main_customer"
@@ -157,6 +159,17 @@ EXPECTATION_CATEGORY <- c(
 # the reference first, the service areas and the two groups of education
 OWN_HEATING_LEVELS <- c("Conventional", "Heat pump", "Other renewable",
                         "Other or not stated")
+# The heating at home as the models group it (Max, 2026-12-06; README, "Changes
+# to the protocol"): "Other or not stated" joins the conventional heating in the
+# reference group, as a coefficient of its own rested on a few experts in arm
+# nofw. The cleaned data keep the four groups, which the description of the
+# sample shows.
+OWN_HEATING_MODEL_GROUP <- c(
+  "Conventional" = "Conventional, other or not stated",
+  "Heat pump" = "Heat pump",
+  "Other renewable" = "Other renewable",
+  "Other or not stated" = "Conventional, other or not stated"
+)
 SERVICE_AREA_LEVELS <- c("Up to 20 km", "Up to 50 km", "Up to 100 km or nationwide")
 EDUCATION_LEVELS <- c("Vocational training", "University degree")
 
@@ -234,15 +247,19 @@ code_attributes <- function(states) {
 #'   Heating degree days     in 1,000, 0 at the mean of the sample (Max,
 #'                           2026-10-27). Every expert of the sample has a
 #'                           district, so none is blank.
-#'   The heating at home     three dummies against a conventional heating; a
-#'                           course on heat pumps; both 0 or 1, not centred, so
-#'                           that the constants are those of an expert with a
-#'                           conventional heating and no course (Max, 2026-11-14
-#'                           and 2026-11-16)
+#'   The heating at home     two dummies, a heat pump and another renewable
+#'                           heating, against a conventional heating, another
+#'                           heating or none stated (OWN_HEATING_MODEL_GROUP;
+#'                           Max, 2026-12-06); a course on heat pumps; both 0 or
+#'                           1, not centred, so that the constants are those of
+#'                           an expert in the reference group and without a
+#'                           course (Max, 2026-11-14 and 2026-11-16)
 #'   Age, years since        0 at the mean of the sample, in tens of years; the
 #'   training, employees     employees as log(1 + employees), 0 at its mean
-#'   Degree, owner, service  0 or 1; the service area against "up to 20 km"
-#'   area, main customers
+#'   Degree, owner, service  0 or 1; the service area against "up to 20 km";
+#'   area, main customers    the main customers 1 if another group than the
+#'                           private households is ranked first, against the
+#'                           private households (Max, 2026-12-06)
 #'   A blank in one of the   set to the arm's mean, a 0/1 term to the arm's
 #'   last two rows           share, each dummy of a category to the arm's share
 #'                           of its level, so that no characteristic cuts the
@@ -263,7 +280,10 @@ code_attributes <- function(states) {
 #'   (arm_values)
 #' @param arm_name "fw" or "nofw": whose fuels, and whose values fill a blank
 #' @return `states` with one column per term of the expert, and per fuel the
-#'   columns that expand_options() puts into the rows of the fuel's options
+#'   columns that expand_options() puts into the rows of the fuel's options. The
+#'   columns of `states` stay as they are: each term is a column of its own
+#'   (r-reviewer, agreed by Max, 2026-12-04), so that a count of blanks on the
+#'   coded data still sees the blanks.
 code_characteristics <- function(states, reference_values, arm_name) {
   fuels <- ARM_FUELS[[arm_name]]
   fill <- reference_values$arm_values[[arm_name]]
@@ -305,9 +325,9 @@ code_characteristics <- function(states, reference_values, arm_name) {
       is_hvac = if_else(expert_group == "HVAC installers", 1, 0),
       is_sweep = if_else(expert_group == "Chimney sweeps", 1, 0),
       hdd_c = (hdd - hdd_mean) / 1000,
+      own_heating_model = unname(OWN_HEATING_MODEL_GROUP[own_heating_group]),
       own_heat_pump = if_else(own_heating_group == "Heat pump", 1, 0),
-      own_renewable = if_else(own_heating_group == "Other renewable", 1, 0),
-      own_other_heating = if_else(own_heating_group == "Other or not stated", 1, 0)
+      own_renewable = if_else(own_heating_group == "Other renewable", 1, 0)
     )
 
   # 3. The characteristics with a blank that is filled. coalesce(): the first
@@ -322,7 +342,7 @@ code_characteristics <- function(states, reference_values, arm_name) {
         if_else(education_group == "University degree", 1, 0),
         fill$education_group[["University degree"]]
       ),
-      is_owner = coalesce(is_owner, fill$is_owner),
+      owner_or_manager = coalesce(is_owner, fill$is_owner),
       log_employees_c = coalesce(log_employees, fill$log_employees) -
         covariates$log_employees$mean,
       area_50km = coalesce(if_else(service_area == "Up to 50 km", 1, 0),
@@ -331,8 +351,8 @@ code_characteristics <- function(states, reference_values, arm_name) {
         if_else(service_area == "Up to 100 km or nationwide", 1, 0),
         fill$service_area[["Up to 100 km or nationwide"]]
       ),
-      private_main_customer = coalesce(private_main_customer,
-                                       fill$private_main_customer)
+      other_main_customer = 1 - coalesce(private_main_customer,
+                                         fill$private_main_customer)
     )
 
   # 4. Each fuel's price and its expected change. unname(): the categories

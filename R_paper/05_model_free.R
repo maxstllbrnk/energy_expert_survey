@@ -116,10 +116,12 @@ wide_note <- paste(
 # expert_noise(); Claude's proposal after Max's request of 2026-12-05, agreed by
 # Max the same day).
 # In tests/test_coverage.R (400 simulated data sets per share at the size of the
-# smaller arm, 2026-12-05), Fieller's interval covered the true share that the
-# attributes explain in 99.5% and 99.2% (two sizes of the house effects), that
-# all characteristics explain in 97.8% to 99.8%, and that the profession alone
-# explains in 94.5% to 99.8%, about 95% where it explains part of the effects.
+# smaller arm, 2026-12-05; run again on 2026-12-06 with the heating at home in
+# the three groups of the models), Fieller's interval covered the true share
+# that the attributes explain in 99.5% and 99.2% (two sizes of the house
+# effects), that all characteristics explain in 98.0% to 99.8%, and that the
+# profession alone explains in 94.5% to 99.8%, about 95% where it explains part
+# of the effects.
 # So the notes give these numbers, and say that the house part's intervals and
 # those of all characteristics err on the wide side (for the expert part: Max,
 # 2026-12-05, "Yes please say so").

@@ -439,7 +439,6 @@ TERM_LABELS <- tribble(
   "hdd_c",                        "Heating degree days (per 1,000)",              "The expert",
   "own_heat_pump",                "Heat pump at home",                            "The expert",
   "own_renewable",                "Other renewable heating at home",              "The expert",
-  "own_other_heating",            "Other or no heating stated at home",           "The expert",
   "years_since_training_c",       "Years since training (per 10)",                "The expert",
   "expert_age_c",                 "Age (per 10 years)",                           "The expert",
   "hp_course",                    "Course on heat pumps",                         "The expert",
@@ -515,7 +514,6 @@ EFFECT_LABELS <- tribble(
   "heat_pump_at_home",         "Heat pump at home",                     "The expert",            "",
   "hdd",                       "Heating degree days",                   "The expert",            "degree days",
   "renewable_at_home",         "Other renewable heating at home",       "The expert",            "",
-  "other_at_home",             "Other or no heating stated at home",    "The expert",            "",
   "years_since_training",      "Years since training",                  "The expert",            "years",
   "expert_age",                "Age",                                   "The expert",            "years",
   "hp_course",                 "Course on heat pumps",                  "The expert",            "",
@@ -566,11 +564,11 @@ MODEL_CODES_NOTE <- paste(
 )
 TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
   ~term,                     ~label,                                          ~panel,
-  "is_owner",                "Owner or managing director",                    "The expert",
+  "owner_or_manager",        "Owner or managing director",                    "The expert",
   "log_employees_c",         "Employees (log of 1 + employees)",              "The expert",
   "area_50km",               "Service area up to 50 km",                      "The expert",
   "area_100km",              "Service area up to 100 km or nationwide",       "The expert",
-  "private_main_customer",   "Private households the main customers",         "The expert",
+  "other_main_customer",     "Main customers other than private households",  "The expert",
   "heard_carbon_price",      "Has heard of the carbon price",                 "The expert",
   "education_university",    "University degree",                             "The expert",
   "tp_score_c",              "Patience (staircase score)",                    "The expert",
@@ -609,7 +607,7 @@ EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
   "log_employees",          "Employees",                                "The expert",  "log of 1 + employees",
   "area_50km",              "Service area up to 50 km",                 "The expert",  "",
   "area_100km",             "Service area up to 100 km or nationwide",  "The expert",  "",
-  "private_main_customer",  "Private households the main customers",    "The expert",  "",
+  "other_main_customer",    "Main customers other than private households", "The expert", "",
   "heard_carbon_price",     "Has heard of the carbon price",            "The expert",  "",
   "education_university",   "University degree",                        "The expert",  "",
   "tp_score",               "Patience",                                 "The expert",  "score",
@@ -689,7 +687,7 @@ CHARACTERISTIC_LABELS <- c(
   owner = "Owner or managing director (Q0a)",
   employees = "Employees (Q3)",
   service_area = "Service area (Q6)",
-  main_customers = "Private households the main customers (Q7)"
+  main_customers = "Main customers (Q7)"
 )
 # The five blocks of the characteristics (BLOCK_ORDER in regressors.R) as the
 # exhibits name them. The block "Prices" holds the stated price of each energy

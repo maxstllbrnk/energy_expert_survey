@@ -38,8 +38,9 @@ AVAILABILITY_SHARE <- 0.95
 # where it was left blank, and what the models do with a blank. `rule`: the share
 # of 95% decides whether it enters the main model. The others are in or out by
 # argument: the profession is in the sample; a blank price and a blank in Q17
-# have a dummy, the heating at home "not stated" is a group and a blank course
-# counts as no; revenue is a second measure of size; the time and risk
+# have a dummy, the heating at home "not stated" joins the reference group of the
+# models (Max, 2026-12-06; functions/regressors.R) and a blank course counts as
+# no; revenue is a second measure of size; the time and risk
 # preferences, the barriers, the criteria and BAFA are in no model of the paper.
 # Their shares are reported all the same. Having heard of the carbon price passes
 # the rule but is in no model of the paper (Max, 2026-12-04;
@@ -69,7 +70,7 @@ CANDIDATES <- tribble(
   "barriers",              "Q19b",    "barriers_dh",            "not a term",          FALSE,
   "barriers",              "Q19c",    "barriers_conventional",  "not a term",          FALSE,
   "criteria",              "Q28",     "main_criterion",         "not a term",          FALSE,
-  "heating_at_home",       "Q20",     "dem_own_heating",        "a group of its own",  FALSE,
+  "heating_at_home",       "Q20",     "dem_own_heating",        "with gas or oil",     FALSE,
   "age",                   "Q21",     "age",                    "the arm's mean",      TRUE,
   "education",             "Q22",     "education_group",        "the arm's shares",    TRUE,
   "years_since_training",  "Q23",     "years_since_training",   "the arm's mean",      TRUE,

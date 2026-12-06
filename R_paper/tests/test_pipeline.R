@@ -16,9 +16,12 @@
 #          without an answer; count_unread() counts the values that were not
 #          read; the soft launch's "weiß nicht" at rank 1 of Q7 is a blank of
 #          the main customers, which the models fill with the arm's share;
+#          the coding keeps every column of the sample and puts the heating at
+#          home "other or not stated" in the reference group;
 #          02_define_sample.R stops when the rule of 95% gives another verdict;
-#          06_estimate_models.R stops at an empty cell of a characteristic, and
-#          at an empty side of a 0/1 term with one coefficient for all options;
+#          06_estimate_models.R stops at an empty cell of a characteristic,
+#          counted in the groups of the models, and at an empty side of a 0/1
+#          term with one coefficient for all options;
 #          the rule of the prices that 04_validate_survey.R reads is the one the
 #          cleaning applied; the scripts 03, 04, 05 and 10 run, each lists
 #          exactly its exhibits and numbers, every listed exhibit has a file of
@@ -266,7 +269,9 @@ outcomes <- c(outcomes, check(
 # rank 1 and an answer in rank 2 (most likely the one unread label of cust_rank1
 # on the real data, 2026-12-04). The cleaning reads it as a blank of
 # private_main_customer, not as "another group first" from rank 2, and the models
-# fill that blank with the arm's share, as any other blank of Q7.
+# fill that blank with the arm's share, as any other blank of Q7: their term,
+# another group than the private households first (Max, 2026-12-06), is 1 less
+# that share.
 is_weiss_nicht <- is.na(test_main$cust_rank1) & !is.na(test_main$cust_rank2)
 weiss_nicht_uid <- test_main$resp_uid[is_weiss_nicht]
 outcomes <- c(outcomes, check(
@@ -291,9 +296,36 @@ outcomes <- c(outcomes, check(
   "The models fill that blank with the arm's share (code_characteristics())",
   nrow(weiss_nicht_coded) == 1 &&
     isTRUE(all.equal(
-      weiss_nicht_coded$private_main_customer,
-      test_reference$arm_values[[weiss_nicht_arm]]$private_main_customer
+      weiss_nicht_coded$other_main_customer,
+      1 - test_reference$arm_values[[weiss_nicht_arm]]$private_main_customer
     ))
+))
+# The coding adds its terms as columns of their own and leaves every column of
+# the sample as it is (r-reviewer, agreed by Max, 2026-12-04), the answers of
+# the owner and of the main customers included, so that their blanks stay
+# blanks; and the models count "other or not stated" with the conventional
+# heating at home, their reference (Max, 2026-12-06)
+columns_kept <- logical(0)
+heating_grouped <- logical(0)
+for (arm_code in ARMS) {
+  arm_sample <- test_sample[as.character(test_sample$arm) == arm_code, ]
+  arm_coded <- code_characteristics(arm_sample, test_reference, arm_code)
+  columns_kept[arm_code] <- identical(arm_coded[names(arm_sample)], arm_sample)
+  is_other <- arm_coded$own_heating_group == "Other or not stated"
+  is_conventional <- arm_coded$own_heating_group == "Conventional"
+  heating_grouped[arm_code] <- sum(is_other) > 0 &&
+    all(arm_coded$own_heat_pump[is_other | is_conventional] == 0) &&
+    all(arm_coded$own_renewable[is_other | is_conventional] == 0) &&
+    length(unique(arm_coded$own_heating_model[is_other | is_conventional])) == 1 &&
+    !"own_other_heating" %in% names(arm_coded)
+}
+outcomes <- c(outcomes, check(
+  "code_characteristics() keeps every column of the sample as it is, in both arms",
+  all(columns_kept)
+))
+outcomes <- c(outcomes, check(
+  "The heating at home 'other or not stated' is in the reference group of the models",
+  all(heating_grouped)
 ))
 
 # 8. The stop of the rule of 95% -----------------------------------------------
@@ -390,7 +422,10 @@ if (file.exists(stressed_flow_file) && file.exists(stressed_sample_file)) {
 # 10. The stop at an empty cell ------------------------------------------------
 # A copy of the sample in which no expert of arm nofw with another renewable
 # heating at home ever recommends the pellet heating: 06_estimate_models.R
-# counts the cell before it estimates, stops and names it.
+# counts the cell before it estimates, stops and names it. In the same copy, no
+# expert of arm nofw with the heating at home "other or not stated" ever gives
+# no recommendation: as the models count them with the conventional heating
+# (Max, 2026-12-06), that is no empty cell, and the run names only the first.
 stressed_dir <- file.path(synthetic_dir, "test_pipeline", "empty_cell")
 stressed_data_dir <- file.path(stressed_dir, "paper", "data")
 unlink(stressed_dir, recursive = TRUE)
@@ -404,11 +439,23 @@ stressed_answers <- test_answers
 emptied <- stressed_answers$resp_uid %in% with_renewable &
   stressed_answers$option == "Pelletheizung"
 stressed_answers$option[emptied] <- "Wärmepumpe"
+with_other <- test_sample$resp_uid[test_sample$arm == "nofw" &
+                                     test_sample$own_heating_group ==
+                                       "Other or not stated"]
+emptied_other <- stressed_answers$resp_uid %in% with_other &
+  stressed_answers$option == "Keine Empfehlung"
+stressed_answers$option[emptied_other] <- "Wärmepumpe"
 saveRDS(stressed_answers, file.path(stressed_data_dir, "answers.rds"))
 outcomes <- c(outcomes, check(
   paste0("Planted: experts with another renewable heating (", length(with_renewable),
          "), their pellet recommendations taken away (", sum(emptied), ")"),
   length(with_renewable) > 0 && sum(emptied) > 0
+))
+outcomes <- c(outcomes, check(
+  paste0("Planted: experts with the heating at home 'other or not stated' (",
+         length(with_other), "), their answers of no recommendation taken away (",
+         sum(emptied_other), ")"),
+  length(with_other) > 0 && sum(emptied_other) > 0
 ))
 Sys.setenv(EES_SYNTHETIC_DIR = stressed_dir, EES_ARM = "nofw")
 stop_message <- tryCatch({
@@ -429,6 +476,16 @@ stressed_cells <- readRDS(file.path(stressed_dir, "paper", "models", "nofw",
 outcomes <- c(outcomes, check(
   "cells.rds of that run has exactly one empty cell",
   sum(stressed_cells$experts_choosing == 0) == 1
+))
+heating_cells <- stressed_cells %>%
+  filter(characteristic == "heating_at_home") %>%
+  distinct(value, term)
+outcomes <- c(outcomes, check(
+  "cells.rds counts the heating at home in the three groups of the models, one base",
+  setequal(heating_cells$value, unique(OWN_HEATING_MODEL_GROUP)) &&
+    nrow(heating_cells) == 3 &&
+    identical(heating_cells$value[is.na(heating_cells$term)],
+              OWN_HEATING_MODEL_GROUP[["Other or not stated"]])
 ))
 outcomes <- c(outcomes, check(
   "It stops before any model is estimated",
@@ -608,7 +665,8 @@ outcomes <- c(outcomes, check(
 # The blanks that the expert part of 05 counts as filled with the arm's value
 # (model_free.rds, for the note of tab_explained_parts_answers) are those of
 # sample.rds among the arm's experts with two answers or more; the owner's and
-# the main customers', which the coding fills in place, are not 0
+# the main customers' are not 0, as a count on a column that the coding had
+# filled would give
 model_free <- readRDS(file.path(RESULTS_DIR, "model_free.rds"))
 filled_columns <- c(age = "age", years_since_training = "years_since_training",
                     education = "education_group", owner = "is_owner",

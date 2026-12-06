@@ -467,12 +467,15 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # up to a term of the order of one over the experts otherwise (the
   # r-reviewer's algebra, 2026-12-04). The robust variance of the fit (HC0), on
   # which the correction rested before, comes out too small by about the
-  # leverage, the number of terms over the number of experts: with 39 terms and
-  # 226 experts, the size of the synthetic arm without district heating, the
-  # characteristics appeared to explain 28% of a variance of the expert effects
-  # that they did not explain at all; with the leave-one-out variance 2%, within
-  # the noise of the simulation (tests/test_estimators.R, section 7; Claude's
-  # recommendation after the r-reviewer, agreed by Max, 2026-12-04). An expert
+  # leverage, the number of terms over the number of experts (the numbers of
+  # this comment are of 4 and 5 December 2026, with the 39 terms of the main
+  # model before the heating at home lost a group on 6 December): with 39
+  # terms and 226 experts, the size of the synthetic arm without district
+  # heating, the characteristics appeared to explain 28% of a variance of the
+  # expert effects that they did not explain at all; with the leave-one-out
+  # variance 2%, within the noise of the simulation (tests/test_estimators.R,
+  # section 7; Claude's recommendation after the r-reviewer, agreed by Max,
+  # 2026-12-04). An expert
   # alone in a level of a characteristic has no fit without them: their variance
   # is the mean of the others', and they are counted (expert_noise()). As the
   # house's, the correction is computed anew in every bootstrap replicate, for
@@ -487,9 +490,9 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   # committed in eba168a, run on the code before that commit, at the size of the
   # smaller arm, and in 99% computed anew (Claude's proposal of 2026-12-05,
   # agreed by Max; see the header). The test of 2026-12-05, with 400 data sets
-  # that each draw their experts anew, covers that share in 97.8%. The other
-  # experts get 0
-  # and no weight.
+  # that each draw their experts anew, covers that share in 97.8% (98.0% when
+  # run again on 6 December, with the heating at home in three groups). The
+  # other experts get 0 and no weight.
   in_sample <- n_answers >= 2
   columns_by_term <- characteristic_columns(arm_code)
   states <- sample[match(expert_ids, sample$resp_uid), ]
@@ -504,9 +507,9 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
   }
   # The blanks that code_characteristics() filled with the arm's value, among
   # these experts, for the notes (a blank price or expected change has a dummy,
-  # the heating at home a group of its own, a blank course counts as no).
-  # Counted on the rows before the coding, which fills is_owner and
-  # private_main_customer in place.
+  # a blank heating at home is in the group "other or not stated", a blank
+  # course counts as no). Counted on the answers, before the coding (r-reviewer,
+  # agreed by Max, 2026-12-04).
   filled <- c(age = "age", years_since_training = "years_since_training",
               education = "education_group", owner = "is_owner",
               employees = "log_employees", service_area = "service_area",

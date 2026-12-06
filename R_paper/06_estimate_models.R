@@ -149,16 +149,20 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # functions/jackknife.R). experts_alone: the experts who alone fill a cell; the
 # check of the Newton step leaves them out, as the likelihood without them has
 # no maximum. They stay in this session.
+# The values are those of the coded experts, which keep every answer as it is
+# and add the groups of the models: the heating at home is counted in the three
+# groups of the models, "other or not stated" with the reference (Max,
+# 2026-12-06), so that its base value is one cell.
 discrete_sources <- DISCRETE_CHARACTERISTICS[names(DISCRETE_CHARACTERISTICS) %in%
                                                names(CHARACTERISTIC_TERMS)]
 coded_experts <- code_characteristics(experts_arm, reference_values, arm_name)
 cells <- tibble()
 experts_alone <- character(0)
 for (characteristic in names(discrete_sources)) {
-  values <- as.character(experts_arm[[discrete_sources[[characteristic]]]])
+  values <- as.character(coded_experts[[discrete_sources[[characteristic]]]])
   for (value in unique(values[!is.na(values)])) {
     has_value <- values %in% value
-    experts_with_value <- experts_arm$resp_uid[has_value]
+    experts_with_value <- coded_experts$resp_uid[has_value]
     # The term that every expert with this value has at 1; none at the base
     terms_at_1 <- c()
     for (term in CHARACTERISTIC_TERMS[[characteristic]]) {

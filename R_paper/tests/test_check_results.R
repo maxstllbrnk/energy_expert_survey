@@ -18,7 +18,9 @@
 #          prints and none fails. Every count the file prints in sections 1,
 #          3, 4, 6, 7, 8 and 12 to 20 equals a value counted here, from the
 #          answers and the sample where it describes them and from the file a
-#          script saved where it is that script's count; a cell planted with
+#          script saved where it is that script's count; a thin cell planted
+#          at the base of the main customers prints as the base in section 6;
+#          a cell planted with
 #          one expert in arm nofw is counted in section 6 and holds up one
 #          coefficient alone in section 13 (the tests of section 15 are those
 #          09 saved before the plant; test_alone_cell.R runs 09 on such a
@@ -205,6 +207,14 @@ check_file_with_plants <- function(copy_dir, planted_n) {
                        cells$option == "Keine Empfehlung")
   stopifnot(length(alone_row) == 1)
   cells$experts_choosing[alone_row] <- 1
+  # And a thin cell at a base value, the private households as the main
+  # customers x the gas or oil heating, which section 6 must print as the base,
+  # as the term of the main customers is 1 at the other value (2026-12-06)
+  base_row <- which(cells$characteristic == "main_customers" &
+                      is.na(cells$term) &
+                      cells$option == "Gas- oder Ölheizung")
+  stopifnot(length(base_row) == 1)
+  cells$experts_choosing[base_row] <- 7
   saveRDS(cells, cells_file)
 
   # 6. Section 19: in each arm, the interval of share (a) of one option, Model 2
@@ -566,10 +576,18 @@ for (arm_name in ARMS) {
                        " experts choosing: ", nrow(thin_cells), "; with one: ",
                        sum(cells_arm$experts_choosing == 1), "; empty: ",
                        sum(cells_arm$experts_choosing == 0))
+  # Each thin cell names the term that is 1 at its value, or the base, but a
+  # 0/1 term with one coefficient, whose term is its name
   for (i in seq_len(nrow(thin_cells))) {
+    side <- ""
+    if (is.na(thin_cells$term[i])) {
+      side <- " (the base)"
+    } else if (thin_cells$term[i] != thin_cells$characteristic[i]) {
+      side <- paste0(" (", thin_cells$term[i], ")")
+    }
     expected_6 <- c(expected_6, paste0(
-      "      ", thin_cells$characteristic[i], " = ", thin_cells$value[i], " x ",
-      thin_cells$option[i], ": ", thin_cells$experts_choosing[i], " of ",
+      "      ", thin_cells$characteristic[i], " = ", thin_cells$value[i], side,
+      " x ", thin_cells$option[i], ": ", thin_cells$experts_choosing[i], " of ",
       thin_cells$experts[i], " experts with the value"
     ))
   }
@@ -578,6 +596,13 @@ for (arm_name in ARMS) {
     paste0("6, ", arm_name, ": the cells, thin, with one and empty, and each thin cell"),
     length(printed_6) == length(expected_6) && all(printed_6 == expected_6)
   ))
+  if (arm_name == "nofw") {
+    outcomes <- c(outcomes, check(
+      "6, nofw: the planted thin cell at the base of the main customers prints as the base",
+      any(grepl("main_customers = 1 (the base) x Gas- oder Ölheizung: 7 of", printed_6,
+                fixed = TRUE))
+    ))
+  }
 
   # Section 7: experts, answers and coefficients of each fit
   rows_7 <- matched_rows(section_text(printed, "7", arm_name),

@@ -281,8 +281,10 @@ REFERENCE_VIGNETTE_SENTENCE <- paste(
 
 #' An expert at the reference values: an energy adviser at the means of the
 #' prices, the degree days and the continuous characteristics, who expects no
-#' price to change and is at the base level of every other characteristic, as
-#' December's at_neutral. For the effects of Model 1, which has no term of the
+#' price to change and is at the base level of every other characteristic (a
+#' conventional heating at home, private households the main customers), as
+#' December's at_neutral, but for the main customers, there another group
+#' (2026-12-06). For the effects of Model 1, which has no term of the
 #' expert, so that these values change nothing but let the regressors be built.
 #'
 #' @param reference_values reference_values.rds
@@ -299,7 +301,7 @@ reference_expert <- function(reference_values, arm_name) {
     is_owner = 0,
     log_employees = reference_values$covariates$log_employees$mean,
     service_area = "Up to 20 km",
-    private_main_customer = 0,
+    private_main_customer = 1,
     education_group = "Vocational training"
   )
   for (fuel in ARM_FUELS[[arm_name]]) {
@@ -323,8 +325,12 @@ reference_expert <- function(reference_values, arm_name) {
 #' ("price not known"), each fuel's expected change from "about the same"; the
 #' other continuous characteristics from their 25th to their 75th percentile;
 #' the 0/1 characteristics from 0 to 1, a category from its base level to each
-#' other. With `from` wherever the effect is over the experts of the sample, so
-#' that it is the same change for every expert.
+#' other; the main customers from the private households to another group
+#' (Max, 2026-12-06). The heating at home from a conventional heating, which
+#' the models group with "other or not stated" (OWN_HEATING_MODEL_GROUP), so
+#' that the change is the same from either. With `from` wherever the effect is
+#' over the experts of the sample, so that it is the same change for every
+#' expert.
 #'
 #' @param arm_name         "fw" or "nofw", for the fuels of the arm
 #' @param reference_values reference_values.rds
@@ -415,8 +421,6 @@ effect_changes <- function(arm_name, reference_values) {
                              to = list(own_heating_group = "Heat pump")),
     renewable_at_home = list(from = list(own_heating_group = "Conventional"),
                              to = list(own_heating_group = "Other renewable")),
-    other_at_home = list(from = list(own_heating_group = "Conventional"),
-                         to = list(own_heating_group = "Other or not stated")),
     owner = list(from = list(is_owner = 0), to = list(is_owner = 1)),
     log_employees = list(from = list(log_employees = covariates$log_employees$q25),
                          to = list(log_employees = covariates$log_employees$q75)),
@@ -424,16 +428,16 @@ effect_changes <- function(arm_name, reference_values) {
                      to = list(service_area = "Up to 50 km")),
     area_100km = list(from = list(service_area = "Up to 20 km"),
                       to = list(service_area = "Up to 100 km or nationwide")),
-    private_main_customer = list(from = list(private_main_customer = 0),
-                                 to = list(private_main_customer = 1))
+    other_main_customer = list(from = list(private_main_customer = 1),
+                               to = list(private_main_customer = 0))
   )
   characteristics <- c(characteristics, more)
   of_characteristic <- bind_rows(of_characteristic, tibble(
     effect = names(more),
     characteristic = c("hdd", "age", "years_since_training", "education",
                        "hp_course", "heating_at_home", "heating_at_home",
-                       "heating_at_home", "owner", "employees", "service_area",
-                       "service_area", "main_customers")
+                       "owner", "employees", "service_area", "service_area",
+                       "main_customers")
   ))
   # Every characteristic of the main model has its effect
   missing_characteristics <- setdiff(c(names(CHARACTERISTIC_TERMS), "prices",
