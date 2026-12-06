@@ -47,33 +47,46 @@
 #              say which characteristics carry the prediction, not which share
 #              of the heterogeneity each explains (review, 4.5); once more
 #              without the barely identified coefficients (the screen, 4.7)
-# Inference: Krinsky-Robb draws from the jackknife's variance (14.5), of one
-# model for its own measures, and for a comparison joint draws of both models
+# Inference: Krinsky-Robb draws from the jackknife's variance (14.5, agreed by
+# Max on 2026-12-06), of one model for its own measures, and for a comparison joint draws of both models
 # from each expert's stacked moves, as December stacked the scores. A variance of
 # fitted values, Var(x'beta) or Var(s_i), is too large by the noise of the
 # coefficients: its estimate subtracts tr(S V), S the covariance of the
 # regressors and V that of the coefficients (Kline, Saggio and Sølvsten 2020),
 # and a draw, which adds the same noise once more, twice, so that the draws
 # centre on the estimate (Claude's proposal, agreed by Max, 2026-12-01; rule (a)
-# of 2026-12-05 in Claude's reading, 14.6, open). The noise part of (a) is
-# subtracted once in every draw, as a draw does not fit the characteristics
-# again. The standard deviations and the MORs are reported as estimated
-# (2026-12-02). The intervals are the 2.5th and 97.5th percentiles of the draws;
-# that of a ratio of 09 only where what it divides by lies more than 1.96
-# standard errors of its draws above 0, otherwise unbounded, as Fieller's
-# interval would be: for (b') and the parts (Max, 2026-12-05, decisions 14.16.1
-# (b)), and for (a), its noise part and (a) less it, which 14.16.1 left to
-# 14.13, by the rule agreed with it (Claude's reading, agreed by Max on
-# 2026-12-05, decisions 14.17). The ratios of 08
-# need no such rule: a correlation stays between -1 and 1, and the ICC and the
-# shares of the latent variance divide by a total that holds pi^2/3 (Claude's
-# reading, open). The mean and the standard deviation of each measure's draws
+# of 2026-12-05 in Claude's reading, agreed by Max on 2026-12-06, 14.6). The
+# noise part of (a) is subtracted once in every draw, as a draw does not fit the
+# characteristics again. The standard deviations and the MORs are reported as
+# estimated (2026-12-02). The intervals are the 2.5th and 97.5th percentiles of
+# the draws. Share (a), its noise part and (a) less it also get Efron's
+# bias-corrected percentile interval (BC), as their draws lie off their
+# estimates; 09 shows, for all their rows, the one of the two intervals that a
+# coverage check at the estimates finds nearer 95% (Max, 2026-12-06, decisions
+# 15.4 (b); share_coverage()). The interval of a ratio of 09 is shown only
+# where what it divides by lies more than 1.96 standard errors of its draws
+# above 0, otherwise unbounded, as Fieller's interval would be: for (b') and the
+# parts (Max, 2026-12-05, decisions 14.16.1 (b)), and for (a), its noise part
+# and (a) less it, which 14.16.1 left to 14.13, by the rule agreed with it
+# (Claude's reading, agreed by Max on 2026-12-05, decisions 14.17). The ratios
+# of 08 need no such rule: a correlation stays between -1 and 1, and the ICC and
+# the shares of the latent variance divide by a total that holds pi^2/3
+# (Claude's reading, open). The mean and the standard deviation of each measure's draws
 # are saved next to its interval, for the check file, which must not read them
 # from an interval that the rule can make unbounded.
 
 # The seed of the joint draws of two models, set right before them (project
 # profile): new draws, never paired with a model's own
 HETEROGENEITY_SEED <- 20261201
+
+# Share (a), its noise part and (a) less it: the ratios whose draws lie off
+# their estimates (14.13), with two intervals each, the percentile interval and
+# Efron's bias-corrected one (BC), of which 09 shows the one that the coverage
+# check finds nearer 95% (Max, 2026-12-06, decisions of 3 December, 15.4 (b)).
+# The seed of that check's first simulated estimate; each one sets its own,
+# this plus its number (project profile).
+SHARE_MEASURES <- c("share_residual", "noise_part", "share_adjusted")
+COVERAGE_SEED <- 20261206
 
 # The screen of barely identified coefficients (review of 3 December, 4.7): a
 # standard error above this, or an estimate above this in absolute value, with
@@ -120,6 +133,58 @@ outcome_pairs <- function(outcomes) {
     }
   }
   pairs
+}
+
+#' The names of the elements of L of a model, "chol.<column>:<row>", in the
+#' order of the rows and, within a row, of the columns
+#'
+#' @param results the results of the model
+#' @return character vector, the elements that results$coefficients holds
+l_elements <- function(results) {
+  random_names <- results$random$name
+  elements <- c()
+  for (i in seq_along(random_names)) {
+    for (j in seq_len(i)) {
+      elements <- c(elements, paste0("chol.", random_names[j], ":", random_names[i]))
+    }
+  }
+  elements[elements %in% names(results$coefficients)]
+}
+
+#' The variance of the taste for each pair of options, Var(eta_a - eta_b), for
+#' many values of L at once, as constants_covariance() gives it for one: the
+#' sum over the columns j of L of (sum over the rows i of c_i L_ij)^2, c the
+#' pair's +1 for its first option and -1 for its second (the reference has no
+#' random constant), so that every value takes a few products of matrices
+#'
+#' @param L_values matrix: rows the values, columns the elements of L of the
+#'                 model, named as in results$coefficients
+#' @param results  the results of the model
+#' @param pairs    outcome_pairs() of the model's outcomes
+#' @return matrix: rows of L_values x pairs
+pair_variances <- function(L_values, results, pairs) {
+  random_names <- results$random$name
+  random_outcomes <- results$random$technology
+  K_r <- length(random_names)
+  signs <- matrix(0, K_r, nrow(pairs))
+  for (m in seq_len(nrow(pairs))) {
+    signs[random_outcomes == pairs$technology_1[m], m] <- 1
+    signs[random_outcomes == pairs$technology_2[m], m] <- -1
+  }
+  variances <- matrix(0, nrow(L_values), nrow(pairs))
+  for (j in seq_len(K_r)) {
+    # W: the sign of each element of column j of L in each pair
+    W <- matrix(0, ncol(L_values), nrow(pairs))
+    for (i in j:K_r) {
+      position <- match(paste0("chol.", random_names[j], ":", random_names[i]),
+                        colnames(L_values))
+      if (!is.na(position)) {
+        W[position, ] <- signs[i, ]
+      }
+    }
+    variances <- variances + (L_values %*% W)^2
+  }
+  variances
 }
 
 #' The houses of the design: every combination of the levels inside it, coded as
@@ -374,6 +439,148 @@ spread_measures <- function(results, houses, model_name) {
   list(measures = measures, draws = draw_values)
 }
 
+#' The two 95% intervals of each column of draws: the percentile interval, and
+#' Efron's bias-corrected percentile interval (BC; Efron 1982), whose levels
+#' Phi(2 z0 - 1.96) and Phi(2 z0 + 1.96) move with z0, the normal quantile of
+#' the share of the draws below the estimate. Where that share is one half the
+#' two are the same; where more draws lie below, BC moves up. Both as
+#' quantile(type = 7) computes them, from the sorted draws.
+#'
+#' @param draws     matrix: rows the draws, columns the quantities; no NA
+#' @param estimates the estimate of each column
+#' @return list: below (the share of the draws below the estimate, per column),
+#'   percentile_low, percentile_high, bc_low, bc_high
+draw_intervals <- function(draws, estimates) {
+  if (anyNA(draws) || anyNA(estimates)) {
+    stop("draw_intervals(): a draw or an estimate is missing")
+  }
+  n <- nrow(draws)
+  columns <- seq_len(ncol(draws))
+  # apply(m, 2, sort): each column sorted; matrix() keeps one draw a matrix
+  sorted <- matrix(apply(draws, 2, sort), nrow = n)
+  # The value of each column at its level p, as quantile(type = 7): between the
+  # sorted draws around 1 + (n - 1) p
+  at_level <- function(levels) {
+    h <- 1 + (n - 1) * levels
+    lower <- floor(h)
+    upper <- pmin(lower + 1, n)
+    sorted[cbind(lower, columns)] +
+      (h - lower) * (sorted[cbind(upper, columns)] - sorted[cbind(lower, columns)])
+  }
+  # sweep(draws, 2, estimates, "<"): TRUE where a draw lies below its column's
+  # estimate. The share is kept half a draw from 0 and 1, where z0 would be
+  # infinite.
+  below <- colMeans(sweep(draws, 2, estimates, "<"))
+  z0 <- qnorm(pmin(pmax(below, 0.5 / n), 1 - 0.5 / n))
+  list(below = below,
+       percentile_low = at_level(rep(0.025, length(columns))),
+       percentile_high = at_level(rep(0.975, length(columns))),
+       bc_low = at_level(pnorm(2 * z0 + qnorm(0.025))),
+       bc_high = at_level(pnorm(2 * z0 + qnorm(0.975))))
+}
+
+#' How often the percentile interval and the BC interval of share (a), its
+#' noise part and (a) less it cover their values at the estimates, taken as the
+#' truth (Max, 2026-12-06, decisions of 3 December, 15.4 (b)). Each simulated
+#' estimate of the elements of L of both models is drawn from their joint
+#' normal with the jackknife's variance, and gets its own Krinsky-Robb draws
+#' around it, as many as 09 draws around the estimate; both intervals are
+#' computed on the same estimates and draws, so that they are compared in pairs,
+#' and each estimate sets its own seed. An interval that the rule of the ratios
+#' leaves unbounded covers. The check sees the curvature of the ratios, which
+#' moves their draws off the estimate; it cannot see the simulation error of
+#' the fits, an L that is not normal, or a variance that rests on a few experts.
+#'
+#' @param theta_hat     the estimates of both models, stacked as in
+#'                      explained_measures()
+#' @param V_joint       their joint covariance matrix, from the jackknife
+#' @param results_small, results_large the two models' results
+#' @param pairs         outcome_pairs() of the larger model's outcomes
+#' @param noise_of_pair the noise of each pair, tr(S V_added)
+#' @param n_estimates   the simulated estimates
+#' @param n_draws       the draws around each
+#' @return tibble: measure, technology_1, technology_2, truth, covered_percentile
+#'   and covered_bc (the shares of the estimates whose interval covers),
+#'   bounded (the share with a bounded interval), below (the mean share of the
+#'   draws below their estimate), n_estimates
+share_coverage <- function(theta_hat, V_joint, results_small, results_large, pairs,
+                           noise_of_pair, n_estimates, n_draws) {
+  # 1. The elements of L of both models, their values and joint covariance ----
+  names_small <- names(results_small$coefficients)
+  names_large <- names(results_large$coefficients)
+  L_small <- l_elements(results_small)
+  L_large <- l_elements(results_large)
+  positions <- c(match(L_small, names_small),
+                 length(names_small) + match(L_large, names_large))
+  in_small <- seq_along(L_small)
+  in_large <- length(L_small) + seq_along(L_large)
+  theta_L <- theta_hat[positions]
+  V_L <- V_joint[positions, positions]
+  # A root of V_L from its eigenvalues, as MASS::mvrnorm() draws: a value is
+  # theta_L + root z, z standard normal
+  eigen_V <- eigen(V_L, symmetric = TRUE)
+  root <- eigen_V$vectors %*% diag(sqrt(pmax(eigen_V$values, 0)), length(theta_L))
+  d <- length(theta_L)
+
+  # The three ratios of every pair, for rows of values of L of both models:
+  # values, rows x (measures x pairs), and var_small, Model 1's variance of each
+  # pair, for the rule of the ratios
+  share_values <- function(L_rows) {
+    small <- L_rows[, in_small, drop = FALSE]
+    large <- L_rows[, in_large, drop = FALSE]
+    colnames(small) <- L_small
+    colnames(large) <- L_large
+    var_small <- pair_variances(small, results_small, pairs)
+    var_large <- pair_variances(large, results_large, pairs)
+    noise_part <- sweep(1 / var_small, 2, noise_of_pair, "*")
+    list(values = cbind(1 - var_large / var_small, noise_part,
+                        1 - var_large / var_small - noise_part),
+         var_small = var_small)
+  }
+
+  # 2. The truth: the ratios at the estimates --------------------------------
+  truth <- share_values(matrix(theta_L, nrow = 1))$values[1, ]
+
+  # 3. The simulated estimates, each with its draws ---------------------------
+  n_columns <- length(truth)
+  covered_percentile <- numeric(n_columns)
+  covered_bc <- numeric(n_columns)
+  bounded_count <- numeric(n_columns)
+  below_sum <- numeric(n_columns)
+  for (r in seq_len(n_estimates)) {
+    set.seed(COVERAGE_SEED + r)
+    estimate <- theta_L + drop(root %*% rnorm(d))
+    # sweep(m, 2, v, "+"): adds v to each row of m
+    draws <- sweep(matrix(rnorm(n_draws * d), n_draws, d) %*% t(root), 2, estimate, "+")
+    at_estimate <- share_values(matrix(estimate, nrow = 1))
+    of_draws <- share_values(draws)
+    intervals <- draw_intervals(of_draws$values, at_estimate$values[1, ])
+    # The rule of the ratios: bounded only where Model 1's variance lies more
+    # than 1.96 standard errors of its draws above 0; the same for the three
+    # ratios of a pair
+    bounded <- at_estimate$var_small[1, ] >
+      qnorm(0.975) * apply(of_draws$var_small, 2, sd)
+    bounded <- rep(bounded, length(SHARE_MEASURES))
+    covered_percentile <- covered_percentile + (!bounded |
+      (intervals$percentile_low <= truth & truth <= intervals$percentile_high))
+    covered_bc <- covered_bc + (!bounded |
+      (intervals$bc_low <= truth & truth <= intervals$bc_high))
+    bounded_count <- bounded_count + bounded
+    below_sum <- below_sum + intervals$below
+  }
+  tibble(
+    measure = rep(SHARE_MEASURES, each = nrow(pairs)),
+    technology_1 = rep(pairs$technology_1, length(SHARE_MEASURES)),
+    technology_2 = rep(pairs$technology_2, length(SHARE_MEASURES)),
+    truth = truth,
+    covered_percentile = covered_percentile / n_estimates,
+    covered_bc = covered_bc / n_estimates,
+    bounded = bounded_count / n_estimates,
+    below = below_sum / n_estimates,
+    n_estimates = n_estimates
+  )
+}
+
 #' What the terms of a larger model predict of the spread of Model 1: share (a),
 #' its noise part, (b'), and the parts of the predicted shift by characteristic
 #' and by block, also without the barely identified coefficients
@@ -384,20 +591,27 @@ spread_measures <- function(results, houses, model_name) {
 #' @param contrasts                    expert_contrasts() of the larger model
 #' @param blocks                       added_blocks() of the larger model
 #' @param comparison                   "<smaller>_<larger>", for the rows
+#' @param coverage_estimates           the simulated estimates of the coverage
+#'                                     check of (a) and its two rows
+#'                                     (share_coverage()); 0: no check
 #' @return list: explained (comparison, measure, technology_1, technology_2,
-#'   estimate, ci_low, ci_high, and draw_mean and draw_sd, the mean and the
-#'   standard deviation of the draws), parts (comparison, technology, kind
-#'   (characteristic or block), name, screened (FALSE: every coefficient; TRUE:
-#'   without the screened ones), estimate, ci_low, ci_high), screened (the
-#'   coefficients the screen leaves out), joint_difference, n_draws, draws
-#'   (draws x pairs, for the tests: the corrected variances of the shift, with
-#'   every coefficient and without the screened ones, each with its estimate,
-#'   and the variances of the tastes in both models). The interval of a ratio
-#'   is -Inf to Inf unless its denominator lies more than 1.96 standard errors
-#'   of its draws above 0 (14.16.1 (b); for (a) 14.17, agreed by Max on
-#'   2026-12-05).
+#'   estimate, ci_low, ci_high (the percentile interval), draw_mean and draw_sd,
+#'   the mean and the standard deviation of the draws, and for (a), its noise
+#'   part and (a) less it below (the share of the draws below the estimate),
+#'   bc_low and bc_high (the BC interval), NA for the other measures), parts
+#'   (comparison, technology, kind (characteristic or block), name, screened
+#'   (FALSE: every coefficient; TRUE: without the screened ones), estimate,
+#'   ci_low, ci_high), screened (the coefficients the screen leaves out),
+#'   joint_difference, n_draws, coverage (share_coverage(), with comparison; no
+#'   rows without the check), draws (draws x pairs, for the tests: the
+#'   corrected variances of the shift, with every coefficient and without the
+#'   screened ones, each with its estimate, and the variances of the tastes in
+#'   both models). The interval of a ratio is -Inf to Inf unless its
+#'   denominator lies more than 1.96 standard errors of its draws above 0
+#'   (14.16.1 (b); for (a) 14.17, agreed by Max on 2026-12-05).
 explained_measures <- function(results_small, results_large, moves_small,
-                               moves_large, contrasts, blocks, comparison) {
+                               moves_large, contrasts, blocks, comparison,
+                               coverage_estimates = 0) {
   # 1. The joint covariance matrix of both models' coefficients -----------------
   # Each expert's moves of both models side by side, in the order of the experts
   # of the contrasts and of the coefficients of each model:
@@ -473,7 +687,8 @@ explained_measures <- function(results_small, results_large, moves_small,
   # The thresholds are on the scale of a 0/1 term, so only those are screened: a
   # continuous term (the degree days per 1,000, age per 10 years, the log
   # price) has coefficients on the scale of its unit, and no thin cells
-  # (independent check of 2026-12-05; Claude's reading, open)
+  # (independent check of 2026-12-05; Claude's reading, agreed by Max on
+  # 2026-12-06, 14.10)
   se_added <- sqrt(diag(results_large$vcov))[added]
   estimate_added <- results_large$coefficients[added]
   continuous_columns <- c(unlist(CHARACTERISTIC_TERMS[CONTINUOUS_CHARACTERISTICS],
@@ -530,6 +745,10 @@ explained_measures <- function(results_small, results_large, moves_small,
     share_adjusted = var_small,
     share_within = var_shift + var_large
   )
+  # (a), its noise part and (a) less it also get Efron's bias-corrected
+  # interval and the share of their draws below the estimate, as their draws lie
+  # off it (Max, 2026-12-06, decisions of 3 December, 15.4 (b)); 09 shows the
+  # interval that the coverage check of step 8 finds nearer 95%
   explained <- tibble()
   for (measure in names(columns)) {
     values <- columns[[measure]]
@@ -537,6 +756,15 @@ explained_measures <- function(results_small, results_large, moves_small,
                     probs = 0.025, na.rm = TRUE)
     ci_high <- apply(values[in_draws, , drop = FALSE], 2, quantile,
                      probs = 0.975, na.rm = TRUE)
+    below <- rep(NA_real_, nrow(pairs))
+    bc_low <- rep(NA_real_, nrow(pairs))
+    bc_high <- rep(NA_real_, nrow(pairs))
+    if (measure %in% SHARE_MEASURES) {
+      intervals <- draw_intervals(values[in_draws, , drop = FALSE], values[1, ])
+      below <- intervals$below
+      bc_low <- intervals$bc_low
+      bc_high <- intervals$bc_high
+    }
     if (measure %in% names(denominators)) {
       denominator <- denominators[[measure]]
       # apply(m, 2, sd): the standard deviation of each column, over the draws
@@ -544,6 +772,8 @@ explained_measures <- function(results_small, results_large, moves_small,
         qnorm(0.975) * apply(denominator[in_draws, , drop = FALSE], 2, sd)
       ci_low[!bounded] <- -Inf
       ci_high[!bounded] <- Inf
+      bc_low[!bounded & measure %in% SHARE_MEASURES] <- -Inf
+      bc_high[!bounded & measure %in% SHARE_MEASURES] <- Inf
     }
     explained <- bind_rows(explained, tibble(
       comparison = comparison,
@@ -554,7 +784,10 @@ explained_measures <- function(results_small, results_large, moves_small,
       ci_low = ci_low,
       ci_high = ci_high,
       draw_mean = colMeans(values[in_draws, , drop = FALSE]),
-      draw_sd = apply(values[in_draws, , drop = FALSE], 2, sd)
+      draw_sd = apply(values[in_draws, , drop = FALSE], 2, sd),
+      below = below,
+      bc_low = bc_low,
+      bc_high = bc_high
     ))
   }
 
@@ -609,8 +842,19 @@ explained_measures <- function(results_small, results_large, moves_small,
     }
   }
 
+  # 8. The coverage check of (a) and its two rows ------------------------------
+  # Both intervals at the estimates taken as the truth, from the same joint
+  # covariance matrix and as many draws around each simulated estimate (Max,
+  # 2026-12-06, decisions of 3 December, 15.4 (b); share_coverage())
+  coverage <- tibble()
+  if (coverage_estimates > 0) {
+    coverage <- share_coverage(theta_hat, V_joint, results_small, results_large,
+                               pairs, noise_of_pair, coverage_estimates, n_draws) %>%
+      mutate(comparison = comparison)
+  }
+
   list(explained = explained, parts = parts, screened = screened,
-       joint_difference = joint_difference, n_draws = n_draws,
+       joint_difference = joint_difference, n_draws = n_draws, coverage = coverage,
        draws = list(var_shift = var_shift[in_draws, , drop = FALSE],
                     var_shift_estimate = var_shift[1, ],
                     var_shift_screened = var_shift_screened[in_draws, , drop = FALSE],

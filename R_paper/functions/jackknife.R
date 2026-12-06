@@ -37,15 +37,16 @@
 # at the mean of the moves (CV3J) it is a little smaller, and its standard errors
 # are kept as a diagnostic. A function of its own, so that post_estimation()
 # stays an unchanged copy of December's (decisions of 3 December, 14.3; Claude's
-# recommendation, open).
+# recommendation, agreed by Max on 2026-12-06).
 #
 # Where one expert alone fills a cell that a coefficient compares (14.4), the
 # estimate without that expert does not exist, which one step cannot show:
 # coefficient_cells() names these coefficients, and the scripts 07 to 09 report
 # no jackknife standard error for them; the Wald test of their block drops the
 # one direction that the cell leaves without an estimate (alone_directions())
-# and tests the contrasts across it (Claude's recommendation, open; the
-# independent check of 2026-12-05). In the draws of every other quantity they
+# and tests the contrasts across it (14.4 (b) and 14.10, point 1, with the
+# independent check of 2026-12-05; Claude's recommendation, agreed by Max on
+# 2026-12-06). In the draws of every other quantity they
 # are drawn with their one-step variance, which is then no variance in the
 # proper sense; that expert's one-step move also enters the jackknife of every
 # other coefficient.

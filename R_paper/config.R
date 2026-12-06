@@ -210,6 +210,12 @@ if (USE_SYNTHETIC_DATA || QUICK_RUN) {
   N_DRAWS_PREDICTION <- 5000
   N_DRAWS_KR <- 5000
 }
+# The coverage check of the intervals of share (a), its noise part and (a) less
+# it in 09 (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): the simulated
+# estimates per arm and comparison, each with as many draws as N_DRAWS_KR. With
+# 3,000, a coverage of 94% lies about 2.5 Monte Carlo standard errors
+# (sqrt(0.95 x 0.05 / 3,000) = 0.4 points) from 95%; with 400, about 1.
+N_COVERAGE_ESTIMATES <- 3000
 # The one set of effects of the paper: every expert of the sample at the
 # reference vignette (Max, 2026-11-14 and 2026-12-02)
 MAIN_AMES <- "observed_reference"

@@ -691,6 +691,19 @@ CHARACTERISTIC_LABELS <- c(
   service_area = "Service area (Q6)",
   main_customers = "Private households the main customers (Q7)"
 )
+# The five blocks of the characteristics (BLOCK_ORDER in regressors.R) as the
+# exhibits name them. The block "Prices" holds the stated price of each energy
+# carrier, the expected change of that price, and a dummy for a blank of either,
+# so the exhibits call it "Prices and expectations"; the code keeps the short
+# name, which defines the fit `facts` and names the numbers of the text (Max,
+# 2026-12-06, decisions of 3 December, 15.5 (b))
+BLOCK_LABELS <- c(
+  "Profession" = "Profession",
+  "Prices" = "Prices and expectations",
+  "Heating degree days" = "Heating degree days",
+  "Person" = "Person",
+  "Firm" = "Firm"
+)
 # The candidates of the rule of 95% (R_paper/02_define_sample.R, CANDIDATES), for
 # the table of the availability of the characteristics; the question follows in
 # the table

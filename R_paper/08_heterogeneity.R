@@ -25,9 +25,10 @@
 # Gone (8.4): P90/P10, the house MOR, the probability of superiority.
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
-# open). The variance of the house's part loses the noise of the coefficients
-# once at the estimate and twice in a draw (14.6; Claude's proposal, agreed by
-# Max, 2026-12-01). A negative corrected variance of the house prints as a
+# agreed by Max on 2026-12-06). The variance of the house's part loses the
+# noise of the coefficients once at the estimate and twice in a draw (Claude's
+# proposal, agreed by Max on 2026-12-01; as rule (a) reads for these draws,
+# 14.6, agreed on 2026-12-06). A negative corrected variance of the house prints as a
 # standard deviation of 0 with a mark, its interval the root of the
 # percentiles of the variance, a negative bound shown as 0 (review of 3
 # December, 3.4; Max, "yes that makes more sense").

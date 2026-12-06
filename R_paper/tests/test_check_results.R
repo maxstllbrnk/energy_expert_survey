@@ -29,6 +29,11 @@
 #          19 as often as 09 saved such an interval, an infinite bound never
 #          as a number, and how far the planted row's draws lie from its
 #          estimate as the number its saved mean and standard deviation give.
+#          Section 19 prints the coverage check of (a) on the count of
+#          simulated estimates that 09 saved, names the interval 09 chose, and
+#          has a row of it per comparison, ratio and option; 09 saved (a) and
+#          its two rows with that interval and every other measure with the
+#          percentiles (15.4 (b)).
 #          In each arm one p of section 15 is planted at 1e-100: it prints as
 #          1e-100, not with a hundred digits, as setup.R turns scientific
 #          notation off. The aggregates of 07 to 09
@@ -745,10 +750,10 @@ for (arm_name in ARMS) {
 
   # Section 19: a ratio whose denominator cannot be told from 0 prints
   # "[unbounded]" (14.16.1 (b); for share (a) 14.17, agreed by Max on
-  # 2026-12-05), as
-  # often as 09 saved such an interval among
-  # the rows the section prints, the planted one included, and an infinite
-  # bound never prints as a number. How far the planted row's draws lie from
+  # 2026-12-05), as often as 09 saved such an interval among the rows the
+  # section prints (the measures, the parts of the blocks, the parts within the
+  # block of the prices, the line of no recommendation), the planted one
+  # included, and an infinite bound never prints as a number. How far the planted row's draws lie from
   # its estimate prints as the number its saved mean and standard deviation
   # give, in the line of Model 2 against Model 1.
   explained_saved <- readRDS(in_copy(file.path(RESULTS_DIR, "explained.rds")))
@@ -761,8 +766,14 @@ for (arm_name in ARMS) {
   share_a_none <- rows_19 %>%
     filter(comparison == "house_main", technology_1 == NONE_OPTION,
            measure == "share_residual")
+  # The parts of the characteristics within the block of the prices and
+  # expectations, which the section prints since 6 December (15.5 (b))
+  within_prices_19 <- explained_saved$parts %>%
+    filter(arm == arm_name, comparison == "house_main", kind == "characteristic",
+           name %in% names(CHARACTERISTIC_BLOCKS)[CHARACTERISTIC_BLOCKS == "Prices"],
+           !screened | length(screened_19) > 0)
   expected_19 <- sum(is.infinite(rows_19$ci_low)) + sum(is.infinite(parts_19$ci_low)) +
-    sum(is.infinite(share_a_none$ci_low))
+    sum(is.infinite(share_a_none$ci_low)) + sum(is.infinite(within_prices_19$ci_low))
   section_19 <- section_text(printed, "19", arm_name)
   printed_19 <- sum(str_count(section_19, fixed("[unbounded]")))
   planted_row <- run$planted_19 %>%
@@ -793,7 +804,62 @@ for (arm_name in ARMS) {
       (str_detect(line_19, fixed(paste0("; ", planted_entry, ";"))) ||
          endsWith(line_19, paste0("; ", planted_entry)))
   ))
+
+  # The coverage check of (a) (15.4 (b)): the count of simulated estimates
+  # printed is the one 09 saved, the interval named is the one 09 chose, and
+  # its table has a row per comparison, ratio and option against the heat pump
+  n_estimates_saved <- unique(explained_saved$coverage$n_estimates)
+  coverage_of_arm <- explained_saved$coverage %>%
+    filter(arm == arm_name, technology_2 == REFERENCE_OPTION)
+  coverage_line <- section_19[startsWith(section_19, "   The coverage check, on ")]
+  interval_line <- section_19[startsWith(
+    section_19, "   (a), its noise part and (a) less it show the "
+  )]
+  chosen_words <- "the percentile interval"
+  if (identical(explained_saved$share_interval, "bc")) {
+    chosen_words <- "the bias-corrected (BC) interval"
+  }
+  coverage_rows <- matched_rows(section_19, paste0(
+    "^ *(", paste(unique(explained_saved$coverage$comparison), collapse = "|"),
+    ") +(", paste(SHARE_MEASURES, collapse = "|"), ") "
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("19, ", arm_name, ": the coverage check on the ", n_estimates_saved,
+           " estimates 09 saved, the interval it chose (",
+           explained_saved$share_interval, "), a row per comparison, ratio and ",
+           "option (", nrow(coverage_of_arm), ")"),
+    length(n_estimates_saved) == 1 && length(coverage_line) == 1 &&
+      startsWith(coverage_line, paste0("   The coverage check, on ",
+                                       n_estimates_saved, " simulated estimates")) &&
+      length(interval_line) == 1 &&
+      str_detect(interval_line, fixed(paste0("show ", chosen_words, ":"))) &&
+      nrow(coverage_of_arm) > 0 && nrow(coverage_rows) == nrow(coverage_of_arm)
+  ))
 }
+
+# 09 saved (a), its noise part and (a) less it with the interval it chose, and
+# every other measure with the percentiles (15.4 (b)); on the run, as the copy
+# has a share (a) planted unbounded
+explained_run <- readRDS(file.path(RESULTS_DIR, "explained.rds"))
+share_rows <- explained_run$explained %>%
+  filter(measure %in% SHARE_MEASURES)
+other_rows <- explained_run$explained %>%
+  filter(!measure %in% SHARE_MEASURES)
+chosen_low <- share_rows$percentile_low
+chosen_high <- share_rows$percentile_high
+if (identical(explained_run$share_interval, "bc")) {
+  chosen_low <- share_rows$bc_low
+  chosen_high <- share_rows$bc_high
+}
+outcomes <- c(outcomes, check(
+  paste0("19: 09 saved (a) and its two rows with the interval it chose (",
+         explained_run$share_interval, "), the other measures with the percentiles"),
+  explained_run$share_interval %in% c("percentile", "bc") && nrow(share_rows) > 0 &&
+    identical(share_rows$ci_low, chosen_low) &&
+    identical(share_rows$ci_high, chosen_high) &&
+    identical(other_rows$ci_low, other_rows$percentile_low) &&
+    identical(other_rows$ci_high, other_rows$percentile_high)
+))
 
 # Section 20: df of the pooled test of year x demand, per arm the coefficients
 # that main adds to main_without_yd, counted here from their names

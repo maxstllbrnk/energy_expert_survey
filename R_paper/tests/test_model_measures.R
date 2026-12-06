@@ -32,10 +32,16 @@
 #          coefficients four times as large, and with planted cases that set off
 #          each branch of the rule (an option whose shift rests on one screened
 #          coefficient, an option whose row of L is near 0); and that
-#          taste_se_ratio()
-#          gives 1 for the same matrix twice and moves only the standard
-#          deviations and correlations of the option whose element of L is
-#          wider (14.16.2 (c))
+#          taste_se_ratio() gives 1 for the same matrix twice and moves only
+#          the standard deviations and correlations of the option whose element
+#          of L is wider (14.16.2 (c)); that figure_parts() leaves out exactly
+#          the options of an arm whose parts are all unbounded there and names
+#          them, in the order of the tables (15.5 (b)); and, for the intervals
+#          of (a) (15.4 (b)), pair_variances() against constants_covariance(),
+#          draw_intervals() against quantile(), the BC columns of
+#          explained_measures(), share_coverage() against a slow loop by hand
+#          on the same seeds, and both coverages near 95% where the ratios are
+#          nearly linear
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/06_estimate_models.R nofw:
@@ -363,7 +369,8 @@ cat(sprintf("    the largest move of the other experts along the dummy: %.3g\n",
 # A 0/1 term and a continuous one of Model 2 are given a jackknife standard
 # error of 2, above SCREEN_SE, by scaling their columns of every expert's move
 # and their rows and columns of the variance alike: only the 0/1 term is
-# screened (Claude's reading of the review, 4.7, open)
+# screened (Claude's reading of the review, 4.7, agreed by Max on 2026-12-06,
+# 14.10)
 cat("\nThe screen of barely identified coefficients:\n")
 moves_house <- readRDS(file.path(MODELS_DIR, "nofw", "house", "jackknife_moves.rds"))
 moves_main <- readRDS(file.path(MODELS_DIR, "nofw", "main", "jackknife_moves.rds"))
@@ -673,7 +680,258 @@ outcomes <- c(outcomes, check(
 cat("    the ratios that move:",
     paste0(names(wider[moved]), " ", round(wider[moved], 3), collapse = "; "), "\n")
 
-# 11. The verdict --------------------------------------------------------------
+# 11. The figure of the parts of the shift (15.5 (b)) ---------------------------
+# Hand-made parts of both arms: in fw, no recommendation has every interval
+# unbounded, in both series, and the hybrid heating a bounded interval in one
+# series only; in nofw, no recommendation is bounded. figure_parts() leaves out
+# no recommendation in fw alone, keeps the hybrid heating in fw with both series
+# and no recommendation in nofw, and names the option and its arm in the
+# sentence; unbounded in both arms, the sentence says so. A row of another
+# comparison or of a characteristic never enters the figure.
+cat("\nThe figure of the parts of the shift (15.5 (b)):\n")
+part_rows <- function(arm, technology, screened, bounded) {
+  tibble(arm = arm, comparison = "house_main", technology = technology,
+         kind = "block", name = BLOCK_ORDER, screened = screened, estimate = 0.2,
+         ci_low = if (bounded) 0.1 else -Inf, ci_high = if (bounded) 0.3 else Inf)
+}
+planted_parts <- bind_rows(
+  part_rows("fw", NONE_OPTION, FALSE, FALSE),
+  part_rows("fw", NONE_OPTION, TRUE, FALSE),
+  part_rows("fw", "Hybridheizung", FALSE, FALSE),
+  part_rows("fw", "Hybridheizung", TRUE, TRUE),
+  part_rows("nofw", NONE_OPTION, FALSE, TRUE),
+  part_rows("nofw", NONE_OPTION, TRUE, TRUE),
+  part_rows("fw", "Pelletheizung", FALSE, FALSE) %>%
+    mutate(comparison = "house_facts"),
+  part_rows("fw", "Pelletheizung", FALSE, FALSE) %>%
+    mutate(kind = "characteristic")
+)
+figure <- figure_parts(planted_parts)
+outcomes <- c(outcomes, check(
+  "left out: the option whose every part is unbounded, in that arm only",
+  nrow(figure$left_out) == 1 && figure$left_out$arm == "fw" &&
+    figure$left_out$technology == NONE_OPTION
+))
+outcomes <- c(outcomes, check(
+  paste0("shown: the option bounded in one series, with both, and the other ",
+         "arm's option; no other comparison or kind"),
+  nrow(figure$shown) == 4 * length(BLOCK_ORDER) &&
+    !any(figure$shown$arm == "fw" & figure$shown$technology == NONE_OPTION) &&
+    sum(figure$shown$technology == "Hybridheizung") == 2 * length(BLOCK_ORDER) &&
+    all(figure$shown$comparison == "house_main" & figure$shown$kind == "block")
+))
+outcomes <- c(outcomes, check(
+  "the note names the option and its arm",
+  grepl("Not shown: no recommendation with the district-heating option. Every",
+        figure$sentence, fixed = TRUE)
+))
+# Unbounded in both arms, and a second option left out in fw, which the note
+# names after no recommendation in the order of the tables
+both_arms <- planted_parts %>%
+  mutate(ci_low = if_else(arm == "nofw" & technology == NONE_OPTION, -Inf, ci_low),
+         ci_high = if_else(arm == "nofw" & technology == NONE_OPTION, Inf, ci_high)) %>%
+  bind_rows(part_rows("fw", "Pelletheizung", FALSE, FALSE),
+            part_rows("fw", "Pelletheizung", TRUE, FALSE))
+figure_both <- figure_parts(both_arms)
+outcomes <- c(outcomes, check(
+  paste0("unbounded in both arms: left out of both, and the note says so; two ",
+         "options in the order of the tables"),
+  nrow(figure_both$left_out) == 3 &&
+    grepl(paste0("Not shown: pellet heating with the district-heating option; no ",
+                 "recommendation in both arms. Every interval"),
+          figure_both$sentence, fixed = TRUE)
+))
+outcomes <- c(outcomes, check(
+  "nothing unbounded: nothing left out, and no sentence",
+  nrow(figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$left_out) == 0 &&
+    figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$sentence == ""
+))
+outcomes <- c(outcomes, check(
+  "every block has a label, and Prices reads \"Prices and expectations\"",
+  all(BLOCK_ORDER %in% names(BLOCK_LABELS)) &&
+    BLOCK_LABELS[["Prices"]] == "Prices and expectations"
+))
+outcomes <- c(outcomes, check(
+  paste0("the sentence on the option priced like the heat pump names the hybrid ",
+         "heating, and is empty without it"),
+  grepl("The hybrid heating is priced by the same energy carrier as the heat pump",
+        same_carrier_sentence(technologies), fixed = TRUE) &&
+    same_carrier_sentence(setdiff(technologies, "Hybridheizung")) == ""
+))
+
+# 12. The two intervals of (a) and their coverage check (15.4 (b)) -------------
+# pair_variances() gives what constants_covariance() gives; draw_intervals()
+# gives quantile()'s percentiles, and BC at the levels Phi(2 z0 -/+ 1.96), the
+# same as the percentiles where half the draws lie below the estimate;
+# explained_measures() gives BC and the share below for (a) and its two rows
+# only, unbounded where the percentile interval is; share_coverage() counts what
+# a slow loop by hand counts, from constants_covariance() and quantile(); and
+# where the variance is so small that the ratios are nearly linear, both
+# intervals cover about 95%.
+cat("\nThe two intervals of (a) and their coverage check (15.4 (b)):\n")
+pairs_main <- outcome_pairs(main$results$outcomes)
+#' Var(eta_a - eta_b) of every pair from constants_covariance(), one row at a
+#' time: the slow way, for the checks
+slow_pair_variances <- function(L_rows, results) {
+  values <- matrix(NA_real_, nrow(L_rows), nrow(pairs_main))
+  for (r in seq_len(nrow(L_rows))) {
+    Sigma <- constants_covariance(L_rows[r, ], results)
+    values[r, ] <- Sigma[cbind(pairs_main$a, pairs_main$a)] +
+      Sigma[cbind(pairs_main$b, pairs_main$b)] -
+      2 * Sigma[cbind(pairs_main$a, pairs_main$b)]
+  }
+  values
+}
+set.seed(20261207)
+largest_gap <- 0
+for (fit in list(house, main)) {
+  L_names <- l_elements(fit$results)
+  L_rows <- rbind(fit$results$coefficients[L_names],
+                  MASS::mvrnorm(50, fit$results$coefficients[L_names],
+                                fit$copy$vcov[L_names, L_names]))
+  colnames(L_rows) <- L_names
+  gap <- max(abs(pair_variances(L_rows, fit$results, pairs_main) -
+                   slow_pair_variances(L_rows, fit$results)))
+  largest_gap <- max(largest_gap, gap)
+}
+outcomes <- c(outcomes, check(
+  paste0("pair_variances() = constants_covariance(), both fits, the estimate and 50 ",
+         "draws (largest gap ", signif(largest_gap, 2), ")"),
+  largest_gap < 1e-10
+))
+
+# draw_intervals() on 1,000 draws at the normal quantiles: half of them lie
+# below 0, and 69% below 0.5
+grid_draws <- matrix(qnorm(ppoints(1000)), ncol = 1)
+at_zero <- draw_intervals(grid_draws, 0)
+outcomes <- c(outcomes, check(
+  "draw_intervals(): the percentiles are quantile()'s; half below, BC is the same",
+  at_zero$below == 0.5 &&
+    abs(at_zero$percentile_low - quantile(grid_draws, 0.025, names = FALSE)) < 1e-12 &&
+    abs(at_zero$percentile_high - quantile(grid_draws, 0.975, names = FALSE)) < 1e-12 &&
+    abs(at_zero$bc_low - at_zero$percentile_low) < 1e-12 &&
+    abs(at_zero$bc_high - at_zero$percentile_high) < 1e-12
+))
+at_half <- draw_intervals(grid_draws, 0.5)
+z0 <- qnorm(mean(grid_draws < 0.5))
+outcomes <- c(outcomes, check(
+  "more draws below the estimate: BC moves up, to quantile() at Phi(2 z0 -/+ 1.96)",
+  at_half$bc_low > at_half$percentile_low && at_half$bc_high > at_half$percentile_high &&
+    abs(at_half$bc_low - quantile(grid_draws, pnorm(2 * z0 + qnorm(0.025)),
+                                  names = FALSE)) < 1e-12 &&
+    abs(at_half$bc_high - quantile(grid_draws, pnorm(2 * z0 + qnorm(0.975)),
+                                   names = FALSE)) < 1e-12
+))
+
+# explained_measures() of section 8 (b): BC and the share below for the three
+# ratios only, and BC unbounded exactly where the percentile interval is
+share_rows <- explained$explained %>%
+  filter(measure %in% SHARE_MEASURES)
+other_rows <- explained$explained %>%
+  filter(!measure %in% SHARE_MEASURES)
+outcomes <- c(outcomes, check(
+  paste0("explained_measures(): BC and the share below for (a) and its two rows (",
+         nrow(share_rows), "), none for the other measures"),
+  !anyNA(share_rows$below) && !anyNA(share_rows$bc_low) &&
+    all(share_rows$below >= 0 & share_rows$below <= 1) &&
+    all(is.na(other_rows$below) & is.na(other_rows$bc_low) & is.na(other_rows$bc_high))
+))
+outcomes <- c(outcomes, check(
+  "and BC is unbounded exactly where the percentile interval is",
+  identical(is.infinite(share_rows$bc_low), is.infinite(share_rows$ci_low)) &&
+    identical(is.infinite(share_rows$bc_high), is.infinite(share_rows$ci_high))
+))
+
+# share_coverage() against a slow loop by hand, on 20 estimates of 300 draws
+# each: the same seeds, the same draws, constants_covariance() and quantile().
+# The joint variance here is the two fits' own, side by side.
+names_small <- names(house$results$coefficients)
+names_large <- names(main$results$coefficients)
+theta_joint <- c(unname(house$results$coefficients), unname(main$results$coefficients))
+V_joint <- matrix(0, length(theta_joint), length(theta_joint))
+V_joint[seq_along(names_small), seq_along(names_small)] <-
+  house$copy$vcov[names_small, names_small]
+V_joint[length(names_small) + seq_along(names_large),
+        length(names_small) + seq_along(names_large)] <-
+  main$copy$vcov[names_large, names_large]
+var_small_hat <- slow_pair_variances(
+  matrix(house$results$coefficients, nrow = 1,
+         dimnames = list(NULL, names_small)), house$results)[1, ]
+noise_test <- 0.05 * var_small_hat
+n_by_hand <- 20
+draws_by_hand <- 300
+fast <- share_coverage(theta_joint, V_joint, house$results, main$results, pairs_main,
+                       noise_test, n_by_hand, draws_by_hand)
+L_small <- l_elements(house$results)
+L_large <- l_elements(main$results)
+positions <- c(match(L_small, names_small),
+               length(names_small) + match(L_large, names_large))
+eigen_V <- eigen(V_joint[positions, positions], symmetric = TRUE)
+root <- eigen_V$vectors %*% diag(sqrt(pmax(eigen_V$values, 0)), length(positions))
+#' The three ratios of every pair from constants_covariance(), the slow way
+slow_shares <- function(L_rows) {
+  small <- L_rows[, seq_along(L_small), drop = FALSE]
+  large <- L_rows[, length(L_small) + seq_along(L_large), drop = FALSE]
+  colnames(small) <- L_small
+  colnames(large) <- L_large
+  var_s <- slow_pair_variances(small, house$results)
+  var_l <- slow_pair_variances(large, main$results)
+  noise_part <- sweep(1 / var_s, 2, noise_test, "*")
+  list(values = cbind(1 - var_l / var_s, noise_part, 1 - var_l / var_s - noise_part),
+       var_s = var_s)
+}
+truth <- slow_shares(matrix(theta_joint[positions], nrow = 1))$values[1, ]
+by_hand <- matrix(0, 4, length(truth))
+for (r in seq_len(n_by_hand)) {
+  set.seed(COVERAGE_SEED + r)
+  estimate <- theta_joint[positions] + drop(root %*% rnorm(length(positions)))
+  draws <- matrix(rnorm(draws_by_hand * length(positions)), draws_by_hand) %*% t(root)
+  draws <- draws + matrix(estimate, draws_by_hand, length(positions), byrow = TRUE)
+  at_estimate <- slow_shares(matrix(estimate, nrow = 1))
+  of_draws <- slow_shares(draws)
+  for (k in seq_along(truth)) {
+    column <- of_draws$values[, k]
+    below <- mean(column < at_estimate$values[1, k])
+    z0_k <- qnorm(min(max(below, 0.5 / draws_by_hand), 1 - 0.5 / draws_by_hand))
+    percentile <- quantile(column, c(0.025, 0.975), names = FALSE)
+    bc <- quantile(column, pnorm(2 * z0_k + qnorm(c(0.025, 0.975))), names = FALSE)
+    pair <- (k - 1) %% nrow(pairs_main) + 1
+    bounded <- at_estimate$var_s[1, pair] > qnorm(0.975) * sd(of_draws$var_s[, pair])
+    by_hand[1, k] <- by_hand[1, k] +
+      (!bounded || (percentile[1] <= truth[k] && truth[k] <= percentile[2]))
+    by_hand[2, k] <- by_hand[2, k] + (!bounded || (bc[1] <= truth[k] && truth[k] <= bc[2]))
+    by_hand[3, k] <- by_hand[3, k] + bounded
+    by_hand[4, k] <- by_hand[4, k] + below
+  }
+}
+outcomes <- c(outcomes, check(
+  paste0("share_coverage() = a slow loop by hand: the truth, both coverages, the ",
+         "bounded share and the share below (", n_by_hand, " estimates, ",
+         length(truth), " rows)"),
+  max(abs(fast$truth - truth)) < 1e-10 &&
+    max(abs(fast$covered_percentile - by_hand[1, ] / n_by_hand)) < 1e-12 &&
+    max(abs(fast$covered_bc - by_hand[2, ] / n_by_hand)) < 1e-12 &&
+    max(abs(fast$bounded - by_hand[3, ] / n_by_hand)) < 1e-12 &&
+    max(abs(fast$below - by_hand[4, ] / n_by_hand)) < 1e-12
+))
+
+# Where the variance is so small that the ratios are nearly linear in L, both
+# intervals cover about 95%: 1,000 estimates, so that a coverage of 95% falls
+# outside 92.5% to 97.5% with a chance of about 3 in 10,000 per row
+linear <- share_coverage(theta_joint, V_joint * 1e-4, house$results, main$results,
+                         pairs_main, noise_test, 1000, 400) %>%
+  filter(technology_2 == REFERENCE_OPTION)
+outcomes <- c(outcomes, check(
+  paste0("nearly linear: both intervals cover 92.5% to 97.5% in every row against ",
+         "the heat pump (", nrow(linear), ")"),
+  all(linear$covered_percentile >= 0.925 & linear$covered_percentile <= 0.975 &
+        linear$covered_bc >= 0.925 & linear$covered_bc <= 0.975)
+))
+cat("    nearly linear, percentile:",
+    paste(round(100 * linear$covered_percentile, 1), collapse = ", "),
+    "| BC:", paste(round(100 * linear$covered_bc, 1), collapse = ", "), "\n")
+
+# 13. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

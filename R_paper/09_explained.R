@@ -16,7 +16,8 @@
 #          tab_main_coefficients_<arm>.tex, tab_main_prices.tex,
 #          tab_year_demand.tex, tab_year_demand_measures.tex,
 #          tab_profession_effects.tex, tab_characteristics_effects_<arm>.tex;
-#          figures/fig_explained_blocks.pdf; numbers.tex; the list of exhibits;
+#          figures/fig_explained_blocks.pdf (where an option has a bounded
+#          part); numbers.tex; the list of exhibits;
 #          RESULTS_DIR/explained.rds (aggregates, which check_results.R reads);
 #          the effects in MODELS_DIR/<arm>/main/jackknife/results.rds
 # Checks : the fits are of the sample of the reference values and each
@@ -39,17 +40,24 @@
 #                shift, adding to 100%, once more without the barely identified
 #                coefficients (the screen, review 4.7)
 # Inference: joint draws of both models from the jackknife's moves (decisions
-# of 3 December, 14.5; Claude's recommendation, open), the variance of the
-# shift less its noise once at the estimate and twice in a draw (14.6).
+# of 3 December, 14.5; Claude's recommendation, agreed by Max on 2026-12-06),
+# the variance of the shift less its noise once at the estimate and twice in a
+# draw (14.6, agreed the same day). (a), its noise part and (a) less it show
+# the interval that a coverage check over simulated estimates finds nearer 95%,
+# Efron's bias-corrected (BC) or the percentile interval, one method for every
+# row (Max, 2026-12-06, 15.4 (b); share_coverage()); every other measure the
+# percentile interval.
 # Tests: the protocol's Wald tests, with Holm within each family, with the
 # jackknife's variance; a direction that one expert alone holds up (one per
 # such cell, which may move several coefficients together) is left out of its
-# block, and the differences across it stay in (14.4, with the independent
-# check of 2026-12-05; Claude's recommendation, open); the sandwich's tests of
+# block, and the differences across it stay in (14.4 and 14.10, with the
+# independent check of 2026-12-05; Claude's recommendation, agreed by Max on
+# 2026-12-06); the sandwich's tests of
 # the full blocks as the check. The pooled test of year x demand on the
 # paper's sample is reported and decides nothing (README, 2026-12-03); its
 # weights keep the sandwich (README, 2026-12-04). December's test, which
-# adopted the term, is not read (14.8; Claude's recommendation, open).
+# adopted the term, is not read (14.8; Claude's recommendation, agreed by Max
+# on 2026-12-06).
 # Effects: over the experts of each arm at the reference vignette, from the
 # jackknife's draws; these take hours in a full run, so they come last and the
 # exhibits before them are registered first.
@@ -86,6 +94,7 @@ fits <- list()
 support_main <- list()
 explained <- tibble()
 parts <- tibble()
+coverage <- tibble()
 screened <- list()
 joint_difference <- c()
 tests <- tibble()
@@ -138,12 +147,15 @@ for (arm_code in ARMS) {
     blocks <- added_blocks(contrasts$added, larger$copy$outcomes, arm_code)
     measures <- explained_measures(
       smaller$copy, larger$copy, moves[[COMPARISONS$smaller[k]]],
-      moves[[COMPARISONS$larger[k]]], contrasts, blocks, COMPARISONS$comparison[k]
+      moves[[COMPARISONS$larger[k]]], contrasts, blocks, COMPARISONS$comparison[k],
+      coverage_estimates = N_COVERAGE_ESTIMATES
     )
     explained <- bind_rows(explained, measures$explained %>%
                              mutate(arm = arm_code))
     parts <- bind_rows(parts, measures$parts %>%
                          mutate(arm = arm_code))
+    coverage <- bind_rows(coverage, measures$coverage %>%
+                            mutate(arm = arm_code))
     screened[[paste(arm_code, COMPARISONS$comparison[k])]] <- measures$screened
     joint_difference[paste(arm_code, COMPARISONS$comparison[k])] <-
       measures$joint_difference
@@ -183,6 +195,38 @@ for (arm_code in ARMS) {
                                        main$results, noise = noise$sd)
 }
 
+# (e) The interval of (a), its noise part and (a) less it, one method for every
+# row (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): Efron's
+# bias-corrected interval (BC) if the coverage check of explained_measures()
+# finds it nearer 95% than the percentile interval, by the mean distance of
+# their coverages from 95% over the rows of the technologies against the heat
+# pump, in both arms and every comparison; otherwise the percentile interval
+# stays. No recommendation is not judged: its shares are too uncertain to be
+# read (decisions of 3 December, 3.8). The percentile interval is kept in
+# percentile_low and percentile_high.
+judged <- coverage %>%
+  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION)
+if (nrow(judged) == 0) {
+  stop("The coverage check of (a) has no rows of the technologies")
+}
+coverage_distance <- c(percentile = mean(abs(judged$covered_percentile - 0.95)),
+                       bc = mean(abs(judged$covered_bc - 0.95)))
+share_interval <- "percentile"
+if (coverage_distance[["bc"]] < coverage_distance[["percentile"]]) {
+  share_interval <- "bc"
+}
+explained <- explained %>%
+  mutate(percentile_low = ci_low, percentile_high = ci_high)
+if (share_interval == "bc") {
+  explained <- explained %>%
+    mutate(ci_low = if_else(measure %in% SHARE_MEASURES, bc_low, ci_low),
+           ci_high = if_else(measure %in% SHARE_MEASURES, bc_high, ci_high))
+}
+message("The interval of (a), its noise part and (a) less it: ", share_interval,
+        " (mean distance of the coverage from 95%: percentile ",
+        round(100 * coverage_distance[["percentile"]], 2), " points, BC ",
+        round(100 * coverage_distance[["bc"]], 2), ")")
+
 # 3. The pooled test of year x demand, and per arm -----------------------------
 year_demand <- bind_rows(
   pooled_test(arm_tests) %>%
@@ -210,6 +254,8 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
              fingerprints = fingerprints,
              n_draws_kr = n_draws_kr,
              explained = explained, parts = parts, screened = screened,
+             coverage = coverage, share_interval = share_interval,
+             coverage_distance = coverage_distance,
              joint_difference = joint_difference, tests = tests,
              year_demand = year_demand,
              arm_tests = arm_tests,
@@ -220,6 +266,32 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
 all_technologies <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
                                             unlist(technologies)]
 interval_sentence <- draws_sentence(n_draws_kr)
+# Which interval (a), its noise part and (a) less it show, and why (Max,
+# 2026-12-06, decisions of 3 December, 15.4 (b)); the coverages in plain text,
+# as latex_text() escapes the % sign
+coverage_range <- function(column) {
+  paste0(formatC(100 * min(judged[[column]]), format = "f", digits = 1), "% to ",
+         formatC(100 * max(judged[[column]]), format = "f", digits = 1), "%")
+}
+share_interval_sentence <- paste(
+  "The intervals of (a), its noise part and (a) less it are",
+  if_else(share_interval == "bc",
+          paste("Efron's bias-corrected percentiles (BC), as the draws of these",
+                "ratios lie off the estimate: the levels of BC move with the",
+                "share of the draws below the estimate, so that BC is the",
+                "percentile interval where half of them lie below it, and moves",
+                "up where more do."),
+          "the percentiles, as above."),
+  "The method was chosen by a check that takes the estimates as the truth and",
+  "draws", fmt_int(N_COVERAGE_ESTIMATES), "estimates of the covariance matrices",
+  "of the tastes in both models from the jackknife's variance, each with its",
+  "own draws: for the technologies against the heat pump, the 95% intervals of",
+  "BC covered", coverage_range("covered_bc"), "and the",
+  "percentiles", paste0(coverage_range("covered_percentile"), "."), "The check sees",
+  "the curvature of the ratios; it cannot see the simulation error of the fits,",
+  "a distribution of the estimates that is not normal, or a variance that rests",
+  "on a few experts."
+)
 comparison_sentence <- paste(
   "Share (a): the share of the variance of the tastes in Model 1 that the",
   "larger model's terms take up, 1 less the variance of the taste for the",
@@ -289,7 +361,7 @@ table_custom(
     "The facts: the characteristics of Model 2 without the stated prices and",
     "the expected changes. Per option against the heat pump, the heat pump",
     "being the reference of the tastes.", comparison_sentence, interval_sentence,
-    RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE,
+    share_interval_sentence, RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE,
     "Without a model: the share of the variance of the expert effects, each",
     "expert's probability of naming the option over the houses, that all",
     "characteristics or the profession alone explain, from the regression of",
@@ -324,74 +396,94 @@ for (arm_code in ARMS) {
 }
 
 # 6. Which blocks carry the prediction -----------------------------------------
+# An option of an arm whose parts all have unbounded intervals stays out of the
+# figure, and its rows stay in the table of the parts; the block "Prices" shows
+# as "Prices and expectations" (Max, 2026-12-06, decisions of 3 December, 15.5
+# (b); figure_parts() and BLOCK_LABELS). Where no option of either arm has a
+# bounded part, as on the synthetic data, whose characteristics predict
+# nothing, there is no figure: it is not registered, and register_exhibits()
+# deletes the file of an earlier run (Claude's reading of 15.5 (b), open).
 screen_labels <- c("FALSE" = "Every coefficient",
                    "TRUE" = "Without the barely identified coefficients")
-outcome_levels <- unname(OUTCOME_LABELS_SHORT[all_technologies])
-block_parts <- parts %>%
-  filter(comparison == "house_main", kind == "block") %>%
-  mutate(block = factor(name, levels = rev(BLOCK_ORDER)),
-         outcome = factor(label_of(technology, OUTCOME_LABELS_SHORT, "outcome"),
-                          levels = outcome_levels),
-         arm_label = factor(label_of(arm, ARM_LABELS, "arm"),
-                            levels = unname(ARM_LABELS[ARMS])),
-         series = factor(screen_labels[as.character(screened)],
-                         levels = unname(screen_labels)),
-         interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
-                            "unbounded"))
-# position_dodge(): the two series side by side within each block, grouped by
-# the series alone, so that a dashed line stays next to its point. An unbounded
-# interval, from -Inf to Inf, runs dashed across the whole panel.
-plot <- ggplot(block_parts, aes(x = estimate, y = block, colour = series,
-                                shape = series)) +
-  geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
-  geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series,
-                     linetype = interval), linewidth = 0.4,
-                 position = position_dodge(width = 0.6)) +
-  geom_point(size = 1.1, position = position_dodge(width = 0.6)) +
-  scale_x_continuous(labels = label_percent(accuracy = 1)) +
-  scale_colour_manual(values = c(COLOUR_BAR, COLOUR_INK)) +
-  scale_shape_manual(values = SERIES_SHAPES[1:2]) +
-  scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"),
-                        guide = "none") +
-  facet_grid(arm_label ~ outcome, scales = "free_x",
-             labeller = labeller(arm_label = label_wrap_gen(width = 18))) +
-  labs(x = "Part of the variance of the predicted shift", y = NULL,
-       colour = NULL, shape = NULL) +
-  theme(strip.text.x = element_text(size = figure_font_size - 1.5),
-        strip.text.y = element_text(size = figure_font_size - 2, angle = 0,
-                                    hjust = 0),
-        axis.text.y = element_text(size = figure_font_size - 2),
-        axis.text.x = element_text(size = figure_font_size - 2.5),
-        legend.text = element_text(size = figure_font_size - 2),
-        panel.grid.major.y = element_blank(),
-        panel.spacing.x = unit(8, "pt"))
-id <- "fig_explained_blocks"
-save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "tall")
-exhibits <- bind_rows(exhibits, exhibit_row(
-  "characteristics", id, "figure",
-  "Which characteristics carry the prediction of Model 2?", "main",
-  note = paste(
-    sample_sentence, fits_sentence(c("house", "main"), n_draws_model),
-    "Per option against the heat pump: the variance of the shift that the",
-    "characteristics of Model 2 predict for each expert's taste, split into",
-    "the five blocks, each block's part its covariance with the whole shift,",
-    "less its noise, over the shift's variance, so that the parts add to 100%",
-    "and do not depend on the order of the blocks. A part says which",
-    "characteristics carry the prediction, not how much of the experts'",
-    "differences each explains. Without the barely identified coefficients:",
-    "the same, with the coefficients of a 0/1 term whose jackknife standard",
-    "error is above", SCREEN_SE, "or whose estimate is above", SCREEN_ESTIMATE,
-    "in absolute value set to 0 (review of the measures, 4.7); the",
-    "coefficients of a continuous term are on the scale of its unit and stay.",
-    "Lines: 95% intervals,",
-    "percentiles over joint Krinsky-Robb draws of both models from the",
-    "jackknife over experts. A dashed line across the whole panel: the",
-    "interval is unbounded, as the variance of the predicted shift does not lie",
-    "more than 1.96 standard errors of its draws above 0, where Fieller's",
-    "interval would be unbounded too.",
-    sub("In the columns", "In the panels", short_columns_note(all_technologies))
-  )
-))
+figure <- figure_parts(parts)
+if (nrow(figure$shown) == 0) {
+  message("fig_explained_blocks is not drawn: in both arms, every interval of ",
+          "the parts of every option is unbounded")
+} else {
+  shown_technologies <- all_technologies[all_technologies %in%
+                                           figure$shown$technology]
+  outcome_levels <- unname(OUTCOME_LABELS_SHORT[shown_technologies])
+  block_levels <- rev(label_of(BLOCK_ORDER, BLOCK_LABELS, "block"))
+  block_parts <- figure$shown %>%
+    mutate(block = factor(label_of(name, BLOCK_LABELS, "block"),
+                          levels = block_levels),
+           outcome = factor(label_of(technology, OUTCOME_LABELS_SHORT, "outcome"),
+                            levels = outcome_levels),
+           arm_label = factor(label_of(arm, ARM_LABELS, "arm"),
+                              levels = unname(ARM_LABELS[ARMS])),
+           series = factor(screen_labels[as.character(screened)],
+                           levels = unname(screen_labels)),
+           interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
+                              "unbounded"))
+  # position_dodge(): the two series side by side within each block, grouped by
+  # the series alone, so that a dashed line stays next to its point. An unbounded
+  # interval, from -Inf to Inf, runs dashed across the whole panel.
+  plot <- ggplot(block_parts, aes(x = estimate, y = block, colour = series,
+                                  shape = series)) +
+    geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
+    geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series,
+                       linetype = interval), linewidth = 0.4,
+                   position = position_dodge(width = 0.6)) +
+    geom_point(size = 1.1, position = position_dodge(width = 0.6)) +
+    scale_x_continuous(labels = label_percent(accuracy = 1)) +
+    scale_colour_manual(values = c(COLOUR_BAR, COLOUR_INK)) +
+    scale_shape_manual(values = SERIES_SHAPES[1:2]) +
+    scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"),
+                          guide = "none") +
+    facet_grid(arm_label ~ outcome, scales = "free_x",
+               labeller = labeller(arm_label = label_wrap_gen(width = 18))) +
+    labs(x = "Part of the variance of the predicted shift", y = NULL,
+         colour = NULL, shape = NULL) +
+    theme(strip.text.x = element_text(size = figure_font_size - 1.5),
+          strip.text.y = element_text(size = figure_font_size - 2, angle = 0,
+                                      hjust = 0),
+          axis.text.y = element_text(size = figure_font_size - 2),
+          axis.text.x = element_text(size = figure_font_size - 2.5),
+          legend.text = element_text(size = figure_font_size - 2),
+          panel.grid.major.y = element_blank(),
+          panel.spacing.x = unit(8, "pt"))
+  id <- "fig_explained_blocks"
+  save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")),
+              size = "tall")
+  exhibits <- bind_rows(exhibits, exhibit_row(
+    "characteristics", id, "figure",
+    "Which characteristics carry the prediction of Model 2?", "main",
+    note = paste(
+      sample_sentence, fits_sentence(c("house", "main"), n_draws_model),
+      "Per option against the heat pump: the variance of the shift that the",
+      "characteristics of Model 2 predict for each expert's taste, split into",
+      "the five blocks, each block's part its covariance with the whole shift,",
+      "less its noise, over the shift's variance, so that the parts add to 100%",
+      "and do not depend on the order of the blocks. A part says which",
+      "characteristics carry the prediction, not how much of the experts'",
+      "differences each explains. Without the barely identified coefficients:",
+      "the same, with the coefficients of a 0/1 term whose jackknife standard",
+      "error is above", SCREEN_SE, "or whose estimate is above", SCREEN_ESTIMATE,
+      "in absolute value set to 0 (review of the measures, 4.7); the",
+      "coefficients of a continuous term are on the scale of its unit and stay.",
+      "Lines: 95% intervals,",
+      "percentiles over joint Krinsky-Robb draws of both models from the",
+      "jackknife over experts. A dashed line across the whole panel: the",
+      "interval is unbounded, as the variance of the predicted shift does not lie",
+      "more than 1.96 standard errors of its draws above 0, where Fieller's",
+      "interval would be unbounded too.", figure$sentence, PRICES_BLOCK_SENTENCE,
+      same_carrier_sentence(shown_technologies),
+      sub("In the columns", "In the panels",
+          short_columns_note(shown_technologies))
+    )
+  ))
+}
+
 for (arm_code in ARMS) {
   for (option in technologies[[arm_code]]) {
     for (block_name in BLOCK_ORDER) {
@@ -512,7 +604,8 @@ for (arm_code in ARMS) {
       "coefficients: the", n_screened, "coefficients of a 0/1 term whose",
       "jackknife standard error is above", SCREEN_SE, "or whose estimate is",
       "above", SCREEN_ESTIMATE, "in absolute value set to 0.", interval_sentence,
-      RATIO_INTERVAL_SENTENCE, short_columns_note(technologies[[arm_code]])
+      RATIO_INTERVAL_SENTENCE, same_carrier_sentence(technologies[[arm_code]]),
+      short_columns_note(technologies[[arm_code]])
     )),
     col_names = c("", label_of(technologies[[arm_code]], OUTCOME_LABELS_SHORT, "outcome")),
     panels = panels
@@ -561,7 +654,7 @@ table_custom(
     "(b'): the variance of the shift that Model 2's characteristics predict",
     "for the pair, less its noise, over itself plus the variance of the tastes",
     "that Model 2 leaves, both from Model 2.", interval_sentence,
-    RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE
+    share_interval_sentence, RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", rep(c("(a)", "(a) less noise", "(b')"), length(ARMS))) %>%
     multiline_header(width = 10),
@@ -776,7 +869,8 @@ table_custom(
     "without the term for a house built in 2000 at 70 kWh/m². SD of the taste",
     "and median odds ratio as in the table of the spread, from Model 1;",
     "(a) less noise as in the table of what the characteristics explain, Model",
-    "2 against Model 1.", interval_sentence, RATIO_INTERVAL_SENTENCE
+    "2 against Model 1.", interval_sentence, share_interval_sentence,
+    RATIO_INTERVAL_SENTENCE
   )),
   col_names = c("", rep(c("With", "Without"), 3)),
   header = c(" " = 1, "SD of the taste" = 2, "Median odds ratio" = 2,
@@ -978,7 +1072,8 @@ for (arm_code in ARMS) {
       }
       cells <- bind_rows(cells, row_estimate, row_se)
     }
-    panels[latex_text(block_name)] <- 2 * length(effects_of_block)
+    panels[latex_text(label_of(block_name, BLOCK_LABELS, "block"))] <-
+      2 * length(effects_of_block)
   }
   id <- paste0("tab_characteristics_effects_", arm_code)
   notes_text <- paste(

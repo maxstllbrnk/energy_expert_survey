@@ -19,7 +19,8 @@
 #         the jackknife's (README, 2026-12-04), the sandwich's a check. A
 #         direction without an estimate when one expert is left out is dropped
 #         from its block's test, and the contrasts across it are tested
-#         (decisions of 3 December, 14.4; Claude's recommendation, open).
+#         (decisions of 3 December, 14.4 and 14.10; Claude's recommendation,
+#         agreed by Max on 2026-12-06).
 #   LR    2 (logL_larger - logL_smaller), against the weighted sum of
 #         chi-squared(1) whose weights are the eigenvalues of
 #         (R H^{-1} R')^{-1} (R V R'), V the sandwich (Kent 1982; White 1982):

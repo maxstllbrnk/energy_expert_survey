@@ -153,6 +153,90 @@ ARMS_NOT_RANDOM_SENTENCE <- paste(
   "if district heating exists in their service area (Q6a), so a difference",
   "between the arms mixes the options offered with who the experts are."
 )
+# What the block of the prices and expectations holds, in the notes of 09 (Max,
+# 2026-12-06, decisions of 3 December, 15.5 (b))
+PRICES_BLOCK_SENTENCE <- paste(
+  "The block of the prices and expectations holds the price the expert states",
+  "for each energy carrier, the expected change of that price, and a dummy for",
+  "a blank of either."
+)
+
+#' The sentence of a note of 09 on the options priced by the same energy carrier
+#' as the heat pump (FUEL_OF_OPTION, regressors.R): the stated prices and the
+#' expected changes move such an option and the heat pump alike, so their part
+#' of the predicted shift is 0 by construction (decisions of 3 December, 15.5)
+#'
+#' @param technologies the options of the exhibit, without the heat pump
+#' @return plain text; "" if none of them shares the heat pump's carrier
+same_carrier_sentence <- function(technologies) {
+  reference_fuel <- FUEL_OF_OPTION[[REFERENCE_OPTION]]
+  same_carrier <- intersect(names(FUEL_OF_OPTION)[FUEL_OF_OPTION == reference_fuel],
+                            technologies)
+  if (length(same_carrier) == 0) {
+    return("")
+  }
+  paste0(
+    "The ", paste(tolower(label_of(same_carrier, OUTCOME_LABELS, "outcome")),
+                  collapse = " and the "),
+    " is priced by the same energy carrier as the heat pump, so the stated",
+    " prices and the expected changes move both alike and cannot shift the",
+    " taste for it against the heat pump: their part is 0."
+  )
+}
+
+#' The parts of the predicted shift by block that the figure of 09 shows, Model
+#' 2 against Model 1. An option of an arm whose parts all have unbounded
+#' intervals, with every coefficient and without the screened ones, is left
+#' out: its points have no interval and can lie far outside 0 to 100%. Its rows
+#' stay in the table of the parts (Max, 2026-12-06, decisions of 3 December,
+#' 15.5 (b)).
+#'
+#' @param parts the parts of explained_measures(), with the column arm
+#' @return list: shown (the rows the figure plots), left_out (tibble: arm,
+#'   technology), sentence (for the note: what is left out and why; "" if
+#'   nothing)
+figure_parts <- function(parts) {
+  blocks <- parts %>%
+    filter(comparison == "house_main", kind == "block") %>%
+    mutate(bounded = is.finite(ci_low) & is.finite(ci_high))
+  # An option stays in an arm if any of its parts there has a bounded interval
+  per_option <- blocks %>%
+    group_by(arm, technology) %>%
+    summarise(any_bounded = any(bounded), .groups = "drop")
+  left_out <- per_option %>%
+    filter(!any_bounded) %>%
+    select(arm, technology)
+  # anti_join(): the rows of the blocks whose arm and option are not left out
+  shown <- blocks %>%
+    anti_join(left_out, by = c("arm", "technology")) %>%
+    select(-bounded)
+
+  # The options left out in the order of the tables (OUTCOME_LABELS), each with
+  # its arm, or "in both arms"
+  sentence <- ""
+  if (nrow(left_out) > 0) {
+    descriptions <- c()
+    options_left_out <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
+                                                left_out$technology]
+    for (option in options_left_out) {
+      arms_of_option <- left_out$arm[left_out$technology == option]
+      where <- "in both arms"
+      if (length(arms_of_option) < length(ARMS)) {
+        where <- tolower(label_of(arms_of_option, ARM_LABELS, "arm"))
+      }
+      descriptions <- c(descriptions, paste(
+        tolower(label_of(option, OUTCOME_LABELS, "outcome")), where
+      ))
+    }
+    sentence <- paste0(
+      "Not shown: ", paste(descriptions, collapse = "; "), ". Every interval ",
+      "of the parts of an option left out is unbounded, as the variance of its ",
+      "predicted shift does not lie more than 1.96 standard errors of its draws ",
+      "above 0; its rows are in the table of the parts of its arm."
+    )
+  }
+  list(shown = shown, left_out = left_out, sentence = sentence)
+}
 
 #' The options of a model in the order of the tables (OUTCOME_LABELS), without
 #' the heat pump
@@ -164,7 +248,8 @@ technologies_of <- function(results) {
 }
 
 # The marks of a coefficient in the tables of the models (decisions of 3
-# December, 14.4 and 14.9; Claude's recommendation, open)
+# December, 14.4, Claude's recommendation, agreed by Max on 2026-12-06; and
+# 14.9, Claude's reading)
 MARK_FEW_EXPERTS <- "$^{a}$"
 MARK_ALONE <- "$^{b}$"
 MARKS_NOTE <- paste(

@@ -31,10 +31,10 @@
 # 2026-12-04).
 # Tests: the protocol's Wald test of each attribute across the options, with
 # Holm over the attributes (README, "How models are compared"), in Model 2 as
-# the protocol has it, and in Model 1 next to it (decisions of 3 December, 14.7;
-# Claude's recommendation, open); with the jackknife's variance, which leaves
-# out a direction that one expert alone holds up (14.4), and the sandwich's as
-# the check.
+# the protocol has it, and in Model 1 next to it (decisions of 3 December, 14.7
+# and 15.6; Claude's recommendation, agreed by Max on 2026-12-06); with the
+# jackknife's variance, which leaves out a direction that one expert alone
+# holds up (14.4, agreed on 2026-12-06), and the sandwich's as the check.
 
 source(file.path("R_paper", "setup.R"))
 SCRIPT_NAME <- "07_house_effects.R"

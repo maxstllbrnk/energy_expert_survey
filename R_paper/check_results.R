@@ -1016,10 +1016,12 @@ tryCatch({
 
       section(paste0("19. What the characteristics explain (09): per option against ",
                      "the heat pump, estimate [95% interval over the joint draws of ",
-                     "both models from the jackknife]; a ratio's interval only where ",
-                     "what it divides by lies more than 1.96 standard errors of its ",
-                     "draws above 0, otherwise [unbounded] (14.16.1 (b); for (a) ",
-                     "14.17)"), {
+                     "both models from the jackknife; for (a), its noise part and (a) ",
+                     "less it the interval that the coverage check chose, the ",
+                     "percentile or the bias-corrected one (15.4 (b))]; a ratio's ",
+                     "interval only where what it divides by lies more than 1.96 ",
+                     "standard errors of its draws above 0, otherwise [unbounded] ",
+                     "(14.16.1 (b); for (a) 14.17); the coverage check"), {
         explained <- aggregates$explained
         if (is.null(explained)) {
           stop("09 has not run")
@@ -1027,11 +1029,31 @@ tryCatch({
         of_arm <- explained$explained %>%
           filter(arm == arm_name, technology_2 == REFERENCE_OPTION)
         # A file of 09 before 5 December has no standard deviation of the
-        # draws: it reads as missing (project profile)
+        # draws, and one before 6 December no share of the draws below the
+        # estimate: they read as missing (project profile)
         if (!"draw_sd" %in% names(of_arm)) {
           of_arm$draw_sd <- NA_real_
         }
+        if (!"below" %in% names(of_arm)) {
+          of_arm$below <- NA_real_
+        }
         n_draws <- explained$n_draws_kr
+        # Which interval (a) and its two rows show, chosen by the coverage check
+        # over both arms (Max, 2026-12-06, decisions of 3 December, 15.4 (b))
+        if (is.null(explained$share_interval)) {
+          cat("   (a), its noise part and (a) less it: percentile intervals; 09 ran",
+              "before the coverage check of 6 December\n")
+        } else {
+          cat("   (a), its noise part and (a) less it show the ",
+              if_else(explained$share_interval == "bc", "bias-corrected (BC)",
+                      "percentile"),
+              " interval: the mean distance of the coverage from 95% over the ",
+              "technologies against the heat pump, both arms and every comparison, ",
+              "is ", format_small(100 * explained$coverage_distance[["percentile"]], 2),
+              " points for the percentile interval and ",
+              format_small(100 * explained$coverage_distance[["bc"]], 2),
+              " for BC\n", sep = "")
+        }
         for (comparison_name in unique(of_arm$comparison)) {
           of_comparison <- of_arm %>%
             filter(comparison == comparison_name) %>%
@@ -1054,6 +1076,37 @@ tryCatch({
               "errors (var_shift should centre; share_residual need not, 14.6): ",
               paste0(off_centre$measure, " ", off_centre$technology_1, " ",
                      off_centre$off_centre, collapse = "; "), "\n", sep = "")
+          # The share of the draws below the estimate, from which BC moves
+          # (15.4): one half if the draws are only skewed, more if they lie below
+          below <- of_comparison %>%
+            filter(measure %in% SHARE_MEASURES)
+          cat("   The share of the draws below the estimate (one half: BC is the ",
+              "percentile interval): ",
+              paste0(below$measure, " ", below$technology_1, " ",
+                     format_small(below$below, 3), collapse = "; "), "\n", sep = "")
+        }
+        # The coverage check, per comparison and option against the heat pump:
+        # the share of the simulated estimates whose interval covers, and whose
+        # interval is bounded, and the mean share of their draws below them
+        if (!is.null(explained$coverage) && nrow(explained$coverage) > 0) {
+          coverage_of_arm <- explained$coverage %>%
+            filter(arm == arm_name, technology_2 == REFERENCE_OPTION)
+          n_estimates <- unique(coverage_of_arm$n_estimates)
+          cat("   The coverage check, on ", formatC(n_estimates, format = "d"),
+              " simulated estimates per comparison, in % (Monte Carlo standard ",
+              "error of a coverage of 95%: ",
+              format_small(100 * sqrt(0.95 * 0.05 / n_estimates), 2), " points); ",
+              "below: the mean share of the draws below their estimate:\n", sep = "")
+          # formatC(format = "f"): the notation fixed in code (project profile,
+          # 2026-12-06)
+          print_table(coverage_of_arm %>%
+                        mutate(percentile = formatC(100 * covered_percentile,
+                                                    format = "f", digits = 1),
+                               bc = formatC(100 * covered_bc, format = "f", digits = 1),
+                               bounded = formatC(100 * bounded, format = "f", digits = 1),
+                               below = formatC(below, format = "f", digits = 3)) %>%
+                        select(comparison, measure, technology_1, percentile, bc,
+                               bounded, below))
         }
         # The rows without the screened coefficients only where the screen left
         # some out; otherwise they repeat the rows of all coefficients
@@ -1064,6 +1117,21 @@ tryCatch({
         print_table(explained$parts %>%
                       filter(arm == arm_name, comparison == "house_main",
                              kind == "block", !screened | show_screened_rows) %>%
+                      mutate(value = estimate_with_interval(estimate, ci_low, ci_high),
+                             series = if_else(screened, "screened", "all")) %>%
+                      select(series, name, technology, value) %>%
+                      pivot_wider(names_from = technology, values_from = value))
+        # Within the block of the prices and expectations, its two
+        # characteristics, which add to the block's share (Max, 2026-12-06,
+        # decisions of 3 December, 15.5 (b))
+        prices_characteristics <- names(CHARACTERISTIC_BLOCKS)[CHARACTERISTIC_BLOCKS ==
+                                                                 "Prices"]
+        cat("   Within the block Prices (the exhibits' \"Prices and expectations\"),",
+            "each characteristic's share; the two add to the block's:\n")
+        print_table(explained$parts %>%
+                      filter(arm == arm_name, comparison == "house_main",
+                             kind == "characteristic", name %in% prices_characteristics,
+                             !screened | show_screened_rows) %>%
                       mutate(value = estimate_with_interval(estimate, ci_low, ci_high),
                              series = if_else(screened, "screened", "all")) %>%
                       select(series, name, technology, value) %>%
