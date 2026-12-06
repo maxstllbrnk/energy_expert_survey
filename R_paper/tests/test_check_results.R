@@ -29,8 +29,10 @@
 #          19 as often as 09 saved such an interval, an infinite bound never
 #          as a number, and how far the planted row's draws lie from its
 #          estimate as the number its saved mean and standard deviation give.
-#          The aggregates of 07 to 09 are of the fits on the drive (sections
-#          12 and 17). On a second
+#          In each arm one p of section 15 is planted at 1e-100: it prints as
+#          1e-100, not with a hundred digits, as setup.R turns scientific
+#          notation off. The aggregates of 07 to 09
+#          are of the fits on the drive (sections 12 and 17). On a second
 #          copy, the same groups have MIN_N experts and their values print:
 #          the searches of the first copy would have found them.
 ################################################################################
@@ -207,6 +209,15 @@ check_file_with_plants <- function(copy_dir, planted_n) {
     explained_copy$explained$ci_high[row] <- Inf
     planted_19 <- bind_rows(planted_19, explained_copy$explained[row, ])
   }
+  # Section 15: in each arm, the p after Holm of the jackknife's first test set
+  # to 1e-100. setup.R turns scientific notation off, so the check script must
+  # format a p itself, or this one prints with a hundred digits.
+  for (arm_name in ARMS) {
+    row <- which(explained_copy$tests$arm == arm_name &
+                   explained_copy$tests$variance == "jackknife")[1]
+    stopifnot(!is.na(row))
+    explained_copy$tests$p_holm[row] <- 1e-100
+  }
   saveRDS(explained_copy, explained_file)
 
   # 7. The check script on the copy. It takes its folders from config.R, which
@@ -346,6 +357,19 @@ went_wrong <- paste0("could not be (shown|counted|summarised):|",
 outcomes <- c(outcomes, check(
   "no section failed, nothing could not be read or counted, no warning or message",
   !any(str_detect(printed, went_wrong))
+))
+# Section 15: the p planted at 1e-100 prints as such in each arm, and no number
+# of the section runs to 15 digits, as it would in fixed notation
+p_readable <- TRUE
+for (arm_name in ARMS) {
+  lines_15 <- section_lines(printed, 15, arm_name)
+  p_readable <- p_readable &&
+    any(str_detect(lines_15, "(?<![0-9.])1e-100(?![0-9])")) &&
+    !any(str_detect(lines_15, "[0-9]{15,}"))
+}
+outcomes <- c(outcomes, check(
+  "15: a p of 1e-100 prints as 1e-100 in each arm, no number with 15 digits or more",
+  p_readable
 ))
 
 # Every count the file prints, against a value counted here: from the answers
@@ -720,7 +744,8 @@ for (arm_name in ARMS) {
   ))
 
   # Section 19: a ratio whose denominator cannot be told from 0 prints
-  # "[unbounded]" (14.16.1 (b); for share (a) Claude's reading, open), as
+  # "[unbounded]" (14.16.1 (b); for share (a) 14.17, agreed by Max on
+  # 2026-12-05), as
   # often as 09 saved such an interval among
   # the rows the section prints, the planted one included, and an infinite
   # bound never prints as a number. How far the planted row's draws lie from

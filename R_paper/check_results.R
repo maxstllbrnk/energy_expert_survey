@@ -85,15 +85,30 @@ mean_with_se <- function(mean, se, n_experts, digits, over_experts = TRUE) {
   text
 }
 
+#' A number as text, to `digits` significant digits, in scientific notation
+#' where it is small: setup.R turns that notation off (scipen), so a p of
+#' 1e-100 would print with a hundred digits, and a column of a table with one
+#' value of 1e-12 would give every row twelve decimals
+#'
+#' @param x numeric vector
+#' @param digits significant digits
+#' @return character vector, "NA" where x is missing
+format_small <- function(x, digits) {
+  # formatC(format = "g"): the shorter of fixed and scientific notation, padded
+  # with spaces in front; trimws(): the text without the spaces at its ends
+  trimws(formatC(x, format = "g", digits = digits))
+}
+
 #' An estimate with its interval, "estimate [low, high]", three significant
 #' digits; "estimate [unbounded]" where a bound is infinite (a ratio of 09
 #' whose denominator cannot be told from 0, 14.16.1 (b) and the rule agreed
 #' with it)
 estimate_with_interval <- function(estimate, low, high) {
-  text <- paste0(signif(estimate, 3), " [", signif(low, 3), ", ", signif(high, 3), "]")
+  text <- paste0(format_small(estimate, 3), " [", format_small(low, 3), ", ",
+                 format_small(high, 3), "]")
   unbounded <- is.infinite(low) | is.infinite(high)
-  text[unbounded] <- paste0(signif(estimate[unbounded], 3), " [unbounded]")
-  text[is.na(low) | is.na(high)] <- as.character(signif(estimate[is.na(low) | is.na(high)], 3))
+  text[unbounded] <- paste0(format_small(estimate[unbounded], 3), " [unbounded]")
+  text[is.na(low) | is.na(high)] <- format_small(estimate[is.na(low) | is.na(high)], 3)
   text
 }
 
@@ -417,6 +432,7 @@ tryCatch({
         # whose results were computed again without it.
         fit_table <- tibble()
         changed_files <- character(0)
+        root_gradient <- character(0)
         for (model_name in model_names) {
           r <- results[[model_name]]
           state_file <- file.path(est_dir, model_name, "code_state.rds")
@@ -457,14 +473,15 @@ tryCatch({
             trace_ratio = round(r$fit$trace_hinv_b / r$fit$n_parameters, 2),
             code = diagnostics$code,
             iterations = diagnostics$iterations,
-            scaled_gradient = signif(diagnostics$scaled_gradient, 2),
-            smallest_eigen = signif(diagnostics$smallest_eigenvalue, 2),
-            condition = signif(diagnostics$condition_number, 2),
+            scaled_gradient = format_small(diagnostics$scaled_gradient, 2),
+            smallest_eigen = format_small(diagnostics$smallest_eigenvalue, 2),
+            condition = format_small(diagnostics$condition_number, 2),
             minutes = round(minutes),
             date = as.character(r$date),
             git = as.character(value_or_na(r$git_commit)),
             code_state = code_state
           ))
+          root_gradient[model_name] <- format_small(sqrt(diagnostics$scaled_gradient), 2)
         }
         print_table(fit_table)
         for (model_name in names(changed_files)) {
@@ -497,8 +514,7 @@ tryCatch({
         print_note("The square root of the scaled gradient is the most the",
                    "estimate can lie from the maximum of its likelihood in any",
                    "one coefficient, in model-based standard errors: ",
-                   paste0(model_names, " ",
-                          signif(sqrt(fit_table$scaled_gradient), 2),
+                   paste0(names(root_gradient), " ", root_gradient,
                           collapse = ", "))
       })
 
@@ -695,9 +711,10 @@ tryCatch({
             head(6)
           shown <- bind_rows(largest_sandwich, largest_jackknife) %>%
             distinct(parameter, .keep_all = TRUE) %>%
-            mutate(estimate = signif(estimate, 3), se_model = signif(se_model, 3),
-                   se_sandwich = signif(se_sandwich, 3),
-                   se_jackknife = signif(se_jackknife, 3),
+            mutate(estimate = format_small(estimate, 3),
+                   se_model = format_small(se_model, 3),
+                   se_sandwich = format_small(se_sandwich, 3),
+                   se_jackknife = format_small(se_jackknife, 3),
                    sw_model = round(sw_model, 2), jk_model = round(jk_model, 2),
                    jk_sw = round(jk_sw, 2),
                    effective_experts = round(effective_experts, 1)) %>%
@@ -801,7 +818,7 @@ tryCatch({
                         by = "parameter", relationship = "one-to-one")
           }
           print_table(largest)
-          cat("   The true maximum lies at most ", signif(check$centre_shift, 2),
+          cat("   The true maximum lies at most ", format_small(check$centre_shift, 2),
               " jackknife standard errors from the estimate in any coefficient\n",
               sep = "")
         }
@@ -847,8 +864,8 @@ tryCatch({
           left_join(sandwich_tests, by = c("fit", "family", "block"),
                     relationship = "one-to-one") %>%
           mutate(differ_at_5pct = (p_jk < 0.05) != (p_sw < 0.05),
-                 w_jk = round(w_jk, 2), p_jk = signif(p_jk, 3),
-                 w_sw = round(w_sw, 2), p_sw = signif(p_sw, 3))
+                 w_jk = round(w_jk, 2), w_sw = round(w_sw, 2),
+                 p_jk = format_small(p_jk, 3), p_sw = format_small(p_sw, 3))
         print_table(both)
         print_note(
           "left_out: the directions that one expert alone holds up, which the",
@@ -1002,7 +1019,7 @@ tryCatch({
                      "both models from the jackknife]; a ratio's interval only where ",
                      "what it divides by lies more than 1.96 standard errors of its ",
                      "draws above 0, otherwise [unbounded] (14.16.1 (b); for (a) ",
-                     "Claude's reading, open)"), {
+                     "14.17)"), {
         explained <- aggregates$explained
         if (is.null(explained)) {
           stop("09 has not run")
@@ -1026,7 +1043,7 @@ tryCatch({
           cat("   ", comparison_name, ", screened: ",
               length(explained$screened[[paste(arm_name, comparison_name)]]),
               " coefficients; the joint jackknife reproduces each model's own to ",
-              signif(explained$joint_difference[[paste(arm_name, comparison_name)]], 2),
+              format_small(explained$joint_difference[[paste(arm_name, comparison_name)]], 2),
               ":\n", sep = "")
           print_table(of_comparison %>%
                         select(measure, technology_1, value) %>%
@@ -1075,10 +1092,10 @@ tryCatch({
           cat("   No recommendation (3.8): experts who chose it in some but not all ",
               "of their vignettes: ", none_mixers$mixers, " | in all: ",
               none_mixers$experts_choosing - none_mixers$mixers,
-              " | its variance in Model 1 ", signif(var_smaller, 3), ", in Model 2 ",
-              signif(var_larger, 3), " (rise ", signif(var_larger - var_smaller, 3),
-              ") | the variance of the predicted shift ", signif(var_shift, 3),
-              ", the prices' share of it ", signif(prices_part$estimate, 3),
+              " | its variance in Model 1 ", format_small(var_smaller, 3), ", in Model 2 ",
+              format_small(var_larger, 3), " (rise ", format_small(var_larger - var_smaller, 3),
+              ") | the variance of the predicted shift ", format_small(var_shift, 3),
+              ", the prices' share of it ", format_small(prices_part$estimate, 3),
               " | (a) ", estimate_with_interval(share_a$estimate, share_a$ci_low,
                                                 share_a$ci_high),
               " | the square roots of the scaled gradients of house and main: ",
@@ -1096,8 +1113,8 @@ tryCatch({
       stop("09 has not run")
     }
     print_table(explained$year_demand %>%
-                  mutate(lr = round(lr, 2), p_classical = signif(p_classical, 3),
-                         p_robust = signif(p_robust, 3),
+                  mutate(lr = round(lr, 2), p_classical = format_small(p_classical, 3),
+                         p_robust = format_small(p_robust, 3),
                          critical_value = round(critical_value, 2),
                          mean_weight = round(mean_weight, 3),
                          noise_sd = round(noise_sd, 2)))

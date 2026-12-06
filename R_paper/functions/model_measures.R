@@ -63,7 +63,8 @@
 # standard errors of its draws above 0, otherwise unbounded, as Fieller's
 # interval would be: for (b') and the parts (Max, 2026-12-05, decisions 14.16.1
 # (b)), and for (a), its noise part and (a) less it, which 14.16.1 left to
-# 14.13, by the rule agreed with it (Claude's reading, open). The ratios of 08
+# 14.13, by the rule agreed with it (Claude's reading, agreed by Max on
+# 2026-12-05, decisions 14.17). The ratios of 08
 # need no such rule: a correlation stays between -1 and 1, and the ICC and the
 # shares of the latent variance divide by a total that holds pi^2/3 (Claude's
 # reading, open). The mean and the standard deviation of each measure's draws
@@ -393,7 +394,8 @@ spread_measures <- function(results, houses, model_name) {
 #'   every coefficient and without the screened ones, each with its estimate,
 #'   and the variances of the tastes in both models). The interval of a ratio
 #'   is -Inf to Inf unless its denominator lies more than 1.96 standard errors
-#'   of its draws above 0 (14.16.1 (b); for (a) Claude's reading, open).
+#'   of its draws above 0 (14.16.1 (b); for (a) 14.17, agreed by Max on
+#'   2026-12-05).
 explained_measures <- function(results_small, results_large, moves_small,
                                moves_large, contrasts, blocks, comparison) {
   # 1. The joint covariance matrix of both models' coefficients -----------------
@@ -521,7 +523,7 @@ explained_measures <- function(results_small, results_large, moves_small,
   # errors of its draws above 0; otherwise unbounded, -Inf and Inf, as
   # Fieller's interval would be (Max, 2026-12-05, decisions 14.16.1 (b), for
   # (b'); for (a) and its two rows, which 14.16.1 left to 14.13, Claude's
-  # reading of the rule agreed with it, open)
+  # reading of the rule agreed with it, agreed by Max on 2026-12-05, 14.17)
   denominators <- list(
     share_residual = var_small,
     noise_part = var_small,

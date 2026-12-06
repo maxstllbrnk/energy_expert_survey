@@ -473,7 +473,8 @@ cat("    in Monte Carlo standard errors:", paste(round(z_shift, 1), collapse = "
 # 9. The interval of a ratio (14.16.1 (b)) -------------------------------------
 # A ratio's interval only where its denominator lies more than 1.96 standard
 # errors of its draws above 0, otherwise -Inf to Inf (for (b') and the parts
-# Max, 2026-12-05; for (a) and its two rows Claude's reading, open). Checked
+# Max, 2026-12-05; for (a) and its two rows Claude's reading, agreed by Max on
+# 2026-12-05, 14.17). Checked
 # row by row against the denominators computed here from the draws: Model 1's
 # variance for (a), its noise part and (a) less it; the shift's variance plus
 # Model 2's for (b'); the shift's variance for the parts, with every

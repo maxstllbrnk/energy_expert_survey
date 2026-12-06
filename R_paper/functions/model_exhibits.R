@@ -140,7 +140,7 @@ interval_text <- function(low, high, digits) {
 # The interval of a ratio in the notes of 09: for (b') and the parts of the
 # shift, Max, 2026-12-05, decisions of 3 December, 14.16.1 (b); for share (a),
 # its noise part and (a) less it, Claude's reading of the rule agreed with it,
-# open
+# agreed by Max on 2026-12-05 (14.17)
 RATIO_INTERVAL_SENTENCE <- paste(
   "The interval of a ratio is shown only where what it divides by lies more",
   "than 1.96 standard errors of its draws above 0; otherwise it is unbounded,",
