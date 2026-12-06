@@ -2,7 +2,8 @@
 # 06_estimate_models.R — the mixed logits of the paper, for one arm of the
 #                        experiment per run
 # Inputs : sample.rds, answers.rds, reference_values.rds (CLEAN_DATA_DIR;
-#          02_define_sample.R)
+#          02_define_sample.R); in arm fw, REPORT_DIR/price_rule.rds
+#          (01_clean_data.R), for the check of 15.7
 # Outputs: MODELS_DIR/<arm>/cells.rds and cells.csv: the experts behind each
 #          value of a characteristic x option, and behind each side of a 0/1
 #          term with one coefficient for all options (counts);
@@ -11,7 +12,8 @@
 #          code_state.rds: the commit of the code that made the fit, and whether
 #          the files of R_paper/ were as committed; jackknife.rds (aggregates)
 #          and jackknife_moves.rds (each expert's move, data of the experts);
-#          in arm nofw, newton_check.rds for `house` and `main` (aggregates);
+#          in arm nofw, newton_check.rds for `house` and `main`, and in arm fw
+#          thin_check.rds for `main` (aggregates);
 #          MODELS_DIR/<arm>/likelihood_noise.rds: the log-likelihoods of
 #          main_without_yd and main on 12 sets of fresh draws (aggregates)
 # Checks : one row per expert x answered vignette; the answers are those of the
@@ -391,7 +393,7 @@ for (fit_name in fits) {
 # as.data.frame(): printed with every digit of the log-likelihood
 print(as.data.frame(fit_table), row.names = FALSE)
 
-# 8. The jackknife, its check, and the noise of the test of year x demand -----
+# 8. The jackknife, its checks, and the noise of the test of year x demand ----
 # (a) The jackknife over experts (CV3) of every fit, next to the sandwich (Max,
 # 2026-12-04; README, "Changes to the protocol"): each expert's move by one
 # Newton step from the estimate, from that expert's part of the Hessian, so that
@@ -415,10 +417,23 @@ for (fit_name in fits) {
     newton_check(models[[fit_name]], results_of_fit[[fit_name]], jackknife,
                  exclude = unique(experts_alone))
   }
+  # (c) In arm fw's Model 2, the check of the element of L that few experts
+  # carry (THIN_CHECK in config.R; Max, 2026-12-06, decisions of 3 December,
+  # 15.7 (b)): the maxima without the experts who carry half of its jackknife
+  # variance, at most eight, side by side, and counts of their stated prices
+  # of the two fuels against the band around the cleaning's median
+  if (arm_name == THIN_CHECK$arm && fit_name == THIN_CHECK$fit) {
+    price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
+    thin_element_check(models[[fit_name]], results_of_fit[[fit_name]], jackknife,
+                       THIN_CHECK$element,
+                       experts_sample %>% filter(arm == arm_name), price_rule,
+                       exclude = unique(experts_alone), share = THIN_CHECK$share,
+                       max_experts = THIN_CHECK$max_experts, band = THIN_CHECK$band)
+  }
 }
 print(as.data.frame(jackknife_table), row.names = FALSE)
 
-# (c) The noise of the likelihood ratio of year x demand, main_without_yd
+# (d) The noise of the likelihood ratio of year x demand, main_without_yd
 # against main, on 12 sets of fresh draws, for the pooled test on the paper's
 # sample, which is reported and decides nothing (README, 2026-12-03). Loaded if
 # neither fit has changed.

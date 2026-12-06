@@ -446,10 +446,21 @@ spread_measures <- function(results, houses, model_name) {
 #' two are the same; where more draws lie below, BC moves up. Both as
 #' quantile(type = 7) computes them, from the sorted draws.
 #'
+#' Both intervals contain the estimate exactly where at least 2.5% of the draws
+#' lie on each side of it (|z0| <= 1.96). Beyond that BC rests on the outermost
+#' draws, and where all of them lie on one side it shrinks to the smallest or
+#' the largest draw. There the column keeps the percentile interval and is
+#' marked one_sided (Claude's proposal after the r-reviewer of 2026-12-06,
+#' open). The percentile interval then lies on the side of the draws, away from
+#' where BC's correction puts the truth, so Claude now recommends BC everywhere,
+#' with such columns marked (decisions of 3 December, 17.5).
+#'
 #' @param draws     matrix: rows the draws, columns the quantities; no NA
 #' @param estimates the estimate of each column
 #' @return list: below (the share of the draws below the estimate, per column),
-#'   percentile_low, percentile_high, bc_low, bc_high
+#'   percentile_low, percentile_high, bc_low, bc_high, one_sided (TRUE where
+#'   fewer than 2.5% of the draws lie on one side of the estimate, and BC is
+#'   the percentile interval)
 draw_intervals <- function(draws, estimates) {
   if (anyNA(draws) || anyNA(estimates)) {
     stop("draw_intervals(): a draw or an estimate is missing")
@@ -472,11 +483,15 @@ draw_intervals <- function(draws, estimates) {
   # infinite.
   below <- colMeans(sweep(draws, 2, estimates, "<"))
   z0 <- qnorm(pmin(pmax(below, 0.5 / n), 1 - 0.5 / n))
-  list(below = below,
-       percentile_low = at_level(rep(0.025, length(columns))),
-       percentile_high = at_level(rep(0.975, length(columns))),
-       bc_low = at_level(pnorm(2 * z0 + qnorm(0.025))),
-       bc_high = at_level(pnorm(2 * z0 + qnorm(0.975))))
+  percentile_low <- at_level(rep(0.025, length(columns)))
+  percentile_high <- at_level(rep(0.975, length(columns)))
+  bc_low <- at_level(pnorm(2 * z0 + qnorm(0.025)))
+  bc_high <- at_level(pnorm(2 * z0 + qnorm(0.975)))
+  one_sided <- below < 0.025 | below > 0.975
+  bc_low[one_sided] <- percentile_low[one_sided]
+  bc_high[one_sided] <- percentile_high[one_sided]
+  list(below = below, percentile_low = percentile_low, percentile_high = percentile_high,
+       bc_low = bc_low, bc_high = bc_high, one_sided = one_sided)
 }
 
 #' How often the percentile interval and the BC interval of share (a), its
@@ -487,7 +502,8 @@ draw_intervals <- function(draws, estimates) {
 #' around it, as many as 09 draws around the estimate; both intervals are
 #' computed on the same estimates and draws, so that they are compared in pairs,
 #' and each estimate sets its own seed. An interval that the rule of the ratios
-#' leaves unbounded covers. The check sees the curvature of the ratios, which
+#' leaves unbounded covers (Claude's reading of 15.4 (b), open: decisions of 3
+#' December, 17.3). The check sees the curvature of the ratios, which
 #' moves their draws off the estimate; it cannot see the simulation error of
 #' the fits, an L that is not normal, or a variance that rests on a few experts.
 #'
@@ -500,9 +516,13 @@ draw_intervals <- function(draws, estimates) {
 #' @param n_estimates   the simulated estimates
 #' @param n_draws       the draws around each
 #' @return tibble: measure, technology_1, technology_2, truth, covered_percentile
-#'   and covered_bc (the shares of the estimates whose interval covers),
-#'   bounded (the share with a bounded interval), below (the mean share of the
-#'   draws below their estimate), n_estimates
+#'   and covered_bc (the shares of the estimates whose interval covers, an
+#'   unbounded one covering), bounded (the share with a bounded interval),
+#'   bounded_covered_percentile and bounded_covered_bc (the shares that cover
+#'   among the bounded estimates; NA where none is), one_sided (the share where
+#'   the interval is bounded and BC kept the percentile interval,
+#'   draw_intervals()), below (the mean share
+#'   of the draws below their estimate), n_estimates
 share_coverage <- function(theta_hat, V_joint, results_small, results_large, pairs,
                            noise_of_pair, n_estimates, n_draws) {
   # 1. The elements of L of both models, their values and joint covariance ----
@@ -542,10 +562,19 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
   truth <- share_values(matrix(theta_L, nrow = 1))$values[1, ]
 
   # 3. The simulated estimates, each with its draws ---------------------------
+  # Counted per row: the estimates whose interval covers, with an unbounded one
+  # covering (Claude's reading of 15.4 (b), open: 17.3); those whose interval is
+  # bounded, and of these the ones that cover (the coverage among the bounded
+  # estimates, which the rule of the profile on coverage checks asks for:
+  # Claude's proposal after the r-reviewer of 2026-12-06, open); those where BC
+  # kept the percentile interval (draw_intervals())
   n_columns <- length(truth)
   covered_percentile <- numeric(n_columns)
   covered_bc <- numeric(n_columns)
   bounded_count <- numeric(n_columns)
+  bounded_percentile <- numeric(n_columns)
+  bounded_bc <- numeric(n_columns)
+  one_sided_count <- numeric(n_columns)
   below_sum <- numeric(n_columns)
   for (r in seq_len(n_estimates)) {
     set.seed(COVERAGE_SEED + r)
@@ -561,12 +590,22 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
     bounded <- at_estimate$var_small[1, ] >
       qnorm(0.975) * apply(of_draws$var_small, 2, sd)
     bounded <- rep(bounded, length(SHARE_MEASURES))
-    covered_percentile <- covered_percentile + (!bounded |
-      (intervals$percentile_low <= truth & truth <= intervals$percentile_high))
-    covered_bc <- covered_bc + (!bounded |
-      (intervals$bc_low <= truth & truth <= intervals$bc_high))
+    covers_percentile <- intervals$percentile_low <= truth & truth <= intervals$percentile_high
+    covers_bc <- intervals$bc_low <= truth & truth <= intervals$bc_high
+    covered_percentile <- covered_percentile + (!bounded | covers_percentile)
+    covered_bc <- covered_bc + (!bounded | covers_bc)
     bounded_count <- bounded_count + bounded
+    bounded_percentile <- bounded_percentile + (bounded & covers_percentile)
+    bounded_bc <- bounded_bc + (bounded & covers_bc)
+    # As explained_measures() marks it: only where the interval is bounded
+    one_sided_count <- one_sided_count + (bounded & intervals$one_sided)
     below_sum <- below_sum + intervals$below
+  }
+  # Among the bounded estimates; NA where none is bounded
+  among_bounded <- function(count) {
+    share <- count / bounded_count
+    share[bounded_count == 0] <- NA
+    share
   }
   tibble(
     measure = rep(SHARE_MEASURES, each = nrow(pairs)),
@@ -576,6 +615,9 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
     covered_percentile = covered_percentile / n_estimates,
     covered_bc = covered_bc / n_estimates,
     bounded = bounded_count / n_estimates,
+    bounded_covered_percentile = among_bounded(bounded_percentile),
+    bounded_covered_bc = among_bounded(bounded_bc),
+    one_sided = one_sided_count / n_estimates,
     below = below_sum / n_estimates,
     n_estimates = n_estimates
   )
@@ -598,7 +640,9 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
 #'   estimate, ci_low, ci_high (the percentile interval), draw_mean and draw_sd,
 #'   the mean and the standard deviation of the draws, and for (a), its noise
 #'   part and (a) less it below (the share of the draws below the estimate),
-#'   bc_low and bc_high (the BC interval), NA for the other measures), parts
+#'   bc_low and bc_high (the BC interval) and one_sided (TRUE where BC kept the
+#'   percentile interval, draw_intervals(); FALSE where the interval is
+#'   unbounded), NA for the other measures), parts
 #'   (comparison, technology, kind (characteristic or block), name, screened
 #'   (FALSE: every coefficient; TRUE: without the screened ones), estimate,
 #'   ci_low, ci_high), screened (the coefficients the screen leaves out),
@@ -759,11 +803,13 @@ explained_measures <- function(results_small, results_large, moves_small,
     below <- rep(NA_real_, nrow(pairs))
     bc_low <- rep(NA_real_, nrow(pairs))
     bc_high <- rep(NA_real_, nrow(pairs))
+    one_sided <- rep(NA, nrow(pairs))
     if (measure %in% SHARE_MEASURES) {
       intervals <- draw_intervals(values[in_draws, , drop = FALSE], values[1, ])
       below <- intervals$below
       bc_low <- intervals$bc_low
       bc_high <- intervals$bc_high
+      one_sided <- intervals$one_sided
     }
     if (measure %in% names(denominators)) {
       denominator <- denominators[[measure]]
@@ -774,6 +820,9 @@ explained_measures <- function(results_small, results_large, moves_small,
       ci_high[!bounded] <- Inf
       bc_low[!bounded & measure %in% SHARE_MEASURES] <- -Inf
       bc_high[!bounded & measure %in% SHARE_MEASURES] <- Inf
+      # An unbounded row shows "unbounded", not the percentile interval, so
+      # one_sided marks only rows with an interval (r-reviewer of 2026-12-06)
+      one_sided[!bounded & measure %in% SHARE_MEASURES] <- FALSE
     }
     explained <- bind_rows(explained, tibble(
       comparison = comparison,
@@ -787,7 +836,8 @@ explained_measures <- function(results_small, results_large, moves_small,
       draw_sd = apply(values[in_draws, , drop = FALSE], 2, sd),
       below = below,
       bc_low = bc_low,
-      bc_high = bc_high
+      bc_high = bc_high,
+      one_sided = one_sided
     ))
   }
 

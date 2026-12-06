@@ -216,6 +216,15 @@ if (USE_SYNTHETIC_DATA || QUICK_RUN) {
 # 3,000, a coverage of 94% lies about 2.5 Monte Carlo standard errors
 # (sqrt(0.95 x 0.05 / 3,000) = 0.4 points) from 95%; with 400, about 1.
 N_COVERAGE_ESTIMATES <- 3000
+# The check of a coefficient that few experts carry (Max, 2026-12-06, decisions
+# of 3 December, 15.7 (b)), in 06: in arm fw's Model 2, the element of L in the
+# row of the gas or oil heating and the column of district heating; the true
+# maxima without the experts who carry half of its jackknife variance, at most
+# eight, side by side; and their stated prices of gas and district heating
+# against the band of half to twice the median (thin_element_check())
+THIN_CHECK <- list(arm = "fw", fit = "main",
+                   element = "chol.(Intercept):Fernwärme:(Intercept):Gas- oder Ölheizung",
+                   share = 0.5, max_experts = 8, band = 2)
 # The one set of effects of the paper: every expert of the sample at the
 # reference vignette (Max, 2026-11-14 and 2026-12-02)
 MAIN_AMES <- "observed_reference"

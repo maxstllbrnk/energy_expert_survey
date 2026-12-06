@@ -3,7 +3,8 @@
 #                         the models (block 3) do what they say?
 # Inputs : a synthetic run up to 06_estimate_models.R in arm nofw: the fits
 #          house and main with their jackknife, jackknife_moves.rds and the
-#          main fit's model.rds; cells.rds; reference_values.rds
+#          main fit's model.rds; cells.rds; reference_values.rds, sample.rds;
+#          REPORT_DIR/price_rule.rds
 # Outputs: one line per check in the log; a small fit of its own in
 #          <synthetic folder>/test_model_measures/. Stops at the end if a check
 #          failed.
@@ -39,9 +40,15 @@
 #          them, in the order of the tables (15.5 (b)); and, for the intervals
 #          of (a) (15.4 (b)), pair_variances() against constants_covariance(),
 #          draw_intervals() against quantile(), the BC columns of
-#          explained_measures(), share_coverage() against a slow loop by hand
-#          on the same seeds, and both coverages near 95% where the ratios are
-#          nearly linear
+#          explained_measures(), no unbounded row marked one-sided (the planted
+#          row of L near 0, whose draws lie on one side), share_coverage()
+#          against a slow loop by hand on the same seeds, and both coverages
+#          near 95% where the ratios are nearly linear; and
+#          thin_element_check() (15.7 (b)): the experts it leaves out, its
+#          maxima against the steps and one against nlminb() by hand, its
+#          standard errors, its counts of planted prices, the state of the code
+#          it records, that it loads, excludes and counts only the fuels of
+#          priced options
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/06_estimate_models.R nofw:
@@ -628,6 +635,21 @@ outcomes <- c(outcomes, check(
                            "share_within")) &&
     !any(b_rows$shown) && nrow(a_within) == 1 && a_within$shown
 ))
+# The noise part of option b divides by Model 1's variance of its taste, a sum
+# of squares of a row of L near 0, whose estimate lies below nearly all its
+# draws: so nearly all draws of the noise part lie below its estimate. The row
+# is unbounded, so it shows "unbounded" and is not marked one-sided
+# (r-reviewer of 2026-12-06)
+b_noise <- planted_cases$explained %>%
+  filter(technology_1 == option_b, technology_2 == REFERENCE_OPTION,
+         measure == "noise_part")
+outcomes <- c(outcomes, check(
+  paste0("planted: the noise part of ", option_b, " unbounded with its draws on one ",
+         "side of the estimate (", round(100 * b_noise$below, 1), "% below), not ",
+         "marked one-sided"),
+  nrow(b_noise) == 1 && (b_noise$below < 0.025 || b_noise$below > 0.975) &&
+    is.infinite(b_noise$ci_low) && identical(b_noise$one_sided, FALSE)
+))
 unbounded_rows <- bind_rows(explained$explained, explained$parts,
                             strong$explained, strong$parts,
                             planted_cases$explained, planted_cases$parts) %>%
@@ -820,7 +842,23 @@ outcomes <- c(outcomes, check(
     abs(at_half$bc_low - quantile(grid_draws, pnorm(2 * z0 + qnorm(0.025)),
                                   names = FALSE)) < 1e-12 &&
     abs(at_half$bc_high - quantile(grid_draws, pnorm(2 * z0 + qnorm(0.975)),
-                                   names = FALSE)) < 1e-12
+                                   names = FALSE)) < 1e-12 &&
+    !at_half$one_sided
+))
+# Fewer than 2.5% of the draws on one side: BC keeps the percentile interval.
+# Three columns: the estimate below every draw, 2% of the draws below it, and
+# 3% below it, where BC still moves and contains the estimate.
+edge_estimates <- c(min(grid_draws) - 1, quantile(grid_draws, 0.02, names = FALSE) + 1e-9,
+                    quantile(grid_draws, 0.03, names = FALSE) + 1e-9)
+edge <- draw_intervals(cbind(grid_draws, grid_draws, grid_draws), edge_estimates)
+outcomes <- c(outcomes, check(
+  paste0("below every draw and 2% below: one-sided, BC = the percentiles; 3% below: BC ",
+         "moves and holds the estimate"),
+  identical(edge$one_sided, c(TRUE, TRUE, FALSE)) &&
+    all(edge$bc_low[1:2] == edge$percentile_low[1:2]) &&
+    all(edge$bc_high[1:2] == edge$percentile_high[1:2]) &&
+    edge$bc_high[3] < edge$percentile_high[3] &&
+    edge$bc_low[3] <= edge_estimates[3] && edge_estimates[3] <= edge$bc_high[3]
 ))
 
 # explained_measures() of section 8 (b): BC and the share below for the three
@@ -840,6 +878,20 @@ outcomes <- c(outcomes, check(
   "and BC is unbounded exactly where the percentile interval is",
   identical(is.infinite(share_rows$bc_low), is.infinite(share_rows$ci_low)) &&
     identical(is.infinite(share_rows$bc_high), is.infinite(share_rows$ci_high))
+))
+# The share below of (a), from the draws of both models' variances that
+# explained_measures() returns, against the estimate: the estimate's row, not a
+# draw, is what the draws are compared with
+share_draws <- 1 - explained$draws$var_larger / explained$draws$var_smaller
+residual_rows <- share_rows %>%
+  filter(measure == "share_residual")
+below_by_hand <- colMeans(sweep(share_draws, 2, residual_rows$estimate, "<"))
+outcomes <- c(outcomes, check(
+  "the share below of (a): its draws against its estimate, as counted by hand",
+  nrow(residual_rows) == ncol(share_draws) &&
+    max(abs(residual_rows$below - below_by_hand)) < 1e-12 &&
+    all(residual_rows$one_sided == ((below_by_hand < 0.025 | below_by_hand > 0.975) &
+                                      is.finite(residual_rows$ci_low)))
 ))
 
 # share_coverage() against a slow loop by hand, on 20 estimates of 300 draws
@@ -881,7 +933,10 @@ slow_shares <- function(L_rows) {
        var_s = var_s)
 }
 truth <- slow_shares(matrix(theta_joint[positions], nrow = 1))$values[1, ]
-by_hand <- matrix(0, 4, length(truth))
+# Rows: covered with the percentiles and with BC, an unbounded interval
+# covering; bounded; the share below; covered among the bounded, with each;
+# bounded and BC one-sided, where it keeps the percentile interval
+by_hand <- matrix(0, 7, length(truth))
 for (r in seq_len(n_by_hand)) {
   set.seed(COVERAGE_SEED + r)
   estimate <- theta_joint[positions] + drop(root %*% rnorm(length(positions)))
@@ -895,15 +950,28 @@ for (r in seq_len(n_by_hand)) {
     z0_k <- qnorm(min(max(below, 0.5 / draws_by_hand), 1 - 0.5 / draws_by_hand))
     percentile <- quantile(column, c(0.025, 0.975), names = FALSE)
     bc <- quantile(column, pnorm(2 * z0_k + qnorm(c(0.025, 0.975))), names = FALSE)
+    one_sided <- below < 0.025 || below > 0.975
+    if (one_sided) {
+      bc <- percentile
+    }
+    covers_percentile <- percentile[1] <= truth[k] && truth[k] <= percentile[2]
+    covers_bc <- bc[1] <= truth[k] && truth[k] <= bc[2]
     pair <- (k - 1) %% nrow(pairs_main) + 1
     bounded <- at_estimate$var_s[1, pair] > qnorm(0.975) * sd(of_draws$var_s[, pair])
-    by_hand[1, k] <- by_hand[1, k] +
-      (!bounded || (percentile[1] <= truth[k] && truth[k] <= percentile[2]))
-    by_hand[2, k] <- by_hand[2, k] + (!bounded || (bc[1] <= truth[k] && truth[k] <= bc[2]))
+    by_hand[1, k] <- by_hand[1, k] + (!bounded || covers_percentile)
+    by_hand[2, k] <- by_hand[2, k] + (!bounded || covers_bc)
     by_hand[3, k] <- by_hand[3, k] + bounded
     by_hand[4, k] <- by_hand[4, k] + below
+    by_hand[5, k] <- by_hand[5, k] + (bounded && covers_percentile)
+    by_hand[6, k] <- by_hand[6, k] + (bounded && covers_bc)
+    by_hand[7, k] <- by_hand[7, k] + (bounded && one_sided)
   }
 }
+# Among the bounded, NA where none is: what share_coverage() saves
+bounded_percentile_by_hand <- by_hand[5, ] / by_hand[3, ]
+bounded_bc_by_hand <- by_hand[6, ] / by_hand[3, ]
+bounded_percentile_by_hand[by_hand[3, ] == 0] <- NA
+bounded_bc_by_hand[by_hand[3, ] == 0] <- NA
 outcomes <- c(outcomes, check(
   paste0("share_coverage() = a slow loop by hand: the truth, both coverages, the ",
          "bounded share and the share below (", n_by_hand, " estimates, ",
@@ -913,6 +981,15 @@ outcomes <- c(outcomes, check(
     max(abs(fast$covered_bc - by_hand[2, ] / n_by_hand)) < 1e-12 &&
     max(abs(fast$bounded - by_hand[3, ] / n_by_hand)) < 1e-12 &&
     max(abs(fast$below - by_hand[4, ] / n_by_hand)) < 1e-12
+))
+outcomes <- c(outcomes, check(
+  paste0("and the coverages among the bounded estimates and the one-sided share (",
+         sum(by_hand[3, ] > 0), " rows ever bounded)"),
+  identical(is.na(fast$bounded_covered_percentile), is.na(bounded_percentile_by_hand)) &&
+    identical(is.na(fast$bounded_covered_bc), is.na(bounded_bc_by_hand)) &&
+    max(abs(fast$bounded_covered_percentile - bounded_percentile_by_hand), na.rm = TRUE) < 1e-12 &&
+    max(abs(fast$bounded_covered_bc - bounded_bc_by_hand), na.rm = TRUE) < 1e-12 &&
+    max(abs(fast$one_sided - by_hand[7, ] / n_by_hand)) < 1e-12
 ))
 
 # Where the variance is so small that the ratios are nearly linear in L, both
@@ -931,7 +1008,244 @@ cat("    nearly linear, percentile:",
     paste(round(100 * linear$covered_percentile, 1), collapse = ", "),
     "| BC:", paste(round(100 * linear$covered_bc, 1), collapse = ", "), "\n")
 
-# 13. The verdict --------------------------------------------------------------
+# 13. The check of an element of L that few experts carry (15.7 (b)) -----------
+# On arm nofw's Model 2, in a folder of its own, on two R sessions: the element
+# of L between two options of different fuels with the fewest effective
+# experts, at most three experts left out. Before the call, the three experts
+# with the largest squares of their moves get planted prices, so that each count
+# of those left out is above 0: the first a blank price and a blank expected
+# change of the row's fuel and a price of the column's fuel below the band; the
+# second a price of the row's fuel above the band and a blank price and
+# expected change of the column's fuel; the third a price of each fuel that is
+# not usable. Checked: the experts left out are those three, in that order;
+# each maximum converged and lies at least as high as the step; the first
+# maximum against one found by hand with nlminb() from the estimate; the moves
+# with the steps and the standard errors with the maxima against the saved
+# moves; the counts against counts by hand; a second call loads the check; an
+# excluded expert is never left out; and an element of no recommendation counts
+# the prices of its other option's fuel only.
+cat("\nThe check of an element of L that few experts carry (15.7 (b)):\n")
+main_model <- readRDS(file.path(MODELS_DIR, "nofw", "main", "model.rds"))
+thin_dir <- file.path(SECURE_DIR, "test_model_measures", "thin")
+unlink(thin_dir, recursive = TRUE)
+dir.create(thin_dir, recursive = TRUE, showWarnings = FALSE)
+invisible(file.copy(file.path(MODELS_DIR, "nofw", "main", "jackknife_moves.rds"), thin_dir))
+thin_results <- main$results
+thin_results$folder <- thin_dir
+theta_hat <- main$results$coefficients
+G <- length(moves_main$experts)
+
+# The elements of L with the options of their row and column
+random_names <- main$results$random$name
+random_options <- main$results$random$technology
+element_options <- tibble()
+for (i in seq_along(random_names)) {
+  for (j in seq_len(i)) {
+    element_options <- bind_rows(element_options, tibble(
+      parameter = paste0("chol.", random_names[j], ":", random_names[i]),
+      row_option = random_options[i], column_option = random_options[j]
+    ))
+  }
+}
+element_options <- element_options %>%
+  filter(parameter %in% names(theta_hat)) %>%
+  left_join(main$jackknife$se %>% select(parameter, effective_experts),
+            by = "parameter", relationship = "one-to-one")
+two_fuels <- element_options %>%
+  filter(row_option %in% names(FUEL_OF_OPTION), column_option %in% names(FUEL_OF_OPTION))
+two_fuels <- two_fuels[FUEL_OF_OPTION[two_fuels$row_option] !=
+                         FUEL_OF_OPTION[two_fuels$column_option], ] %>%
+  arrange(effective_experts)
+thin_element <- two_fuels$parameter[1]
+row_fuel <- FUEL_OF_OPTION[[two_fuels$row_option[1]]]
+column_fuel <- FUEL_OF_OPTION[[two_fuels$column_option[1]]]
+
+# The three experts with the largest squares of their moves, by hand
+element_moves <- moves_main$moves[, thin_element]
+by_size <- order(element_moves^2, decreasing = TRUE)
+top <- by_size[1:3]
+expected_shares <- element_moves[top]^2 / sum(element_moves^2)
+stopifnot(sum(expected_shares) < 0.5)
+top_experts <- moves_main$experts[top]
+
+# Their planted prices
+price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
+median_of <- function(fuel) {
+  price_rule$median[price_rule$fuel == fuel]
+}
+planted <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds")) %>%
+  filter(arm == "nofw")
+first <- planted$resp_uid == top_experts[1]
+second <- planted$resp_uid == top_experts[2]
+third <- planted$resp_uid == top_experts[3]
+stopifnot(sum(first) == 1, sum(second) == 1, sum(third) == 1)
+planted[[paste0("price_", row_fuel, "_kwh")]][first] <- NA
+planted[[paste0("price_", row_fuel, "_treatment")]][first] <- "blank"
+planted[[paste0("pexp_", row_fuel)]][first] <- NA
+planted[[paste0("price_", column_fuel, "_kwh")]][first] <- median_of(column_fuel) / 3
+planted[[paste0("price_", column_fuel, "_treatment")]][first] <- "as reported"
+planted[[paste0("price_", row_fuel, "_kwh")]][second] <- median_of(row_fuel) * 3
+planted[[paste0("price_", row_fuel, "_treatment")]][second] <- "as reported"
+planted[[paste0("price_", column_fuel, "_kwh")]][second] <- NA
+planted[[paste0("price_", column_fuel, "_treatment")]][second] <- "blank"
+planted[[paste0("pexp_", column_fuel)]][second] <- NA
+for (fuel in c(row_fuel, column_fuel)) {
+  planted[[paste0("price_", fuel, "_kwh")]][third] <- NA
+  planted[[paste0("price_", fuel, "_treatment")]][third] <- "not usable"
+}
+
+thin <- thin_element_check(main_model, thin_results, main$jackknife, thin_element,
+                           planted, price_rule, share = 0.5, max_experts = 3,
+                           n_workers = 2)
+outcomes <- c(outcomes, check(
+  paste0("left out: the three experts with the largest squares of their moves of ",
+         thin_element, ", in that order"),
+  thin$n_chosen == 3 && isTRUE(all.equal(thin$checks$share_of_variance, expected_shares)) &&
+    isTRUE(all.equal(thin$carried_steps, sum(expected_shares))) &&
+    isTRUE(all.equal(thin$effective_experts, two_fuels$effective_experts[1]))
+))
+outcomes <- c(outcomes, check(
+  "the check records the state of the code that made it (rules of 4 December 2026)",
+  !is.null(thin$code_state) && !is.na(thin$code_state$git_commit) &&
+    !is.na(thin$code_state$git_clean)
+))
+outcomes <- c(outcomes, check(
+  "each maximum converged and lies at least as high as the step",
+  all(thin$checks$converged) && all(thin$checks$log_likelihood_gain >= 0)
+))
+
+# The moves with the steps, of the element and of the variance of the row's
+# taste, in their jackknife standard errors with the steps
+se_element <- main$jackknife$se$se_jackknife[main$jackknife$se$parameter == thin_element]
+row_elements <- element_options$parameter[element_options$row_option ==
+                                            two_fuels$row_option[1]]
+variance_hat <- sum(theta_hat[row_elements]^2)
+variance_moves <- rep(NA_real_, G)
+for (g in seq_len(G)) {
+  variance_moves[g] <- sum((theta_hat[row_elements] + moves_main$moves[g, row_elements])^2) -
+    variance_hat
+}
+se_variance <- sqrt((G - 1) / G * sum(variance_moves^2))
+outcomes <- c(outcomes, check(
+  "the moves with the steps, of the element and of the row's variance, are the saved moves",
+  isTRUE(all.equal(thin$checks$element_step, unname(element_moves[top]) / se_element)) &&
+    isTRUE(all.equal(thin$checks$variance_step, variance_moves[top] / se_variance)) &&
+    isTRUE(all.equal(thin$se_element[["steps"]], se_element)) &&
+    isTRUE(all.equal(thin$se_variance[["steps"]], se_variance)) &&
+    isTRUE(all.equal(thin$variance_estimate, variance_hat))
+))
+
+# The first maximum by hand: nlminb() from the estimate, in the coefficients
+# themselves, and its move from the true maximum with all experts
+prepared <- prepare_likelihood(main_model)
+g_first <- top[1]
+minus_without <- function(theta) {
+  value <- simulated_likelihood(theta, prepared, want_scores = FALSE)
+  -(value$log_likelihood - value$log_likelihood_expert[g_first])
+}
+minus_gradient_without <- function(theta) {
+  value <- simulated_likelihood(theta, prepared)
+  -(colSums(value$scores) - value$scores[g_first, ])
+}
+# nlminb(): base R's quasi-Newton minimiser of the PORT library
+by_hand <- nlminb(theta_hat, minus_without, minus_gradient_without,
+                  control = list(eval.max = 5000, iter.max = 2000, rel.tol = 1e-14))
+centre <- drop(main$results$inverse_hessian %*%
+                 colSums(simulated_likelihood(theta_hat, prepared)$scores))
+move_by_hand <- (by_hand$par - theta_hat - centre)[[thin_element]] / se_element
+outcomes <- c(outcomes, check(
+  paste0("the first maximum = nlminb() by hand from the estimate, within 0.001 standard ",
+         "errors of the element, and the step is not"),
+  by_hand$convergence == 0 &&
+    abs(move_by_hand - thin$checks$element_maximum[1]) < 0.001 &&
+    abs(thin$checks$element_step[1] - thin$checks$element_maximum[1]) > 0.002
+))
+cat(sprintf("    the first expert's move: step %.4f, maximum %.4f, by hand %.4f\n",
+            thin$checks$element_step[1], thin$checks$element_maximum[1], move_by_hand))
+
+# The standard errors with the maxima, from the saved moves and the maxima
+moves_with_maxima <- unname(element_moves)
+moves_with_maxima[top] <- thin$checks$element_maximum * se_element
+variance_with_maxima <- variance_moves
+variance_with_maxima[top] <- thin$checks$variance_maximum * se_variance
+outcomes <- c(outcomes, check(
+  "the standard errors with the maxima follow from the saved moves and the maxima",
+  isTRUE(all.equal(thin$se_element[["maxima"]],
+                   sqrt((G - 1) / G * sum(moves_with_maxima^2)))) &&
+    isTRUE(all.equal(thin$se_variance[["maxima"]],
+                     sqrt((G - 1) / G * sum(variance_with_maxima^2)))) &&
+    isTRUE(all.equal(thin$carried_maxima,
+                     sum(moves_with_maxima[top]^2) / sum(moves_with_maxima^2)))
+))
+
+# The counts of the prices, by hand
+hand_counts <- tibble()
+is_left_out <- planted$resp_uid %in% top_experts
+for (fuel in c(row_fuel, column_fuel)) {
+  price <- planted[[paste0("price_", fuel, "_kwh")]]
+  treatment <- planted[[paste0("price_", fuel, "_treatment")]]
+  kinds <- list(
+    "price blank" = treatment == "blank",
+    "price not usable" = treatment == "not usable",
+    "price outside the band" = !is.na(price) &
+      (price < median_of(fuel) / 2 | price > median_of(fuel) * 2),
+    "expected change blank" = !planted[[paste0("pexp_", fuel)]] %in% names(EXPECTATION_CATEGORY)
+  )
+  for (kind_name in names(kinds)) {
+    hand_counts <- bind_rows(hand_counts, tibble(
+      fuel = fuel, kind = kind_name, chosen = sum(kinds[[kind_name]] & is_left_out),
+      arm = sum(kinds[[kind_name]])
+    ))
+  }
+}
+compared <- hand_counts %>%
+  left_join(thin$counts, by = c("fuel", "kind"), suffix = c("", "_saved"),
+            relationship = "one-to-one")
+outcomes <- c(outcomes, check(
+  paste0("the counts of the prices of ", row_fuel, " and ", column_fuel, ": of the three ",
+         "left out each above 0, and as counted by hand (", nrow(hand_counts), ")"),
+  nrow(thin$counts) == 8 && nrow(compared) == 8 && all(compared$chosen > 0) &&
+    all(compared$chosen == compared$chosen_saved) && all(compared$arm == compared$arm_saved) &&
+    isTRUE(all.equal(compared$arm_share, compared$arm / nrow(planted)))
+))
+
+# A second call loads the check; an excluded expert is never left out; an
+# element of no recommendation counts its other option's fuel only
+# capture.output(type = "message"): the messages of a call, as text
+second_messages <- capture.output(
+  second <- thin_element_check(main_model, thin_results, main$jackknife, thin_element,
+                               planted, price_rule, share = 0.5, max_experts = 3,
+                               n_workers = 2),
+  type = "message"
+)
+outcomes <- c(outcomes, check(
+  "a second call with the same inputs loads the saved check",
+  any(grepl("loaded, nothing changed", second_messages, fixed = TRUE)) &&
+    identical(second, thin)
+))
+without_first <- thin_element_check(main_model, thin_results, main$jackknife, thin_element,
+                                    planted, price_rule, exclude = top_experts[1],
+                                    share = 0.5, max_experts = 1, n_workers = 2)
+outcomes <- c(outcomes, check(
+  "with the first expert excluded, the second is left out",
+  without_first$n_chosen == 1 &&
+    isTRUE(all.equal(without_first$checks$share_of_variance, expected_shares[2]))
+))
+none_element <- element_options %>%
+  filter(row_option == NONE_OPTION, column_option %in% names(FUEL_OF_OPTION))
+stopifnot(nrow(none_element) >= 1)
+with_none <- thin_element_check(main_model, thin_results, main$jackknife,
+                                none_element$parameter[1], planted, price_rule,
+                                share = 0.5, max_experts = 1, n_workers = 2)
+outcomes <- c(outcomes, check(
+  paste0("an element of no recommendation and ", none_element$column_option[1],
+         ": the prices of its fuel only"),
+  identical(with_none$fuels, FUEL_OF_OPTION[[none_element$column_option[1]]]) &&
+    nrow(with_none$counts) == 4 && all(with_none$counts$fuel == with_none$fuels)
+))
+rm(main_model, prepared)
+
+# 14. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

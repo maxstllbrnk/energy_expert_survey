@@ -24,7 +24,13 @@
 #          09 saved before the plant; test_alone_cell.R runs 09 on such a
 #          cell). The verdict of the Newton check without the elements of L
 #          and with the tastes, its line for L and its five largest changes of
-#          each kind are those 06 saved (section 14). In each arm one interval
+#          each kind are those 06 saved, and each check's state of the code
+#          prints, or "code not recorded" (section 14); in arm fw, the check of
+#          the element of L that few experts carry (15.7 (b)) prints the
+#          experts of the arm counted here, those left out, their maxima and
+#          the counts of their prices as 06 saved them, the counts of the arm
+#          counted here, a planted move of 1.23456e-12 and gain of 1e-100 in
+#          scientific notation, and a planted state of the code. In each arm one interval
 #          of share (a) is planted unbounded: "[unbounded]" prints in section
 #          19 as often as 09 saved such an interval, an infinite bound never
 #          as a number, and how far the planted row's draws lie from its
@@ -33,7 +39,11 @@
 #          simulated estimates that 09 saved, names the interval 09 chose, and
 #          has a row of it per comparison, ratio and option; 09 saved (a) and
 #          its two rows with that interval and every other measure with the
-#          percentiles (15.4 (b)).
+#          percentiles (15.4 (b)); its choice follows its criterion, recomputed
+#          here from the saved coverage, and so does the second criterion,
+#          among the bounded estimates, whose rows print as 09 saved them; in
+#          each arm a bounded row planted one-sided is counted, and the
+#          unbounded one planted one-sided too is not.
 #          In each arm one p of section 15 is planted at 1e-100: it prints as
 #          1e-100, not with a hundred digits, as setup.R turns scientific
 #          notation off. The aggregates of 07 to 09
@@ -89,7 +99,8 @@ check_file_with_plants <- function(copy_dir, planted_n) {
   # the synthetic folder. No model.rds and no scores.rds: the check script
   # reads neither.
   unlink(copy_dir, recursive = TRUE)
-  inputs <- c(file.path(REPORT_DIR, c("sample_flow.rds", "unread_values.rds")),
+  inputs <- c(file.path(REPORT_DIR, c("sample_flow.rds", "unread_values.rds",
+                                      "price_rule.rds")),
               file.path(CLEAN_DATA_DIR, c("reference_values.rds", "answers.rds")),
               file.path(RESULTS_DIR, c("house.rds", "spread.rds", "explained.rds")))
   for (arm_name in ARMS) {
@@ -98,14 +109,17 @@ check_file_with_plants <- function(copy_dir, planted_n) {
     for (fit_folder in list.dirs(file.path(MODELS_DIR, arm_name), recursive = FALSE)) {
       inputs <- c(inputs,
                   file.path(fit_folder, c("results.rds", "code_state.rds",
-                                          "jackknife.rds", "newton_check.rds")),
+                                          "jackknife.rds", "newton_check.rds",
+                                          "thin_check.rds")),
                   file.path(fit_folder, "jackknife", "results.rds"))
     }
   }
-  needed <- c(file.path(CLEAN_DATA_DIR, c("reference_values.rds", "answers.rds")),
+  needed <- c(file.path(REPORT_DIR, "price_rule.rds"),
+              file.path(CLEAN_DATA_DIR, c("reference_values.rds", "answers.rds")),
               file.path(RESULTS_DIR, c("house.rds", "spread.rds", "explained.rds")),
               file.path(MODELS_DIR, "nofw", "cells.rds"),
-              file.path(MODELS_DIR, "nofw", "main", "jackknife", "results.rds"))
+              file.path(MODELS_DIR, "nofw", "main", "jackknife", "results.rds"),
+              file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit, "thin_check.rds"))
   if (!all(file.exists(needed))) {
     stop("Run the scripts 01 to 09 on the synthetic data first; missing: ",
          paste(needed[!file.exists(needed)], collapse = ", "))
@@ -213,6 +227,18 @@ check_file_with_plants <- function(copy_dir, planted_n) {
     explained_copy$explained$ci_low[row] <- -Inf
     explained_copy$explained$ci_high[row] <- Inf
     planted_19 <- bind_rows(planted_19, explained_copy$explained[row, ])
+    # And one bounded row of the noise part whose BC kept the percentile
+    # interval, as fewer than 2.5% of its draws lie on one side, which the
+    # synthetic data never have: the count of such rows must not be stuck at 0.
+    # The row just made unbounded is marked too, as 09 saved it before
+    # 2026-12-06: it prints "[unbounded]" and must not be counted.
+    one_sided_row <- which(explained_copy$explained$arm == arm_name &
+                             explained_copy$explained$comparison == "house_facts" &
+                             explained_copy$explained$measure == "noise_part" &
+                             is.finite(explained_copy$explained$ci_low))[1]
+    stopifnot(!is.na(one_sided_row))
+    explained_copy$explained$one_sided[one_sided_row] <- TRUE
+    explained_copy$explained$one_sided[row] <- TRUE
   }
   # Section 15: in each arm, the p after Holm of the jackknife's first test set
   # to 1e-100. setup.R turns scientific notation off, so the check script must
@@ -224,6 +250,18 @@ check_file_with_plants <- function(copy_dir, planted_n) {
     explained_copy$tests$p_holm[row] <- 1e-100
   }
   saveRDS(explained_copy, explained_file)
+  # Section 14: in the check of the element of L that few experts carry, a move
+  # of 1.23456e-12 standard errors and a gain of the likelihood of 1e-100, the
+  # smallest sizes the real data could reach: both must print in scientific
+  # notation (rule of 2026-12-06)
+  thin_file <- copies[[file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
+                                 "thin_check.rds")]]
+  thin_copy <- readRDS(thin_file)
+  thin_copy$checks$element_step[1] <- 1.23456e-12
+  thin_copy$checks$log_likelihood_gain[1] <- 1e-100
+  # And a state of the code that no run records, which the head line must show
+  thin_copy$code_state <- list(git_commit = "abc1234", git_clean = TRUE)
+  saveRDS(thin_copy, thin_file)
 
   # 7. The check script on the copy. It takes its folders from config.R, which
   # reads EES_SYNTHETIC_DIR when the script sources R_paper/setup.R; setup.R
@@ -401,6 +439,22 @@ section_text <- function(printed, number, arm_name = NA) {
 matched_rows <- function(lines, pattern) {
   parts <- str_match(lines, pattern)
   parts[!is.na(parts[, 1]), , drop = FALSE]
+}
+
+#' The words the check file must print for the state of the code of a saved
+#' check, written out here rather than taken from the check script
+state_words <- function(state) {
+  if (is.null(state)) {
+    return("code not recorded")
+  }
+  clean_words <- "unknown"
+  if (isTRUE(state$git_clean)) {
+    clean_words <- "as committed"
+  }
+  if (isFALSE(state$git_clean)) {
+    clean_words <- "changed"
+  }
+  paste0("code at git ", state$git_commit, ", ", clean_words)
 }
 
 answers <- run$answers
@@ -611,6 +665,7 @@ for (arm_name in ARMS) {
     same_14 <- length(fit_lines) == 2
     verdict_14 <- length(fit_lines) == 2
     largest_14 <- length(fit_lines) == 2
+    state_14 <- length(fit_lines) == 2
     for (k in seq_along(fit_lines)) {
       fit_name <- str_match(section_14[fit_lines[k]], "^   ([a-z_]+), computed ")[, 2]
       end <- c(fit_lines[-1], length(section_14) + 1)[k]
@@ -622,6 +677,11 @@ for (arm_name in ARMS) {
       same_14 <- same_14 && nrow(rows_14) == nrow(saved) &&
         all(as.numeric(rows_14[, 3]) == saved$rank) &&
         all(as.numeric(rows_14[, 4]) == saved$iterations)
+      # The state of the code that made the check, or "code not recorded" where
+      # the check predates the field (rules of 4 December 2026)
+      state_14 <- state_14 &&
+        endsWith(section_14[fit_lines[k]],
+                 paste0(", ", state_words(saved_check$code_state), ":"))
       verdict <- matched_rows(lines_of_fit, paste0(
         "without the elements of L change by at most ([0-9.]+)%, those of the ",
         "standard deviations and correlations of the tastes by at most ([0-9.]+)%"))
@@ -661,12 +721,125 @@ for (arm_name in ARMS) {
       same_14
     ))
     outcomes <- c(outcomes, check(
+      "14, nofw: the state of the code of each check, or that it was not recorded",
+      state_14
+    ))
+    outcomes <- c(outcomes, check(
       "14, nofw: the verdict without L, with the tastes, and L apart, as 06 saved them",
       verdict_14
     ))
     outcomes <- c(outcomes, check(
       "14, nofw: the five largest changes of each kind, counted from the saved ratios",
       largest_14
+    ))
+  }
+
+  # Section 14, the check of the element of L that few experts carry (15.7
+  # (b)): in its arm, the experts of the arm, counted here; the experts left
+  # out, their ranks and iterations and the counts of their prices, as 06 saved
+  # them; the counts of the prices in the arm, counted here from the sample and
+  # the cleaning's medians; the planted move and gain in scientific notation.
+  # In the other arm, the line that says where it runs.
+  section_14 <- section_text(printed, "14", arm_name)
+  if (arm_name == THIN_CHECK$arm) {
+    thin <- readRDS(in_copy(file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")))
+    head_line <- matched_rows(section_14, paste0(
+      "^   ", THIN_CHECK$fit, ", computed .+ effectively carried by \\S+ of ([0-9,]+) ",
+      "experts \\(section 12\\)$"))
+    # The state of the code, planted in the copy (abc1234, as committed)
+    state_line <- matched_rows(section_14, paste0(
+      "^   ", THIN_CHECK$fit, ", computed \\S+ in [0-9.]+ minutes, (.+?): chol\\."))
+    left_line <- matched_rows(section_14, paste0(
+      "^   Left out one at a time: ([0-9,]+) experts, who carry [0-9.]+% of its ",
+      "jackknife variance with their steps and [0-9.]+% with their maxima \\(as many ",
+      "as carry ([0-9]+)%, at most ([0-9,]+)\\)$"))
+    # The fuels by their labels, as the check file names them
+    prices_line <- matched_rows(section_14, paste0(
+      "^   What the experts left out stated for the prices of ",
+      paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "),
+      " \\(([0-9,]+) experts\\), and the arm \\(([0-9,]+) experts\\):$"))
+    rows_thin <- matched_rows(section_14,
+                              "^ *([0-9]+) +([0-9.]+) +(TRUE|FALSE) +([0-9]+) +")
+    rows_prices <- matched_rows(section_14, paste0(
+      "^ *(.+?) +(price blank|price not usable|price outside the band|expected ",
+      "change blank) +([0-9]+) +([0-9]+) +([0-9.]+)$"))
+    # The prices in the arm, counted here: a usable price outside the band, and
+    # an expected change that is not one of the five answers
+    sample_arm <- sample %>%
+      filter(arm == arm_name)
+    price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
+    expected_prices <- tibble()
+    for (fuel_name in thin$fuels) {
+      price <- sample_arm[[paste0("price_", fuel_name, "_kwh")]]
+      treatment <- sample_arm[[paste0("price_", fuel_name, "_treatment")]]
+      median_fuel <- price_rule$median[price_rule$fuel == fuel_name]
+      # The counts before tibble(), in which a later argument would read the
+      # column `fuel` rather than the loop's value
+      counts_of_fuel <- c(sum(treatment == "blank"), sum(treatment == "not usable"),
+                          sum(!is.na(price) & (price < median_fuel / thin$band |
+                                                 price > median_fuel * thin$band)),
+                          sum(!sample_arm[[paste0("pexp_", fuel_name)]] %in%
+                                names(EXPECTATION_CATEGORY)))
+      expected_prices <- bind_rows(expected_prices, tibble(
+        fuel = fuel_name,
+        kind = c("price blank", "price not usable", "price outside the band",
+                 "expected change blank"),
+        arm = counts_of_fuel
+      ))
+    }
+    expected_prices <- expected_prices %>%
+      left_join(thin$counts %>% select(fuel, kind, left_out = chosen),
+                by = c("fuel", "kind"), relationship = "one-to-one")
+    row_of <- match(paste(rows_prices[, 2], rows_prices[, 3]),
+                    paste(FUEL_LABELS[expected_prices$fuel], expected_prices$kind))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the experts of the arm, counted here, and those left ",
+             "out and the most, as 06 saved them"),
+      nrow(head_line) == 1 && nrow(left_line) == 1 && nrow(prices_line) == 1 &&
+        as.numeric(str_remove_all(head_line[1, 2], ",")) == experts_of_arm[[arm_name]] &&
+        nrow(sample_arm) == experts_of_arm[[arm_name]] &&
+        as.numeric(left_line[1, 2]) == thin$n_chosen &&
+        as.numeric(left_line[1, 3]) == 100 * thin$share &&
+        as.numeric(left_line[1, 4]) == thin$max_experts &&
+        as.numeric(prices_line[1, 2]) == thin$n_chosen &&
+        as.numeric(str_remove_all(prices_line[1, 3], ",")) == experts_of_arm[[arm_name]]
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the rank and the iterations of each of the ",
+             nrow(thin$checks), " maxima, as 06 saved them"),
+      nrow(rows_thin) == thin$n_chosen && nrow(thin$checks) == thin$n_chosen &&
+        all(as.numeric(rows_thin[, 2]) == thin$checks$rank) &&
+        all(as.numeric(rows_thin[, 5]) == thin$checks$iterations)
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the ", nrow(expected_prices), " counts of the stated ",
+             "prices, of those left out as 06 saved them and of the arm counted here"),
+      nrow(rows_prices) == nrow(expected_prices) && nrow(expected_prices) == 8 &&
+        !anyNA(row_of) &&
+        all(as.numeric(rows_prices[, 4]) == expected_prices$left_out[row_of]) &&
+        all(as.numeric(rows_prices[, 5]) == expected_prices$arm[row_of]) &&
+        all(as.numeric(rows_prices[, 6]) ==
+              round(100 * expected_prices$arm[row_of] / experts_of_arm[[arm_name]], 1))
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the planted move of 1.23456e-12 and gain of 1e-100 ",
+             "print in scientific notation; the check of five experts runs in nofw only"),
+      length(texts_found(paste(section_14, collapse = "\n"),
+                         c(" 1.23e-12 ", " 1.00e-100"))) == 2 &&
+        any(section_14 == "   No check of the step for five experts: it runs in arm nofw only")
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the state of the code of the check, as planted (",
+             state_words(thin$code_state), ")"),
+      nrow(state_line) == 1 && state_line[1, 2] == state_words(thin$code_state) &&
+        state_words(thin$code_state) == "code at git abc1234, as committed"
+    ))
+  } else {
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the check of the element of L that few experts carry ",
+             "runs in arm ", THIN_CHECK$arm, " only"),
+      any(section_14 == paste0("   No check of an element of L that few experts carry: ",
+                               "it runs in arm ", THIN_CHECK$arm, " only (15.7)"))
     ))
   }
 
@@ -835,6 +1008,32 @@ for (arm_name in ARMS) {
       str_detect(interval_line, fixed(paste0("show ", chosen_words, ":"))) &&
       nrow(coverage_of_arm) > 0 && nrow(coverage_rows) == nrow(coverage_of_arm)
   ))
+  # The rows of the second criterion, bounded in at least half of the estimates
+  # and judged, as 09 saved them; the rows whose BC kept the percentile
+  # interval, counted here in the copy: the planted bounded one counts, the
+  # planted unbounded one, which prints "[unbounded]", does not
+  bounded_line <- section_19[startsWith(section_19,
+                                        "   Among the bounded estimates only, over the ")]
+  one_sided_line <- section_19[startsWith(section_19, paste0(
+    "   Rows of (a) and its two rows in this arm with a bounded interval, where fewer ",
+    "than 2.5%"))]
+  bounded_counts <- str_match(bounded_line, "over the ([0-9]+) of ([0-9]+) rows bounded")
+  one_sided_count <- str_match(one_sided_line, "percentile interval: ([0-9]+)")
+  is_one_sided <- explained_saved$explained$arm == arm_name &
+    explained_saved$explained$measure %in% SHARE_MEASURES &
+    explained_saved$explained$one_sided %in% TRUE
+  expected_one_sided <- sum(is_one_sided & is.finite(explained_saved$explained$ci_low))
+  unbounded_one_sided <- sum(is_one_sided & !is.finite(explained_saved$explained$ci_low))
+  outcomes <- c(outcomes, check(
+    paste0("19, ", arm_name, ": the rows of the second criterion as 09 saved them, and ",
+           "the bounded one-sided rows counted here (", expected_one_sided,
+           "), not the unbounded (", unbounded_one_sided, ")"),
+    length(bounded_line) == 1 && length(one_sided_line) == 1 && expected_one_sided >= 1 &&
+      unbounded_one_sided >= 1 &&
+      as.numeric(bounded_counts[1, 2]) == explained_saved$bounded_rows[["bounded"]] &&
+      as.numeric(bounded_counts[1, 3]) == explained_saved$bounded_rows[["judged"]] &&
+      as.numeric(one_sided_count[1, 2]) == expected_one_sided
+  ))
 }
 
 # 09 saved (a), its noise part and (a) less it with the interval it chose, and
@@ -859,6 +1058,36 @@ outcomes <- c(outcomes, check(
     identical(share_rows$ci_high, chosen_high) &&
     identical(other_rows$ci_low, other_rows$percentile_low) &&
     identical(other_rows$ci_high, other_rows$percentile_high)
+))
+# The choice follows its criterion: the mean distances of the coverages from
+# 95%, recomputed here from the coverage that 09 saved, are those it saved, and
+# the interval it chose is the nearer one; the second criterion, among the
+# bounded estimates over the rows bounded in at least half, recomputed the same
+# way, which decides nothing
+judged_run <- explained_run$coverage %>%
+  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION)
+distance_here <- c(percentile = mean(abs(judged_run$covered_percentile - 0.95)),
+                   bc = mean(abs(judged_run$covered_bc - 0.95)))
+bounded_run <- judged_run %>%
+  filter(bounded >= 0.5)
+bounded_here <- c(percentile = NA_real_, bc = NA_real_)
+if (nrow(bounded_run) > 0) {
+  bounded_here <- c(percentile = mean(abs(bounded_run$bounded_covered_percentile - 0.95)),
+                    bc = mean(abs(bounded_run$bounded_covered_bc - 0.95)))
+}
+choice_here <- "percentile"
+if (distance_here[["bc"]] < distance_here[["percentile"]]) {
+  choice_here <- "bc"
+}
+outcomes <- c(outcomes, check(
+  paste0("19: the choice follows its criterion, recomputed from the saved coverage (",
+         choice_here, "); the second criterion too (", nrow(bounded_run), " of ",
+         nrow(judged_run), " rows)"),
+  isTRUE(all.equal(explained_run$coverage_distance, distance_here)) &&
+    identical(explained_run$share_interval, choice_here) &&
+    isTRUE(all.equal(explained_run$bounded_distance, bounded_here)) &&
+    identical(as.numeric(explained_run$bounded_rows),
+              as.numeric(c(nrow(judged_run), nrow(bounded_run))))
 ))
 
 # Section 20: df of the pooled test of year x demand, per arm the coefficients

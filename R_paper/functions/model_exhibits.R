@@ -232,7 +232,8 @@ figure_parts <- function(parts) {
       "Not shown: ", paste(descriptions, collapse = "; "), ". Every interval ",
       "of the parts of an option left out is unbounded, as the variance of its ",
       "predicted shift does not lie more than 1.96 standard errors of its draws ",
-      "above 0; its rows are in the table of the parts of its arm."
+      "above 0; its column in the table of the parts of its arm shows its parts ",
+      "by characteristic, which add up to those of the blocks."
     )
   }
   list(shown = shown, left_out = left_out, sentence = sentence)

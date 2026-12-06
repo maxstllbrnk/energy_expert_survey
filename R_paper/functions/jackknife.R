@@ -225,15 +225,53 @@ jackknife_experts <- function(model, results, h = 1e-4, n_workers = N_WORKERS,
   jackknife
 }
 
+#' The maximum of the likelihood without one expert, the other experts' draws
+#' kept: BFGS (optim()) from a start, in coordinates z with theta = start +
+#' R^{-1} z, R the Cholesky factor of H, so that the likelihood is nearly round
+#' in z and BFGS, which starts from the identity, needs few steps. Converged if
+#' the scaled gradient g' H^{-1} g is below 1e-6 at the end. For
+#' newton_check() and thin_element_check(); the second runs it on R sessions
+#' side by side, so it calls no function of the project but
+#' simulated_likelihood().
+#'
+#' @param g        the expert's row in the scores of the likelihood
+#' @param start    where BFGS starts: the estimate plus the expert's one step
+#' @param prepared prepare_likelihood() of the model
+#' @param R        the Cholesky factor of the Hessian of the full likelihood
+#' @return list: theta (the maximum), converged, iterations (the evaluations of
+#'   the gradient), scaled_gradient, log_likelihood_gain (how much higher the
+#'   maximum lies than the start)
+maximum_without_expert <- function(g, start, prepared, R) {
+  # minus the log-likelihood without g, and its gradient in z
+  objective <- function(z) {
+    theta <- start + backsolve(R, z)
+    value <- simulated_likelihood(theta, prepared, want_scores = FALSE)
+    -(value$log_likelihood - value$log_likelihood_expert[g])
+  }
+  gradient <- function(z) {
+    theta <- start + backsolve(R, z)
+    value <- simulated_likelihood(theta, prepared)
+    -forwardsolve(t(R), colSums(value$scores) - value$scores[g, ])
+  }
+  # optim(method = "BFGS"): base R's quasi-Newton minimiser, here of minus the
+  # log-likelihood without g
+  fit <- optim(rep(0, length(start)), objective, gradient, method = "BFGS",
+               control = list(maxit = 500, reltol = 1e-14))
+  scaled_gradient <- sum(gradient(fit$par)^2)
+  list(theta = start + backsolve(R, fit$par),
+       converged = fit$convergence == 0 && scaled_gradient < 1e-6,
+       iterations = unname(fit$counts["gradient"]),
+       scaled_gradient = scaled_gradient,
+       log_likelihood_gain = objective(rep(0, length(start))) - fit$value)
+}
+
 #' The check of the Newton step (decisions of 3 December, 14.2): for a few
 #' experts, the maximum of the likelihood without that expert, the other
 #' experts' draws kept, against the one step. Loads the saved check if nothing
 #' changed.
 #'
-#' The maximum: BFGS (optim()) from the one-step point, in coordinates z with
-#' theta = start + R^{-1} z, R the Cholesky factor of H, so that the likelihood
-#' is nearly round in z and BFGS, which starts from the identity, needs few
-#' steps. Converged if the scaled gradient g' H^{-1} g is below 1e-6 at the end.
+#' The maximum: maximum_without_expert(), from the one-step point, one expert
+#' after the other.
 #'
 #' @param model     the fitted model
 #' @param results   its results
@@ -265,7 +303,7 @@ jackknife_experts <- function(model, results, h = 1e-4, n_workers = N_WORKERS,
 #'   coefficient, the standard error with the maxima over that with the steps),
 #'   taste_se_ratio (the same per standard deviation and correlation,
 #'   taste_se_ratio()), is_L (which coefficients are elements of L),
-#'   centre_shift, fingerprint, date
+#'   centre_shift, fingerprint, date, code_state (record_code_state())
 newton_check <- function(model, results, jackknife, exclude = character(0),
                          n_largest = 3, n_random = 2, force = FALSE) {
   name <- results$name
@@ -323,34 +361,16 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   true_moves <- matrix(NA_real_, length(chosen), length(theta_hat))
   for (position in seq_along(chosen)) {
     g <- chosen[position]
-    start <- theta_hat + moves[g, ]
-    # minus the log-likelihood without g, and its gradient in z
-    objective <- function(z) {
-      theta <- start + backsolve(R, z)
-      value <- simulated_likelihood(theta, prepared, want_scores = FALSE)
-      -(value$log_likelihood - value$log_likelihood_expert[g])
-    }
-    gradient <- function(z) {
-      theta <- start + backsolve(R, z)
-      value <- simulated_likelihood(theta, prepared)
-      -forwardsolve(t(R), colSums(value$scores) - value$scores[g, ])
-    }
-    # optim(method = "BFGS"): base R's quasi-Newton minimiser, here of minus the
-    # log-likelihood without g
-    fit <- optim(rep(0, length(theta_hat)), objective, gradient, method = "BFGS",
-                 control = list(maxit = 500, reltol = 1e-14))
-    theta_max <- start + backsolve(R, fit$par)
-    final_gradient <- gradient(fit$par)
-    scaled_gradient <- sum(final_gradient^2)
-    true_moves[position, ] <- theta_max - theta_hat - centre
+    maximum <- maximum_without_expert(g, theta_hat + moves[g, ], prepared, R)
+    true_moves[position, ] <- maximum$theta - theta_hat - centre
     checks <- bind_rows(checks, tibble(
       kind = kinds[position],
       rank = position,
-      converged = fit$convergence == 0 && scaled_gradient < 1e-6,
-      iterations = unname(fit$counts["gradient"]),
-      scaled_gradient = scaled_gradient,
+      converged = maximum$converged,
+      iterations = maximum$iterations,
+      scaled_gradient = maximum$scaled_gradient,
       largest_difference = max(abs(true_moves[position, ] - moves[g, ]) / se_jackknife),
-      log_likelihood_gain = objective(rep(0, length(theta_hat))) - fit$value
+      log_likelihood_gain = maximum$log_likelihood_gain
     ))
   }
 
@@ -402,7 +422,11 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
     # coefficients in units of their jackknife standard errors
     centre_shift = max(abs(centre) / se_jackknife),
     fingerprint = fingerprint,
-    date = Sys.Date()
+    date = Sys.Date(),
+    # The state of the code that made the check, as a later run loads it
+    # (project profile, rules of 4 December 2026; record_code_state() in
+    # functions/exhibits.R)
+    code_state = record_code_state()
   )
   saveRDS(check, check_file)
   message("Model ", name, ": check of the Newton step, ", nrow(checks),
@@ -410,6 +434,276 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
           "the standard deviations and correlations of the tastes change by at most ",
           round(100 * check$largest_se_change, 1), "% (the elements of L, apart: ",
           round(100 * check$largest_change_L, 1), "%)")
+  check
+}
+
+#' The check of a coefficient that few experts carry (Max, 2026-12-06,
+#' decisions of 3 December, 15.7 (b)). The experts whose one-step moves carry
+#' the largest shares of the coefficient's jackknife variance, as many as carry
+#' `share` of it, at most `max_experts`: for each, the maximum of the
+#' likelihood without them (maximum_without_expert(), on R sessions side by
+#' side) against the step, for the coefficient and for the variance of the
+#' taste for its row's option against the heat pump; the jackknife's standard
+#' errors of both with the maxima in place of these experts' steps; and, among
+#' these experts and in the arm, counts of the prices they stated for the fuels
+#' of the coefficient's two options and of the expected changes they left
+#' blank. Aggregates only: no expert is named and no price is kept. Loads the
+#' saved check if nothing changed. The experts are chosen by their steps, so the
+#' check cannot find an expert whose step understates the true move. An element
+#' of L is identified up to the sign of its column (the likelihood is about the
+#' same when every element of a column changes sign), so a maximum may land on
+#' the mirrored L: the element then moves to about minus its estimate, while the
+#' variance of the row, a sum of squares, barely moves.
+#'
+#' @param model       the fitted model
+#' @param results     its results
+#' @param jackknife   jackknife_experts() of the model
+#' @param element     the coefficient, an element of L: "chol.<column>:<row>"
+#' @param sample_arm  the experts of the arm in the sample (sample.rds), with
+#'                    price_<fuel>_kwh, price_<fuel>_treatment and pexp_<fuel>
+#' @param price_rule  the rule of the prices of the cleaning (the element `rule`
+#'                    of price_rule.rds): the median of each fuel
+#' @param exclude     resp_uid of the experts alone in a cell, whose maximum
+#'                    without them does not exist (14.4)
+#' @param share       the share of the variance that the chosen experts carry
+#' @param max_experts at most this many experts
+#' @param band        a price counts as outside the band below the median over
+#'                    this factor or above the median times it (the robustness
+#'                    list: half to twice the median)
+#' @param n_workers   R sessions
+#' @param force       TRUE: compute even if nothing changed
+#' @return list (saved as thin_check.rds): element, row_option, column_option,
+#'   fuels, n_experts, effective_experts (how many experts effectively carry the
+#'   element's jackknife variance, as in jackknife_experts()), n_chosen, share,
+#'   max_experts, band, carried_steps and carried_maxima (the share of the
+#'   element's jackknife variance that the chosen experts carry, with their
+#'   steps and with their maxima), checks (one row per chosen expert, without
+#'   who it is: rank, share_of_variance, converged, iterations,
+#'   scaled_gradient, element_step and element_maximum, the expert's move of
+#'   the element, variance_step and variance_maximum, the move of the variance
+#'   of the row's taste, each in its jackknife standard errors with the steps,
+#'   log_likelihood_gain), se_element and se_variance (the jackknife's standard
+#'   errors with the steps and with the maxima), estimate, variance_estimate,
+#'   counts (fuel, kind, chosen, arm, arm_share), fingerprint, date, minutes,
+#'   code_state (record_code_state())
+thin_element_check <- function(model, results, jackknife, element, sample_arm,
+                               price_rule, exclude = character(0), share = 0.5,
+                               max_experts = 8, band = 2, n_workers = N_WORKERS,
+                               force = FALSE) {
+  name <- results$name
+  check_file <- file.path(results$folder, "thin_check.rds")
+  theta_hat <- results$coefficients
+  start_time <- Sys.time()
+
+  # 1. The element: its row and column of L, its two options and their fuels --
+  random_names <- results$random$name
+  row <- NA
+  column <- NA
+  for (i in seq_along(random_names)) {
+    for (j in seq_len(i)) {
+      if (paste0("chol.", random_names[j], ":", random_names[i]) == element) {
+        row <- i
+        column <- j
+      }
+    }
+  }
+  if (is.na(row) || !element %in% names(theta_hat)) {
+    stop("Model ", name, ": ", element, " is no element of L of the model")
+  }
+  # The elements of the row of L: the variance of the row's taste against the
+  # heat pump is the sum of their squares
+  row_elements <- paste0("chol.", random_names[seq_len(row)], ":", random_names[row])
+  row_elements <- row_elements[row_elements %in% names(theta_hat)]
+  row_option <- results$random$technology[row]
+  column_option <- results$random$technology[column]
+  # The fuels of the two options; no recommendation has none (FUEL_OF_OPTION)
+  priced_options <- intersect(c(row_option, column_option), names(FUEL_OF_OPTION))
+  fuels <- unique(unname(FUEL_OF_OPTION[priced_options]))
+  price_columns <- c(paste0("price_", fuels, "_kwh"), paste0("price_", fuels, "_treatment"),
+                     paste0("pexp_", fuels))
+  missing_columns <- setdiff(price_columns, names(sample_arm))
+  if (length(missing_columns) > 0) {
+    stop("Model ", name, ": the prices of the options of ", element,
+         " are not in the sample: ", paste(missing_columns, collapse = ", "))
+  }
+  medians <- price_rule$median[match(fuels, price_rule$fuel)]
+  if (anyNA(medians)) {
+    stop("Model ", name, ": the rule of the prices has no median of ",
+         paste(fuels[is.na(medians)], collapse = ", "))
+  }
+
+  # The last element names the method and what is saved, so that a change of
+  # either computes anew (project profile)
+  fingerprint <- rlang::hash(list(
+    jackknife$fingerprint, element, sort(exclude, method = "radix"), share,
+    max_experts, band, sample_arm[, c("resp_uid", price_columns)], medians,
+    "BFGS from the step, side by side; moves from the true maximum; counts of prices",
+    "the moves of the variance in its standard errors; effective experts"
+  ))
+  if (!force && file.exists(check_file)) {
+    saved <- readRDS(check_file)
+    if (identical(saved$fingerprint, fingerprint)) {
+      message("Model ", name, ": check of ", element, " loaded, nothing changed")
+      return(saved)
+    }
+  }
+  moves_file <- readRDS(file.path(results$folder, "jackknife_moves.rds"))
+  if (!identical(moves_file$fingerprint, jackknife$fingerprint)) {
+    stop("Model ", name, ": the saved moves are not those of the jackknife")
+  }
+  moves <- moves_file$moves
+  experts <- moves_file$experts
+  G <- length(experts)
+  # The counts of the arm are over the experts of the fit
+  if (!setequal(experts, sample_arm$resp_uid) || anyDuplicated(sample_arm$resp_uid) > 0) {
+    stop("Model ", name, ": the experts of the fit are not those of the sample of the arm")
+  }
+
+  # 2. The experts who carry half of the element's jackknife variance ----------
+  # An expert's share: the square of their move over the sum of the squares,
+  # as the jackknife's variance is (G - 1) / G times that sum. The experts alone
+  # in a cell cannot be left out.
+  element_moves <- moves[, element]
+  shares <- element_moves^2 / sum(element_moves^2)
+  candidates <- which(!experts %in% exclude)
+  by_share <- candidates[order(shares[candidates], decreasing = TRUE)]
+  n_needed <- which(cumsum(shares[by_share]) >= share)[1]
+  if (is.na(n_needed)) {
+    n_needed <- length(by_share)
+  }
+  n_chosen <- min(max_experts, n_needed)
+  if (n_chosen == 0) {
+    stop("Model ", name, ": no expert to leave out for ", element)
+  }
+  chosen <- by_share[seq_len(n_chosen)]
+
+  # 3. The maximum without each of them, side by side ---------------------------
+  # As in newton_check(): a maximum's move is measured from the true maximum
+  # with all experts, theta_hat + centre, centre = H^{-1} g. The R sessions
+  # start with --vanilla, and on.exit() stops them, also after an error.
+  prepared <- prepare_likelihood(model)
+  R <- chol(solve(results$inverse_hessian))
+  gradient_at_estimate <- colSums(simulated_likelihood(theta_hat, prepared)$scores)
+  centre <- as.numeric(results$inverse_hessian %*% gradient_at_estimate)
+  starts <- list()
+  for (position in seq_along(chosen)) {
+    starts[[position]] <- theta_hat + moves[chosen[position], ]
+  }
+  one_maximum <- function(position) {
+    maximum_without_expert(chosen[position], starts[[position]], prepared, R)
+  }
+  message("Model ", name, ": the maxima without each of the ", n_chosen, " expert(s) ",
+          "who carry ", round(100 * sum(shares[chosen]), 1), "% of the jackknife ",
+          "variance of ", element, ", on ", min(n_workers, n_chosen), " R session(s)")
+  cluster <- parallel::makeCluster(min(n_workers, n_chosen), rscript_args = "--vanilla")
+  on.exit(parallel::stopCluster(cluster))
+  parallel::clusterExport(cluster, c("simulated_likelihood", "maximum_without_expert"))
+  maxima <- parallel::parLapply(cluster, seq_along(chosen), one_maximum)
+
+  # 4. Each expert's move of the element and of the row's variance --------------
+  # The variance of the row's taste at theta_hat plus each move; the moves of
+  # the variance are those of a function of the coefficients, so its jackknife
+  # standard error is computed from them as that of a coefficient. Each move is
+  # shown in the jackknife standard errors with the steps, of the element and
+  # of the variance.
+  se_element_steps <- jackknife$se$se_jackknife[jackknife$se$parameter == element]
+  variance_estimate <- sum(theta_hat[row_elements]^2)
+  # sweep(m, 2, v, "+"): adds v to each row of m
+  variance_moves <- rowSums(sweep(moves[, row_elements, drop = FALSE], 2,
+                                  theta_hat[row_elements], "+")^2) - variance_estimate
+  se_variance_steps <- sqrt((G - 1) / G * sum(variance_moves^2))
+  element_moves_maxima <- element_moves
+  variance_moves_maxima <- variance_moves
+  checks <- tibble()
+  for (position in seq_along(chosen)) {
+    g <- chosen[position]
+    maximum <- maxima[[position]]
+    true_move <- maximum$theta - theta_hat - centre
+    element_moves_maxima[g] <- true_move[[element]]
+    variance_moves_maxima[g] <- sum((theta_hat[row_elements] + true_move[row_elements])^2) -
+      variance_estimate
+    checks <- bind_rows(checks, tibble(
+      rank = position,
+      share_of_variance = shares[g],
+      converged = maximum$converged,
+      iterations = maximum$iterations,
+      scaled_gradient = maximum$scaled_gradient,
+      element_step = element_moves[g] / se_element_steps,
+      element_maximum = element_moves_maxima[g] / se_element_steps,
+      variance_step = variance_moves[g] / se_variance_steps,
+      variance_maximum = variance_moves_maxima[g] / se_variance_steps,
+      log_likelihood_gain = maximum$log_likelihood_gain
+    ))
+  }
+
+  # 5. The standard errors with the maxima in place of the steps ---------------
+  se_element_maxima <- sqrt((G - 1) / G * sum(element_moves_maxima^2))
+  se_variance_maxima <- sqrt((G - 1) / G * sum(variance_moves_maxima^2))
+
+  # 6. What the chosen experts stated for the prices of the two fuels ----------
+  # Counts only: a price blank, not usable by the cleaning's rule, or usable
+  # but outside the band around the cleaning's median; an expected change left
+  # blank or not one of the five answers (EXPECTATION_CATEGORY), which the
+  # models code as blank. Among the chosen experts, and in the arm.
+  is_chosen <- sample_arm$resp_uid %in% experts[chosen]
+  counts <- tibble()
+  for (k in seq_along(fuels)) {
+    fuel <- fuels[k]
+    price <- sample_arm[[paste0("price_", fuel, "_kwh")]]
+    treatment <- sample_arm[[paste0("price_", fuel, "_treatment")]]
+    category <- unname(
+      EXPECTATION_CATEGORY[as.character(sample_arm[[paste0("pexp_", fuel)]])]
+    )
+    is_outside <- !is.na(price) & (price < medians[k] / band | price > medians[k] * band)
+    kinds <- list("price blank" = treatment == "blank",
+                  "price not usable" = treatment == "not usable",
+                  "price outside the band" = is_outside,
+                  "expected change blank" = is.na(category))
+    for (kind_name in names(kinds)) {
+      counts <- bind_rows(counts, tibble(
+        fuel = fuel,
+        kind = kind_name,
+        chosen = sum(kinds[[kind_name]] & is_chosen),
+        arm = sum(kinds[[kind_name]]),
+        arm_share = mean(kinds[[kind_name]])
+      ))
+    }
+  }
+
+  # 7. Save --------------------------------------------------------------------
+  minutes <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
+  check <- list(
+    name = name,
+    element = element,
+    row_option = row_option,
+    column_option = column_option,
+    fuels = fuels,
+    n_experts = G,
+    effective_experts = jackknife$se$effective_experts[jackknife$se$parameter == element],
+    n_chosen = n_chosen,
+    share = share,
+    max_experts = max_experts,
+    band = band,
+    carried_steps = sum(element_moves[chosen]^2) / sum(element_moves^2),
+    carried_maxima = sum(element_moves_maxima[chosen]^2) / sum(element_moves_maxima^2),
+    checks = checks,
+    se_element = c(steps = se_element_steps, maxima = se_element_maxima),
+    se_variance = c(steps = se_variance_steps, maxima = se_variance_maxima),
+    estimate = unname(theta_hat[element]),
+    variance_estimate = variance_estimate,
+    counts = counts,
+    fingerprint = fingerprint,
+    date = Sys.Date(),
+    minutes = round(minutes, 1),
+    # The state of the code that made the check, as a later run loads it
+    # (project profile, rules of 4 December 2026)
+    code_state = record_code_state()
+  )
+  saveRDS(check, check_file)
+  message("Model ", name, ": check of ", element, ", ", n_chosen, " expert(s); its ",
+          "jackknife standard error with their maxima over that with their steps: ",
+          round(se_element_maxima / se_element_steps, 3), " (", round(minutes, 1),
+          " minutes)")
   check
 }
 
