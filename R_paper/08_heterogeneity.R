@@ -92,11 +92,20 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
 #' an odds ratio; "house_sd" the root of the house's corrected variance (the
 #' rule above); "pct" a share, in percent; "cor" a correlation.
 spread_cells <- function(arm_code, measure_name, option_1, option_2, kind) {
+  # The measures hold a pair in the order of the model's options, the tables in
+  # that of OUTCOME_LABELS; a measure of a pair does not depend on its order, so
+  # either order is the pair (until 2026-12-06 only the first was looked up, and
+  # the pairs held in the other order were left blank)
   row <- measures %>%
     filter(arm == arm_code, model == "house", measure == measure_name,
-           technology_1 == option_1, technology_2 == option_2)
+           (technology_1 == option_1 & technology_2 == option_2) |
+             (technology_1 == option_2 & technology_2 == option_1))
   if (nrow(row) == 0) {
     return(c("", ""))
+  }
+  if (nrow(row) > 1) {
+    stop("The measure ", measure_name, " holds the pair ", option_1, ", ", option_2,
+         " twice in arm ", arm_code)
   }
   if (kind == "house_sd") {
     text <- fmt_num(sqrt(max(row$estimate, 0)), 2)

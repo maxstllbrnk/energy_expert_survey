@@ -116,10 +116,13 @@ if (USE_SYNTHETIC_DATA) {
 #   cleaning/    the codebook and what the cleaning counted
 #   models/      <arm>/cells.rds and cells.csv (the experts behind each cell),
 #                likelihood_noise.rds (the likelihood ratio of year x demand on
-#                fresh draws); <arm>/<model>/model.rds, scores.rds and
-#                jackknife_moves.rds (each expert's move)     personal data
+#                fresh draws); <arm>/<model>/model.rds, scores.rds,
+#                jackknife_moves.rds (each expert's move), and the true moves
+#                of the checks, newton_check_moves.rds and
+#                thin_check_moves.rds                          personal data
 #                results.rds, results.xlsx, code_state.rds, jackknife.rds,
-#                newton_check.rds (arm nofw, house and main), and jackknife/
+#                newton_check.rds (arm nofw, house and main), thin_check.rds
+#                (arm fw, main), band.rds (main_band), and jackknife/
 #                with results.rds and .xlsx: the effects of 07 and 09, drawn
 #                with the jackknife's variance (house and main)  aggregates
 #   results/     the saved numbers of the scripts 05 and 07 to 09: model_free,
@@ -216,15 +219,29 @@ if (USE_SYNTHETIC_DATA || QUICK_RUN) {
 # 3,000, a coverage of 94% lies about 2.5 Monte Carlo standard errors
 # (sqrt(0.95 x 0.05 / 3,000) = 0.4 points) from 95%; with 400, about 1.
 N_COVERAGE_ESTIMATES <- 3000
+# The band of the stated prices (the robustness list; Max, 2026-12-06, decisions
+# of 3 December, 17.6 (iv)): a usable price below the cleaning's median over
+# this factor, or above the median times it, counts as not stated in the fit
+# main_band of 06, which is fitted next to Model 2 as a robustness check, and
+# in the counts of the check of 15.7
+PRICE_BAND <- 2
 # The check of a coefficient that few experts carry (Max, 2026-12-06, decisions
-# of 3 December, 15.7 (b)), in 06: in arm fw's Model 2, the element of L in the
-# row of the gas or oil heating and the column of district heating; the true
-# maxima without the experts who carry half of its jackknife variance, at most
-# eight, side by side; and their stated prices of gas and district heating
-# against the band of half to twice the median (thin_element_check())
+# of 3 December, 15.7 (b) and 17.6 (i)), in 06: in arm fw's Model 2, the element
+# of L in the row of the gas or oil heating and the column of district heating;
+# the true maxima without each of the experts who carry half of its jackknife
+# variance, at most eight, side by side, and one without all of them together;
+# and their stated prices of gas and district heating against the band
+# (thin_element_check())
 THIN_CHECK <- list(arm = "fw", fit = "main",
                    element = "chol.(Intercept):Fernwärme:(Intercept):Gas- oder Ölheizung",
-                   share = 0.5, max_experts = 8, band = 2)
+                   share = 0.5, max_experts = 8, band = PRICE_BAND)
+# The check of the Newton step in arm nofw, Models 1 and 2 (decisions of 3
+# December, 14.2, and 15.3 (c), agreed by Max on 2026-12-06): the true maxima
+# without each expert in a cell of fewer than MIN_N experts behind a
+# coefficient, without the experts with the three largest moves, and without
+# 20 experts drawn at random from the others, side by side (newton_check())
+NEWTON_CHECK <- list(arm = "nofw", fits = c("house", "main"), n_largest = 3,
+                     n_random = 20)
 # The one set of effects of the paper: every expert of the sample at the
 # reference vignette (Max, 2026-11-14 and 2026-12-02)
 MAIN_AMES <- "observed_reference"

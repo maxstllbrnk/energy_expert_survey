@@ -4,8 +4,9 @@
 # Inputs : REPORT_DIR/sample_flow.rds, unread_values.rds, price_rule.rds;
 #          CLEAN_DATA_DIR/reference_values.rds and answers.rds;
 #          MODELS_DIR/<arm>/cells.rds; MODELS_DIR/<arm>/<fit>/results.rds,
-#          code_state.rds, jackknife.rds, newton_check.rds, thin_check.rds and
-#          jackknife/results.rds; RESULTS_DIR/house.rds, spread.rds and
+#          code_state.rds, jackknife.rds, newton_check.rds, thin_check.rds,
+#          band.rds (main_band) and jackknife/results.rds; RESULTS_DIR/house.rds,
+#          spread.rds and
 #          explained.rds (07 to 09). QUICK_RUN in config.R picks paper/quick/.
 # Outputs: CHECK_FILE (check_results.txt in the folder of the run), the same as
 #          the console
@@ -143,6 +144,19 @@ check_state_text <- function(state) {
     return("code not recorded")
   }
   paste0("code at git ", state$git_commit, ", ", code_state_text(state))
+}
+
+#' Whether a check of 06 (newton_check.rds, thin_check.rds) is the one whose
+#' maxima the fit's jackknife holds: of the same steps, and among the checks
+#' that jackknife_with_maxima() took. A field that is missing reads as no.
+check_in_jackknife <- function(check, jackknife, arm_name) {
+  if (!is.null(jackknife) &&
+      identical(check$jackknife_fingerprint, jackknife$fingerprint) &&
+      isTRUE(check$fingerprint %in% jackknife$check_fingerprints)) {
+    return("yes")
+  }
+  paste0("NO: the check and the jackknife are of different runs; run 06 ",
+         arm_name, " again")
 }
 
 #' A field of results.rds, or NA if it is not there
@@ -547,9 +561,10 @@ tryCatch({
 
       # The coefficients, each with its term and option (NA: one coefficient
       # for all options), as coefficient_parts() reads them. Each fit on its
-      # own, as above.
+      # own, as above. The fit with the band of the prices is printed next to
+      # Model 2 in section 14b only.
       coefficients <- tibble()
-      for (model_name in model_names) {
+      for (model_name in setdiff(model_names, "main_band")) {
         guarded(failure = paste0("The coefficients of ", model_name,
                                  " could not be read:"), code = {
           r <- results[[model_name]]
@@ -645,7 +660,10 @@ tryCatch({
             jackknives[[model_name]] <- readRDS(jackknife_file)
           })
         }
-        if (!is.null(cells) && !is.null(mixers)) {
+        # main_band is left out: 06 counts the cells on Model 2's data, where
+        # its dummies for a blank price are 1 for fewer experts (r-reviewer,
+        # 2026-12-06; section 13 says so)
+        if (!is.null(cells) && !is.null(mixers) && model_name != "main_band") {
           guarded(failure = paste0("The experts behind the coefficients of ",
                                    model_name, " could not be counted:"), code = {
             support[[model_name]] <- coefficient_cells(results[[model_name]], cells,
@@ -672,6 +690,8 @@ tryCatch({
             ),
             experts = jackknife$n_experts,
             minutes = jackknife$minutes,
+            replaced = value_or_na(jackknife$replaced),
+            not_converged = value_or_na(jackknife$not_converged),
             not_pos_definite = jackknife$not_positive_definite,
             hessian_difference = formatC(jackknife$hessian_difference, format = "e",
                                          digits = 1),
@@ -685,6 +705,11 @@ tryCatch({
         print_table(summary_table)
         print_note(
           "of_these_results: the jackknife is of the fit's results now.",
+          "replaced: the experts whose true maxima, computed by the checks of",
+          "section 14, replace their one steps in the jackknife that 07 to 09 draw",
+          "from and that this section shows (se_jackknife; se_steps: the steps",
+          "alone; 17.6 (ii) (b)); not_converged: maxima that did not converge, whose",
+          "experts keep their steps; NA: a jackknife before 6 December.",
           "not_pos_definite: experts for whom H - H_g is not positive definite",
           "(their move from the generalised inverse). hessian_difference: how far",
           "the experts' parts of the Hessian are from the saved Hessian",
@@ -712,7 +737,13 @@ tryCatch({
         # December, section 9) and the six largest of the jackknife's to the
         # sandwich's. head(): the first rows.
         for (model_name in names(jackknives)) {
-          ratios <- jackknives[[model_name]]$se %>%
+          ratios <- jackknives[[model_name]]$se
+          # A jackknife before 6 December has no standard errors of the steps
+          # alone: they read as missing (project profile)
+          if (!"se_steps" %in% names(ratios)) {
+            ratios$se_steps <- NA_real_
+          }
+          ratios <- ratios %>%
             mutate(sw_model = se_sandwich / se_model,
                    jk_model = se_jackknife / se_model,
                    jk_sw = se_jackknife / se_sandwich)
@@ -734,6 +765,7 @@ tryCatch({
                    se_model = format_small(se_model, 3),
                    se_sandwich = format_small(se_sandwich, 3),
                    se_jackknife = format_small(se_jackknife, 3),
+                   se_steps = format_small(se_steps, 3),
                    sw_model = round(sw_model, 2), jk_model = round(jk_model, 2),
                    jk_sw = round(jk_sw, 2),
                    effective_experts = round(effective_experts, 1)) %>%
@@ -776,56 +808,255 @@ tryCatch({
           "who chose it), and for an element of L the mixers of its options. alone:",
           "fewest is 1, so the coefficient has no estimate without that expert; the",
           "tables show no jackknife standard error for it, and the jackknife's Wald",
-          "test leaves out the direction the cell leaves without an estimate."
+          "test leaves out the direction the cell leaves without an estimate.",
+          "main_band is not counted here: 06 counts the cells on Model 2's data, on",
+          "which its dummies for a blank price are 1 for fewer experts."
         )
       })
 
-      section(paste0("14. The checks of the Newton step: in arm nofw, the maxima of the ",
-                     "likelihood without five experts against the one step (Models 1 ",
-                     "and 2; decisions of 3 December, 14.2); in arm fw, the maxima ",
-                     "without the experts who carry half of the jackknife variance of ",
-                     "an element of L that few experts carry, and their stated prices ",
-                     "(Model 2; 15.7)"), {
+      section(paste0("14. The true maxima without a few experts, against their one ",
+                     "steps: in arm nofw, Models 1 and 2, the experts of the cells of ",
+                     "fewer than ", MIN_N, " experts behind a coefficient, the three ",
+                     "with the largest moves and 20 drawn at random (decisions of 3 ",
+                     "December, 14.2, 15.3 (c)); in arm fw, Model 2, the experts who ",
+                     "carry half of the jackknife variance of an element of L that few ",
+                     "experts carry, and their stated prices (15.7, 17.6 (i)); per fit, ",
+                     "how much the standard errors change with these maxima in place ",
+                     "of the steps, as 07 to 09 now draw from (17.6 (ii) (b))"), {
         newton_shown <- FALSE
-        for (model_name in c("house", "main")) {
+        for (model_name in NEWTON_CHECK$fits) {
           check_file <- file.path(est_dir, model_name, "newton_check.rds")
           if (!file.exists(check_file)) {
             next
           }
           newton_shown <- TRUE
           check <- readRDS(check_file)
-          cat("   ", model_name, ", computed ", as.character(check$date), ", ",
-              check_state_text(check$code_state), ":\n", sep = "")
+          if (!"largest_parameter" %in% names(check$checks)) {
+            cat("   ", model_name, ": the check predates 15.3 (c) of 6 December: run 06 ",
+                arm_name, " again\n", sep = "")
+            next
+          }
+          # table(): how many experts of each kind
+          kinds <- table(factor(check$checks$kind,
+                                levels = c("thin cell", "largest move", "drawn at random")))
+          cat("   ", model_name, ", computed ", as.character(check$date), " in ",
+              formatC(check$minutes, format = "f", digits = 1), " minutes, ",
+              check_state_text(check$code_state), ": ", kinds[["thin cell"]],
+              " experts of the thin cells, ", kinds[["largest move"]], " with the ",
+              "largest moves, ", kinds[["drawn at random"]], " drawn at random, of ",
+              count_shown(check$n_experts), "; not converged: ",
+              sum(!check$checks$converged), "\n", sep = "")
+          # Whether these are the maxima in the jackknife of 07 to 09: a run of
+          # 06 that stopped between the check and the jackknife leaves them
+          # apart (r-reviewer, 2026-12-06)
+          cat("   These maxima are those in the jackknife of 07 to 09: ",
+              check_in_jackknife(check, jackknives[[model_name]], arm_name), "\n",
+              sep = "")
           # formatC(format = "e"): the number in scientific notation
           print_table(check$checks %>%
                         mutate(scaled_gradient = formatC(scaled_gradient, format = "e",
                                                          digits = 1),
-                               largest_difference = round(largest_difference, 3),
+                               largest_difference = formatC(largest_difference,
+                                                            format = "f", digits = 3),
                                log_likelihood_gain = formatC(log_likelihood_gain,
-                                                             format = "e", digits = 2)))
-          if (is.null(check$taste_se_ratio)) {
-            cat("   The check predates the verdict of 14.16.2 (c): run 06 nofw again\n")
+                                                             format = "e", digits = 2)) %>%
+                        select(kind, rank, converged, iterations, scaled_gradient,
+                               largest_difference, largest_parameter,
+                               log_likelihood_gain))
+          # The experts drawn at random show whether the step errs outside the
+          # thin cells too (15.3 (c))
+          by_kind <- check$checks %>%
+            group_by(kind) %>%
+            summarise(experts = n(),
+                      largest = max(largest_difference),
+                      median = median(largest_difference),
+                      above_0.1 = sum(largest_difference > 0.1))
+          cat("   The gap between a step and its true move, in jackknife standard ",
+              "errors of the steps, by kind:\n", sep = "")
+          print_table(by_kind %>%
+                        mutate(largest = formatC(largest, format = "f", digits = 3),
+                               median = formatC(median, format = "f", digits = 3)))
+          cat("   The true maximum lies at most ", format_small(check$centre_shift, 2),
+              " jackknife standard errors from the estimate in any coefficient\n",
+              sep = "")
+        }
+        if (newton_shown) {
+          print_note(
+            "largest_difference: per expert, the largest gap between the one step",
+            "and the true move (from the true maximum without the expert to the true",
+            "maximum with all), over the coefficients, in jackknife standard errors",
+            "of the steps; largest_parameter: the coefficient of that gap.",
+            "log_likelihood_gain: how much higher the maximum without the expert lies",
+            "than the step. A thin cell: fewer than", MIN_N, "experts behind a",
+            "coefficient (section 13), whose experts are all left out one at a time,",
+            "but an expert who alone fills a cell. The experts drawn at random show",
+            "whether the step errs outside the thin cells too; if it does widely, the",
+            "next step would be the true jackknife for every expert of the arm (15.3)."
+          )
+        } else if (arm_name == NEWTON_CHECK$arm) {
+          cat("   No check of the step: run 06 ", arm_name, " again\n", sep = "")
+        } else {
+          cat("   No check of the Newton step for the experts of the thin cells: it runs ",
+              "in arm ", NEWTON_CHECK$arm, " only (15.3 (c))\n", sep = "")
+        }
+
+        # The element of L that few experts carry (15.7 (b), 17.6 (i)), in arm
+        # fw's Model 2
+        thin_file <- file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")
+        if (!file.exists(thin_file)) {
+          if (arm_name == THIN_CHECK$arm) {
+            cat("   No check of the element of L that few experts carry: run 06 ",
+                arm_name, " again (15.7)\n", sep = "")
+          } else {
+            cat("   No check of an element of L that few experts carry: it runs in arm ",
+                THIN_CHECK$arm, " only (15.7)\n", sep = "")
+          }
+        } else {
+          thin <- readRDS(thin_file)
+          if (is.null(thin$together)) {
+            cat("   The check of the element of L that few experts carry predates 17.6 ",
+                "(i) of 6 December: run 06 ", arm_name, " again\n", sep = "")
+          } else {
+            # The cleaning's rule of the prices, for the factor its note names
+            price_settings <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$settings
+            cat("\n   ", thin$name, ", computed ", as.character(thin$date), " in ",
+                formatC(thin$minutes, format = "f", digits = 1), " minutes, ",
+                check_state_text(thin$code_state), ": ", thin$element,
+                ", the element of L in the row of ", thin$row_option, " and the column of ",
+                thin$column_option, ", estimate ", format_small(thin$estimate, 3), "\n",
+                sep = "")
+            cat("   These maxima are those in the jackknife of 07 to 09: ",
+                check_in_jackknife(thin, jackknives[[THIN_CHECK$fit]], arm_name), "\n",
+                sep = "")
+            cat("   Effectively carried, (sum of the moves^2)^2 / sum of the moves^4, of ",
+                count_shown(thin$n_experts), " experts: the element by ",
+                format_small(thin$effective_element[["steps"]], 3), " with the steps and ",
+                format_small(thin$effective_element[["maxima"]], 3), " with the maxima; ",
+                "the variance of the taste for ", thin$row_option, " by ",
+                format_small(thin$effective_variance[["steps"]], 3), " and ",
+                format_small(thin$effective_variance[["maxima"]], 3),
+                " (the notes of 09 quote the numbers with the maxima, 17.6 (iii))\n",
+                sep = "")
+            cat("   Left out one at a time: ", count_shown(thin$n_chosen), " experts, who ",
+                "carry ", formatC(100 * thin$carried_steps, format = "f", digits = 1),
+                "% of its jackknife variance with their steps and ",
+                formatC(100 * thin$carried_maxima, format = "f", digits = 1),
+                "% with their maxima (as many as carry ",
+                formatC(100 * thin$share, format = "f", digits = 0), "%, at most ",
+                count_shown(thin$max_experts), ")\n", sep = "")
+            print_table(thin$checks %>%
+                          mutate(share_of_variance_pct = formatC(100 * share_of_variance,
+                                                                 format = "f", digits = 2),
+                                 scaled_gradient = formatC(scaled_gradient, format = "e",
+                                                           digits = 1),
+                                 element_step = format_small(element_step, 3),
+                                 element_maximum = format_small(element_maximum, 3),
+                                 variance_step = format_small(variance_step, 3),
+                                 variance_maximum = format_small(variance_maximum, 3),
+                                 log_likelihood_gain = formatC(log_likelihood_gain,
+                                                               format = "e", digits = 2)) %>%
+                          select(rank, share_of_variance_pct, converged, iterations,
+                                 scaled_gradient, element_step, element_maximum,
+                                 variance_step, variance_maximum, log_likelihood_gain))
+            together <- thin$together
+            cat("   Without all of them together (converged: ", together$converged,
+                ", scaled gradient ", formatC(together$scaled_gradient, format = "e",
+                                              digits = 1),
+                "): the element moves by ", format_small(together$element_move, 3),
+                " standard errors (the sum of their moves one at a time: ",
+                format_small(together$element_sum_steps, 3), " with the steps, ",
+                format_small(together$element_sum_maxima, 3), " with the maxima); ",
+                "the variance by ", format_small(together$variance_move, 3), " (",
+                format_small(together$variance_sum_steps, 3), ", ",
+                format_small(together$variance_sum_maxima, 3), ")\n", sep = "")
+            ses <- tibble(
+              quantity = c("the element",
+                           paste0("the variance of the taste for ", thin$row_option,
+                                  " against the heat pump")),
+              estimate = format_small(c(thin$estimate, thin$variance_estimate), 3),
+              se_steps = format_small(c(thin$se_element[["steps"]],
+                                        thin$se_variance[["steps"]]), 3),
+              se_maxima = format_small(c(thin$se_element[["maxima"]],
+                                         thin$se_variance[["maxima"]]), 3),
+              change_pct = formatC(100 * (c(thin$se_element[["maxima"]] / thin$se_element[["steps"]],
+                                            thin$se_variance[["maxima"]] / thin$se_variance[["steps"]]) - 1),
+                                   format = "f", digits = 1)
+            )
+            cat("   The jackknife's standard errors with the steps and with these experts' ",
+                "maxima in place of their steps:\n", sep = "")
+            print_table(ses)
+            cat("   What the experts left out stated for the prices of ",
+                paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "), " (",
+                count_shown(thin$n_chosen), " experts), and the arm (",
+                count_shown(thin$n_experts), " experts):\n", sep = "")
+            print_table(thin$counts %>%
+                          mutate(fuel = FUEL_LABELS[fuel],
+                                 arm_pct = formatC(100 * arm_share, format = "f", digits = 1)) %>%
+                          select(fuel, kind, left_out = chosen, arm, arm_pct))
+            print_note(
+              "The experts whose one-step moves carry the largest shares of the",
+              "element's jackknife variance are left out one at a time, and the",
+              "likelihood without each is maximised (Max, 2026-12-06, 15.7 (b)); once",
+              "more without all of them together (17.6 (i)): if together they move the",
+              "element much more than the sum of their moves one at a time, the element",
+              "rests on them together. share_of_variance_pct: the expert's share of",
+              "that variance, with the steps. element_step, element_maximum: the",
+              "expert's move of the element with the one step and with the true maximum",
+              "without the expert, measured from the true maximum with all, in the",
+              "element's jackknife standard errors with the steps; variance_step,",
+              "variance_maximum: the same for the variance of the taste for the row's",
+              "option against the heat pump, the sum of the squares of its row of L, in",
+              "its own standard errors. log_likelihood_gain: how much higher the",
+              "maximum lies than the step. The experts are chosen by their steps, so",
+              "the check cannot find an expert whose step understates the true move.",
+              "The likelihood is about the same when every element of a column of L",
+              "changes sign: an element that moves to about minus its estimate while",
+              "the variance barely moves may be the mirrored L, not a change of the",
+              "tastes. The prices: left blank; not usable by the cleaning's rule of the",
+              "prices",
+              paste0("(more than a factor of ", format_small(price_settings$valid_factor, 3),
+                     " above or below the median), which the models"),
+              "treat as blank; usable but",
+              paste0("outside the band of a factor of ", format_small(thin$band, 3)),
+              "around the cleaning's median (main_band, section 14b); an expected",
+              "change left blank. Counts only: no price is printed. They describe",
+              "these few experts and cannot show that their prices are the cause",
+              "(17.6); the direct test is main_band."
+            )
+          }
+        }
+
+        # Per fit, how much the standard errors change with the true maxima in
+        # place of the steps (jackknife_with_maxima(); the verdict of 14.16.2
+        # (c), over every expert replaced in the fit; 17.6 (ii) (b))
+        for (model_name in names(jackknives)) {
+          jackknife <- jackknives[[model_name]]
+          change <- jackknife$change
+          if (is.null(change)) {
             next
           }
-          verdict <- "within 10%: the steps are good enough for a standard error"
-          if (check$largest_se_change > 0.1) {
-            verdict <- "ABOVE 10%: Max sees the numbers before any test is quoted"
+          verdict <- "within 10%"
+          if (change$largest_se_change > 0.1) {
+            verdict <- paste("ABOVE 10%: Max sees the numbers before anything that rests",
+                             "on these standard errors is quoted")
           }
-          cat("   With the five maxima in place of the five steps, the standard ",
-              "errors of the coefficients without the elements of L change by at ",
-              "most ", round(100 * check$largest_change_coefficients, 1), "%, those ",
+          cat("\n   ", model_name, ": the true maxima of ", jackknife$replaced,
+              " experts replace their steps in the jackknife of 07 to 09 (",
+              value_or_na(jackknife$not_converged), " not converged keep theirs); the ",
+              "standard errors of the coefficients without the elements of L change by ",
+              "at most ", round(100 * change$largest_change_coefficients, 1), "%, those ",
               "of the standard deviations and correlations of the tastes by at most ",
-              round(100 * check$largest_change_tastes, 1), "%: ", verdict,
-              " (14.9; 14.16.2 (c))\n", sep = "")
+              round(100 * change$largest_change_tastes, 1), "%: ", verdict,
+              " (14.9; 14.16.2 (c); 17.6 (ii) (b))\n", sep = "")
           cat("   Apart from the verdict, the elements of L: at most ",
-              round(100 * check$largest_change_L, 1), "%\n", sep = "")
+              round(100 * change$largest_change_L, 1), "%\n", sep = "")
           changes <- bind_rows(
-            tibble(kind = if_else(unname(check$is_L), "element of L", "coefficient"),
-                   parameter = names(check$se_ratio),
-                   change_pct = round(100 * (unname(check$se_ratio) - 1), 1)),
+            tibble(kind = if_else(unname(change$is_L), "element of L", "coefficient"),
+                   parameter = names(change$se_ratio),
+                   change_pct = round(100 * (unname(change$se_ratio) - 1), 1)),
             tibble(kind = "taste",
-                   parameter = names(check$taste_se_ratio),
-                   change_pct = round(100 * (unname(check$taste_se_ratio) - 1), 1))
+                   parameter = names(change$taste_se_ratio),
+                   change_pct = round(100 * (unname(change$taste_se_ratio) - 1), 1))
           )
           # The five largest changes of each kind
           largest <- tibble()
@@ -842,122 +1073,89 @@ tryCatch({
                         by = "parameter", relationship = "one-to-one")
           }
           print_table(largest)
-          cat("   The true maximum lies at most ", format_small(check$centre_shift, 2),
-              " jackknife standard errors from the estimate in any coefficient\n",
-              sep = "")
         }
-        if (newton_shown) {
-          print_note(
-            "largest_difference: per expert, the largest gap between the one step",
-            "and the true move (from the true maximum without the expert to the true",
-            "maximum with all), over the coefficients, in jackknife standard errors.",
-            "log_likelihood_gain: how much higher the maximum without the expert lies",
-            "than the step. The verdict (14.16.2 (c)) is taken on the coefficients",
-            "other than the elements of L and on the tastes: sd.<option>, the",
-            "standard deviation of the taste for the option against the heat pump;",
-            "pair_sd.<option>:<option>, of the taste for one option against the",
-            "other; cor.<option>:<option>, the correlation of the two tastes; their",
-            "standard errors over Krinsky-Robb draws from both covariance matrices,",
-            "from the same normal draws. The elements of L stand apart: near a",
-            "diagonal element of 0 the likelihood is the same at L_jj and -L_jj, so",
-            "it is not quadratic there and one step cannot follow it. fewest as in",
-            "section 13; for an element of L, the mixers of its options."
-          )
-        } else {
-          cat("   No check of the step for five experts: it runs in arm nofw only\n")
-        }
+        print_note(
+          "The verdict (14.16.2 (c)) is taken on the coefficients other than the",
+          "elements of L and on the tastes: sd.<option>, the standard deviation of the",
+          "taste for the option against the heat pump; pair_sd.<option>:<option>, of",
+          "the taste for one option against the other; cor.<option>:<option>, the",
+          "correlation of the two tastes; their standard errors over Krinsky-Robb",
+          "draws from both covariance matrices, from the same normal draws. The",
+          "elements of L stand apart: near a diagonal element of 0 the likelihood is",
+          "the same at L_jj and -L_jj, so it is not quadratic there and one step",
+          "cannot follow it. fewest as in section 13; for an element of L, the mixers",
+          "of its options."
+        )
+      })
 
-        # The element of L that few experts carry (15.7 (b)), in arm fw's Model 2
-        thin_file <- file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")
-        if (!file.exists(thin_file)) {
-          if (arm_name == THIN_CHECK$arm) {
-            cat("   No check of the element of L that few experts carry: run 06 ",
-                arm_name, " again (15.7)\n", sep = "")
-          } else {
-            cat("   No check of an element of L that few experts carry: it runs in arm ",
-                THIN_CHECK$arm, " only (15.7)\n", sep = "")
-          }
+      section(paste0("14b. Model 2 with the band of the stated prices (main_band; ",
+                     "decisions of 3 December, 17.6 (iv)): a stated price outside ",
+                     "half to twice the cleaning's median counted as not stated, a ",
+                     "robustness check; its coefficients next to Model 2's, estimate ",
+                     "(z, jackknife)"), {
+        # main_band is a robustness check: where its fit or its jackknife
+        # stopped with an error, 06 went on without it and band.rds says so
+        # (r-reviewer, 2026-12-06). Its table is shown only where band.rds, the
+        # results and the jackknives of main_band and main are of one run of 06.
+        band_file <- file.path(est_dir, "main_band", "band.rds")
+        band <- NULL
+        if (file.exists(band_file)) {
+          band <- readRDS(band_file)
+        }
+        problem <- NA_character_
+        if (is.null(band)) {
+          problem <- "no band.rds"
+        } else if (is.null(band$error)) {
+          problem <- "band.rds predates its record of errors"
+        } else if (!is.na(band$error)) {
+          problem <- paste0("its fit stopped with an error, and 06 went on without ",
+                            "it: ", band$error)
+        } else if (!is.na(band$jackknife_error)) {
+          problem <- paste0("its jackknife stopped with an error, and 06 went on ",
+                            "without it: ", band$jackknife_error)
+        } else if (is.null(results$main_band) || is.null(results$main) ||
+                   is.null(jackknives$main_band) || is.null(jackknives$main)) {
+          problem <- "no results or no jackknife of main_band or main"
+        } else if (!identical(band$fingerprint, results$main_band$fingerprint) ||
+                   !identical(band$fingerprint_main, results$main$fingerprint) ||
+                   !identical(jackknives$main_band$fingerprint,
+                              jackknife_fingerprint(results$main_band,
+                                                    jackknives$main_band$h)) ||
+                   !identical(jackknives$main$fingerprint,
+                              jackknife_fingerprint(results$main, jackknives$main$h))) {
+          problem <- paste("band.rds, the results and the jackknives of main_band",
+                           "and main are not all of one run of 06")
+        }
+        if (!is.na(problem)) {
+          cat("   main_band is not shown: ", problem, ". Run 06 ", arm_name,
+              " again for it.\n", sep = "")
         } else {
-          thin <- readRDS(thin_file)
-          # The cleaning's rule of the prices, for the factor its note names
-          price_settings <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$settings
-          cat("\n   ", thin$name, ", computed ", as.character(thin$date), " in ",
-              formatC(thin$minutes, format = "f", digits = 1), " minutes, ",
-              check_state_text(thin$code_state), ": ", thin$element,
-              ", the element of L in the row of ", thin$row_option, " and the column of ",
-              thin$column_option, ", estimate ", format_small(thin$estimate, 3), "; ",
-              "effectively carried by ", format_small(thin$effective_experts, 3), " of ",
-              count_shown(thin$n_experts), " experts (section 12)\n", sep = "")
-          cat("   Left out one at a time: ", count_shown(thin$n_chosen), " experts, who ",
-              "carry ", formatC(100 * thin$carried_steps, format = "f", digits = 1),
-              "% of its jackknife variance with their steps and ",
-              formatC(100 * thin$carried_maxima, format = "f", digits = 1),
-              "% with their maxima (as many as carry ",
-              formatC(100 * thin$share, format = "f", digits = 0), "%, at most ",
-              count_shown(thin$max_experts), ")\n", sep = "")
-          # formatC(format = "e"): the number in scientific notation
-          print_table(thin$checks %>%
-                        mutate(share_of_variance_pct = formatC(100 * share_of_variance,
-                                                               format = "f", digits = 2),
-                               scaled_gradient = formatC(scaled_gradient, format = "e",
-                                                         digits = 1),
-                               element_step = format_small(element_step, 3),
-                               element_maximum = format_small(element_maximum, 3),
-                               variance_step = format_small(variance_step, 3),
-                               variance_maximum = format_small(variance_maximum, 3),
-                               log_likelihood_gain = formatC(log_likelihood_gain,
-                                                             format = "e", digits = 2)) %>%
-                        select(rank, share_of_variance_pct, converged, iterations,
-                               scaled_gradient, element_step, element_maximum,
-                               variance_step, variance_maximum, log_likelihood_gain))
-          ses <- tibble(
-            quantity = c("the element",
-                         paste0("the variance of the taste for ", thin$row_option,
-                                " against the heat pump")),
-            estimate = format_small(c(thin$estimate, thin$variance_estimate), 3),
-            se_steps = format_small(c(thin$se_element[["steps"]],
-                                      thin$se_variance[["steps"]]), 3),
-            se_maxima = format_small(c(thin$se_element[["maxima"]],
-                                       thin$se_variance[["maxima"]]), 3),
-            change_pct = formatC(100 * (c(thin$se_element[["maxima"]] / thin$se_element[["steps"]],
-                                          thin$se_variance[["maxima"]] / thin$se_variance[["steps"]]) - 1),
-                                 format = "f", digits = 1)
-          )
-          cat("   The jackknife's standard errors with the steps and with these experts' ",
-              "maxima in place of their steps:\n", sep = "")
-          print_table(ses)
-          cat("   What the experts left out stated for the prices of ",
-              paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "), " (",
-              count_shown(thin$n_chosen), " experts), and the arm (",
-              count_shown(thin$n_experts), " experts):\n", sep = "")
-          print_table(thin$counts %>%
-                        mutate(fuel = FUEL_LABELS[fuel],
-                               arm_pct = formatC(100 * arm_share, format = "f", digits = 1)) %>%
-                        select(fuel, kind, left_out = chosen, arm, arm_pct))
+          cat("   The stated prices that the band of a factor of ",
+              format_small(band$factor, 3), " counts as not stated, of ",
+              count_shown(band$n_experts), " experts:\n", sep = "")
+          print_table(band$counts %>%
+                        mutate(fuel = FUEL_LABELS[fuel]) %>%
+                        select(fuel, stated, below, above))
+          cat("   Log-likelihoods (on other data, so not comparable as a test): main ",
+              round(results$main$fit$log_likelihood, 1), ", main_band ",
+              round(results$main_band$fit$log_likelihood, 1), "\n", sep = "")
+          side_by_side <- jackknives$main$se %>%
+            select(parameter, estimate_main = estimate, se_main = se_jackknife) %>%
+            left_join(jackknives$main_band$se %>%
+                        select(parameter, estimate_band = estimate, se_band = se_jackknife),
+                      by = "parameter", relationship = "one-to-one") %>%
+            mutate(main = estimate_with_z(estimate_main, estimate_main / se_main, 3),
+                   main_band = estimate_with_z(estimate_band, estimate_band / se_band, 3),
+                   # the change in Model 2's jackknife standard errors
+                   change_in_se = formatC((estimate_band - estimate_main) / se_main,
+                                          format = "f", digits = 2))
+          print_table(side_by_side %>%
+                        select(parameter, main, main_band, change_in_se))
           print_note(
-            "The experts whose one-step moves carry the largest shares of the",
-            "element's jackknife variance are left out one at a time, and the",
-            "likelihood without each is maximised (Max, 2026-12-06, 15.7 (b)).",
-            "share_of_variance_pct: the expert's share of that variance, with the",
-            "steps. element_step, element_maximum: the expert's move of the element",
-            "with the one step and with the true maximum without the expert, measured",
-            "from the true maximum with all, in the element's jackknife standard",
-            "errors with the steps; variance_step, variance_maximum: the same for the",
-            "variance of the taste for the row's option against the heat pump, the",
-            "sum of the squares of its row of L, in its own standard errors.",
-            "log_likelihood_gain: how much higher the maximum lies than the step.",
-            "The experts are chosen by their steps, so the check cannot find an",
-            "expert whose step understates the true move. The likelihood is about",
-            "the same when every element of a column of L changes sign: an element",
-            "that moves to about minus its estimate while the variance barely moves",
-            "may be the mirrored L, not a change of the tastes.",
-            "The prices: left blank; not usable by the cleaning's rule of the prices",
-            paste0("(more than a factor of ", format_small(price_settings$valid_factor, 3),
-                   " above or below the median), which the models"),
-            "treat as blank; usable but",
-            paste0("outside the band of a factor of ", format_small(thin$band, 3)),
-            "around the cleaning's median (the robustness list); an expected change",
-            "left blank. Counts only: no price is printed."
+            "change_in_se: main_band's estimate less Model 2's, in Model 2's jackknife",
+            "standard errors. The main model keeps the prices as stated (Max,",
+            "2026-12-04); the band is the robustness check of the list, fitted whatever",
+            "the counts of section 14 show (17.6 (iv))."
           )
         }
       })
@@ -1140,11 +1338,12 @@ tryCatch({
                      "the heat pump, estimate [95% interval over the joint draws of ",
                      "both models from the jackknife; for (a), its noise part and (a) ",
                      "less it the interval that the coverage check chose, the ",
-                     "percentile or the bias-corrected one (15.4 (b))]; a ratio's ",
+                     "percentile or the bias-corrected one, by the coverage among ",
+                     "the bounded simulated estimates (15.4 (b), 17.3 (b))]; a ratio's ",
                      "interval only where what it divides by lies more than 1.96 ",
                      "standard errors of its draws above 0, otherwise [unbounded] ",
-                     "(14.16.1 (b); for (a) 14.17); the coverage check, over all ",
-                     "simulated estimates and over the bounded ones"), {
+                     "(14.16.1 (b); for (a) 14.17); the rows the tables mark c and d ",
+                     "(17.4 (b), 17.5 (b)); the coverage check"), {
         explained <- aggregates$explained
         if (is.null(explained)) {
           stop("09 has not run")
@@ -1162,64 +1361,60 @@ tryCatch({
         }
         n_draws <- explained$n_draws_kr
         # Which interval (a) and its two rows show, chosen by the coverage check
-        # over both arms (Max, 2026-12-06, decisions of 3 December, 15.4 (b))
+        # over both arms (Max, 2026-12-06, decisions of 3 December, 15.4 (b) and
+        # 17.3 (b)), and the rows the tables mark (17.4 (b), 17.5 (b)).
+        # formatC(format = "f"): the notation fixed in code (project profile,
+        # 2026-12-06); "--" where no estimate was bounded
+        percent_text <- function(x) {
+          text <- formatC(100 * x, format = "f", digits = 1)
+          text[is.na(x)] <- "--"
+          text
+        }
         if (is.null(explained$share_interval)) {
           cat("   (a), its noise part and (a) less it: percentile intervals; 09 ran",
               "before the coverage check of 6 December\n")
+        } else if (is.null(explained$judged)) {
+          cat("   (a), its noise part and (a) less it: 09 ran before the criterion of",
+              "17.3 (b) and the marks of 17.4 (b) and 17.5 (b): run 09 again\n")
         } else {
+          judged <- explained$judged
           cat("   (a), its noise part and (a) less it show the ",
               if_else(explained$share_interval == "bc", "bias-corrected (BC)",
                       "percentile"),
-              " interval: the mean distance of the coverage from 95% over the ",
-              "technologies against the heat pump, both arms and every comparison, ",
-              "is ", format_small(100 * explained$coverage_distance[["percentile"]], 2),
-              " points for the percentile interval and ",
-              format_small(100 * explained$coverage_distance[["bc"]], 2),
-              " for BC, an unbounded interval covering (Claude's reading of 15.4 (b), ",
-              "open)\n", sep = "")
-          # The same among the bounded estimates only, over the rows bounded in
-          # at least half of them (Claude's proposal after the r-reviewer of
-          # 2026-12-06, open): printed, it decides nothing
-          if (is.null(explained$bounded_distance)) {
-            cat("   Among the bounded estimates: 09 ran before 6 December's second",
-                "criterion\n")
-          } else {
-            bounded_distance <- explained$bounded_distance
-            would_choose <- "none, no row is bounded in half of the estimates"
-            if (!anyNA(bounded_distance)) {
-              would_choose <- if_else(bounded_distance[["bc"]] < bounded_distance[["percentile"]],
-                                      "BC", "the percentile interval")
-            }
-            cat("   Among the bounded estimates only, over the ",
-                formatC(explained$bounded_rows[["bounded"]], format = "d"), " of ",
-                formatC(explained$bounded_rows[["judged"]], format = "d"), " rows bounded ",
-                "in at least half of them (Claude's proposal, open; it decides nothing): ",
-                format_small(100 * bounded_distance[["percentile"]], 2),
-                " points for the percentile interval and ",
-                format_small(100 * bounded_distance[["bc"]], 2), " for BC; it would ",
-                "choose ", would_choose, "\n", sep = "")
+              " interval, in both arms: the method whose coverage lies nearer 95% on ",
+              "average among the simulated estimates where its interval is bounded, ",
+              "over the rows of the technologies against the heat pump (no ",
+              "recommendation apart) whose interval the tables show, in both arms and ",
+              "every comparison (17.3 (b)): ",
+              formatC(judged[["rows"]], format = "d"), " rows and ",
+              formatC(judged[["estimates"]], format = "d"), " bounded estimates; ",
+              format_small(100 * explained$coverage_distance[["percentile"]], 3),
+              " points from 95% for the percentile interval and ",
+              format_small(100 * explained$coverage_distance[["bc"]], 3), " for BC. ",
+              "Rows shown but bounded in no simulated estimate, so not judged: ",
+              formatC(judged[["unjudged_rows"]], format = "d"), "\n", sep = "")
+          # Only rows whose interval is shown, as 09 marks them
+          marked <- explained$explained %>%
+            filter(arm == arm_name, measure %in% SHARE_MEASURES, is.finite(ci_low),
+                   low_coverage | one_sided) %>%
+            mutate(mark = paste0(if_else(low_coverage, "c", ""),
+                                 if_else(one_sided, "d", "")),
+                   coverage = percent_text(coverage),
+                   below = formatC(below, format = "f", digits = 3))
+          cat("   Rows of this arm that the tables mark: ", nrow(marked), "\n", sep = "")
+          if (nrow(marked) > 0) {
+            print_table(marked %>%
+                          select(comparison, measure, technology_1, technology_2, mark,
+                                 coverage, below))
           }
-          # The rows where BC keeps the percentile interval, as fewer than 2.5%
-          # of their draws lie on one side of the estimate (draw_intervals());
-          # only where an interval is shown, as an unbounded row prints
-          # "[unbounded]" (09 saves one_sided FALSE there since 2026-12-06)
-          if ("one_sided" %in% names(explained$explained)) {
-            one_sided <- explained$explained %>%
-              filter(arm == arm_name, measure %in% SHARE_MEASURES, one_sided %in% TRUE,
-                     is.finite(ci_low))
-            cat("   Rows of (a) and its two rows in this arm with a bounded interval, ",
-                "where fewer than 2.5% of the draws lie on one side of the estimate, ",
-                "so that BC is the percentile interval: ",
-                formatC(nrow(one_sided), format = "d"),
-                if (nrow(one_sided) > 0) {
-                  paste0(" (", paste(one_sided$comparison, one_sided$measure,
-                                     one_sided$technology_1, one_sided$technology_2,
-                                     collapse = "; "), ")")
-                } else {
-                  ""
-                },
-                "\n", sep = "")
-          }
+          print_note(
+            "c: in the coverage check, the chosen interval covered less than",
+            paste0(100 * LOW_COVERAGE, "%"), "of the simulated estimates where it is",
+            "bounded, or none was bounded (coverage \"--\") (17.4 (b)). d: fewer than",
+            "2.5% of the draws lie on one side of the estimate (below: their share",
+            "below it), so that the interval does not contain it (17.5 (b)). Only rows",
+            "whose interval is shown are marked."
+          )
         }
         for (comparison_name in unique(of_arm$comparison)) {
           of_comparison <- of_arm %>%
@@ -1271,17 +1466,12 @@ tryCatch({
               " simulated estimates per comparison, in % (Monte Carlo standard ",
               "error of a coverage of 95%: ",
               format_small(100 * sqrt(0.95 * 0.05 / n_estimates), 2), " points). ",
-              "percentile, bc: covered, an unbounded interval covering; bounded: the ",
-              "share bounded; pct_bdd, bc_bdd: covered among the bounded; one_sided: ",
-              "bounded, and BC kept the percentile interval; below: the mean share of the draws ",
-              "below their estimate:\n", sep = "")
-          # formatC(format = "f"): the notation fixed in code (project profile,
-          # 2026-12-06); "--" where no estimate was bounded
-          percent_text <- function(x) {
-            text <- formatC(100 * x, format = "f", digits = 1)
-            text[is.na(x)] <- "--"
-            text
-          }
+              "pct_bdd, bc_bdd: covered among the estimates where the interval is ",
+              "bounded, by which 09 chooses and marks (17.3 (b), 17.4 (b)); bounded: the ",
+              "share bounded; percentile, bc: covered, an unbounded interval counted as ",
+              "covering (decides nothing since 17.3 (b)); one_sided: bounded, with fewer ",
+              "than 2.5% of the draws on one side of the estimate; below: the mean share ",
+              "of the draws below their estimate:\n", sep = "")
           print_table(coverage_of_arm %>%
                         mutate(percentile = percent_text(covered_percentile),
                                bc = percent_text(covered_bc),
@@ -1290,8 +1480,8 @@ tryCatch({
                                bc_bdd = percent_text(bounded_covered_bc),
                                one_sided = percent_text(one_sided),
                                below = formatC(below, format = "f", digits = 3)) %>%
-                        select(comparison, measure, technology_1, percentile, bc,
-                               bounded, pct_bdd, bc_bdd, one_sided, below))
+                        select(comparison, measure, technology_1, pct_bdd, bc_bdd,
+                               bounded, percentile, bc, one_sided, below))
         }
         # The rows without the screened coefficients only where the screen left
         # some out; otherwise they repeat the rows of all coefficients

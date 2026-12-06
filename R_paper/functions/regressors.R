@@ -279,12 +279,17 @@ code_attributes <- function(states) {
 #'   terms are centred (prices, hdd, covariates) and what fills a blank
 #'   (arm_values)
 #' @param arm_name "fw" or "nofw": whose fuels, and whose values fill a blank
+#' @param band     NULL, or for the fit main_band of 06 (a robustness check;
+#'   Max, 2026-12-06, decisions of 3 December, 17.6 (iv)) list(factor, median):
+#'   a stated price below median[[fuel]] / factor or above median[[fuel]] x
+#'   factor counts as not stated, with the dummy for a blank price; median, the
+#'   cleaning's median of each fuel (price_rule.rds)
 #' @return `states` with one column per term of the expert, and per fuel the
 #'   columns that expand_options() puts into the rows of the fuel's options. The
 #'   columns of `states` stay as they are: each term is a column of its own
 #'   (r-reviewer, agreed by Max, 2026-12-04), so that a count of blanks on the
 #'   coded data still sees the blanks.
-code_characteristics <- function(states, reference_values, arm_name) {
+code_characteristics <- function(states, reference_values, arm_name, band = NULL) {
   fuels <- ARM_FUELS[[arm_name]]
   fill <- reference_values$arm_values[[arm_name]]
   covariates <- reference_values$covariates
@@ -359,6 +364,12 @@ code_characteristics <- function(states, reference_values, arm_name) {
   # without the answers as names.
   for (fuel in fuels) {
     price <- states[[paste0("price_", fuel, "_kwh")]]
+    # The band: a price outside it counts as not stated (if_else() keeps a blank
+    # blank)
+    if (!is.null(band)) {
+      price <- if_else(price < band$median[[fuel]] / band$factor |
+                         price > band$median[[fuel]] * band$factor, NA_real_, price)
+    }
     category <- unname(
       EXPECTATION_CATEGORY[as.character(states[[paste0("pexp_", fuel)]])]
     )

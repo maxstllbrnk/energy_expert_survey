@@ -96,6 +96,14 @@ load_fit <- function(arm_code, fit_name, reference_values) {
     stop("The jackknife of the fit ", fit_name, " of arm ", arm_code, " is of ",
          "other results: run 06_estimate_models.R ", arm_code, " again")
   }
+  # The true maxima of 06's checks in place of their steps
+  # (jackknife_with_maxima(); 17.6 (ii) (b)): a jackknife without them, saved
+  # before 6 December or by a run of 06 that stopped before them, is not read
+  if (is.null(jackknife$maxima_fingerprint) || is.na(jackknife$maxima_fingerprint)) {
+    stop("The jackknife of the fit ", fit_name, " of arm ", arm_code, " has not ",
+         "taken the true maxima of 06's checks: run 06_estimate_models.R ",
+         arm_code, " again")
+  }
   list(results = results, jackknife = jackknife,
        copy = jackknife_results(results, jackknife))
 }
@@ -253,6 +261,55 @@ technologies_of <- function(results) {
 # 14.9, Claude's reading)
 MARK_FEW_EXPERTS <- "$^{a}$"
 MARK_ALONE <- "$^{b}$"
+# The marks of an interval of share (a), its noise part and (a) less it in the
+# tables of 09 (Max, 2026-12-06, decisions of 3 December, 17.4 (b) and 17.5
+# (b)): c, it covered less than LOW_COVERAGE in the coverage check among the
+# estimates where it is bounded; d, fewer than 2.5% of its draws lie on one
+# side of the estimate. 09's notes say what each means for the rows they show.
+MARK_LOW_COVERAGE <- "$^{c}$"
+MARK_ONE_SIDED <- "$^{d}$"
+
+#' The sentence of the notes of 09's tables that show Model 2's taste for the
+#' gas or oil heating in arm fw (Max, 2026-12-06, decisions of 3 December, 17.6
+#' (iii)): its variance rests in effect on few experts, with their number, from
+#' the check of 06 (thin_check.rds, thin_element_check()), with the true
+#' maxima in place of the steps, as in the jackknife the tables draw from
+#'
+#' @param jackknife the jackknife of that fit, as 09 loads it (load_fit())
+#' @return plain text; stops if the check is missing, older than its numbers,
+#'   or not the check whose maxima the jackknife holds (r-reviewer, 2026-12-06)
+thin_taste_sentence <- function(jackknife) {
+  thin_file <- file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit, "thin_check.rds")
+  if (!file.exists(thin_file)) {
+    stop("No check of the element of L that few experts carry: run ",
+         "06_estimate_models.R ", THIN_CHECK$arm, " (", thin_file, ")")
+  }
+  thin <- readRDS(thin_file)
+  if (is.null(thin$effective_variance)) {
+    stop("thin_check.rds has no effective numbers of 6 December: run ",
+         "06_estimate_models.R ", THIN_CHECK$arm, " again")
+  }
+  # A check written by a run of 06 that stopped before the jackknife took its
+  # maxima, or a jackknife of an earlier check, would quote numbers that the
+  # tables do not draw from. A field that is missing fails, as it would differ.
+  if (!identical(thin$jackknife_fingerprint, jackknife$fingerprint) ||
+      !isTRUE(thin$fingerprint %in% jackknife$check_fingerprints)) {
+    stop("thin_check.rds is not the check whose maxima the jackknife of ",
+         THIN_CHECK$fit, " holds: run 06_estimate_models.R ", THIN_CHECK$arm, " again")
+  }
+  paste0(
+    "In ", ARM_LABELS[[THIN_CHECK$arm]], ", Model 2's variance of the taste for the ",
+    str_to_lower(OUTCOME_LABELS[[thin$row_option]]), " against the heat pump ",
+    "rests in effect on few experts: its jackknife variance on ",
+    fmt_num(thin$effective_variance[["maxima"]], 1), " of ", fmt_int(thin$n_experts),
+    " experts, and that of the element of L in its row and the column of ",
+    str_to_lower(OUTCOME_LABELS[[thin$column_option]]), " on ",
+    fmt_num(thin$effective_element[["maxima"]], 1), " (the effective number of ",
+    "experts, (sum of the squared moves)² over the sum of the moves to the fourth ",
+    "power). Its intervals, and those of every pair with it, are less certain ",
+    "than their level says."
+  )
+}
 MARKS_NOTE <- paste(
   "a: the coefficient rests on fewer than 10 experts, in a cell that it",
   "compares (the experts with a value who chose the option, or the heat pump)",

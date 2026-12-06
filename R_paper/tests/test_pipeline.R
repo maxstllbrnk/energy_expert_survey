@@ -17,7 +17,10 @@
 #          read; the soft launch's "weiß nicht" at rank 1 of Q7 is a blank of
 #          the main customers, which the models fill with the arm's share;
 #          the coding keeps every column of the sample and puts the heating at
-#          home "other or not stated" in the reference group;
+#          home "other or not stated" in the reference group; the band of
+#          main_band turns a stated price just outside half or twice the
+#          median into a blank, keeps one at the edges, does so for every
+#          fuel's prices outside the band, and changes nothing else;
 #          02_define_sample.R stops when the rule of 95% gives another verdict;
 #          06_estimate_models.R stops at an empty cell of a characteristic,
 #          counted in the groups of the models, and at an empty side of a 0/1
@@ -327,6 +330,61 @@ outcomes <- c(outcomes, check(
   "The heating at home 'other or not stated' is in the reference group of the models",
   all(heating_grouped)
 ))
+# The band of main_band (Max, 2026-12-06, decisions of 3 December, 17.6 (iv)):
+# a stated price below half or above twice the cleaning's median of its fuel
+# counts as not stated. On a copy of arm fw, four experts with a stated gas
+# price get a price just below half, just above twice, exactly half and
+# exactly twice the median: the first two become blanks, with the dummy and the
+# fill of a blank price, the two at the edges stay stated, and every other
+# column, the answer column of the price included, is as without the band.
+# The run's own file, kept for the copies of section 10, as each run of 06
+# there sources setup.R again with the copy's folders
+run_price_rule_file <- file.path(REPORT_DIR, "price_rule.rds")
+price_rule <- readRDS(run_price_rule_file)$rule
+test_band <- list(factor = PRICE_BAND,
+                  median = setNames(price_rule$median, price_rule$fuel))
+band_sample <- test_sample[as.character(test_sample$arm) == "fw", ]
+gas_median <- test_band$median[["gas"]]
+planted_rows <- which(!is.na(band_sample$price_gas_kwh))[1:4]
+band_sample$price_gas_kwh[planted_rows] <- c(0.99 * gas_median / PRICE_BAND,
+                                             1.01 * gas_median * PRICE_BAND,
+                                             gas_median / PRICE_BAND,
+                                             gas_median * PRICE_BAND)
+coded_without_band <- code_characteristics(band_sample, test_reference, "fw")
+coded_with_band <- code_characteristics(band_sample, test_reference, "fw", band = test_band)
+# Each fuel's prices outside the band, counted here (the synthetic data hold
+# some of other fuels too); for gas, exactly the two planted
+fuel_columns <- c(paste0("price_", ARM_FUELS[["fw"]], "_na"),
+                  paste0("log_price_", ARM_FUELS[["fw"]]))
+other_columns <- setdiff(names(coded_without_band), fuel_columns)
+band_by_fuel <- logical(0)
+outside_count <- c()
+for (fuel in ARM_FUELS[["fw"]]) {
+  price <- band_sample[[paste0("price_", fuel, "_kwh")]]
+  is_outside <- !is.na(price) & (price < test_band$median[[fuel]] / PRICE_BAND |
+                                   price > test_band$median[[fuel]] * PRICE_BAND)
+  na_column <- paste0("price_", fuel, "_na")
+  log_column <- paste0("log_price_", fuel)
+  outside_count[fuel] <- sum(is_outside)
+  band_by_fuel[fuel] <- all(coded_with_band[[na_column]][is_outside] == 1) &&
+    all(coded_with_band[[log_column]][is_outside] == 0) &&
+    all(coded_without_band[[na_column]][is_outside] == 0) &&
+    identical(coded_with_band[[na_column]][!is_outside],
+              coded_without_band[[na_column]][!is_outside]) &&
+    identical(coded_with_band[[log_column]][!is_outside],
+              coded_without_band[[log_column]][!is_outside])
+  if (fuel == "gas") {
+    band_by_fuel[fuel] <- band_by_fuel[fuel] &&
+      identical(which(is_outside), planted_rows[1:2])
+  }
+}
+outcomes <- c(outcomes, check(
+  paste0("The band: a gas price just outside half or twice the median counts as not ",
+         "stated, one at the edges stays, and so for every fuel; nothing else changes (",
+         paste(names(outside_count), outside_count, sep = " ", collapse = ", "), ")"),
+  all(band_by_fuel) && all(coded_with_band$price_gas_na[planted_rows[3:4]] == 0) &&
+    identical(coded_with_band[other_columns], coded_without_band[other_columns])
+))
 
 # 8. The stop of the rule of 95% -----------------------------------------------
 # A copy of the cleaned data in which one in eight completers of the arm without
@@ -432,7 +490,12 @@ unlink(stressed_dir, recursive = TRUE)
 dir.create(stressed_data_dir, recursive = TRUE)
 saveRDS(test_sample, file.path(stressed_data_dir, "sample.rds"))
 saveRDS(test_reference, file.path(stressed_data_dir, "reference_values.rds"))
-with_renewable <- test_sample$resp_uid[test_sample$arm == "nofw" &
+# 06 reads the cleaning's median of each price, for main_band (17.6 (iv)),
+# before it counts the cells
+dir.create(file.path(stressed_dir, "paper", "cleaning"), recursive = TRUE)
+stopifnot(file.copy(run_price_rule_file,
+                    file.path(stressed_dir, "paper", "cleaning", "price_rule.rds")))
+with_renewable <-test_sample$resp_uid[test_sample$arm == "nofw" &
                                          test_sample$own_heating_group ==
                                            "Other renewable"]
 stressed_answers <- test_answers
@@ -503,6 +566,9 @@ generic_data_dir <- file.path(generic_dir, "paper", "data")
 unlink(generic_dir, recursive = TRUE)
 dir.create(generic_data_dir, recursive = TRUE)
 saveRDS(test_reference, file.path(generic_data_dir, "reference_values.rds"))
+dir.create(file.path(generic_dir, "paper", "cleaning"), recursive = TRUE)
+stopifnot(file.copy(run_price_rule_file,
+                    file.path(generic_dir, "paper", "cleaning", "price_rule.rds")))
 nofw_six_uids <- sort(as.character(
   test_sample$resp_uid[test_sample$arm == "nofw" & test_sample$n_answered == N_VIGNETTES]
 ))

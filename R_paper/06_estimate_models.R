@@ -2,8 +2,9 @@
 # 06_estimate_models.R — the mixed logits of the paper, for one arm of the
 #                        experiment per run
 # Inputs : sample.rds, answers.rds, reference_values.rds (CLEAN_DATA_DIR;
-#          02_define_sample.R); in arm fw, REPORT_DIR/price_rule.rds
-#          (01_clean_data.R), for the check of 15.7
+#          02_define_sample.R); REPORT_DIR/price_rule.rds (01_clean_data.R),
+#          the cleaning's median of each fuel, for main_band and, in arm fw,
+#          the check of 15.7
 # Outputs: MODELS_DIR/<arm>/cells.rds and cells.csv: the experts behind each
 #          value of a characteristic x option, and behind each side of a 0/1
 #          term with one coefficient for all options (counts);
@@ -13,7 +14,14 @@
 #          the files of R_paper/ were as committed; jackknife.rds (aggregates)
 #          and jackknife_moves.rds (each expert's move, data of the experts);
 #          in arm nofw, newton_check.rds for `house` and `main`, and in arm fw
-#          thin_check.rds for `main` (aggregates);
+#          thin_check.rds for `main` (aggregates), each with the true moves of
+#          the experts it left out (newton_check_moves.rds,
+#          thin_check_moves.rds; data of the experts), which replace their
+#          steps in jackknife.rds and jackknife_moves.rds (the steps kept
+#          beside them); MODELS_DIR/<arm>/main_band/band.rds: how many stated
+#          prices the band counts as not stated (counts), and the error where
+#          main_band's fit or jackknife stopped, as the run goes on without
+#          it;
 #          MODELS_DIR/<arm>/likelihood_noise.rds: the log-likelihoods of
 #          main_without_yd and main on 12 sets of fresh draws (aggregates)
 # Checks : one row per expert x answered vignette; the answers are those of the
@@ -22,7 +30,10 @@
 #          stops of fit_mixed_logit() (no missing value, every option chosen,
 #          independent terms, convergence) and of post_estimation() (a positive
 #          definite Hessian); the experts' parts of the Hessian add up to the
-#          Hessian of post_estimation()
+#          Hessian of post_estimation(); the experts found behind a coefficient
+#          on fewer than MIN_N experts are as many as its count
+#          (thin_coefficient_experts()); main_band has the same decisions and
+#          answers as main
 ################################################################################
 # One arm per run, so that both arms can run at once, each with about half the
 # cores of the computer. In a terminal (PowerShell), from the project folder:
@@ -45,6 +56,13 @@
 #           nothing (Max, 2026-12-03; README, "How models are compared").
 #   facts   `main` without the block "Prices" of CHARACTERISTIC_BLOCKS: the
 #           stated prices and the expected changes (Max, 2026-12-03)
+#   main_band
+#           `main`, a stated price outside half to twice the cleaning's median
+#           of its fuel counted as not stated (PRICE_BAND in config.R): the
+#           robustness check of the band, fitted next to Model 2, whose
+#           coefficients check_results.R prints next to Model 2's; the main
+#           model keeps the prices as stated (Max, 2026-12-04 and 2026-12-06,
+#           decisions of 3 December, 17.6 (iv))
 # Every model has one random constant per option, normal and correlated, and the
 # heat pump as the option whose utility is 0. The effects, the measures of
 # heterogeneity and every exhibit are made by the scripts 07 to 09 from what this
@@ -76,19 +94,25 @@ dir.create(est_dir, recursive = TRUE, showWarnings = FALSE)
 # The fits of this run, in this order. A fit that exists and has not changed is
 # loaded, so a run can be repeated or continued. For a first night without
 # `facts`, delete it here before either arm is started.
-fits <- c("house_without_yd", "house", "main_without_yd", "main", "facts")
+fits <- c("house_without_yd", "house", "main_without_yd", "main", "facts",
+          "main_band")
 # Each fit starts from the estimates of the fit it nests, the added coefficients
 # at 0, so that it cannot end below it: without that, two models of October 2026
 # ended below the model they nest although mlogit reported convergence
 # (fit_mixed_logit()). So the test of the term for a house built in 2000 at
 # 70 kWh compares two maxima of which the larger is at least the smaller.
+# main_band has Model 2's coefficients on other data: it starts from Model 2's
+# estimates (values_from), without the check that the start gives the
+# likelihood of the fit it starts from, which holds only on the same data
+# (start_values_from of fit_mixed_logit()).
 fit_plan <- tribble(
-  ~name,              ~start_from,        ~label,
-  "house_without_yd", NA,                 "The house, without a house built in 2000 at 70 kWh",
-  "house",            "house_without_yd", "Model 1: the house",
-  "main_without_yd",  "house_without_yd", "The house and the expert, without a house built in 2000 at 70 kWh",
-  "main",             "main_without_yd",  "Model 2: the house and the expert",
-  "facts",            "house",            "The house and the expert, without the prices"
+  ~name,              ~start_from,        ~values_from, ~label,
+  "house_without_yd", NA,                 NA,           "The house, without a house built in 2000 at 70 kWh",
+  "house",            "house_without_yd", NA,           "Model 1: the house",
+  "main_without_yd",  "house_without_yd", NA,           "The house and the expert, without a house built in 2000 at 70 kWh",
+  "main",             "main_without_yd",  NA,           "Model 2: the house and the expert",
+  "facts",            "house",            NA,           "The house and the expert, without the prices",
+  "main_band",        NA,                 "main",       "Model 2, a stated price outside half to twice the median not stated"
 )
 unknown_fits <- setdiff(fits, fit_plan$name)
 if (length(unknown_fits) > 0) {
@@ -109,6 +133,11 @@ check_unique(experts_arm, "resp_uid")
 answers_arm <- answers %>%
   filter(arm == arm_name)
 options_of_arm <- ARM_OPTIONS[[arm_name]]
+# The cleaning's median of each fuel's price (01_clean_data.R), for the band of
+# main_band and the check of 15.7
+price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
+band <- list(factor = PRICE_BAND,
+             median = setNames(price_rule$median, price_rule$fuel))
 
 # The answers are those of the sample that the reference values were computed
 # on, the two files being written by one run of 02_define_sample.R: the same
@@ -148,7 +177,9 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # knows which coefficients compare which cells (coefficient_cells() in
 # functions/jackknife.R). experts_alone: the experts who alone fill a cell; the
 # check of the Newton step leaves them out, as the likelihood without them has
-# no maximum. They stay in this session.
+# no maximum. cell_members: the experts of each cell with fewer than MIN_N
+# experts choosing, whose true maxima the check of the Newton step computes
+# (15.3 (c)). Both stay in this session.
 # The values are those of the coded experts, which keep every answer as it is
 # and add the groups of the models: the heating at home is counted in the three
 # groups of the models, "other or not stated" with the reference (Max,
@@ -158,6 +189,7 @@ discrete_sources <- DISCRETE_CHARACTERISTICS[names(DISCRETE_CHARACTERISTICS) %in
 coded_experts <- code_characteristics(experts_arm, reference_values, arm_name)
 cells <- tibble()
 experts_alone <- character(0)
+cell_members <- list()
 for (characteristic in names(discrete_sources)) {
   values <- as.character(coded_experts[[discrete_sources[[characteristic]]]])
   for (value in unique(values[!is.na(values)])) {
@@ -183,6 +215,10 @@ for (characteristic in names(discrete_sources)) {
       choosing <- unique(answers_arm$resp_uid[chose_option])
       if (length(choosing) == 1) {
         experts_alone <- c(experts_alone, as.character(choosing))
+      }
+      if (length(choosing) < MIN_N) {
+        cell_members[[paste(characteristic, value, option_name, sep = "|")]] <-
+          as.character(choosing)
       }
       cells <- bind_rows(cells, tibble(
         arm = arm_name,
@@ -211,9 +247,9 @@ if (any(base_values$n_base != 1)) {
 #' row per state x option. A state is an answer here and a reference state or a
 #' change in compute_ames(), so that every variable is coded once
 #' (functions/regressors.R).
-make_regressors <- function(states) {
+make_regressors <- function(states, band = NULL) {
   states <- code_attributes(states)
-  states <- code_characteristics(states, reference_values, arm_name)
+  states <- code_characteristics(states, reference_values, arm_name, band = band)
   expand_options(states, arm_name)
 }
 
@@ -239,6 +275,33 @@ stopifnot(nrow(choice_long) == nrow(decisions) * length(options_of_arm),
 choice_data <- dfidx(choice_long,
                      idx = list(c("chid", "resp_uid"), "alternative"),
                      choice = "chosen", shape = "long")
+
+# The same decisions for main_band, a stated price outside the band counted as
+# not stated (17.6 (iv)). The cells of section 5 are counted on Model 2's data
+# only: the band only turns stated prices into blanks, so a dummy for a blank
+# price is 1 for more experts and in more decisions, and each of its cells
+# holds at least the experts of Model 2's; the characteristics' cells do not
+# change. How many prices the band counts as not stated, per fuel, below and
+# above it, over the experts of the arm (saved with the fit, section 7).
+choice_long_band <- make_regressors(decisions, band = band) %>%
+  mutate(chosen = option == as.character(alternative)) %>%
+  arrange(chid, alternative)
+stopifnot(nrow(choice_long_band) == nrow(choice_long),
+          identical(choice_long_band$chosen, choice_long$chosen))
+choice_data_band <- dfidx(choice_long_band,
+                          idx = list(c("chid", "resp_uid"), "alternative"),
+                          choice = "chosen", shape = "long")
+band_counts <- tibble()
+for (fuel in ARM_FUELS[[arm_name]]) {
+  price <- experts_arm[[paste0("price_", fuel, "_kwh")]]
+  band_counts <- bind_rows(band_counts, tibble(
+    fuel = fuel,
+    median = band$median[[fuel]],
+    stated = sum(!is.na(price)),
+    below = sum(price < band$median[[fuel]] / band$factor, na.rm = TRUE),
+    above = sum(price > band$median[[fuel]] * band$factor, na.rm = TRUE)
+  ))
+}
 
 # 5. The experts behind each side of a 0/1 term with one coefficient -----------
 # Each fuel's dummies for a blank price and a blank expected change, and the
@@ -273,15 +336,19 @@ for (term in generic_dummies) {
   for (side in c(1, 0)) {
     chose_side <- term_rows$chosen & term_rows$value == side
     choosing <- unique(term_rows$resp_uid[chose_side])
+    side_name <- if_else(side == 1, "its options", "the other options")
     if (length(choosing) == 1) {
       experts_alone <- c(experts_alone, as.character(choosing))
+    }
+    if (length(choosing) < MIN_N) {
+      cell_members[[paste(term, "1", side_name, sep = "|")]] <- as.character(choosing)
     }
     cells <- bind_rows(cells, tibble(
       arm = arm_name,
       characteristic = term,
       value = "1",
       term = term,
-      option = if_else(side == 1, "its options", "the other options"),
+      option = side_name,
       experts = experts_with_term,
       experts_choosing = length(choosing)
     ))
@@ -327,6 +394,7 @@ formulas <- list(
   facts = mixed_logit_formula(character(0),
                               c(terms_house, YEAR_X_DEMAND, terms_facts))
 )
+formulas$main_band <- formulas$main
 
 # 7. The estimation ------------------------------------------------------------
 # Each fit: the estimation by simulated maximum likelihood (fit_mixed_logit()),
@@ -364,14 +432,59 @@ for (fit_name in fits) {
            ", which has to come before it in `fits`")
     }
   }
-  model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data,
-                           REFERENCE_OPTION, est_dir, start_from = start_model)
-  results <- post_estimation(model, est_dir, label = plan$label)
+  values_model <- NULL
+  if (!is.na(plan$values_from)) {
+    values_model <- models[[plan$values_from]]
+    if (is.null(values_model)) {
+      stop("The fit ", fit_name, " starts from the estimates of ", plan$values_from,
+           ", which has to come before it in `fits`")
+    }
+  }
+  model_dir <- file.path(est_dir, fit_name)
+  if (fit_name != "main_band") {
+    model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data,
+                             REFERENCE_OPTION, est_dir, start_from = start_model,
+                             start_values_from = values_model)
+    results <- post_estimation(model, est_dir, label = plan$label)
+  } else {
+    # main_band is the robustness check of the band, which no later script
+    # reads: where its fit or its results stop with an error, the error is
+    # reported and saved in band.rds, and the run goes on without it, so that
+    # it cannot cost the night's other results (r-reviewer, 2026-12-06).
+    # tryCatch(): runs the lines between the braces, and on an error returns
+    # what `error =` gives, the error's message; the lines assign `model` and
+    # `results` as they would outside it.
+    band_error <- tryCatch({
+      model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data_band,
+                               REFERENCE_OPTION, est_dir, start_from = start_model,
+                               start_values_from = values_model)
+      results <- post_estimation(model, est_dir, label = plan$label)
+      NA_character_
+    }, error = function(e) conditionMessage(e))
+    # Beside main_band, how many prices the band counts as not stated (counts),
+    # the error if there was one, and the fingerprints of the results it is
+    # shown next to, so that check_results.R can tell a band.rds of an earlier
+    # run (section 8 adds the error of the jackknife, if any)
+    band_info <- list(factor = band$factor, counts = band_counts,
+                      n_experts = nrow(experts_arm), error = band_error,
+                      jackknife_error = NA_character_,
+                      fingerprint_main = results_of_fit$main$fingerprint,
+                      fingerprint = NA_character_)
+    if (!is.na(band_error)) {
+      dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
+      saveRDS(band_info, file.path(model_dir, "band.rds"))
+      message("main_band stopped with an error, and the run goes on without it ",
+              "(band.rds says so): ", band_error)
+      fits <- setdiff(fits, "main_band")
+      next
+    }
+    band_info$fingerprint <- results$fingerprint
+    saveRDS(band_info, file.path(model_dir, "band.rds"))
+  }
   models[[fit_name]] <- model
   results_of_fit[[fit_name]] <- results
   # The state of the code beside the fit, as above. file.mtime(): when a file
   # was last written; a file that this run wrote is not older than the run.
-  model_dir <- file.path(est_dir, fit_name)
   state_file <- file.path(model_dir, "code_state.rds")
   estimated_now <- isTRUE(
     file.mtime(file.path(model_dir, "model.rds")) >= run_started
@@ -403,37 +516,102 @@ print(as.data.frame(fit_table), row.names = FALSE)
 # Newton step from the estimate, from that expert's part of the Hessian, so that
 # no model is estimated again (functions/jackknife.R). A fit whose results have
 # not changed loads its jackknife.
+# (b) Its checks, which maximise the likelihood without a few experts, the
+# other experts' draws kept, side by side on N_WORKERS R sessions. Never
+# without an expert who alone fills a count behind a coefficient (a cell of
+# 06, December's count, the mixers of an option), as the likelihood without
+# that expert has no maximum (14.4).
+#   - In arm nofw, Models 1 and 2 (NEWTON_CHECK in config.R; decisions of 3
+#     December, 14.2, and 15.3 (c), agreed by Max on 2026-12-06): every expert
+#     in a cell of fewer than MIN_N experts behind a coefficient
+#     (thin_coefficient_experts()), the three with the largest moves, and 20
+#     drawn at random from the others.
+#   - In arm fw's Model 2, the element of L that few experts carry (THIN_CHECK
+#     in config.R; 15.7 (b) and 17.6 (i)): without each of the experts who
+#     carry half of its jackknife variance, at most eight, and without all of
+#     them together; and counts of their stated prices of the two fuels
+#     against the band around the cleaning's median.
+# (c) The true maxima replace those experts' steps in the jackknife that 07 to
+# 09 draw from, where they converged (jackknife_with_maxima(); Max, 2026-12-06,
+# 17.6 (ii) (b); README, "Changes to the protocol", 2026-12-06). Every fit
+# passes through it, so that each jackknife.rds says which maxima it holds.
 jackknife_table <- tibble()
 for (fit_name in fits) {
-  jackknife <- jackknife_experts(models[[fit_name]], results_of_fit[[fit_name]])
+  if (fit_name == "main_band") {
+    # As for its fit (section 7): an error in main_band's jackknife is reported
+    # and saved in band.rds, its jackknife of an earlier run removed, and the
+    # run goes on. No check of (b) applies to main_band.
+    jackknife_error <- tryCatch({
+      jackknife <- jackknife_experts(models[[fit_name]], results_of_fit[[fit_name]])
+      jackknife <- jackknife_with_maxima(results_of_fit[[fit_name]], jackknife)
+      NA_character_
+    }, error = function(e) conditionMessage(e))
+    if (!is.na(jackknife_error)) {
+      band_file <- file.path(est_dir, fit_name, "band.rds")
+      band_info <- readRDS(band_file)
+      band_info$jackknife_error <- jackknife_error
+      saveRDS(band_info, band_file)
+      for (stale in c("jackknife.rds", "jackknife_moves.rds")) {
+        stale_file <- file.path(est_dir, fit_name, stale)
+        if (file.exists(stale_file)) {
+          file.remove(stale_file)
+        }
+      }
+      message("The jackknife of main_band stopped with an error, and the run goes ",
+              "on without it (band.rds says so): ", jackknife_error)
+      next
+    }
+  } else {
+    jackknife <- jackknife_experts(models[[fit_name]], results_of_fit[[fit_name]])
+    checks <- list()
+    # The experts who alone fill a count behind a coefficient are never left
+    # out (14.4): those of 06's cells (experts_alone), and those of December's
+    # counts and of the mixers of an option, which thin_coefficient_experts()
+    # finds (r-reviewer, 2026-12-06)
+    thin <- NULL
+    exclude <- unique(experts_alone)
+    if ((arm_name == NEWTON_CHECK$arm && fit_name %in% NEWTON_CHECK$fits) ||
+        (arm_name == THIN_CHECK$arm && fit_name == THIN_CHECK$fit)) {
+      thin <- thin_coefficient_experts(results_of_fit[[fit_name]], cells, cell_members,
+                                       choice_long, answers_arm)
+      exclude <- unique(c(experts_alone, thin$alone))
+    }
+    if (arm_name == NEWTON_CHECK$arm && fit_name %in% NEWTON_CHECK$fits) {
+      message("Model ", fit_name, ": ", length(thin$experts), " experts in the cells ",
+              "of fewer than ", MIN_N, " experts behind ",
+              n_distinct(thin$counts$parameter), " coefficients")
+      checks$newton <- newton_check(models[[fit_name]], results_of_fit[[fit_name]],
+                                    jackknife, exclude = exclude,
+                                    thin_experts = thin$experts,
+                                    n_largest = NEWTON_CHECK$n_largest,
+                                    n_random = NEWTON_CHECK$n_random)
+    }
+    if (arm_name == THIN_CHECK$arm && fit_name == THIN_CHECK$fit) {
+      checks$thin <- thin_element_check(models[[fit_name]], results_of_fit[[fit_name]],
+                                        jackknife, THIN_CHECK$element,
+                                        experts_sample %>% filter(arm == arm_name),
+                                        price_rule, exclude = exclude,
+                                        share = THIN_CHECK$share,
+                                        max_experts = THIN_CHECK$max_experts,
+                                        band = THIN_CHECK$band)
+    }
+    jackknife <- jackknife_with_maxima(results_of_fit[[fit_name]], jackknife, checks)
+  }
+  largest_change <- NA_real_
+  if (!is.null(jackknife$change)) {
+    largest_change <- round(100 * jackknife$change$largest_se_change, 1)
+  }
   jackknife_table <- bind_rows(jackknife_table, tibble(
     fit = fit_name,
     minutes = jackknife$minutes,
     not_positive_definite = jackknife$not_positive_definite,
     # the median ratio of the jackknife's to the sandwich's standard error
-    median_ratio = round(median(jackknife$se$se_jackknife / jackknife$se$se_sandwich), 3)
+    median_ratio = round(median(jackknife$se$se_jackknife / jackknife$se$se_sandwich), 3),
+    # the experts whose true maxima replace their steps, and the largest
+    # change of a standard error, in % (the verdict of 14.16.2 (c))
+    maxima = jackknife$replaced,
+    largest_change_pct = largest_change
   ))
-  # (b) Its check, in arm nofw, where coefficients rest on fewer experts: for
-  # five experts the maximum of the likelihood without them, against the step
-  # (decisions of 3 December, 14.2). Not for the experts who alone fill a cell,
-  # as the likelihood without them has no maximum (14.4).
-  if (arm_name == "nofw" && fit_name %in% c("house", "main")) {
-    newton_check(models[[fit_name]], results_of_fit[[fit_name]], jackknife,
-                 exclude = unique(experts_alone))
-  }
-  # (c) In arm fw's Model 2, the check of the element of L that few experts
-  # carry (THIN_CHECK in config.R; Max, 2026-12-06, decisions of 3 December,
-  # 15.7 (b)): the maxima without the experts who carry half of its jackknife
-  # variance, at most eight, side by side, and counts of their stated prices
-  # of the two fuels against the band around the cleaning's median
-  if (arm_name == THIN_CHECK$arm && fit_name == THIN_CHECK$fit) {
-    price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
-    thin_element_check(models[[fit_name]], results_of_fit[[fit_name]], jackknife,
-                       THIN_CHECK$element,
-                       experts_sample %>% filter(arm == arm_name), price_rule,
-                       exclude = unique(experts_alone), share = THIN_CHECK$share,
-                       max_experts = THIN_CHECK$max_experts, band = THIN_CHECK$band)
-  }
 }
 print(as.data.frame(jackknife_table), row.names = FALSE)
 

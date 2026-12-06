@@ -22,30 +22,46 @@
 #          at the base of the main customers prints as the base in section 6;
 #          a cell planted with
 #          one expert in arm nofw is counted in section 6 and holds up one
-#          coefficient alone in section 13 (the tests of section 15 are those
+#          coefficient alone in section 13, where main_band is left out with
+#          its note (the tests of section 15 are those
 #          09 saved before the plant; test_alone_cell.R runs 09 on such a
-#          cell). The verdict of the Newton check without the elements of L
-#          and with the tastes, its line for L and its five largest changes of
-#          each kind are those 06 saved, and each check's state of the code
-#          prints, or "code not recorded" (section 14); in arm fw, the check of
-#          the element of L that few experts carry (15.7 (b)) prints the
-#          experts of the arm counted here, those left out, their maxima and
-#          the counts of their prices as 06 saved them, the counts of the arm
+#          cell). Section 12 prints per jackknife the experts whose true maxima
+#          replace their steps and the maxima not converged, as 06 saved them.
+#          Section 14: in arm nofw, the check of the Newton step (15.3 (c))
+#          prints per fit the experts of each kind, a planted maximum that did
+#          not converge, the state of the code, each expert's row as 06 saved
+#          it and the gaps by kind counted here, and whether its maxima are
+#          those in the jackknife (Model 1's planted of another jackknife, so
+#          "NO"); per fit whose jackknife holds
+#          true maxima, the experts replaced, the verdict without the elements
+#          of L and with the tastes, its word (a planted change of 12.3% prints
+#          as above 10%), its line for L and its five largest changes of each
+#          kind are those 06 saved (17.6 (ii) (b)); in arm fw, the check of the
+#          element of L that few experts carry (15.7 (b), 17.6 (i)) prints that
+#          its maxima are those in the jackknife, the experts of the arm counted
+#          here, the effective experts and the
+#          maximum without all of them, those left out, their maxima and the
+#          counts of their prices as 06 saved them, the counts of the arm
 #          counted here, a planted move of 1.23456e-12 and gain of 1e-100 in
-#          scientific notation, and a planted state of the code. In each arm one interval
-#          of share (a) is planted unbounded: "[unbounded]" prints in section
-#          19 as often as 09 saved such an interval, an infinite bound never
-#          as a number, and how far the planted row's draws lie from its
-#          estimate as the number its saved mean and standard deviation give.
-#          Section 19 prints the coverage check of (a) on the count of
-#          simulated estimates that 09 saved, names the interval 09 chose, and
-#          has a row of it per comparison, ratio and option; 09 saved (a) and
-#          its two rows with that interval and every other measure with the
-#          percentiles (15.4 (b)); its choice follows its criterion, recomputed
-#          here from the saved coverage, and so does the second criterion,
-#          among the bounded estimates, whose rows print as 09 saved them; in
-#          each arm a bounded row planted one-sided is counted, and the
-#          unbounded one planted one-sided too is not.
+#          scientific notation, and a planted state of the code; in the other
+#          arm of each check, the line that says where it runs. Section 14b
+#          prints per fuel the stated prices and those outside the band,
+#          counted here, and each of Model 2's coefficients once next to
+#          main_band's, with the change in its jackknife standard errors. In
+#          each arm one interval of share (a) is planted unbounded:
+#          "[unbounded]" prints in section 19 as often as 09 saved such an
+#          interval, an infinite bound never as a number, and how far the
+#          planted row's draws lie from its estimate as the number its saved
+#          mean and standard deviation give. Section 19 prints the coverage
+#          check of (a) on the count of simulated estimates that 09 saved,
+#          names the interval 09 chose, and has a row of it per comparison,
+#          ratio and option; 09 saved (a) and its two rows with that interval
+#          and every other measure with the percentiles (15.4 (b)); its choice
+#          and its marks follow its criterion, recomputed here from what it
+#          saved (17.3 (b) to 17.5 (b)), and the criterion's rows, estimates
+#          and distances print as 09 saved them; in each arm the rows the
+#          tables mark are listed, a bounded row planted c and one planted d
+#          among them, and the unbounded one planted d too is not.
 #          In each arm one p of section 15 is planted at 1e-100: it prints as
 #          1e-100, not with a hundred digits, as setup.R turns scientific
 #          notation off. The aggregates of 07 to 09
@@ -112,7 +128,7 @@ check_file_with_plants <- function(copy_dir, planted_n) {
       inputs <- c(inputs,
                   file.path(fit_folder, c("results.rds", "code_state.rds",
                                           "jackknife.rds", "newton_check.rds",
-                                          "thin_check.rds")),
+                                          "thin_check.rds", "band.rds")),
                   file.path(fit_folder, "jackknife", "results.rds"))
     }
   }
@@ -121,7 +137,9 @@ check_file_with_plants <- function(copy_dir, planted_n) {
               file.path(RESULTS_DIR, c("house.rds", "spread.rds", "explained.rds")),
               file.path(MODELS_DIR, "nofw", "cells.rds"),
               file.path(MODELS_DIR, "nofw", "main", "jackknife", "results.rds"),
-              file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit, "thin_check.rds"))
+              file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit, "thin_check.rds"),
+              file.path(MODELS_DIR, NEWTON_CHECK$arm, NEWTON_CHECK$fits, "newton_check.rds"),
+              file.path(MODELS_DIR, ARMS, "main_band", "band.rds"))
   if (!all(file.exists(needed))) {
     stop("Run the scripts 01 to 09 on the synthetic data first; missing: ",
          paste(needed[!file.exists(needed)], collapse = ", "))
@@ -237,11 +255,11 @@ check_file_with_plants <- function(copy_dir, planted_n) {
     explained_copy$explained$ci_low[row] <- -Inf
     explained_copy$explained$ci_high[row] <- Inf
     planted_19 <- bind_rows(planted_19, explained_copy$explained[row, ])
-    # And one bounded row of the noise part whose BC kept the percentile
-    # interval, as fewer than 2.5% of its draws lie on one side, which the
-    # synthetic data never have: the count of such rows must not be stuck at 0.
-    # The row just made unbounded is marked too, as 09 saved it before
-    # 2026-12-06: it prints "[unbounded]" and must not be counted.
+    # And one bounded row of the noise part with fewer than 2.5% of its draws
+    # on one side of the estimate, marked d (17.5 (b)), which the synthetic
+    # data never have: the list of the marked rows must not be stuck without
+    # it. The row just made unbounded is marked too: it prints "[unbounded]"
+    # and must not be listed, as only rows whose interval is shown are marked.
     one_sided_row <- which(explained_copy$explained$arm == arm_name &
                              explained_copy$explained$comparison == "house_facts" &
                              explained_copy$explained$measure == "noise_part" &
@@ -249,6 +267,16 @@ check_file_with_plants <- function(copy_dir, planted_n) {
     stopifnot(!is.na(one_sided_row))
     explained_copy$explained$one_sided[one_sided_row] <- TRUE
     explained_copy$explained$one_sided[row] <- TRUE
+    # And one bounded row of (a) less its noise whose interval covered 85.3% in
+    # the coverage check, marked c (17.4 (b)), as the synthetic data mark such
+    # rows in arm nofw only
+    low_row <- which(explained_copy$explained$arm == arm_name &
+                       explained_copy$explained$comparison == "without_yd" &
+                       explained_copy$explained$measure == "share_adjusted" &
+                       is.finite(explained_copy$explained$ci_low))[1]
+    stopifnot(!is.na(low_row))
+    explained_copy$explained$low_coverage[low_row] <- TRUE
+    explained_copy$explained$coverage[low_row] <- 0.853
   }
   # Section 15: in each arm, the p after Holm of the jackknife's first test set
   # to 1e-100. setup.R turns scientific notation off, so the check script must
@@ -272,6 +300,30 @@ check_file_with_plants <- function(copy_dir, planted_n) {
   # And a state of the code that no run records, which the head line must show
   thin_copy$code_state <- list(git_commit = "abc1234", git_clean = TRUE)
   saveRDS(thin_copy, thin_file)
+  # In fw's Model 2, a change of the standard errors of the tastes of 12.3%,
+  # which must print as above the bar of 10% (14.9; 17.6 (ii) (b)), a branch
+  # the synthetic data never reach
+  jackknife_file <- copies[[file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
+                                      "jackknife.rds")]]
+  jackknife_copy <- readRDS(jackknife_file)
+  stopifnot(!is.null(jackknife_copy$change),
+            jackknife_copy$change$largest_change_coefficients < 0.123)
+  jackknife_copy$change$largest_change_tastes <- 0.123
+  jackknife_copy$change$largest_se_change <- 0.123
+  saveRDS(jackknife_copy, jackknife_file)
+  # In nofw's Model 1, a maximum of the check of the Newton step that did not
+  # converge, which the head line must count
+  newton_file <- copies[[file.path(MODELS_DIR, NEWTON_CHECK$arm, "house",
+                                   "newton_check.rds")]]
+  newton_copy <- readRDS(newton_file)
+  stopifnot(all(newton_copy$checks$converged))
+  newton_copy$checks$converged[1] <- FALSE
+  # And the fingerprint of a jackknife of another run, as a run of 06 that
+  # stopped between the check and the jackknife leaves it: the check file must
+  # say that these maxima are not those in the jackknife (r-reviewer,
+  # 2026-12-06)
+  newton_copy$jackknife_fingerprint <- "a jackknife of another run"
+  saveRDS(newton_copy, newton_file)
 
   # 7. The check script on the copy. It takes its folders from config.R, which
   # reads EES_SYNTHETIC_DIR when the script sources R_paper/setup.R; setup.R
@@ -449,6 +501,12 @@ section_text <- function(printed, number, arm_name = NA) {
 matched_rows <- function(lines, pattern) {
   parts <- str_match(lines, pattern)
   parts[!is.na(parts[, 1]), , drop = FALSE]
+}
+
+#' A number as the check file prints a small one (formatC(format = "g")),
+#' written out here rather than taken from the check script
+small_text <- function(x, digits) {
+  trimws(formatC(x, format = "g", digits = digits))
 }
 
 #' The words the check file must print for the state of the code of a saved
@@ -637,26 +695,35 @@ for (arm_name in ARMS) {
 
   # Section 12: the experts of each jackknife, counted here; the experts whose
   # H - H_g is not positive definite, as 06 saved them
-  rows_12 <- matched_rows(section_text(printed, "12", arm_name),
-                          "^ *(\\S+) +(TRUE|FALSE) +([0-9]+) +\\S+ +([0-9]+) ")
+  rows_12 <- matched_rows(section_text(printed, "12", arm_name), paste0(
+    "^ *(\\S+) +(TRUE|FALSE) +([0-9]+) +\\S+ +([0-9]+) +([0-9]+) +([0-9]+) "))
   not_positive <- c()
+  replaced <- c()
+  not_converged <- c()
   for (fit_name in rows_12[, 2]) {
-    not_positive[fit_name] <- readRDS(in_copy(file.path(
-      est_dir, fit_name, "jackknife.rds")))$not_positive_definite
+    jackknife_copy <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))
+    not_positive[fit_name] <- jackknife_copy$not_positive_definite
+    replaced[fit_name] <- jackknife_copy$replaced
+    not_converged[fit_name] <- jackknife_copy$not_converged
   }
   outcomes <- c(outcomes, check(
-    paste0("12, ", arm_name, ": the experts of each jackknife and those whose H - H_g ",
+    paste0("12, ", arm_name, ": the experts of each jackknife, those whose true maxima ",
+           "replace their steps, the maxima not converged, and those whose H - H_g ",
            "is not positive definite"),
     nrow(rows_12) == length(fits) &&
       all(as.numeric(rows_12[, 4]) == experts_of_arm[[arm_name]]) &&
-      all(as.numeric(rows_12[, 5]) == not_positive[rows_12[, 2]])
+      all(as.numeric(rows_12[, 5]) == replaced[rows_12[, 2]]) &&
+      all(as.numeric(rows_12[, 6]) == not_converged[rows_12[, 2]]) &&
+      all(as.numeric(rows_12[, 7]) == not_positive[rows_12[, 2]]) &&
+      sum(replaced) > 0
   ))
 
   # Section 13: per fit, its coefficients, those on fewer than MIN_N experts and
   # those held up by one expert alone (coefficient_cells(), which
   # test_model_measures.R checks by hand); in nofw, the planted cell holds up
   # the one coefficient of HVAC installers x no recommendation in each fit
-  # with the profession
+  # with the profession. main_band is left out, with the note that says why,
+  # as 06 counts the cells on Model 2's data (r-reviewer, 2026-12-06)
   mixers_arm <- option_mixers(answers_arm)
   rows_13 <- matched_rows(section_text(printed, "13", arm_name), paste0(
     "^   (\\S+): ([0-9]+) coefficients; on fewer than ", MIN_N,
@@ -674,106 +741,202 @@ for (arm_name in ARMS) {
   outcomes <- c(outcomes, check(
     paste0("13, ", arm_name, ": per fit its coefficients, those on fewer than ", MIN_N,
            " experts and those held up alone"),
-    nrow(rows_13) == length(fits) &&
+    nrow(rows_13) == length(fits) - 1 && !"main_band" %in% rows_13[, 2] &&
+      "main_band" %in% names(fits) &&
+      # str_squish(): the note's lines joined, whatever its line breaks
+      str_detect(str_squish(paste(section_text(printed, "13", arm_name), collapse = " ")),
+                 fixed("main_band is not counted here")) &&
       all(as.numeric(rows_13[, 3]) == expected_13$coefficients) &&
       all(as.numeric(rows_13[, 4]) == expected_13$thin) &&
       all(as.numeric(rows_13[, 5]) == expected_13$alone) &&
       all(expected_13$alone == expected_13$planted)
   ))
 
-  # Section 14, arm nofw: the rank and the iterations of each maximum, as 06
-  # saved them; the verdict's two numbers and the elements of L apart (14.16.2
-  # (c)); the five largest changes of each kind, from the ratios 06 saved
-  if (arm_name == "nofw") {
-    section_14 <- section_text(printed, "14", arm_name)
-    fit_lines <- which(str_detect(section_14, "^   [a-z_]+, computed "))
-    same_14 <- length(fit_lines) == 2
-    verdict_14 <- length(fit_lines) == 2
-    largest_14 <- length(fit_lines) == 2
-    state_14 <- length(fit_lines) == 2
+  # Section 14, the check of the Newton step (15.3 (c)), in arm nofw: per fit,
+  # the head line's counts of each kind of expert and of the maxima that did
+  # not converge (one planted in Model 1), and the state of the code; each row
+  # as 06 saved it (kind, rank, iterations, the coefficient of the largest
+  # gap); the gaps by kind, counted here from the saved rows. In the other arm,
+  # the line that says where it runs.
+  section_14 <- section_text(printed, "14", arm_name)
+  if (arm_name == NEWTON_CHECK$arm) {
+    fit_lines <- which(str_detect(section_14, "^   [a-z_]+, computed .+ drawn at random, of "))
+    same_14 <- length(fit_lines) == length(NEWTON_CHECK$fits)
+    head_14 <- same_14
+    kinds_14 <- same_14
+    in_jackknife_14 <- same_14
     for (k in seq_along(fit_lines)) {
       fit_name <- str_match(section_14[fit_lines[k]], "^   ([a-z_]+), computed ")[, 2]
       end <- c(fit_lines[-1], length(section_14) + 1)[k]
       lines_of_fit <- section_14[fit_lines[k]:(end - 1)]
-      rows_14 <- matched_rows(lines_of_fit,
-                              "^ *(largest move|drawn at random) +([0-9]+) +\\S+ +([0-9]+) ")
       saved_check <- readRDS(in_copy(file.path(est_dir, fit_name, "newton_check.rds")))
       saved <- saved_check$checks
+      head_parts <- str_match(section_14[fit_lines[k]], paste0(
+        "^   [a-z_]+, computed \\S+ in [0-9.]+ minutes, (.+?): ([0-9]+) experts of the ",
+        "thin cells, ([0-9]+) with the largest moves, ([0-9]+) drawn at random, of ",
+        "([0-9,]+); not converged: ([0-9]+)$"))
+      head_14 <- head_14 && !is.na(head_parts[1, 1]) &&
+        head_parts[1, 2] == state_words(saved_check$code_state) &&
+        as.numeric(head_parts[1, 3]) == sum(saved$kind == "thin cell") &&
+        as.numeric(head_parts[1, 4]) == sum(saved$kind == "largest move") &&
+        as.numeric(head_parts[1, 5]) == sum(saved$kind == "drawn at random") &&
+        as.numeric(str_remove_all(head_parts[1, 6], ",")) == experts_of_arm[[arm_name]] &&
+        as.numeric(head_parts[1, 7]) == sum(!saved$converged)
+      rows_14 <- matched_rows(lines_of_fit, paste0(
+        "^ *(thin cell|largest move|drawn at random) +([0-9]+) +(TRUE|FALSE) +([0-9]+) +",
+        "\\S+ +\\S+ +(.+?) +\\S+$"))
       same_14 <- same_14 && nrow(rows_14) == nrow(saved) &&
+        all(rows_14[, 2] == saved$kind) &&
         all(as.numeric(rows_14[, 3]) == saved$rank) &&
-        all(as.numeric(rows_14[, 4]) == saved$iterations)
-      # The state of the code that made the check, or "code not recorded" where
-      # the check predates the field (rules of 4 December 2026)
-      state_14 <- state_14 &&
-        endsWith(section_14[fit_lines[k]],
-                 paste0(", ", state_words(saved_check$code_state), ":"))
-      verdict <- matched_rows(lines_of_fit, paste0(
-        "without the elements of L change by at most ([0-9.]+)%, those of the ",
-        "standard deviations and correlations of the tastes by at most ([0-9.]+)%"))
-      L_line <- matched_rows(lines_of_fit,
-                             "^   Apart from the verdict, the elements of L: at most ([0-9.]+)%$")
-      verdict_14 <- verdict_14 && nrow(verdict) == 1 && nrow(L_line) == 1 &&
-        as.numeric(verdict[1, 2]) == round(100 * saved_check$largest_change_coefficients, 1) &&
-        as.numeric(verdict[1, 3]) == round(100 * saved_check$largest_change_tastes, 1) &&
-        as.numeric(L_line[1, 2]) == round(100 * saved_check$largest_change_L, 1) &&
-        isTRUE(all.equal(saved_check$largest_se_change,
-                         max(saved_check$largest_change_coefficients,
-                             saved_check$largest_change_tastes)))
-      # The five largest of each kind, counted here from the saved ratios
-      ratios <- bind_rows(
-        tibble(kind = if_else(unname(saved_check$is_L), "element of L", "coefficient"),
-               parameter = names(saved_check$se_ratio),
-               change_pct = round(100 * (unname(saved_check$se_ratio) - 1), 1)),
-        tibble(kind = "taste", parameter = names(saved_check$taste_se_ratio),
-               change_pct = round(100 * (unname(saved_check$taste_se_ratio) - 1), 1))
-      )
-      expected_largest <- tibble()
-      for (kind_name in c("coefficient", "taste", "element of L")) {
-        expected_largest <- bind_rows(expected_largest, ratios %>%
-                                        filter(kind == kind_name) %>%
-                                        arrange(desc(abs(change_pct))) %>%
-                                        head(5))
+        all(rows_14[, 4] == as.character(saved$converged)) &&
+        all(as.numeric(rows_14[, 5]) == saved$iterations) &&
+        all(rows_14[, 6] == saved$largest_parameter)
+      by_kind <- saved %>%
+        group_by(kind) %>%
+        summarise(experts = n(), above = sum(largest_difference > 0.1))
+      rows_kind <- matched_rows(lines_of_fit, paste0(
+        "^ *(thin cell|largest move|drawn at random) +([0-9]+) +[0-9.]+ +[0-9.]+ +",
+        "([0-9]+)$"))
+      row_of_kind <- match(rows_kind[, 2], by_kind$kind)
+      kinds_14 <- kinds_14 && nrow(rows_kind) == nrow(by_kind) && !anyNA(row_of_kind) &&
+        all(as.numeric(rows_kind[, 3]) == by_kind$experts[row_of_kind]) &&
+        all(as.numeric(rows_kind[, 4]) == by_kind$above[row_of_kind])
+      # Model 1's check has the planted fingerprint of another jackknife
+      in_jackknife_line <- lines_of_fit[str_detect(
+        lines_of_fit, "^   These maxima are those in the jackknife of 07 to 09: ")]
+      expected_word <- "yes"
+      if (fit_name == "house") {
+        expected_word <- paste0("NO: the check and the jackknife are of different runs; ",
+                                "run 06 ", arm_name, " again")
       }
-      rows_largest <- matched_rows(lines_of_fit, paste0(
-        "^ *(coefficient|taste|element of L) +(.+?) +(-?[0-9.]+)( +([0-9]+|NA))?$"))
-      largest_14 <- largest_14 && nrow(rows_largest) == nrow(expected_largest) &&
-        all(rows_largest[, 2] == expected_largest$kind) &&
-        all(rows_largest[, 3] == expected_largest$parameter) &&
-        all(as.numeric(rows_largest[, 4]) == expected_largest$change_pct)
+      in_jackknife_14 <- in_jackknife_14 && length(in_jackknife_line) == 1 &&
+        in_jackknife_line == paste0("   These maxima are those in the jackknife of 07 ",
+                                    "to 09: ", expected_word)
     }
     outcomes <- c(outcomes, check(
-      "14, nofw: the rank and the iterations of the five maxima of house and main",
+      paste0("14, ", arm_name, ": per fit the experts of each kind, the planted maximum ",
+             "that did not converge, and the state of the code"),
+      head_14 && length(fit_lines) == 2 &&
+        sum(!readRDS(in_copy(file.path(est_dir, "house", "newton_check.rds")))$checks$converged) == 1
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": each expert's kind, rank, convergence, iterations and the ",
+             "coefficient of the largest gap, as 06 saved them"),
       same_14
     ))
     outcomes <- c(outcomes, check(
-      "14, nofw: the state of the code of each check, or that it was not recorded",
-      state_14
+      paste0("14, ", arm_name, ": the gaps by kind, counted here from the saved rows"),
+      kinds_14
     ))
     outcomes <- c(outcomes, check(
-      "14, nofw: the verdict without L, with the tastes, and L apart, as 06 saved them",
-      verdict_14
+      paste0("14, ", arm_name, ": Model 2's maxima are those in its jackknife, and ",
+             "Model 1's, planted of another jackknife, are not"),
+      in_jackknife_14
     ))
+  } else {
     outcomes <- c(outcomes, check(
-      "14, nofw: the five largest changes of each kind, counted from the saved ratios",
-      largest_14
+      paste0("14, ", arm_name, ": the check of the Newton step runs in arm ",
+             NEWTON_CHECK$arm, " only"),
+      any(section_14 == paste0("   No check of the Newton step for the experts of the thin ",
+                               "cells: it runs in arm ", NEWTON_CHECK$arm,
+                               " only (15.3 (c))"))
     ))
   }
 
+  # Section 14, per fit whose jackknife holds true maxima (17.6 (ii) (b)): the
+  # experts replaced and the maxima that did not converge, the verdict's two
+  # numbers and its word, the elements of L apart, and the five largest
+  # changes of each kind, from the jackknife 06 saved. In fw's Model 2 a change
+  # of the tastes of 12.3% is planted, which must print as above 10%.
+  verdict_lines <- which(str_detect(section_14, "^   [a-z_]+: the true maxima of "))
+  with_change <- c()
+  for (fit_name in names(fits)) {
+    jackknife_copy <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))
+    if (!is.null(jackknife_copy$change)) {
+      with_change <- c(with_change, fit_name)
+    }
+  }
+  verdict_14 <- length(verdict_lines) == length(with_change) && length(with_change) > 0
+  largest_14 <- verdict_14
+  for (k in seq_along(verdict_lines)) {
+    fit_name <- str_match(section_14[verdict_lines[k]], "^   ([a-z_]+): ")[, 2]
+    end <- c(verdict_lines[-1], length(section_14) + 1)[k]
+    lines_of_fit <- section_14[verdict_lines[k]:(end - 1)]
+    jackknife_copy <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))
+    change <- jackknife_copy$change
+    verdict <- str_match(section_14[verdict_lines[k]], paste0(
+      "^   [a-z_]+: the true maxima of ([0-9]+) experts replace their steps in the ",
+      "jackknife of 07 to 09 \\(([0-9]+) not converged keep theirs\\); the standard ",
+      "errors of the coefficients without the elements of L change by at most ",
+      "([0-9.]+)%, those of the standard deviations and correlations of the tastes by ",
+      "at most ([0-9.]+)%: (within 10%|ABOVE 10%)"))
+    expected_word <- if_else(change$largest_se_change > 0.1, "ABOVE 10%", "within 10%")
+    L_line <- matched_rows(lines_of_fit,
+                           "^   Apart from the verdict, the elements of L: at most ([0-9.]+)%$")
+    verdict_14 <- verdict_14 && fit_name %in% with_change && !is.na(verdict[1, 1]) &&
+      as.numeric(verdict[1, 2]) == jackknife_copy$replaced &&
+      as.numeric(verdict[1, 3]) == jackknife_copy$not_converged &&
+      as.numeric(verdict[1, 4]) == round(100 * change$largest_change_coefficients, 1) &&
+      as.numeric(verdict[1, 5]) == round(100 * change$largest_change_tastes, 1) &&
+      verdict[1, 6] == expected_word && nrow(L_line) == 1 &&
+      as.numeric(L_line[1, 2]) == round(100 * change$largest_change_L, 1)
+    # The five largest of each kind, counted here from the saved ratios
+    ratios <- bind_rows(
+      tibble(kind = if_else(unname(change$is_L), "element of L", "coefficient"),
+             parameter = names(change$se_ratio),
+             change_pct = round(100 * (unname(change$se_ratio) - 1), 1)),
+      tibble(kind = "taste", parameter = names(change$taste_se_ratio),
+             change_pct = round(100 * (unname(change$taste_se_ratio) - 1), 1))
+    )
+    expected_largest <- tibble()
+    for (kind_name in c("coefficient", "taste", "element of L")) {
+      expected_largest <- bind_rows(expected_largest, ratios %>%
+                                      filter(kind == kind_name) %>%
+                                      arrange(desc(abs(change_pct))) %>%
+                                      head(5))
+    }
+    rows_largest <- matched_rows(lines_of_fit, paste0(
+      "^ *(coefficient|taste|element of L) +(.+?) +(-?[0-9.]+)( +([0-9]+|NA))?$"))
+    largest_14 <- largest_14 && nrow(rows_largest) == nrow(expected_largest) &&
+      all(rows_largest[, 2] == expected_largest$kind) &&
+      all(rows_largest[, 3] == expected_largest$parameter) &&
+      all(as.numeric(rows_largest[, 4]) == expected_largest$change_pct)
+  }
+  outcomes <- c(outcomes, check(
+    paste0("14, ", arm_name, ": per fit with true maxima (", paste(with_change, collapse = ", "),
+           "), the experts replaced, the verdict and its word, and L apart"),
+    verdict_14 && (arm_name != "fw" ||
+                     any(str_detect(section_14, "^   main: .+ by at most 12\\.3%: ABOVE 10%")))
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14, ", arm_name, ": the five largest changes of each kind, counted from the ",
+           "saved ratios"),
+    largest_14
+  ))
+
   # Section 14, the check of the element of L that few experts carry (15.7
-  # (b)): in its arm, the experts of the arm, counted here; the experts left
-  # out, their ranks and iterations and the counts of their prices, as 06 saved
-  # them; the counts of the prices in the arm, counted here from the sample and
-  # the cleaning's medians; the planted move and gain in scientific notation.
-  # In the other arm, the line that says where it runs.
-  section_14 <- section_text(printed, "14", arm_name)
+  # (b), 17.6 (i)): in its arm, the experts of the arm, counted here; the
+  # effective experts with the steps and the maxima, and the maximum without
+  # all of them, as 06 saved them; the experts left out, their ranks and
+  # iterations and the counts of their prices, as 06 saved them; the counts of
+  # the prices in the arm, counted here from the sample and the cleaning's
+  # medians; the planted move and gain in scientific notation. In the other
+  # arm, the line that says where it runs.
   if (arm_name == THIN_CHECK$arm) {
     thin <- readRDS(in_copy(file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")))
-    head_line <- matched_rows(section_14, paste0(
-      "^   ", THIN_CHECK$fit, ", computed .+ effectively carried by \\S+ of ([0-9,]+) ",
-      "experts \\(section 12\\)$"))
     # The state of the code, planted in the copy (abc1234, as committed)
     state_line <- matched_rows(section_14, paste0(
-      "^   ", THIN_CHECK$fit, ", computed \\S+ in [0-9.]+ minutes, (.+?): chol\\."))
+      "^   ", THIN_CHECK$fit, ", computed \\S+ in [0-9.]+ minutes, (.+?): chol\\..+, ",
+      "estimate \\S+$"))
+    effective_line <- matched_rows(section_14, paste0(
+      "^   Effectively carried, \\(sum of the moves\\^2\\)\\^2 / sum of the moves\\^4, of ",
+      "([0-9,]+) experts: the element by (\\S+) with the steps and (\\S+) with the ",
+      "maxima; the variance of the taste for .+ by (\\S+) and (\\S+) \\(the notes"))
+    together_line <- matched_rows(section_14, paste0(
+      "^   Without all of them together \\(converged: (TRUE|FALSE), scaled gradient ",
+      "(\\S+)\\): the element moves by (\\S+) standard errors \\(the sum of their moves ",
+      "one at a time: (\\S+) with the steps, (\\S+) with the maxima\\); the variance by ",
+      "(\\S+) \\((\\S+), (\\S+)\\)$"))
     left_line <- matched_rows(section_14, paste0(
       "^   Left out one at a time: ([0-9,]+) experts, who carry [0-9.]+% of its ",
       "jackknife variance with their steps and [0-9.]+% with their maxima \\(as many ",
@@ -817,17 +980,39 @@ for (arm_name in ARMS) {
                 by = c("fuel", "kind"), relationship = "one-to-one")
     row_of <- match(paste(rows_prices[, 2], rows_prices[, 3]),
                     paste(FUEL_LABELS[expected_prices$fuel], expected_prices$kind))
+    together <- thin$together
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the maxima of the check of the element are those in ",
+             "the jackknife of ", THIN_CHECK$fit),
+      sum(section_14 == paste0("   These maxima are those in the jackknife of 07 to 09: ",
+                               "yes")) == 1
+    ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": the experts of the arm, counted here, and those left ",
              "out and the most, as 06 saved them"),
-      nrow(head_line) == 1 && nrow(left_line) == 1 && nrow(prices_line) == 1 &&
-        as.numeric(str_remove_all(head_line[1, 2], ",")) == experts_of_arm[[arm_name]] &&
+      nrow(effective_line) == 1 && nrow(left_line) == 1 && nrow(prices_line) == 1 &&
+        as.numeric(str_remove_all(effective_line[1, 2], ",")) == experts_of_arm[[arm_name]] &&
         nrow(sample_arm) == experts_of_arm[[arm_name]] &&
         as.numeric(left_line[1, 2]) == thin$n_chosen &&
         as.numeric(left_line[1, 3]) == 100 * thin$share &&
         as.numeric(left_line[1, 4]) == thin$max_experts &&
         as.numeric(prices_line[1, 2]) == thin$n_chosen &&
         as.numeric(str_remove_all(prices_line[1, 3], ",")) == experts_of_arm[[arm_name]]
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the effective experts with the steps and the maxima, and ",
+             "the maximum without all of them, as 06 saved them (17.6 (i), (iii))"),
+      nrow(together_line) == 1 &&
+        all(effective_line[1, 3:6] ==
+              small_text(c(thin$effective_element[["steps"]],
+                             thin$effective_element[["maxima"]],
+                             thin$effective_variance[["steps"]],
+                             thin$effective_variance[["maxima"]]), 3)) &&
+        together_line[1, 2] == as.character(together$converged) &&
+        all(together_line[1, 4:9] ==
+              small_text(c(together$element_move, together$element_sum_steps,
+                             together$element_sum_maxima, together$variance_move,
+                             together$variance_sum_steps, together$variance_sum_maxima), 3))
     ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": the rank and the iterations of each of the ",
@@ -848,10 +1033,9 @@ for (arm_name in ARMS) {
     ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": the planted move of 1.23456e-12 and gain of 1e-100 ",
-             "print in scientific notation; the check of five experts runs in nofw only"),
+             "print in scientific notation"),
       length(texts_found(paste(section_14, collapse = "\n"),
-                         c(" 1.23e-12 ", " 1.00e-100"))) == 2 &&
-        any(section_14 == "   No check of the step for five experts: it runs in arm nofw only")
+                         c(" 1.23e-12 ", " 1.00e-100"))) == 2
     ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": the state of the code of the check, as planted (",
@@ -867,6 +1051,65 @@ for (arm_name in ARMS) {
                                "it runs in arm ", THIN_CHECK$arm, " only (15.7)"))
     ))
   }
+
+  # Section 14b: the stated prices that the band counts as not stated, per
+  # fuel, counted here from the sample and the cleaning's medians; Model 2's
+  # and main_band's coefficients side by side, one row per coefficient, and the
+  # change in Model 2's jackknife standard errors, from the jackknives saved
+  section_14b <- section_text(printed, "14b", arm_name)
+  band <- readRDS(in_copy(file.path(est_dir, "main_band", "band.rds")))
+  band_head <- matched_rows(section_14b, paste0(
+    "^   The stated prices that the band of a factor of (\\S+) counts as not stated, ",
+    "of ([0-9,]+) experts:$"))
+  rows_band <- matched_rows(section_14b, "^ *(.+?) +([0-9]+) +([0-9]+) +([0-9]+)$")
+  price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
+  sample_arm <- sample %>%
+    filter(arm == arm_name)
+  expected_band <- tibble()
+  for (fuel_name in ARM_FUELS[[arm_name]]) {
+    price <- sample_arm[[paste0("price_", fuel_name, "_kwh")]]
+    median_fuel <- price_rule$median[price_rule$fuel == fuel_name]
+    counts_of_fuel <- c(sum(!is.na(price)), sum(price < median_fuel / PRICE_BAND, na.rm = TRUE),
+                        sum(price > median_fuel * PRICE_BAND, na.rm = TRUE))
+    expected_band <- bind_rows(expected_band, tibble(
+      label = FUEL_LABELS[[fuel_name]], stated = counts_of_fuel[1],
+      below = counts_of_fuel[2], above = counts_of_fuel[3]
+    ))
+  }
+  row_of_band <- match(rows_band[, 2], expected_band$label)
+  jackknife_main <- readRDS(in_copy(file.path(est_dir, "main", "jackknife.rds")))$se
+  jackknife_band <- readRDS(in_copy(file.path(est_dir, "main_band", "jackknife.rds")))$se
+  # A z of NA or Inf would print as such, so the pattern allows it
+  rows_side <- matched_rows(section_14b, paste0(
+    "^ *(.+?) +(-?[0-9.]+ \\((-?[0-9.]+|NA|NaN|-?Inf)\\)) +",
+    "(-?[0-9.]+ \\((-?[0-9.]+|NA|NaN|-?Inf)\\)) +(-?[0-9.]+|NA|NaN|-?Inf)$"))
+  expected_side <- jackknife_main %>%
+    select(parameter, estimate_main = estimate, se_main = se_jackknife) %>%
+    left_join(jackknife_band %>%
+                select(parameter, estimate_band = estimate),
+              by = "parameter", relationship = "one-to-one") %>%
+    mutate(change = formatC((estimate_band - estimate_main) / se_main, format = "f",
+                            digits = 2))
+  row_of_side <- match(rows_side[, 2], expected_side$parameter)
+  outcomes <- c(outcomes, check(
+    paste0("14b, ", arm_name, ": the stated prices per fuel and those outside the band, ",
+           "counted here (", paste0(expected_band$label, " ", expected_band$below, "/",
+                                    expected_band$above, collapse = ", "), ")"),
+    nrow(band_head) == 1 && band_head[1, 2] == small_text(PRICE_BAND, 3) &&
+      as.numeric(str_remove_all(band_head[1, 3], ",")) == experts_of_arm[[arm_name]] &&
+      band$n_experts == experts_of_arm[[arm_name]] &&
+      nrow(rows_band) == nrow(expected_band) && !anyNA(row_of_band) &&
+      all(as.numeric(rows_band[, 3]) == expected_band$stated[row_of_band]) &&
+      all(as.numeric(rows_band[, 4]) == expected_band$below[row_of_band]) &&
+      all(as.numeric(rows_band[, 5]) == expected_band$above[row_of_band])
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14b, ", arm_name, ": each of Model 2's ", nrow(expected_side), " coefficients ",
+           "once, with the change in its jackknife standard errors"),
+    nrow(rows_side) == nrow(expected_side) && !anyNA(row_of_side) &&
+      !anyDuplicated(row_of_side) &&
+      all(rows_side[, 7] == expected_side$change[row_of_side])
+  ))
 
   # Section 15: per test its coefficients (df of the sandwich), counted here from
   # the names of the fit's coefficients, and df of the jackknife's test. The
@@ -1017,9 +1260,11 @@ for (arm_name in ARMS) {
   if (identical(explained_saved$share_interval, "bc")) {
     chosen_words <- "the bias-corrected (BC) interval"
   }
+  # A row of the coverage check: its comparison, measure and option, six
+  # coverages and the share below (the rows the tables mark have letters there)
   coverage_rows <- matched_rows(section_19, paste0(
     "^ *(", paste(unique(explained_saved$coverage$comparison), collapse = "|"),
-    ") +(", paste(SHARE_MEASURES, collapse = "|"), ") "
+    ") +(", paste(SHARE_MEASURES, collapse = "|"), ") +.+? +(([0-9.]+|--) +){6}[0-9.]+$"
   ))
   outcomes <- c(outcomes, check(
     paste0("19, ", arm_name, ": the coverage check on the ", n_estimates_saved,
@@ -1030,34 +1275,50 @@ for (arm_name in ARMS) {
       startsWith(coverage_line, paste0("   The coverage check, on ",
                                        n_estimates_saved, " simulated estimates")) &&
       length(interval_line) == 1 &&
-      str_detect(interval_line, fixed(paste0("show ", chosen_words, ":"))) &&
+      str_detect(interval_line, fixed(paste0("show ", chosen_words, ", in both arms:"))) &&
       nrow(coverage_of_arm) > 0 && nrow(coverage_rows) == nrow(coverage_of_arm)
   ))
-  # The rows of the second criterion, bounded in at least half of the estimates
-  # and judged, as 09 saved them; the rows whose BC kept the percentile
-  # interval, counted here in the copy: the planted bounded one counts, the
-  # planted unbounded one, which prints "[unbounded]", does not
-  bounded_line <- section_19[startsWith(section_19,
-                                        "   Among the bounded estimates only, over the ")]
-  one_sided_line <- section_19[startsWith(section_19, paste0(
-    "   Rows of (a) and its two rows in this arm with a bounded interval, where fewer ",
-    "than 2.5%"))]
-  bounded_counts <- str_match(bounded_line, "over the ([0-9]+) of ([0-9]+) rows bounded")
-  one_sided_count <- str_match(one_sided_line, "percentile interval: ([0-9]+)")
-  is_one_sided <- explained_saved$explained$arm == arm_name &
-    explained_saved$explained$measure %in% SHARE_MEASURES &
-    explained_saved$explained$one_sided %in% TRUE
-  expected_one_sided <- sum(is_one_sided & is.finite(explained_saved$explained$ci_low))
-  unbounded_one_sided <- sum(is_one_sided & !is.finite(explained_saved$explained$ci_low))
+  # The criterion's rows, estimates and rows not judged, and its two distances,
+  # as 09 saved them (17.3 (b)); the rows the tables mark (17.4 (b), 17.5 (b)),
+  # counted here in the copy: the planted bounded rows, one marked c and one
+  # one-sided, are listed with their marks, the planted unbounded one-sided
+  # row, which prints "[unbounded]", is not
+  judged_parts <- str_match(interval_line, paste0(
+    "every comparison \\(17\\.3 \\(b\\)\\): ([0-9]+) rows and ([0-9]+) bounded ",
+    "estimates; (\\S+) points from 95% for the percentile interval and (\\S+) for BC\\. ",
+    "Rows shown but bounded in no simulated estimate, so not judged: ([0-9]+)$"))
+  marked_line <- matched_rows(section_19, "^   Rows of this arm that the tables mark: ([0-9]+)$")
+  marked_saved <- explained_saved$explained %>%
+    filter(arm == arm_name, measure %in% SHARE_MEASURES, is.finite(ci_low),
+           low_coverage | one_sided)
+  coverage_words <- formatC(100 * marked_saved$coverage, format = "f", digits = 1)
+  coverage_words[is.na(marked_saved$coverage)] <- "--"
+  # str_squish(): the text with every run of spaces made one, so that a row
+  # compares whatever the width of its columns
+  expected_marked <- str_squish(paste(
+    marked_saved$comparison, marked_saved$measure, marked_saved$technology_1,
+    marked_saved$technology_2,
+    paste0(if_else(marked_saved$low_coverage, "c", ""),
+           if_else(marked_saved$one_sided, "d", "")),
+    coverage_words, formatC(marked_saved$below, format = "f", digits = 3)
+  ))
+  unbounded_marked <- explained_saved$explained %>%
+    filter(arm == arm_name, measure %in% SHARE_MEASURES, !is.finite(ci_low),
+           low_coverage | one_sided)
   outcomes <- c(outcomes, check(
-    paste0("19, ", arm_name, ": the rows of the second criterion as 09 saved them, and ",
-           "the bounded one-sided rows counted here (", expected_one_sided,
-           "), not the unbounded (", unbounded_one_sided, ")"),
-    length(bounded_line) == 1 && length(one_sided_line) == 1 && expected_one_sided >= 1 &&
-      unbounded_one_sided >= 1 &&
-      as.numeric(bounded_counts[1, 2]) == explained_saved$bounded_rows[["bounded"]] &&
-      as.numeric(bounded_counts[1, 3]) == explained_saved$bounded_rows[["judged"]] &&
-      as.numeric(one_sided_count[1, 2]) == expected_one_sided
+    paste0("19, ", arm_name, ": the criterion's rows, estimates and distances as 09 ",
+           "saved them, and the marked rows counted here (", nrow(marked_saved),
+           ", the planted c and d among them; not the unbounded one)"),
+    !is.na(judged_parts[1, 1]) &&
+      as.numeric(judged_parts[1, 2]) == explained_saved$judged[["rows"]] &&
+      as.numeric(judged_parts[1, 3]) == explained_saved$judged[["estimates"]] &&
+      judged_parts[1, 4] == small_text(100 * explained_saved$coverage_distance[["percentile"]], 3) &&
+      judged_parts[1, 5] == small_text(100 * explained_saved$coverage_distance[["bc"]], 3) &&
+      as.numeric(judged_parts[1, 6]) == explained_saved$judged[["unjudged_rows"]] &&
+      nrow(marked_line) == 1 && as.numeric(marked_line[1, 2]) == nrow(marked_saved) &&
+      all(expected_marked %in% str_squish(section_19)) &&
+      any(marked_saved$low_coverage & marked_saved$coverage == 0.853) &&
+      any(marked_saved$one_sided) && nrow(unbounded_marked) >= 1
   ))
 }
 
@@ -1084,35 +1345,58 @@ outcomes <- c(outcomes, check(
     identical(other_rows$ci_low, other_rows$percentile_low) &&
     identical(other_rows$ci_high, other_rows$percentile_high)
 ))
-# The choice follows its criterion: the mean distances of the coverages from
-# 95%, recomputed here from the coverage that 09 saved, are those it saved, and
-# the interval it chose is the nearer one; the second criterion, among the
-# bounded estimates over the rows bounded in at least half, recomputed the same
-# way, which decides nothing
+# The choice follows its criterion (17.3 (b)), recomputed here from what 09
+# saved: over the rows of the technologies against the heat pump, no
+# recommendation apart, whose interval is shown (bounded at the estimate), and
+# among them those bounded in some simulated estimate, the mean distances of
+# the coverages among the bounded estimates from 95%; the interval chosen is
+# the nearer one. The marks follow too (17.4 (b), 17.5 (b)): c where a shown
+# row's coverage of the chosen method lies below 90% or was never measured, d
+# where fewer than 2.5% of its draws lie on one side of the estimate
+shown_run <- explained_run$explained %>%
+  filter(measure %in% SHARE_MEASURES, is.finite(ci_low)) %>%
+  select(arm, comparison, measure, technology_1, technology_2)
 judged_run <- explained_run$coverage %>%
-  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION)
-distance_here <- c(percentile = mean(abs(judged_run$covered_percentile - 0.95)),
-                   bc = mean(abs(judged_run$covered_bc - 0.95)))
-bounded_run <- judged_run %>%
-  filter(bounded >= 0.5)
-bounded_here <- c(percentile = NA_real_, bc = NA_real_)
-if (nrow(bounded_run) > 0) {
-  bounded_here <- c(percentile = mean(abs(bounded_run$bounded_covered_percentile - 0.95)),
-                    bc = mean(abs(bounded_run$bounded_covered_bc - 0.95)))
-}
+  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION) %>%
+  semi_join(shown_run, by = c("arm", "comparison", "measure", "technology_1",
+                              "technology_2"))
+unjudged_here <- sum(is.na(judged_run$bounded_covered_bc))
+judged_run <- judged_run %>%
+  filter(!is.na(bounded_covered_bc))
+distance_here <- c(percentile = mean(abs(judged_run$bounded_covered_percentile - 0.95)),
+                   bc = mean(abs(judged_run$bounded_covered_bc - 0.95)))
 choice_here <- "percentile"
 if (distance_here[["bc"]] < distance_here[["percentile"]]) {
   choice_here <- "bc"
 }
+chosen_coverage <- explained_run$coverage$bounded_covered_percentile
+if (choice_here == "bc") {
+  chosen_coverage <- explained_run$coverage$bounded_covered_bc
+}
+marks_here <- explained_run$explained %>%
+  left_join(explained_run$coverage %>%
+              mutate(coverage_here = chosen_coverage) %>%
+              select(arm, comparison, measure, technology_1, technology_2, coverage_here),
+            by = c("arm", "comparison", "measure", "technology_1", "technology_2"),
+            relationship = "one-to-one") %>%
+  mutate(is_shown = measure %in% SHARE_MEASURES & is.finite(ci_low),
+         c_here = is_shown & (is.na(coverage_here) | coverage_here < 0.9),
+         d_here = is_shown & !is.na(below) & (below < 0.025 | below > 0.975))
 outcomes <- c(outcomes, check(
   paste0("19: the choice follows its criterion, recomputed from the saved coverage (",
-         choice_here, "); the second criterion too (", nrow(bounded_run), " of ",
-         nrow(judged_run), " rows)"),
+         choice_here, ", over ", nrow(judged_run), " rows), and so do the marks (c: ",
+         sum(marks_here$c_here), ", d: ", sum(marks_here$d_here), ")"),
   isTRUE(all.equal(explained_run$coverage_distance, distance_here)) &&
     identical(explained_run$share_interval, choice_here) &&
-    isTRUE(all.equal(explained_run$bounded_distance, bounded_here)) &&
-    identical(as.numeric(explained_run$bounded_rows),
-              as.numeric(c(nrow(judged_run), nrow(bounded_run))))
+    identical(as.numeric(explained_run$judged),
+              as.numeric(c(nrow(judged_run),
+                           sum(round(judged_run$bounded * judged_run$n_estimates)),
+                           unjudged_here))) &&
+    identical(marks_here$low_coverage, marks_here$c_here) &&
+    identical(marks_here$one_sided, marks_here$d_here) &&
+    isTRUE(all.equal(marks_here$coverage[marks_here$is_shown],
+                     marks_here$coverage_here[marks_here$is_shown])) &&
+    sum(marks_here$c_here) > 0
 ))
 
 # Section 20: df of the pooled test of year x demand, per arm the coefficients

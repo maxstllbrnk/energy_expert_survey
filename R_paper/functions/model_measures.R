@@ -62,10 +62,13 @@
 # the draws. Share (a), its noise part and (a) less it also get Efron's
 # bias-corrected percentile interval (BC), as their draws lie off their
 # estimates; 09 shows, for all their rows, the one of the two intervals that a
-# coverage check at the estimates finds nearer 95% (Max, 2026-12-06, decisions
-# 15.4 (b); share_coverage()). The interval of a ratio of 09 is shown only
-# where what it divides by lies more than 1.96 standard errors of its draws
-# above 0, otherwise unbounded, as Fieller's interval would be: for (b') and the
+# coverage check at the estimates finds nearer 95% among the estimates whose
+# interval is bounded, and marks a row that covers less than 90% there or whose
+# draws lie almost all on one side of its estimate (Max, 2026-12-06, decisions
+# 15.4 (b), 17.3 (b) to 17.5 (b); share_coverage()). The interval of a ratio
+# of 09 is shown only where what it divides by lies more than 1.96 standard
+# errors of its draws above 0, otherwise unbounded, as Fieller's interval
+# would be: for (b') and the
 # parts (Max, 2026-12-05, decisions 14.16.1 (b)), and for (a), its noise part
 # and (a) less it, which 14.16.1 left to 14.13, by the rule agreed with it
 # (Claude's reading, agreed by Max on 2026-12-05, decisions 14.17). The ratios
@@ -87,6 +90,10 @@ HETEROGENEITY_SEED <- 20261201
 # this plus its number (project profile).
 SHARE_MEASURES <- c("share_residual", "noise_part", "share_adjusted")
 COVERAGE_SEED <- 20261206
+# Below this coverage in the check, among the estimates where the interval is
+# bounded, a row of these three is marked in the tables of 09, its coverage in
+# the note (Max, 2026-12-06, decisions of 3 December, 17.4 (b))
+LOW_COVERAGE <- 0.9
 
 # The screen of barely identified coefficients (review of 3 December, 4.7): a
 # standard error above this, or an estimate above this in absolute value, with
@@ -447,20 +454,19 @@ spread_measures <- function(results, houses, model_name) {
 #' quantile(type = 7) computes them, from the sorted draws.
 #'
 #' Both intervals contain the estimate exactly where at least 2.5% of the draws
-#' lie on each side of it (|z0| <= 1.96). Beyond that BC rests on the outermost
-#' draws, and where all of them lie on one side it shrinks to the smallest or
-#' the largest draw. There the column keeps the percentile interval and is
-#' marked one_sided (Claude's proposal after the r-reviewer of 2026-12-06,
-#' open). The percentile interval then lies on the side of the draws, away from
-#' where BC's correction puts the truth, so Claude now recommends BC everywhere,
-#' with such columns marked (decisions of 3 December, 17.5).
+#' lie on each side of it (|z0| <= 1.96). Beyond that neither does, and BC rests
+#' on the outermost draws. Such a column is marked one_sided and keeps its BC
+#' interval: the draws lie almost all on one side of the estimate, a sign that
+#' a variance is near 0, and no interval can be trusted there (Max, 2026-12-06,
+#' decisions of 3 December, 17.5 (b); until then BC fell back on the percentile
+#' interval there, which lies on the side of the draws, away from where BC's
+#' correction puts the truth).
 #'
 #' @param draws     matrix: rows the draws, columns the quantities; no NA
 #' @param estimates the estimate of each column
 #' @return list: below (the share of the draws below the estimate, per column),
 #'   percentile_low, percentile_high, bc_low, bc_high, one_sided (TRUE where
-#'   fewer than 2.5% of the draws lie on one side of the estimate, and BC is
-#'   the percentile interval)
+#'   fewer than 2.5% of the draws lie on one side of the estimate)
 draw_intervals <- function(draws, estimates) {
   if (anyNA(draws) || anyNA(estimates)) {
     stop("draw_intervals(): a draw or an estimate is missing")
@@ -488,8 +494,6 @@ draw_intervals <- function(draws, estimates) {
   bc_low <- at_level(pnorm(2 * z0 + qnorm(0.025)))
   bc_high <- at_level(pnorm(2 * z0 + qnorm(0.975)))
   one_sided <- below < 0.025 | below > 0.975
-  bc_low[one_sided] <- percentile_low[one_sided]
-  bc_high[one_sided] <- percentile_high[one_sided]
   list(below = below, percentile_low = percentile_low, percentile_high = percentile_high,
        bc_low = bc_low, bc_high = bc_high, one_sided = one_sided)
 }
@@ -501,11 +505,15 @@ draw_intervals <- function(draws, estimates) {
 #' normal with the jackknife's variance, and gets its own Krinsky-Robb draws
 #' around it, as many as 09 draws around the estimate; both intervals are
 #' computed on the same estimates and draws, so that they are compared in pairs,
-#' and each estimate sets its own seed. An interval that the rule of the ratios
-#' leaves unbounded covers (Claude's reading of 15.4 (b), open: decisions of 3
-#' December, 17.3). The check sees the curvature of the ratios, which
-#' moves their draws off the estimate; it cannot see the simulation error of
-#' the fits, an L that is not normal, or a variance that rests on a few experts.
+#' and each estimate sets its own seed. Two coverages per method: among all
+#' simulated estimates, an interval that the rule of the ratios leaves
+#' unbounded covering; and among the estimates whose interval is bounded, by
+#' which 09 chooses the method and marks a row (Max, 2026-12-06, decisions of 3
+#' December, 17.3 (b) and 17.4 (b)), as the two methods are unbounded in the
+#' same estimates and can be told apart only where they are bounded. The check
+#' sees the curvature of the ratios, which moves their draws off the estimate;
+#' it cannot see the simulation error of the fits, an L that is not normal, or
+#' a variance that rests on a few experts.
 #'
 #' @param theta_hat     the estimates of both models, stacked as in
 #'                      explained_measures()
@@ -520,9 +528,9 @@ draw_intervals <- function(draws, estimates) {
 #'   unbounded one covering), bounded (the share with a bounded interval),
 #'   bounded_covered_percentile and bounded_covered_bc (the shares that cover
 #'   among the bounded estimates; NA where none is), one_sided (the share where
-#'   the interval is bounded and BC kept the percentile interval,
-#'   draw_intervals()), below (the mean share
-#'   of the draws below their estimate), n_estimates
+#'   the interval is bounded and fewer than 2.5% of the draws lie on one side of
+#'   the estimate, draw_intervals()), below (the mean share of the draws below
+#'   their estimate), n_estimates
 share_coverage <- function(theta_hat, V_joint, results_small, results_large, pairs,
                            noise_of_pair, n_estimates, n_draws) {
   # 1. The elements of L of both models, their values and joint covariance ----
@@ -563,11 +571,10 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
 
   # 3. The simulated estimates, each with its draws ---------------------------
   # Counted per row: the estimates whose interval covers, with an unbounded one
-  # covering (Claude's reading of 15.4 (b), open: 17.3); those whose interval is
-  # bounded, and of these the ones that cover (the coverage among the bounded
-  # estimates, which the rule of the profile on coverage checks asks for:
-  # Claude's proposal after the r-reviewer of 2026-12-06, open); those where BC
-  # kept the percentile interval (draw_intervals())
+  # covering; those whose interval is bounded, and of these the ones that cover
+  # (the coverage among the bounded estimates, by which 09 chooses and marks:
+  # 17.3 (b), 17.4 (b)); those bounded where fewer than 2.5% of the draws lie on
+  # one side of the estimate (draw_intervals())
   n_columns <- length(truth)
   covered_percentile <- numeric(n_columns)
   covered_bc <- numeric(n_columns)
@@ -640,9 +647,9 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
 #'   estimate, ci_low, ci_high (the percentile interval), draw_mean and draw_sd,
 #'   the mean and the standard deviation of the draws, and for (a), its noise
 #'   part and (a) less it below (the share of the draws below the estimate),
-#'   bc_low and bc_high (the BC interval) and one_sided (TRUE where BC kept the
-#'   percentile interval, draw_intervals(); FALSE where the interval is
-#'   unbounded), NA for the other measures), parts
+#'   bc_low and bc_high (the BC interval) and one_sided (TRUE where fewer than
+#'   2.5% of the draws lie on one side of the estimate, draw_intervals(); FALSE
+#'   where the interval is unbounded), NA for the other measures), parts
 #'   (comparison, technology, kind (characteristic or block), name, screened
 #'   (FALSE: every coefficient; TRUE: without the screened ones), estimate,
 #'   ci_low, ci_high), screened (the coefficients the screen leaves out),
@@ -792,7 +799,8 @@ explained_measures <- function(results_small, results_large, moves_small,
   # (a), its noise part and (a) less it also get Efron's bias-corrected
   # interval and the share of their draws below the estimate, as their draws lie
   # off it (Max, 2026-12-06, decisions of 3 December, 15.4 (b)); 09 shows the
-  # interval that the coverage check of step 8 finds nearer 95%
+  # interval that the coverage check of step 8 finds nearer 95% among the
+  # bounded estimates (17.3 (b))
   explained <- tibble()
   for (measure in names(columns)) {
     values <- columns[[measure]]

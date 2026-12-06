@@ -1,10 +1,12 @@
 ################################################################################
 # test_model_measures.R — do the jackknife, the Wald tests and the measures of
 #                         the models (block 3) do what they say?
-# Inputs : a synthetic run up to 06_estimate_models.R in arm nofw: the fits
-#          house and main with their jackknife, jackknife_moves.rds and the
-#          main fit's model.rds; cells.rds; reference_values.rds, sample.rds;
-#          REPORT_DIR/price_rule.rds
+# Inputs : a synthetic run up to 09_explained.R (the tables of every pair of
+#          08 and 09), after 06_estimate_models.R in both arms: in arm
+#          nofw the fits house and main with their jackknife,
+#          jackknife_moves.rds and model.rds; cells.rds; in both arms the
+#          jackknives and the checks' true moves; reference_values.rds,
+#          sample.rds, answers.rds; REPORT_DIR/price_rule.rds
 # Outputs: one line per check in the log; a small fit of its own in
 #          <synthetic folder>/test_model_measures/. Stops at the end if a check
 #          failed.
@@ -44,14 +46,28 @@
 #          row of L near 0, whose draws lie on one side), share_coverage()
 #          against a slow loop by hand on the same seeds, and both coverages
 #          near 95% where the ratios are nearly linear; and
-#          thin_element_check() (15.7 (b)): the experts it leaves out, its
-#          maxima against the steps and one against nlminb() by hand, its
-#          standard errors, its counts of planted prices, the state of the code
-#          it records, that it loads, excludes and counts only the fuels of
-#          priced options
+#          thin_element_check() (15.7 (b), 17.6 (i)): the experts it leaves
+#          out, chosen by their steps, its maxima against the steps and one
+#          against nlminb() by hand, the maximum without all of them against
+#          nlminb() by hand, its standard errors and effective experts, its
+#          counts of planted prices, the true moves it saves, the state of the
+#          code it records, that it loads, excludes and counts only the fuels
+#          of priced options; thin_coefficient_experts() (15.3 (c)) against
+#          coefficient_cells() and one count of each kind by hand, its stop,
+#          and the experts it names alone in a count, planted in a cell and
+#          among the mixers;
+#          newton_check() (15.3 (c)): its choice of experts by hand, each true
+#          move a maximum without its expert, its gaps by hand, that it loads;
+#          jackknife_with_maxima() (17.6 (ii) (b)): the true moves in place of
+#          the steps, everything that follows from them by hand, a maximum that
+#          did not converge keeping its step, its two stops; that the
+#          run's jackknives hold the converged maxima of their checks; and that
+#          the run's tables of every pair (tab_pairs, tab_correlations,
+#          tab_explained_pairs) fill a pair's cells exactly where the arm has
+#          both options, whichever order the measures hold it in
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
-# run up to R_paper/06_estimate_models.R nofw:
+# run up to R_paper/09_explained.R:
 #   Rscript R_paper/tests/test_model_measures.R
 source(file.path("R_paper", "setup.R"))
 if (!USE_SYNTHETIC_DATA) {
@@ -845,20 +861,31 @@ outcomes <- c(outcomes, check(
                                    names = FALSE)) < 1e-12 &&
     !at_half$one_sided
 ))
-# Fewer than 2.5% of the draws on one side: BC keeps the percentile interval.
-# Three columns: the estimate below every draw, 2% of the draws below it, and
-# 3% below it, where BC still moves and contains the estimate.
+# Fewer than 2.5% of the draws on one side: the column is marked one-sided and
+# keeps BC (Max, 2026-12-06, decisions of 3 December, 17.5 (b)), which then,
+# like the percentile interval, excludes the estimate. Three columns: the
+# estimate below every draw (its share kept half a draw from 0), 2% of the
+# draws below it, and 3% below it, where both intervals still hold it.
 edge_estimates <- c(min(grid_draws) - 1, quantile(grid_draws, 0.02, names = FALSE) + 1e-9,
                     quantile(grid_draws, 0.03, names = FALSE) + 1e-9)
 edge <- draw_intervals(cbind(grid_draws, grid_draws, grid_draws), edge_estimates)
+edge_z0 <- qnorm(c(0.5 / 1000, 0.02, 0.03))
+edge_bc_low <- c()
+edge_bc_high <- c()
+for (k in 1:3) {
+  edge_bc_low[k] <- quantile(grid_draws, pnorm(2 * edge_z0[k] + qnorm(0.025)), names = FALSE)
+  edge_bc_high[k] <- quantile(grid_draws, pnorm(2 * edge_z0[k] + qnorm(0.975)), names = FALSE)
+}
 outcomes <- c(outcomes, check(
-  paste0("below every draw and 2% below: one-sided, BC = the percentiles; 3% below: BC ",
-         "moves and holds the estimate"),
+  paste0("below every draw and 2% below: one-sided, BC at quantile() at Phi(2 z0 -/+ 1.96) ",
+         "and the estimate in neither interval; 3% below: in both"),
   identical(edge$one_sided, c(TRUE, TRUE, FALSE)) &&
-    all(edge$bc_low[1:2] == edge$percentile_low[1:2]) &&
-    all(edge$bc_high[1:2] == edge$percentile_high[1:2]) &&
-    edge$bc_high[3] < edge$percentile_high[3] &&
-    edge$bc_low[3] <= edge_estimates[3] && edge_estimates[3] <= edge$bc_high[3]
+    max(abs(edge$bc_low - edge_bc_low)) < 1e-12 &&
+    max(abs(edge$bc_high - edge_bc_high)) < 1e-12 &&
+    edge$bc_low[1] > edge_estimates[1] && edge$percentile_low[1] > edge_estimates[1] &&
+    edge$bc_high[2] < edge_estimates[2] && edge$percentile_low[2] > edge_estimates[2] &&
+    edge$bc_low[3] <= edge_estimates[3] && edge_estimates[3] <= edge$bc_high[3] &&
+    edge$percentile_low[3] <= edge_estimates[3]
 ))
 
 # explained_measures() of section 8 (b): BC and the share below for the three
@@ -935,7 +962,7 @@ slow_shares <- function(L_rows) {
 truth <- slow_shares(matrix(theta_joint[positions], nrow = 1))$values[1, ]
 # Rows: covered with the percentiles and with BC, an unbounded interval
 # covering; bounded; the share below; covered among the bounded, with each;
-# bounded and BC one-sided, where it keeps the percentile interval
+# bounded and one-sided, where BC too is kept (17.5 (b))
 by_hand <- matrix(0, 7, length(truth))
 for (r in seq_len(n_by_hand)) {
   set.seed(COVERAGE_SEED + r)
@@ -951,9 +978,6 @@ for (r in seq_len(n_by_hand)) {
     percentile <- quantile(column, c(0.025, 0.975), names = FALSE)
     bc <- quantile(column, pnorm(2 * z0_k + qnorm(c(0.025, 0.975))), names = FALSE)
     one_sided <- below < 0.025 || below > 0.975
-    if (one_sided) {
-      bc <- percentile
-    }
     covers_percentile <- percentile[1] <= truth[k] && truth[k] <= percentile[2]
     covers_bc <- bc[1] <= truth[k] && truth[k] <= bc[2]
     pair <- (k - 1) %% nrow(pairs_main) + 1
@@ -1060,8 +1084,10 @@ thin_element <- two_fuels$parameter[1]
 row_fuel <- FUEL_OF_OPTION[[two_fuels$row_option[1]]]
 column_fuel <- FUEL_OF_OPTION[[two_fuels$column_option[1]]]
 
-# The three experts with the largest squares of their moves, by hand
-element_moves <- moves_main$moves[, thin_element]
+# The three experts with the largest squares of their moves, by hand, from the
+# steps, from which the check chooses (the run's jackknife holds true maxima in
+# place of some steps, 17.6 (ii) (b))
+element_moves <- moves_main$moves_steps[, thin_element]
 by_size <- order(element_moves^2, decreasing = TRUE)
 top <- by_size[1:3]
 expected_shares <- element_moves[top]^2 / sum(element_moves^2)
@@ -1097,12 +1123,16 @@ for (fuel in c(row_fuel, column_fuel)) {
 thin <- thin_element_check(main_model, thin_results, main$jackknife, thin_element,
                            planted, price_rule, share = 0.5, max_experts = 3,
                            n_workers = 2)
+#' How many experts effectively carry a vector of moves
+effective <- function(m) {
+  sum(m^2)^2 / sum(m^4)
+}
 outcomes <- c(outcomes, check(
   paste0("left out: the three experts with the largest squares of their moves of ",
          thin_element, ", in that order"),
   thin$n_chosen == 3 && isTRUE(all.equal(thin$checks$share_of_variance, expected_shares)) &&
     isTRUE(all.equal(thin$carried_steps, sum(expected_shares))) &&
-    isTRUE(all.equal(thin$effective_experts, two_fuels$effective_experts[1]))
+    isTRUE(all.equal(thin$effective_element[["steps"]], effective(unname(element_moves))))
 ))
 outcomes <- c(outcomes, check(
   "the check records the state of the code that made it (rules of 4 December 2026)",
@@ -1116,14 +1146,14 @@ outcomes <- c(outcomes, check(
 
 # The moves with the steps, of the element and of the variance of the row's
 # taste, in their jackknife standard errors with the steps
-se_element <- main$jackknife$se$se_jackknife[main$jackknife$se$parameter == thin_element]
+se_element <- main$jackknife$se$se_steps[main$jackknife$se$parameter == thin_element]
 row_elements <- element_options$parameter[element_options$row_option ==
                                             two_fuels$row_option[1]]
 variance_hat <- sum(theta_hat[row_elements]^2)
 variance_moves <- rep(NA_real_, G)
 for (g in seq_len(G)) {
-  variance_moves[g] <- sum((theta_hat[row_elements] + moves_main$moves[g, row_elements])^2) -
-    variance_hat
+  variance_moves[g] <- sum((theta_hat[row_elements] +
+                              moves_main$moves_steps[g, row_elements])^2) - variance_hat
 }
 se_variance <- sqrt((G - 1) / G * sum(variance_moves^2))
 outcomes <- c(outcomes, check(
@@ -1177,6 +1207,56 @@ outcomes <- c(outcomes, check(
     isTRUE(all.equal(thin$carried_maxima,
                      sum(moves_with_maxima[top]^2) / sum(moves_with_maxima^2)))
 ))
+outcomes <- c(outcomes, check(
+  "and so do the effective experts of the element and of the row's variance (17.6 (iii))",
+  isTRUE(all.equal(thin$effective_element[["maxima"]], effective(moves_with_maxima))) &&
+    isTRUE(all.equal(thin$effective_variance[["steps"]], effective(variance_moves))) &&
+    isTRUE(all.equal(thin$effective_variance[["maxima"]], effective(variance_with_maxima)))
+))
+
+# The true moves saved beside the check, which replace the steps
+# (jackknife_with_maxima()): the three experts, their maxima, the fingerprint
+saved_true <- readRDS(file.path(thin_dir, thin$moves_file))
+outcomes <- c(outcomes, check(
+  "the saved true moves: the three experts, their moves of the element, the check's fingerprint",
+  identical(saved_true$experts, top_experts) && nrow(saved_true$true_moves) == 3 &&
+    isTRUE(all.equal(unname(saved_true$true_moves[, thin_element]) / se_element,
+                     thin$checks$element_maximum)) &&
+    identical(saved_true$converged, thin$checks$converged) &&
+    identical(saved_true$fingerprint, thin$fingerprint)
+))
+
+# Without all three together (17.6 (i)): converged, its move of the element
+# against one found by hand with nlminb() from the estimate, and the sums of
+# their moves one at a time
+together <- thin$together
+minus_without_top <- function(theta) {
+  value <- simulated_likelihood(theta, prepared, want_scores = FALSE)
+  -(value$log_likelihood - sum(value$log_likelihood_expert[top]))
+}
+minus_gradient_without_top <- function(theta) {
+  value <- simulated_likelihood(theta, prepared)
+  -(colSums(value$scores) - colSums(value$scores[top, , drop = FALSE]))
+}
+together_by_hand <- nlminb(theta_hat, minus_without_top, minus_gradient_without_top,
+                           control = list(eval.max = 5000, iter.max = 2000, rel.tol = 1e-14))
+move_together_by_hand <- (together_by_hand$par - theta_hat - centre)[[thin_element]] /
+  se_element
+outcomes <- c(outcomes, check(
+  paste0("without all three together: converged, = nlminb() by hand within 0.001 ",
+         "standard errors, and the sums of the moves one at a time"),
+  isTRUE(together$converged) && together$scaled_gradient < 1e-6 &&
+    together_by_hand$convergence == 0 &&
+    abs(move_together_by_hand - together$element_move) < 0.001 &&
+    isTRUE(all.equal(together$element_sum_steps, sum(thin$checks$element_step))) &&
+    isTRUE(all.equal(together$element_sum_maxima, sum(thin$checks$element_maximum))) &&
+    isTRUE(all.equal(together$variance_sum_steps, sum(thin$checks$variance_step))) &&
+    isTRUE(all.equal(together$variance_sum_maxima, sum(thin$checks$variance_maximum)))
+))
+cat(sprintf(paste0("    without all three: the element moves %.4f (by hand %.4f); one at a ",
+                   "time, the steps add to %.4f, the maxima to %.4f\n"),
+            together$element_move, move_together_by_hand, together$element_sum_steps,
+            together$element_sum_maxima))
 
 # The counts of the prices, by hand
 hand_counts <- tibble()
@@ -1245,7 +1325,444 @@ outcomes <- c(outcomes, check(
 ))
 rm(main_model, prepared)
 
-# 14. The verdict --------------------------------------------------------------
+# 14. The check of the Newton step and the jackknife with the true maxima ------
+# (15.3 (c) and 17.6 (ii) (b), agreed by Max on 2026-12-06)
+# (a) thin_coefficient_experts() on arm nofw's Model 2, with a threshold of 40
+# experts so that each kind of count is below it: it names the coefficients
+# that coefficient_cells() puts below the threshold, and no other; each count
+# it takes is below the threshold; the experts of one cell, of one count of
+# December and of the mixers of one option, found by hand, are among its
+# experts; it stops where the members of a cell are fewer than counted; and it
+# names the experts who alone fill a count, planted in a cell and among the
+# mixers of an option.
+# (b) newton_check() on arm nofw's Model 1, in a folder of its own: two
+# planted experts of thin cells, given out of order, the one with the largest
+# move among the others, and two drawn at random, with the expert of the
+# largest move of all excluded; checked against the same choice by hand, each
+# saved true move against the likelihood without the expert (its gradient
+# there is near 0), the largest gap and its coefficient by hand, and that a
+# second call loads it. (c) jackknife_with_maxima() on these maxima: without
+# a check, the steps; with it, the true moves in place of the steps, the
+# covariance matrix, standard errors and effective experts from the final
+# moves, the changes of the standard errors, a new fingerprint, and both files
+# written; a maximum that did not converge keeps its step; an expert from two
+# checks, or a moves file of another check, stops it. (d) In the run, each
+# jackknife holds as many true maxima as its checks converged.
+cat("\nThe experts behind the thin coefficients (15.3 (c)):\n")
+sample_nofw <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds")) %>%
+  filter(arm == "nofw")
+answers_nofw <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds")) %>%
+  filter(arm == "nofw")
+experts_nofw <- sample_nofw %>%
+  select(resp_uid, all_of(characteristic_sources("nofw")))
+# The decisions as 06_estimate_models.R codes them
+choice_long_nofw <- answers_nofw %>%
+  select(resp_uid, vig_num, option, starts_with("att_")) %>%
+  left_join(experts_nofw, by = "resp_uid", relationship = "many-to-one") %>%
+  arrange(resp_uid, vig_num) %>%
+  mutate(chid = row_number()) %>%
+  code_attributes() %>%
+  code_characteristics(reference_values, "nofw") %>%
+  expand_options("nofw") %>%
+  mutate(chosen = option == as.character(alternative)) %>%
+  arrange(chid, alternative)
+coded_nofw <- code_characteristics(experts_nofw, reference_values, "nofw")
+
+# The members of each cell below the threshold, by hand: the experts with the
+# value who ever chose the option; for a 0/1 term with one coefficient, those
+# with the term at 1 who ever chose an option where it is 1 ("its options") or
+# 0 ("the other options"), in the decisions where it differs between options
+# 40, or above the fewest mixers of an option, so that every kind of count is
+# below it
+mixers_nofw <- option_mixers(answers_nofw)
+threshold <- max(40, min(mixers_nofw$mixers) + 1)
+thin_cells_nofw <- cells %>%
+  filter(experts_choosing < threshold)
+members_by_hand <- list()
+for (r in seq_len(nrow(thin_cells_nofw))) {
+  characteristic <- thin_cells_nofw$characteristic[r]
+  option_name <- thin_cells_nofw$option[r]
+  if (characteristic %in% names(DISCRETE_CHARACTERISTICS)) {
+    values <- as.character(coded_nofw[[DISCRETE_CHARACTERISTICS[[characteristic]]]])
+    with_value <- coded_nofw$resp_uid[values %in% thin_cells_nofw$value[r]]
+    who <- unique(answers_nofw$resp_uid[answers_nofw$option == option_name &
+                                          answers_nofw$resp_uid %in% with_value])
+  } else {
+    # all_of(): the column named in `characteristic`
+    differs <- choice_long_nofw %>%
+      select(chid, resp_uid, chosen, value = all_of(characteristic)) %>%
+      group_by(chid) %>%
+      filter(n_distinct(value) > 1) %>%
+      ungroup()
+    side <- if_else(option_name == "its options", 1, 0)
+    who <- unique(differs$resp_uid[differs$chosen & differs$value == side])
+  }
+  members_by_hand[[paste(characteristic, thin_cells_nofw$value[r], option_name,
+                         sep = "|")]] <- as.character(who)
+}
+stopifnot(length(members_by_hand) > 0)
+thin_main <- thin_coefficient_experts(main$results, cells, members_by_hand,
+                                      choice_long_nofw, answers_nofw, min_n = threshold)
+support_main <- coefficient_cells(main$results, cells, mixers_nofw)
+kinds_found <- c(cell = any(startsWith(thin_main$counts$count, "the cell")),
+                 december = any(!startsWith(thin_main$counts$count, "the cell") &
+                                  !startsWith(thin_main$counts$count, "the mixers")),
+                 mixers = any(startsWith(thin_main$counts$count, "the mixers")))
+outcomes <- c(outcomes, check(
+  paste0("below ", threshold, " experts: the coefficients of coefficient_cells(), each ",
+         "count below it, and every kind of count (", n_distinct(thin_main$counts$parameter),
+         " coefficients, ", length(thin_main$experts), " experts)"),
+  setequal(unique(thin_main$counts$parameter),
+           support_main$parameter[support_main$fewest < threshold]) &&
+    all(thin_main$counts$experts < threshold) && all(kinds_found) &&
+    !anyDuplicated(thin_main$experts)
+))
+# One of each kind by hand: the members of the thinnest cell; December's count
+# of one coefficient; the mixers of one option
+thinnest_cell <- names(members_by_hand)[which.min(lengths(members_by_hand))]
+# term_support holds the column and the technology of each coefficient
+december_row <- main$results$term_support %>%
+  filter(column != "(Intercept)",
+         pmin(experts_with_term, experts_choosing) < threshold) %>%
+  head(1)
+stopifnot(nrow(december_row) == 1)
+has_term <- choice_long_nofw[[december_row$column]] != 0 &
+  !is.na(choice_long_nofw[[december_row$column]])
+if (!is.na(december_row$technology)) {
+  has_term <- has_term & as.character(choice_long_nofw$alternative) == december_row$technology
+}
+december_experts <- unique(as.character(choice_long_nofw$resp_uid[has_term &
+                                                                     choice_long_nofw$chosen]))
+if (december_row$experts_with_term < threshold) {
+  december_experts <- unique(as.character(choice_long_nofw$resp_uid[has_term]))
+}
+mixer_option <- mixers_nofw$option[mixers_nofw$mixers < threshold][1]
+mixer_experts <- answers_nofw %>%
+  group_by(resp_uid) %>%
+  summarise(chosen = sum(option == mixer_option), answered = n()) %>%
+  filter(chosen > 0, chosen < answered)
+outcomes <- c(outcomes, check(
+  paste0("among its experts, by hand: the cell ", thinnest_cell, ", December's count of ",
+         december_row$parameter, ", the mixers of ", mixer_option),
+  !is.na(mixer_option) &&
+    all(members_by_hand[[thinnest_cell]] %in% thin_main$experts) &&
+    all(december_experts %in% thin_main$experts) &&
+    all(as.character(mixer_experts$resp_uid) %in% thin_main$experts)
+))
+members_short <- members_by_hand
+members_short[[thinnest_cell]] <- members_short[[thinnest_cell]][-1]
+short_stops <- tryCatch({
+  thin_coefficient_experts(main$results, cells, members_short, choice_long_nofw,
+                           answers_nofw, min_n = threshold)
+  FALSE
+}, error = function(e) grepl("are not as many as counted", conditionMessage(e)))
+outcomes <- c(outcomes, check(
+  "and it stops where the members of a cell are fewer than counted",
+  short_stops
+))
+# The experts who alone fill a count, whom 06 never leaves out (14.4;
+# r-reviewer, 2026-12-06): in the run, as many as the counts of 1 at most, and
+# none without such a count; planted, the one member left of the thinnest cell,
+# and the one mixer left of an option whose other mixers are made to choose the
+# heat pump in every answer
+alone_in_run <- length(thin_main$alone) <= sum(thin_main$counts$experts == 1) &&
+  (length(thin_main$alone) == 0) == (sum(thin_main$counts$experts == 1) == 0) &&
+  all(thin_main$alone %in% thin_main$experts)
+cells_alone <- cells
+cell_parts <- str_split(thinnest_cell, fixed("|"))[[1]]
+cell_row <- which(cells_alone$characteristic == cell_parts[1] &
+                    cells_alone$value == cell_parts[2] & cells_alone$option == cell_parts[3])
+stopifnot(length(cell_row) == 1, length(members_by_hand[[thinnest_cell]]) >= 2)
+cells_alone$experts_choosing[cell_row] <- 1
+members_alone <- members_by_hand
+members_alone[[thinnest_cell]] <- members_by_hand[[thinnest_cell]][1]
+stopifnot(nrow(mixer_experts) >= 2)
+mixer_left <- as.character(mixer_experts$resp_uid[1])
+answers_alone <- answers_nofw %>%
+  mutate(option = as.character(option),
+         option = if_else(resp_uid %in% mixer_experts$resp_uid[-1] & option == mixer_option,
+                          REFERENCE_OPTION, option))
+thin_alone <- thin_coefficient_experts(main$results, cells_alone, members_alone,
+                                       choice_long_nofw, answers_alone, min_n = threshold)
+outcomes <- c(outcomes, check(
+  paste0("the experts alone in a count: in the run as many as its counts of 1 (",
+         length(thin_main$alone), "); planted, the one left in the cell and of the mixers"),
+  alone_in_run &&
+    members_by_hand[[thinnest_cell]][1] %in% thin_alone$alone &&
+    mixer_left %in% thin_alone$alone &&
+    any(thin_alone$counts$count == paste("the mixers of", mixer_option) &
+          thin_alone$counts$experts == 1)
+))
+
+cat("\nThe check of the Newton step (15.3 (c)):\n")
+house_model <- readRDS(file.path(MODELS_DIR, "nofw", "house", "model.rds"))
+newton_dir <- file.path(SECURE_DIR, "test_model_measures", "newton")
+unlink(newton_dir, recursive = TRUE)
+dir.create(newton_dir, recursive = TRUE, showWarnings = FALSE)
+invisible(file.copy(file.path(MODELS_DIR, "nofw", "house", "jackknife_moves.rds"),
+                    newton_dir))
+newton_results <- house$results
+newton_results$folder <- newton_dir
+steps_house <- moves_house$moves_steps
+se_steps_house <- house$jackknife$se$se_steps
+theta_house <- house$results$coefficients
+
+# The choice by hand: the planted experts of thin cells in the order of the
+# experts, then the largest move among the others, then two at random; the
+# expert with the largest move of all excluded
+largest_move <- apply(abs(sweep(steps_house, 2, se_steps_house, "/")), 1, max)
+excluded <- moves_house$experts[which.max(largest_move)]
+planted_thin <- moves_house$experts[c(7, 3)]
+stopifnot(!excluded %in% planted_thin)
+candidates <- which(moves_house$experts != excluded)
+chosen_thin <- candidates[moves_house$experts[candidates] %in% planted_thin]
+others <- setdiff(candidates, chosen_thin)
+chosen_largest <- others[which.max(largest_move[others])]
+others <- setdiff(others, chosen_largest)
+set.seed(JACKKNIFE_SEED)
+chosen_random <- others[sample.int(length(others), 2)]
+chosen_by_hand <- c(chosen_thin, chosen_largest, chosen_random)
+
+newton <- newton_check(house_model, newton_results, house$jackknife, exclude = excluded,
+                       thin_experts = planted_thin, n_largest = 1, n_random = 2,
+                       n_workers = 2)
+newton_moves <- readRDS(file.path(newton_dir, newton$moves_file))
+outcomes <- c(outcomes, check(
+  paste0("the experts: two of the thin cells in the order of the experts, the largest ",
+         "move, two at random; the excluded expert never"),
+  identical(newton_moves$experts, moves_house$experts[chosen_by_hand]) &&
+    identical(newton$checks$kind, c("thin cell", "thin cell", "largest move",
+                                    "drawn at random", "drawn at random")) &&
+    !excluded %in% newton_moves$experts && newton$n_experts == length(moves_house$experts)
+))
+# Each true move against the likelihood without the expert: at theta_hat +
+# centre + the move, the gradient without the expert is near 0, in the metric
+# of the Hessian
+prepared_house <- prepare_likelihood(house_model)
+centre_house <- drop(house$results$inverse_hessian %*%
+                       colSums(simulated_likelihood(theta_house, prepared_house)$scores))
+gradient_by_hand <- c()
+for (position in seq_along(chosen_by_hand)) {
+  g <- chosen_by_hand[position]
+  at_maximum <- simulated_likelihood(theta_house + centre_house +
+                                       newton_moves$true_moves[position, ], prepared_house)
+  gradient <- colSums(at_maximum$scores) - at_maximum$scores[g, ]
+  gradient_by_hand[position] <- drop(t(gradient) %*% house$results$inverse_hessian %*% gradient)
+}
+gaps <- abs(newton_moves$true_moves - steps_house[chosen_by_hand, , drop = FALSE]) /
+  matrix(se_steps_house, length(chosen_by_hand), length(se_steps_house), byrow = TRUE)
+outcomes <- c(outcomes, check(
+  paste0("each saved true move is a maximum without its expert (largest scaled gradient ",
+         signif(max(gradient_by_hand), 2), "), and the largest gap and its coefficient ",
+         "by hand"),
+  all(newton$checks$converged) && all(gradient_by_hand < 1e-5) &&
+    isTRUE(all.equal(newton$checks$largest_difference, apply(gaps, 1, max))) &&
+    identical(newton$checks$largest_parameter,
+              colnames(steps_house)[apply(gaps, 1, which.max)]) &&
+    all(newton$checks$log_likelihood_gain >= 0) && !is.null(newton$code_state)
+))
+second_newton_messages <- capture.output(
+  second_newton <- newton_check(house_model, newton_results, house$jackknife,
+                                exclude = excluded, thin_experts = planted_thin,
+                                n_largest = 1, n_random = 2, n_workers = 2),
+  type = "message"
+)
+outcomes <- c(outcomes, check(
+  "a second call with the same inputs loads the saved check",
+  any(grepl("loaded, nothing changed", second_newton_messages, fixed = TRUE)) &&
+    identical(second_newton, newton)
+))
+
+cat("\nThe jackknife with the true maxima (17.6 (ii) (b)):\n")
+G_house <- length(moves_house$experts)
+with_steps <- jackknife_with_maxima(newton_results, house$jackknife, list())
+outcomes <- c(outcomes, check(
+  "without a check: the steps, nothing replaced, no change",
+  with_steps$replaced == 0 && is.null(with_steps$change) &&
+    isTRUE(all.equal(with_steps$vcov, with_steps$vcov_steps)) &&
+    isTRUE(all.equal(with_steps$se$se_jackknife, with_steps$se$se_steps))
+))
+with_maxima <- jackknife_with_maxima(newton_results, house$jackknife, list(newton = newton))
+final_by_hand <- steps_house
+final_by_hand[chosen_by_hand, ] <- newton_moves$true_moves
+V_by_hand <- (G_house - 1) / G_house * crossprod(final_by_hand)
+se_by_hand <- sqrt(diag(V_by_hand))
+is_L_house <- names(theta_house) %in% l_elements(house$results)
+ratio_by_hand <- se_by_hand / se_steps_house
+saved_jackknife <- readRDS(file.path(newton_dir, "jackknife.rds"))
+saved_final <- readRDS(file.path(newton_dir, "jackknife_moves.rds"))
+outcomes <- c(outcomes, check(
+  paste0("with the check: the true moves in place of the steps, the matrix, the standard ",
+         "errors and the effective experts by hand, the steps kept"),
+  with_maxima$replaced == length(chosen_by_hand) && with_maxima$not_converged == 0 &&
+    max(abs(with_maxima$vcov - V_by_hand)) < 1e-12 &&
+    isTRUE(all.equal(with_maxima$se$se_jackknife, unname(se_by_hand))) &&
+    isTRUE(all.equal(with_maxima$se$se_steps, se_steps_house)) &&
+    isTRUE(all.equal(with_maxima$se$effective_experts,
+                     unname(colSums(final_by_hand^2)^2 / colSums(final_by_hand^4)))) &&
+    isTRUE(all.equal(with_maxima$vcov_steps, house$jackknife$vcov_steps))
+))
+outcomes <- c(outcomes, check(
+  paste0("the changes of the standard errors: per coefficient, the largest without L, of ",
+         "L and of the tastes, and the verdict the larger of the first and the last"),
+  isTRUE(all.equal(unname(with_maxima$change$se_ratio), unname(ratio_by_hand))) &&
+    identical(unname(with_maxima$change$is_L), is_L_house) &&
+    isTRUE(all.equal(with_maxima$change$largest_change_coefficients,
+                     max(abs(ratio_by_hand[!is_L_house] - 1)))) &&
+    isTRUE(all.equal(with_maxima$change$largest_change_L,
+                     max(abs(ratio_by_hand[is_L_house] - 1)))) &&
+    isTRUE(all.equal(with_maxima$change$taste_se_ratio,
+                     taste_se_ratio(house$results, house$jackknife$vcov_steps, V_by_hand))) &&
+    isTRUE(all.equal(with_maxima$change$largest_se_change,
+                     max(with_maxima$change$largest_change_coefficients,
+                         with_maxima$change$largest_change_tastes)))
+))
+outcomes <- c(outcomes, check(
+  "its fingerprint differs from that of the steps alone, and both files hold what it returns",
+  !identical(with_maxima$maxima_fingerprint, with_steps$maxima_fingerprint) &&
+    identical(saved_jackknife, with_maxima) &&
+    max(abs(saved_final$moves - final_by_hand)) < 1e-12 &&
+    identical(saved_final$moves_steps, steps_house) &&
+    identical(saved_final$maxima_fingerprint, with_maxima$maxima_fingerprint)
+))
+# A maximum that did not converge keeps its step: the moves file with the
+# first maximum marked so, under another name
+planted_moves <- newton_moves
+planted_moves$converged[1] <- FALSE
+saveRDS(planted_moves, file.path(newton_dir, "planted_moves.rds"))
+planted_check <- list(moves_file = "planted_moves.rds", fingerprint = newton$fingerprint)
+with_one_kept <- jackknife_with_maxima(newton_results, house$jackknife,
+                                       list(newton = planted_check))
+kept_by_hand <- final_by_hand
+kept_by_hand[chosen_by_hand[1], ] <- steps_house[chosen_by_hand[1], ]
+kept_moves <- readRDS(file.path(newton_dir, "jackknife_moves.rds"))$moves
+outcomes <- c(outcomes, check(
+  "a maximum that did not converge keeps its step, and is counted",
+  with_one_kept$replaced == length(chosen_by_hand) - 1 && with_one_kept$not_converged == 1 &&
+    max(abs(kept_moves - kept_by_hand)) < 1e-12
+))
+twice_stops <- tryCatch({
+  jackknife_with_maxima(newton_results, house$jackknife, list(a = newton, b = newton))
+  FALSE
+}, error = function(e) grepl("comes from two checks", conditionMessage(e)))
+other_stops <- tryCatch({
+  jackknife_with_maxima(newton_results, house$jackknife,
+                        list(newton = list(moves_file = newton$moves_file,
+                                           fingerprint = "another check")))
+  FALSE
+}, error = function(e) grepl("is not of the check", conditionMessage(e)))
+outcomes <- c(outcomes, check(
+  "an expert from two checks stops it, and so does a moves file of another check",
+  twice_stops && other_stops
+))
+rm(house_model, prepared_house)
+
+# (d) The run: each jackknife holds as many true maxima as its checks
+# converged, and the copy of 07 to 09 knows it (load_fit())
+run_counts <- tibble()
+for (arm_code in ARMS) {
+  for (fit_name in c("house", "main", "main_band")) {
+    fit_dir <- file.path(MODELS_DIR, arm_code, fit_name)
+    converged <- 0
+    for (check_file in c("newton_check_moves.rds", "thin_check_moves.rds")) {
+      if (file.exists(file.path(fit_dir, check_file))) {
+        converged <- converged + sum(readRDS(file.path(fit_dir, check_file))$converged)
+      }
+    }
+    run_jackknife <- readRDS(file.path(fit_dir, "jackknife.rds"))
+    run_counts <- bind_rows(run_counts, tibble(arm = arm_code, fit = fit_name,
+                                               converged = converged,
+                                               replaced = run_jackknife$replaced))
+  }
+}
+outcomes <- c(outcomes, check(
+  paste0("in the run, every jackknife holds the converged maxima of its checks (",
+         paste0(run_counts$arm, " ", run_counts$fit, " ", run_counts$replaced,
+                collapse = ", "), ")"),
+  all(run_counts$converged == run_counts$replaced) &&
+    run_counts$replaced[run_counts$arm == "nofw" & run_counts$fit == "house"] > 0 &&
+    run_counts$replaced[run_counts$arm == "fw" & run_counts$fit == "main"] > 0
+))
+# The note of 09 on the taste that few experts carry (17.6 (iii)) quotes the
+# check whose maxima the jackknife holds, and stops on a jackknife of other
+# steps or of another check (r-reviewer, 2026-12-06)
+thin_jackknife <- readRDS(file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
+                                    "jackknife.rds"))
+other_steps <- thin_jackknife
+other_steps$fingerprint <- "the steps of another run"
+other_check <- thin_jackknife
+other_check$check_fingerprints <- "another check"
+stops_on <- function(jackknife) {
+  tryCatch({
+    thin_taste_sentence(jackknife)
+    FALSE
+  }, error = function(e) grepl("is not the check whose maxima", conditionMessage(e)))
+}
+outcomes <- c(outcomes, check(
+  "the note of 09 quotes the check in the jackknife, and stops on other steps or another check",
+  is.character(thin_taste_sentence(thin_jackknife)) && stops_on(other_steps) &&
+    stops_on(other_check)
+))
+
+# 15. The tables of every pair of options --------------------------------------
+# The measures hold a pair in the order of the model's options, the tables in
+# that of OUTCOME_LABELS; until 2026-12-06 the tables of 08 and 09 looked up the
+# first order only, and left blank the pairs held in the other. In the run's
+# tables, a pair's cells of an arm are filled exactly where the arm has both
+# options: tab_pairs (08, two columns per arm), tab_correlations (08, one, the
+# pairs without the heat pump) and tab_explained_pairs (09, three).
+cat("\nThe tables of every pair of options:\n")
+options_of_arm <- list()
+for (arm_code in ARMS) {
+  options_of_arm[[arm_code]] <- readRDS(file.path(MODELS_DIR, arm_code, "house",
+                                                  "results.rds"))$outcomes
+}
+table_options <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in% unlist(options_of_arm)]
+table_pairs <- outcome_pairs(table_options)
+pair_tables <- tribble(
+  ~id,                   ~columns_per_arm, ~with_reference,
+  "tab_pairs",           2,                TRUE,
+  "tab_correlations",    1,                FALSE,
+  "tab_explained_pairs", 3,                TRUE
+)
+pair_rows <- tibble()
+for (k in seq_len(nrow(pair_tables))) {
+  table_lines <- readLines(file.path(EXHIBITS_DIR, exhibit_path(pair_tables$id[k], "table")),
+                           encoding = "UTF-8")
+  pairs_of_table <- table_pairs
+  if (!pair_tables$with_reference[k]) {
+    pairs_of_table <- table_pairs %>%
+      filter(technology_2 != REFERENCE_OPTION)
+  }
+  for (m in seq_len(nrow(pairs_of_table))) {
+    option_1 <- pairs_of_table$technology_1[m]
+    option_2 <- pairs_of_table$technology_2[m]
+    label <- latex_text(paste(OUTCOME_LABELS[[option_1]], "and",
+                              str_to_lower(OUTCOME_LABELS[[option_2]])))
+    line <- table_lines[startsWith(table_lines, paste0(label, " &"))]
+    # The cells after the label, without the row's closing \\
+    cells_of_row <- str_trim(str_split(str_remove(line, fixed("\\\\")), "&")[[1]])[-1]
+    for (a in seq_along(ARMS)) {
+      columns <- (a - 1) * pair_tables$columns_per_arm[k] +
+        seq_len(pair_tables$columns_per_arm[k])
+      pair_rows <- bind_rows(pair_rows, tibble(
+        id = pair_tables$id[k], arm = ARMS[a], pair = label, lines = length(line),
+        filled = length(line) == 1 && all(cells_of_row[columns] != ""),
+        blank = length(line) == 1 && all(cells_of_row[columns] == ""),
+        in_arm = all(c(option_1, option_2) %in% options_of_arm[[ARMS[a]]])
+      ))
+    }
+  }
+}
+outcomes <- c(outcomes, check(
+  paste0("each pair once per table, its cells filled where the arm has both options and ",
+         "blank elsewhere (", nrow(pair_rows), " pairs x arms; ",
+         sum(pair_rows$in_arm & !pair_rows$filled), " blank where they should be filled)"),
+  all(pair_rows$lines == 1) && all(pair_rows$filled == pair_rows$in_arm) &&
+    all(pair_rows$blank == !pair_rows$in_arm)
+))
+
+# 16. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

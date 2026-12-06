@@ -8,7 +8,8 @@
 # Inputs : MODELS_DIR/<arm>/<fit>/results.rds, jackknife.rds and
 #          jackknife_moves.rds of the five fits, and model.rds of main, facts
 #          and main_without_yd; MODELS_DIR/<arm>/cells.rds and
-#          likelihood_noise.rds (06_estimate_models.R); RESULTS_DIR/spread.rds
+#          likelihood_noise.rds, and MODELS_DIR/fw/main/thin_check.rds for a
+#          sentence of the notes (06_estimate_models.R); RESULTS_DIR/spread.rds
 #          (08_heterogeneity.R) and model_free.rds (05_model_free.R);
 #          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
 # Outputs: EXHIBITS_DIR/tables/tab_explained.tex, tab_characteristics_tests.tex,
@@ -43,12 +44,14 @@
 # of 3 December, 14.5; Claude's recommendation, agreed by Max on 2026-12-06),
 # the variance of the shift less its noise once at the estimate and twice in a
 # draw (14.6, agreed the same day). (a), its noise part and (a) less it show
-# the interval that a coverage check over simulated estimates finds nearer 95%,
-# Efron's bias-corrected (BC) or the percentile interval, one method for every
-# row (Max, 2026-12-06, 15.4 (b); share_coverage()); every other measure the
-# percentile interval. Where fewer than 2.5% of a row's draws lie on one side
-# of its estimate, BC keeps the percentile interval (draw_intervals(); Claude's
-# proposal after the r-reviewer of 2026-12-06, open).
+# the interval that a coverage check over simulated estimates finds nearer 95%
+# among the estimates where it is bounded, Efron's bias-corrected (BC) or the
+# percentile interval, one method for every row (Max, 2026-12-06, 15.4 (b) and
+# 17.3 (b); share_coverage()); every other measure the percentile interval. A
+# row whose interval covers less than 90% in that check is marked c, with its
+# coverage in the note (17.4 (b)); a row where fewer than 2.5% of the draws lie
+# on one side of the estimate is marked d, as its interval does not contain the
+# estimate (17.5 (b); draw_intervals()).
 # Tests: the protocol's Wald tests, with Holm within each family, with the
 # jackknife's variance; a direction that one expert alone holds up (one per
 # such cell, which may move several coefficients together) is left out of its
@@ -111,7 +114,9 @@ for (arm_code in ARMS) {
     fit <- load_fit(arm_code, fit_name, reference_values)
     moves[[fit_name]] <- readRDS(file.path(MODELS_DIR, arm_code, fit_name,
                                            "jackknife_moves.rds"))
-    if (!identical(moves[[fit_name]]$fingerprint, fit$jackknife$fingerprint)) {
+    if (!identical(moves[[fit_name]]$fingerprint, fit$jackknife$fingerprint) ||
+        !identical(moves[[fit_name]]$maxima_fingerprint,
+                   fit$jackknife$maxima_fingerprint)) {
       stop("The moves of the fit ", fit_name, " of arm ", arm_code, " are not of ",
            "its jackknife: run 06_estimate_models.R ", arm_code, " again")
     }
@@ -201,37 +206,44 @@ for (arm_code in ARMS) {
 # row (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): Efron's
 # bias-corrected interval (BC) if the coverage check of explained_measures()
 # finds it nearer 95% than the percentile interval for the technologies;
-# otherwise the percentile interval stays. How "nearer" is measured is
-# Claude's reading, open (decisions of 3 December, 17.3): the mean distance of
-# their coverages from 95% over the rows of the technologies against the heat
-# pump, in both arms and every comparison, an unbounded interval covering. No
+# otherwise the percentile interval stays. "Nearer" (Max, 2026-12-06, 17.3
+# (b)): the mean distance of the coverage from 95% among the simulated
+# estimates whose interval is bounded, as both methods are unbounded in the
+# same estimates and can be told apart only where they are bounded; over the
+# rows of the technologies against the heat pump, in both arms and every
+# comparison, whose interval the tables show (bounded at the estimate). No
 # recommendation is not judged: its shares are too uncertain to be read
-# (decisions of 3 December, 3.8). The percentile interval is kept in
-# percentile_low and percentile_high.
-# Beside it, the same distance among the bounded estimates only, over the rows
-# bounded in at least half of them, as the rule of the profile on coverage
-# checks asks (Claude's proposal after the r-reviewer of 2026-12-06, open). It
-# decides nothing until Max does; the check file prints both.
+# (decisions of 3 December, 3.8). Where no row is left, the percentile
+# interval stays, and no interval of the technologies is shown anyway. The
+# percentile interval is kept in percentile_low and percentile_high.
+if (nrow(coverage) == 0) {
+  stop("The coverage check of (a) did not run: N_COVERAGE_ESTIMATES is 0")
+}
+coverage_keys <- c("arm", "comparison", "measure", "technology_1", "technology_2")
+shown_keys <- explained %>%
+  filter(measure %in% SHARE_MEASURES, is.finite(ci_low)) %>%
+  select(all_of(coverage_keys))
 judged <- coverage %>%
-  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION)
-if (nrow(judged) == 0) {
-  stop("The coverage check of (a) has no rows of the technologies")
-}
-coverage_distance <- c(percentile = mean(abs(judged$covered_percentile - 0.95)),
-                       bc = mean(abs(judged$covered_bc - 0.95)))
-judged_bounded <- judged %>%
-  filter(bounded >= 0.5)
-bounded_distance <- c(percentile = NA_real_, bc = NA_real_)
-if (nrow(judged_bounded) > 0) {
-  bounded_distance <- c(
-    percentile = mean(abs(judged_bounded$bounded_covered_percentile - 0.95)),
-    bc = mean(abs(judged_bounded$bounded_covered_bc - 0.95))
-  )
-}
+  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION) %>%
+  inner_join(shown_keys, by = coverage_keys, relationship = "one-to-one")
+# A row shown at the estimate but bounded in none of its simulated estimates
+# has no coverage among the bounded: it cannot be judged, and is counted
+unjudged_rows <- sum(is.na(judged$bounded_covered_bc))
+judged <- judged %>%
+  filter(!is.na(bounded_covered_bc))
+coverage_distance <- c(percentile = NA_real_, bc = NA_real_)
 share_interval <- "percentile"
-if (coverage_distance[["bc"]] < coverage_distance[["percentile"]]) {
-  share_interval <- "bc"
+if (nrow(judged) > 0) {
+  coverage_distance <- c(
+    percentile = mean(abs(judged$bounded_covered_percentile - 0.95)),
+    bc = mean(abs(judged$bounded_covered_bc - 0.95))
+  )
+  if (coverage_distance[["bc"]] < coverage_distance[["percentile"]]) {
+    share_interval <- "bc"
+  }
 }
+# The simulated estimates the choice rests on: those bounded, over the rows
+judged_estimates <- sum(round(judged$bounded * judged$n_estimates))
 explained <- explained %>%
   mutate(percentile_low = ci_low, percentile_high = ci_high)
 if (share_interval == "bc") {
@@ -239,21 +251,31 @@ if (share_interval == "bc") {
     mutate(ci_low = if_else(measure %in% SHARE_MEASURES, bc_low, ci_low),
            ci_high = if_else(measure %in% SHARE_MEASURES, bc_high, ci_high))
 }
-message("The interval of (a), its noise part and (a) less it: ", share_interval,
-        " (mean distance of the coverage from 95%: percentile ",
-        round(100 * coverage_distance[["percentile"]], 2), " points, BC ",
-        round(100 * coverage_distance[["bc"]], 2), "; among the bounded estimates, ",
-        "over the ", nrow(judged_bounded), " of ", nrow(judged), " rows bounded in at ",
-        "least half: percentile ", round(100 * bounded_distance[["percentile"]], 2),
-        ", BC ", round(100 * bounded_distance[["bc"]], 2), ")")
-# The rows whose BC kept the percentile interval, as fewer than 2.5% of their
-# draws lie on one side of the estimate (draw_intervals())
-one_sided_rows <- explained %>%
-  filter(measure %in% SHARE_MEASURES, one_sided)
-if (nrow(one_sided_rows) > 0) {
-  message(nrow(one_sided_rows), " rows of (a) and its two rows: fewer than 2.5% of ",
-          "the draws on one side of the estimate, BC is the percentile interval")
+# Each row's coverage of the chosen interval among the bounded estimates, and
+# the marks (17.4 (b), 17.5 (b)), on the rows whose interval is shown: c, it
+# covers less than LOW_COVERAGE there, or no simulated estimate is bounded; d,
+# fewer than 2.5% of its draws lie on one side of the estimate
+coverage$coverage <- coverage$bounded_covered_percentile
+if (share_interval == "bc") {
+  coverage$coverage <- coverage$bounded_covered_bc
 }
+explained <- explained %>%
+  left_join(coverage %>%
+              select(all_of(coverage_keys), coverage),
+            by = coverage_keys, relationship = "one-to-one") %>%
+  mutate(is_shown = measure %in% SHARE_MEASURES & is.finite(ci_low),
+         low_coverage = is_shown & (is.na(coverage) | coverage < LOW_COVERAGE),
+         one_sided = is_shown & one_sided %in% TRUE) %>%
+  select(-is_shown)
+message("The interval of (a), its noise part and (a) less it: ", share_interval,
+        " (mean distance of the coverage from 95% among the bounded estimates, ",
+        "over ", nrow(judged), " rows of the technologies shown and ",
+        judged_estimates, " estimates: percentile ",
+        round(100 * coverage_distance[["percentile"]], 2), " points, BC ",
+        round(100 * coverage_distance[["bc"]], 2), "; ", unjudged_rows,
+        " shown rows bounded in no estimate); rows shown with a coverage below ",
+        100 * LOW_COVERAGE, "%: ", sum(explained$low_coverage), "; with fewer than ",
+        "2.5% of the draws on one side of the estimate: ", sum(explained$one_sided))
 
 # 3. The pooled test of year x demand, and per arm -----------------------------
 year_demand <- bind_rows(
@@ -284,8 +306,8 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
              explained = explained, parts = parts, screened = screened,
              coverage = coverage, share_interval = share_interval,
              coverage_distance = coverage_distance,
-             bounded_distance = bounded_distance,
-             bounded_rows = c(judged = nrow(judged), bounded = nrow(judged_bounded)),
+             judged = c(rows = nrow(judged), estimates = judged_estimates,
+                        unjudged_rows = unjudged_rows),
              joint_difference = joint_difference, tests = tests,
              year_demand = year_demand,
              arm_tests = arm_tests,
@@ -296,48 +318,90 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
 all_technologies <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
                                             unlist(technologies)]
 interval_sentence <- draws_sentence(n_draws_kr)
-# Which interval (a), its noise part and (a) less it show, and why (Max,
-# 2026-12-06, decisions of 3 December, 15.4 (b)); the coverages in plain text,
-# as latex_text() escapes the % sign
-coverage_range <- function(column) {
-  paste0(formatC(100 * min(judged[[column]]), format = "f", digits = 1), "% to ",
-         formatC(100 * max(judged[[column]]), format = "f", digits = 1), "%")
+# The taste for the gas or oil heating in arm fw's Model 2 rests in effect on
+# few experts (17.6 (iii)), in the notes of the tables that show it
+thin_sentence <- thin_taste_sentence(fits[[THIN_CHECK$arm]][[THIN_CHECK$fit]]$jackknife)
+# Which interval (a), its noise part and (a) less it show, why, and which rows
+# are marked (Max, 2026-12-06, decisions of 3 December, 15.4 (b), 17.3 (b) to
+# 17.5 (b)); the coverages in plain text, as latex_text() escapes the % sign
+percent_text <- function(x) {
+  text <- paste0(formatC(100 * x, format = "f", digits = 1), "%")
+  text[is.na(x)] <- "not measured, as none of its simulated estimates is bounded"
+  text
 }
-#' The sentence on the interval of (a), its noise part and (a) less it, for a
-#' table that shows the rows `shown` of explained. Where BC is shown, it counts
-#' the rows of that table whose BC kept the percentile interval (one_sided,
-#' FALSE where the interval is unbounded), as the tables show different rows
-#' (r-reviewer of 2026-12-06)
+coverage_range <- function(column) {
+  paste(percent_text(min(judged[[column]])), "to", percent_text(max(judged[[column]])))
+}
+COMPARISON_LABELS <- c(
+  house_main = "Model 2 against Model 1",
+  house_facts = "the facts against Model 1",
+  without_yd = "Model 2 against Model 1, both without the term for a house built in 2000 at 70 kWh/m²"
+)
+SHARE_MEASURE_LABELS <- c(share_residual = "(a)", noise_part = "noise part",
+                          share_adjusted = "(a) less noise")
+#' The sentences on the interval of (a), its noise part and (a) less it, for a
+#' table that shows the rows `shown` of explained: the method and how it was
+#' chosen, and the marks of the rows this table shows, c with each row's
+#' coverage and d, as the tables show different rows (r-reviewer of 2026-12-06)
 share_interval_text <- function(shown) {
-  n_one_sided <- 0
+  shown_share <- shown %>%
+    filter(measure %in% SHARE_MEASURES, is.finite(ci_low))
+  low <- shown_share %>%
+    filter(low_coverage)
+  n_one_sided <- sum(shown_share$one_sided)
+  method_text <- "the percentiles, as above."
   if (share_interval == "bc") {
-    n_one_sided <- sum(shown$measure %in% SHARE_MEASURES & shown$one_sided %in% TRUE)
+    method_text <- paste("Efron's bias-corrected percentiles (BC), as the draws of these",
+                         "ratios lie off the estimate: the levels of BC move with the",
+                         "share of the draws below the estimate, so that BC is the",
+                         "percentile interval where half of them lie below it, and moves",
+                         "up where more do.")
+  }
+  choice_text <- paste("No row of the technologies against the heat pump shows an",
+                       "interval, so the percentile interval stays.")
+  if (nrow(judged) > 0) {
+    choice_text <- paste(
+      "The method was chosen by a check that takes the estimates as the truth and",
+      "draws", fmt_int(N_COVERAGE_ESTIMATES), "estimates of the covariance matrices",
+      "of the tastes in both models from the jackknife's variance, each with its",
+      "own draws: the method whose coverage lies nearer 95% on average among the",
+      "estimates where its interval is bounded, over the", fmt_int(nrow(judged)),
+      "rows of the technologies against the heat pump whose interval the tables",
+      "show, in both arms and the three comparisons. There the 95% intervals of BC",
+      "covered", coverage_range("bounded_covered_bc"), "and the percentiles",
+      paste0(coverage_range("bounded_covered_percentile"), ".")
+    )
+  }
+  low_text <- ""
+  if (nrow(low) > 0) {
+    rows_text <- paste0(
+      label_of(low$technology_1, OUTCOME_LABELS, "outcome"), " against ",
+      str_to_lower(label_of(low$technology_2, OUTCOME_LABELS, "outcome")), ", ",
+      label_of(low$arm, ARM_LABELS, "arm"), ", ",
+      label_of(low$comparison, COMPARISON_LABELS, "comparison"), ", ",
+      label_of(low$measure, SHARE_MEASURE_LABELS, "measure"), ": ",
+      percent_text(low$coverage)
+    )
+    low_text <- paste0(
+      "c: in that check the interval covered less than ", 100 * LOW_COVERAGE,
+      "% of the estimates where it is bounded, so it is less reliable than its ",
+      "level says: ", paste(rows_text, collapse = "; "), "."
+    )
+  }
+  one_sided_text <- ""
+  if (n_one_sided > 0) {
+    one_sided_text <- paste(
+      "d: fewer than 2.5% of the draws lie on one side of the estimate, so the",
+      "interval does not contain it, a sign that a variance is near 0; no interval",
+      "can be trusted there."
+    )
   }
   paste(
-    "The intervals of (a), its noise part and (a) less it are",
-    if_else(share_interval == "bc",
-            paste("Efron's bias-corrected percentiles (BC), as the draws of these",
-                  "ratios lie off the estimate: the levels of BC move with the",
-                  "share of the draws below the estimate, so that BC is the",
-                  "percentile interval where half of them lie below it, and moves",
-                  "up where more do."),
-            "the percentiles, as above."),
-    if_else(n_one_sided > 0,
-            paste0("In ", fmt_int(n_one_sided), " of them fewer than 2.5% of the draws ",
-                   "lie on one side of the estimate, too few to correct by, and the ",
-                   "percentile interval is shown."),
-            ""),
-    "The method was chosen by a check that takes the estimates as the truth and",
-    "draws", fmt_int(N_COVERAGE_ESTIMATES), "estimates of the covariance matrices",
-    "of the tastes in both models from the jackknife's variance, each with its",
-    "own draws: the method whose coverage lies nearer 95% on average over the",
-    "technologies against the heat pump, in both arms and the three",
-    "comparisons, an unbounded interval counting as covering. There the 95%",
-    "intervals of BC covered", coverage_range("covered_bc"), "and the",
-    "percentiles", paste0(coverage_range("covered_percentile"), "."), "The check sees",
-    "the curvature of the ratios; it cannot see the simulation error of the fits,",
-    "a distribution of the estimates that is not normal, or a variance that rests",
-    "on a few experts."
+    "The intervals of (a), its noise part and (a) less it are", method_text,
+    choice_text, low_text, one_sided_text,
+    "The check sees the curvature of the ratios; it cannot see the simulation",
+    "error of the fits, a distribution of the estimates that is not normal, or a",
+    "variance that rests on a few experts."
   )
 }
 comparison_sentence <- paste(
@@ -350,14 +414,46 @@ comparison_sentence <- paste(
   "terms over the experts, V that of the coefficients); (a) less it is the",
   "counterpart of an adjusted R²."
 )
-explained_cells <- function(arm_code, comparison_name, measure_name, option_1, option_2) {
+#' One row of explained, or none. explained holds a pair in the order of the
+#' model's options, the tables in that of OUTCOME_LABELS; a measure of a pair
+#' does not depend on its order, so either order is the pair (until 2026-12-06
+#' only the first was looked up, and the pairs held in the other order were
+#' left blank)
+explained_row <- function(arm_code, comparison_name, measure_name, option_1, option_2) {
   row <- explained %>%
     filter(arm == arm_code, comparison == comparison_name, measure == measure_name,
-           technology_1 == option_1, technology_2 == option_2)
+           (technology_1 == option_1 & technology_2 == option_2) |
+             (technology_1 == option_2 & technology_2 == option_1))
+  if (nrow(row) > 1) {
+    stop("The measure ", measure_name, " holds the pair ", option_1, ", ", option_2,
+         " twice in arm ", arm_code)
+  }
+  row
+}
+#' The marks of a row's interval, c and d (17.4 (b), 17.5 (b)): as LaTeX for a
+#' table, or as letters for numbers.tex
+row_marks <- function(row, as_letters = FALSE) {
+  marks <- c()
+  if (isTRUE(row$low_coverage)) {
+    marks <- c(marks, "c")
+  }
+  if (isTRUE(row$one_sided)) {
+    marks <- c(marks, "d")
+  }
+  if (as_letters) {
+    return(paste(marks, collapse = ""))
+  }
+  latex <- c(c = MARK_LOW_COVERAGE, d = MARK_ONE_SIDED)
+  paste(latex[marks], collapse = "")
+}
+#' A row's estimate and interval, the interval with its marks
+explained_cells <- function(arm_code, comparison_name, measure_name, option_1, option_2) {
+  row <- explained_row(arm_code, comparison_name, measure_name, option_1, option_2)
   if (nrow(row) == 0) {
     return(c("", ""))
   }
-  c(fmt_pct(row$estimate), interval_text(100 * row$ci_low, 100 * row$ci_high, 1))
+  c(fmt_pct(row$estimate),
+    paste0(interval_text(100 * row$ci_low, 100 * row$ci_high, 1), row_marks(row)))
 }
 exhibits <- tibble()
 numbers <- character(0)
@@ -413,7 +509,8 @@ table_custom(
     "The facts: the characteristics of Model 2 without the stated prices and",
     "the expected changes. Per option against the heat pump, the heat pump",
     "being the reference of the tastes.", comparison_sentence, interval_sentence,
-    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE,
+    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, thin_sentence,
+    ARMS_NOT_RANDOM_SENTENCE,
     "Without a model: the share of the variance of the expert effects, each",
     "expert's probability of naming the option over the houses, that all",
     "characteristics or the profession alone explain, from the regression of",
@@ -436,13 +533,25 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 for (arm_code in ARMS) {
   for (option in technologies[[arm_code]]) {
     for (comparison_name in c("house_main", "house_facts")) {
-      values <- explained_cells(arm_code, comparison_name, "share_adjusted",
-                                option, REFERENCE_OPTION)
+      # The interval without its marks; beside it the coverage of the chosen
+      # interval in the check, among the bounded estimates ("--" where the
+      # interval is unbounded or no simulated estimate was bounded), and its
+      # marks as letters, "none" where it has none, so that the text never
+      # quotes a marked interval without saying so (17.4 (b), 17.5 (b))
+      row <- explained_row(arm_code, comparison_name, "share_adjusted",
+                           option, REFERENCE_OPTION)
       name <- paste0("explainedAdjusted",
                      if_else(comparison_name == "house_main", "All", "Facts"),
                      OUTCOME_MACRO_NAMES[[option]], str_to_title(arm_code))
-      numbers[name] <- values[1]
-      numbers[paste0(name, "Interval")] <- values[2]
+      numbers[name] <- fmt_pct(row$estimate)
+      numbers[paste0(name, "Interval")] <- interval_text(100 * row$ci_low,
+                                                         100 * row$ci_high, 1)
+      numbers[paste0(name, "Coverage")] <- "--"
+      if (is.finite(row$ci_low) && !is.na(row$coverage)) {
+        numbers[paste0(name, "Coverage")] <- fmt_pct(row$coverage)
+      }
+      marks <- row_marks(row, as_letters = TRUE)
+      numbers[paste0(name, "Marks")] <- if_else(marks == "", "none", marks)
     }
   }
 }
@@ -711,7 +820,8 @@ table_custom(
     "(b'): the variance of the shift that Model 2's characteristics predict",
     "for the pair, less its noise, over itself plus the variance of the tastes",
     "that Model 2 leaves, both from Model 2.", interval_sentence,
-    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE
+    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, thin_sentence,
+    ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", rep(c("(a)", "(a) less noise", "(b')"), length(ARMS))) %>%
     multiline_header(width = 10),
@@ -932,7 +1042,7 @@ table_custom(
     "and median odds ratio as in the table of the spread, from Model 1;",
     "(a) less noise as in the table of what the characteristics explain, Model",
     "2 against Model 1.", interval_sentence, share_interval_text(shown_rows),
-    RATIO_INTERVAL_SENTENCE
+    RATIO_INTERVAL_SENTENCE, thin_sentence
   )),
   col_names = c("", rep(c("With", "Without"), 3)),
   header = c(" " = 1, "SD of the taste" = 2, "Median odds ratio" = 2,
