@@ -1,0 +1,152 @@
+\section{Deviations from the Registration and the Protocol}\label{sec:deviations}
+
+Two documents fix the analysis in advance. The registration (AsPredicted
+\#291609, 18 May 2026) states two research questions and their models. R1 asks
+how much the experts differ, in a mixed logit with the attributes of the house,
+correlated random constants, and no characteristic of the expert, not even the
+profession; the variances and covariances of the constants answer it. R2 adds
+``the set of comprehensively available characteristics'', chosen by the sample
+size they leave and not by tests, and asks how much of the variance they
+explain. Model 1 is R1 and Model 2 is R2, so R1 and R2 are questions 2 and 3 of
+the paper. The registration also fixes a choice set of seven options, six
+vignettes per expert drawn from 128 combinations, and a robustness check without
+the very fast and the very slow respondents.
+
+The protocol of 28 November 2026 (project README, ``How models are compared'')
+was recorded in the public repository before the run of December 2026, so the
+repository dates it. It makes the registration concrete: the list of
+characteristics by the rule of 95\% (\cref{sec:missing}), the codings by
+argument, and one specification choice left to a test fixed in advance, year
+$\times$ demand. Every other test is reported and decides nothing. Every later
+change is recorded in the README's ``Changes to the protocol'', with its date,
+its reason, and whether it came after results had been read.
+
+\subsection{The Registration}
+
+\Cref{tab:registration} lists where the paper departs from the registration.
+Question 1, how the advice depends on the house, is not a registered question:
+the paper reports it as an additional analysis.
+
+\begin{table}[htbp]
+\centering
+\caption{Deviations from the registration}
+\label{tab:registration}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.43\textwidth}%
+  >{\raggedright\arraybackslash}p{0.14\textwidth}>{\raggedright\arraybackslash}p{0.11\textwidth}@{}}
+\toprule
+Registered & In the paper & Decided & After results \\
+\midrule
+One choice set of seven options & Two arms, with and without district heating,
+  routed by Q6a; one model per arm & in the questionnaire, from the first
+  mailing & no \\
+Gas and oil heating as two options & One option, the gas or oil heating; the
+  registered choice set is check 1.1, promised & November 2026 & yes \\
+The prices among the characteristics, one coefficient per option & One
+  coefficient of each option's own log price; the registered form is check 1.3
+  & 17 November 2026 & yes \\
+Characteristics asked in the survey & Also the heating degree days of the
+  district, a control & before the run of December 2026 & yes \\
+Main effects of the attributes & Also year $\times$ demand, adopted by the
+  protocol's one test & 28 and 30 November 2026 & yes \\
+Characteristics by availability, without a list & A list and the rule of 95\%,
+  fixed before the run; from 9 to 28 November chosen by tests (the first rule,
+  below) & 28 November 2026 & yes \\
+Without very fast and very slow respondents & Without the fastest and the
+  slowest 5\% of the time on the vignettes in each arm; check 3.2, promised,
+  not yet run & 28 November 2026 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two arms were part of the questionnaire from the first mailing on; the
+registration left them out, and the clause on the soft launch does not cover
+them. One model over both arms would be closer to the registration, but it would
+assume that both arms share every parameter, and the choice sets differ. The
+checks in \cref{tab:registration} are those of
+\texttt{R\_paper/docs/robustness\_checks.md}; each promised check will be run on
+the paper's sample before the paper is submitted.
+
+\subsection{The Changes to the Protocol}
+
+The README records seven changes since the protocol, all decided by Max. Each
+came after the results of the run of December 2026 had been read. Those of 2 to
+4 December came before any model of the paper was estimated; those of
+6 December came after the paper's models had been estimated and their check file
+read.
+
+\begin{description}[style=unboxed, leftmargin=0pt, itemsep=3pt]
+\item[2 December 2026: one sample.] Every exhibit of the paper rests on one
+  sample, the completers with a profession and a district (\cref{sec:design}).
+  December's models used every completer of an arm with a profession and gave
+  those without a usable postcode the mean of the degree days. Reason: the
+  degree days, the maps, and the tables then describe the same experts as the
+  models; the reason rests on no estimate. December's models stay saved, so that
+  the paper can say what the requirement changes.
+\item[3 December 2026: year $\times$ demand in both models.] The protocol's
+  test adopted the term on 30 November 2026, on December's sample. On the
+  paper's sample the pooled test is computed again and reported, but decides
+  nothing, as a second test on a sample defined later would be a second chance
+  at the choice (\texttt{tab\_year\_demand}, section~20 of
+  \texttt{check\_results.txt}). Both models are also estimated without the term
+  (\cref{sec:model}).
+\item[3 December 2026: four points of the scripts of the paper.] Decided before
+  any of its models was estimated. (1) The sample also requires an arm and an
+  answered vignette; the questionnaire required both of a completer, so this is
+  expected to leave out nobody. (2) The centers, the quartiles of a change from
+  the 25th to the 75th percentile, and the fills are computed over the paper's
+  sample, where December used all completers with a profession. (3) The term of
+  the employees is $\log(1 + \text{employees})$ as answered, where December
+  counted an answer beyond the 0.5\% tails as a blank filled with the arm's
+  mean; an impossible answer still counts as a blank. (4) The rule of 95\% is
+  judged as before, its verdicts are written into the code, and
+  \texttt{02\_define\_sample.R} stops if they differ.
+\item[4 December 2026: ``heard of the carbon price'' (Q18) leaves Model 2.]
+  Decided before any model of the paper was estimated. The question passes the
+  rule of 95\%. Reason: the share of the experts who have heard of the carbon
+  price, a count, not an estimate; a 0/1 term that almost every expert shares
+  rests on the few who differ. The stated level (Q18b) cannot take its place, as
+  it was routed. December's term is promised as a column of the appendix
+  (check 7.1).
+\item[4 December 2026: the jackknife over experts.] On Claude's proposal,
+  decided before any model of the paper was estimated. Next to the
+  cluster-robust sandwich, every fit gets the jackknife over experts (CV3), and
+  the text, the Wald tests with Holm's correction, and the Krinsky--Robb draws
+  of the effects use its variance. The tables show both standard errors and mark
+  a coefficient that rests on fewer than 10 experts; the robust
+  likelihood-ratio tests keep the sandwich in their weights. Reason: the number
+  of parameters per expert and the counts of the cells, not the size or the
+  significance of any coefficient. Where coefficients rest on few experts, the
+  sandwich can understate the variance
+  \citep{mackinnonClusterrobustInferenceGuide2023}; \cref{sec:inference}
+  explains both.
+\item[6 December 2026: two codings.] The heating at home ``other or not
+  stated'' joins the base, and the main customers enter as another group than
+  the private households (\cref{sec:missing}). Reason: what a group means and
+  the counts of the experts behind the coefficients. A protocol test that a
+  recoding moves across 5\% is reported with both codings.
+\item[6 December 2026: true maxima and the band of the prices.] On Claude's
+  recommendations, decided before the models were estimated again with the new
+  codings. (1) For some experts, the jackknife takes the true move, the
+  estimate maximized without the expert, in place of its one-step
+  approximation: in arm nofw for Models 1 and 2, and in arm fw for one element
+  of $L$ of Model 2 (\cref{sec:inference,sec:thin}). (2) Model 2 is also fitted
+  with the band of the stated prices, \texttt{main\_band}, in both arms, as a
+  robustness check (\cref{sec:missing}). Reason: the accuracy of the one-step
+  approximation where few experts carry a coefficient, and the spread of the
+  stated prices.
+\end{description}
+
+\subsection{The First Rule}
+
+From 9 to 28 November 2026, a rule of five gates in \texttt{compare\_models()}
+proposed which characteristics enter the main model, by tests. The protocol
+replaced it for four reasons. It chose the characteristics by tests, which the
+registration does not allow, and the standard errors would then ignore the
+search. Its steps built on each other, so the main model they led to was never
+tested itself. It tested a bad control, the heat pump share. And the two arms
+got different families of tests, with no rule to reconcile them. The change came
+after results had been read. It is defensible because the reasons are general
+and do not rest on the rule's verdicts, and because the paper's appendix reports
+what the first rule proposed.

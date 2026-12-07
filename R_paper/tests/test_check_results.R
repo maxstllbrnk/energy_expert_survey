@@ -91,9 +91,12 @@
 #          In each arm one p of section 15 is planted at 1e-100: it prints as
 #          1e-100, not with a hundred digits, as setup.R turns scientific
 #          notation off. The aggregates of 07 to 09
-#          are of the fits on the drive (sections 12 and 17). On a second
-#          copy, the same groups have MIN_N experts and their values print:
-#          the searches of the first copy would have found them.
+#          are of the fits on the drive (sections 12 and 17). Sections 18 and
+#          19 print the values of 14.5 (the corrections from the sandwich's
+#          variance) as 08 and 09 saved them, every row. On a second copy, the
+#          same groups have MIN_N experts and their values print: the searches
+#          of the first copy would have found them; its spread.rds and
+#          explained.rds have no values of 14.5, and both sections say so.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09:
@@ -135,11 +138,13 @@ check <- function(label, passed) {
 #'
 #' @param copy_dir  the copy's folder, in place of the synthetic folder
 #' @param planted_n the experts behind each planted mean or quantile
+#' @param without_check_145 TRUE: spread.rds and explained.rds lose the check
+#'                  of 14.5, as files of 08 and 09 from before it was built
 #' @return list: printed (the lines of the check file), check_file, copy_dir,
 #'   answers (the copy's), n_options (of arm nofw), planted_19 (the rows of
 #'   share (a) made unbounded, one per arm), experts_shown (the check script's
 #'   count of experts with its noun, for a count the run never prints)
-check_file_with_plants <- function(copy_dir, planted_n) {
+check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALSE) {
   # 1. The copy: every file at the same place below the copy's folder as below
   # the synthetic folder. No scores.rds, which the check script does not read;
   # model.rds only of the fit of the check of the element of L, and the moves
@@ -320,6 +325,15 @@ check_file_with_plants <- function(copy_dir, planted_n) {
                    explained_copy$tests$variance == "jackknife")[1]
     stopifnot(!is.na(row))
     explained_copy$tests$p_holm[row] <- 1e-100
+  }
+  # The check of 14.5 (Max, 2026-12-06) taken out, where asked: sections 18
+  # and 19 must say that it was not computed, never print a 0 (project profile)
+  if (without_check_145) {
+    explained_copy$sandwich_check <- NULL
+    spread_file <- copies[[file.path(RESULTS_DIR, "spread.rds")]]
+    spread_copy <- readRDS(spread_file)
+    spread_copy$sandwich_check <- NULL
+    saveRDS(spread_copy, spread_file)
   }
   saveRDS(explained_copy, explained_file)
   # Section 14: in the check of the element of L that few experts carry, a move
@@ -1582,25 +1596,24 @@ for (arm_name in ARMS) {
           move_new = small_text(m_new / se_quantity, 3),
           first_half = small_text(new_moves$first_half[[quantity]] / se_quantity, 3),
           second_half = small_text(new_moves$second_half[[quantity]] / se_quantity, 3),
-          share_fit = one_decimal(100 * m_fit^2 / sum(m_all^2)),
-          share_new = one_decimal(100 * m_new^2 / (sum(m_all^2) - m_fit^2 + m_new^2))
+          share_fit = one_decimal(100 * m_fit^2 / sum(m_all^2))
         ))
       }
     }
     rows_14c_4 <- matched_rows(section_14c, paste0(
-      "^ *([0-9]+) +(element|variance) +(\\S+) +(\\S+) +(\\S+) +(\\S+) +([0-9.]+) +",
+      "^ *([0-9]+) +(element|variance) +(\\S+) +(\\S+) +(\\S+) +(\\S+) +",
       "([0-9.]+)$"))
     printed_14c_4 <- tibble(expert = rows_14c_4[, 2], quantity = rows_14c_4[, 3],
                             move_fit = rows_14c_4[, 4], move_new = rows_14c_4[, 5],
                             first_half = rows_14c_4[, 6], second_half = rows_14c_4[, 7],
-                            share_fit = rows_14c_4[, 8], share_new = rows_14c_4[, 9])
+                            share_fit = rows_14c_4[, 8])
     change_lines <- matched_rows(section_14c, paste0(
       "^   Expert ([0-9]+): the log-likelihood at the estimate with the new draws less ",
       "that with the fit's: (\\S+)$"))
     head_4 <- matched_rows(section_14c, paste0(
       "^   4\\. The likelihood of each expert left out, simulated again on ([0-9,]+) ",
       "draws of their own, the other experts keeping the fit's ([0-9,]+) \\(moves in the ",
-      "jackknife standard errors of ", THIN_CHECK$fit, ", those the tables use; shares ",
+      "jackknife standard errors of ", THIN_CHECK$fit, ", those the tables use; share ",
       "in %\\):$"))
     outcomes <- c(outcomes, check(
       paste0("14c, ", arm_name, ": part 4, the moves and shares of the ", length(left_out),
@@ -2115,11 +2128,61 @@ for (arm_name in ARMS) {
   ))
 }
 
+# The check of 14.5 (Max, 2026-12-06): sections 18 and 19 print, at the
+# estimate, the values with the correction from the jackknife's and from the
+# sandwich's variance as 08 and 09 saved them, every row: in 18 per fit and
+# option, in 19 per comparison and option against the heat pump.
+# str_squish(): one space between the words, so a row is compared without the
+# widths of print()
+spread_saved <- readRDS(in_copy(file.path(RESULTS_DIR, "spread.rds")))
+explained_saved_145 <- readRDS(in_copy(file.path(RESULTS_DIR, "explained.rds")))
+# The fits of 08 that section 18 prints, from its measures (r-reviewer of
+# 2026-12-07: not a number written here, which a new fit would make wrong)
+fits_18 <- length(unique(spread_saved$measures$model))
+for (arm_name in ARMS) {
+  # The options against the heat pump of the arm, from Model 1's results
+  options_145 <- length(readRDS(in_copy(file.path(MODELS_DIR, arm_name, "house",
+                                                  "results.rds")))$outcomes) - 1
+  expected_18 <- spread_saved$sandwich_check %>%
+    filter(arm == arm_name) %>%
+    mutate(row = str_squish(paste(technology_1, small_text(var_house_jackknife, 3),
+                                  small_text(var_house_sandwich, 3),
+                                  small_text(sqrt(pmax(var_house_jackknife, 0)), 3),
+                                  small_text(sqrt(pmax(var_house_sandwich, 0)), 3))))
+  rows_18 <- str_squish(section_text(printed, "18", arm_name))
+  outcomes <- c(outcomes, check(
+    paste0("18, ", arm_name, ": the house's variance with each correction (14.5), ",
+           "every fit and option (", nrow(expected_18), ")"),
+    nrow(expected_18) == fits_18 * options_145 &&
+      all(expected_18$row %in% rows_18) &&
+      !any(str_detect(rows_18, fixed("not computed")))
+  ))
+  expected_19_145 <- explained_saved_145$sandwich_check %>%
+    filter(arm == arm_name, technology_2 == REFERENCE_OPTION) %>%
+    mutate(row = str_squish(paste(technology_1, small_text(noise_part_jackknife, 3),
+                                  small_text(noise_part_sandwich, 3),
+                                  small_text(share_adjusted_jackknife, 3),
+                                  small_text(share_adjusted_sandwich, 3),
+                                  small_text(var_shift_jackknife, 3),
+                                  small_text(var_shift_sandwich, 3))))
+  rows_19_145 <- str_squish(section_text(printed, "19", arm_name))
+  outcomes <- c(outcomes, check(
+    paste0("19, ", arm_name, ": the noise part, (a) less it and the shift's variance ",
+           "with each noise (14.5), every comparison and option (",
+           nrow(expected_19_145), ")"),
+    nrow(expected_19_145) == length(unique(explained_saved_145$explained$comparison)) *
+      options_145 &&
+      all(expected_19_145$row %in% rows_19_145) &&
+      !any(str_detect(rows_19_145, fixed("not computed")))
+  ))
+}
+
 # 3. The control: groups of MIN_N experts print --------------------------------
 # The same plants over MIN_N experts are shown, so the searches above find a
-# planted value wherever the file prints it
+# planted value wherever the file prints it. The control's spread.rds and
+# explained.rds have no check of 14.5, as files of 08 and 09 from before it
 control <- check_file_with_plants(file.path(synthetic_dir, "test_check_results_10"),
-                                  MIN_N)
+                                  MIN_N, without_check_145 = TRUE)
 control_text <- paste(control$printed, collapse = "\n")
 cat("\nThe control, the same groups with", MIN_N, "experts:\n")
 outcomes <- c(outcomes, check(
@@ -2141,6 +2204,19 @@ outcomes <- c(outcomes, check(
                    paste0("^ *profession_sweep +NA( +", masked, "){",
                           control$n_options, "} *$")))
 ))
+for (arm_name in ARMS) {
+  lines_18 <- section_text(control$printed, "18", arm_name)
+  lines_19 <- section_text(control$printed, "19", arm_name)
+  outcomes <- c(outcomes, check(
+    paste0("18 and 19, ", arm_name, ": files without the check of 14.5 say it was ",
+           "not computed, and print no table of it"),
+    sum(str_detect(lines_18, fixed("(14.5): not computed"))) == fits_18 &&
+      sum(str_detect(lines_19, fixed("(14.5): not computed"))) ==
+        length(unique(explained_saved_145$explained$comparison)) &&
+      !any(str_detect(c(lines_18, lines_19),
+                      "standard deviation at the estimate|at the estimate, the noise"))
+  ))
+}
 
 if (!all(outcomes)) {
   cat("Planted values found in the first file:",

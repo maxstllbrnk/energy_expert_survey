@@ -1,0 +1,180 @@
+\section{Design, Sample, and Notation}\label{sec:design}
+
+\subsection{The Survey}
+
+The survey is an online questionnaire in LimeSurvey for three professions that
+advise households on their heating: energy advisers, HVAC installers, and
+chimney sweeps. Invitations went out by e-mail in twelve mailings, each to the
+list of one profession; the first two mailings were a soft launch. A person's
+profession comes from the category of the firm (Q2), where several categories
+could be ticked. A person who ticked HVAC is an HVAC installer; one who ticked
+chimney sweeping but not HVAC is a chimney sweep; and one who ticked neither
+trade but an energy advice office, an architecture or engineering office, or a
+category written in as text is an energy adviser.
+\texttt{tab\_cleaning\_professions} (\texttt{04\_validate\_survey.R}) shows how
+the cleaning assigned the professions.
+
+The questionnaire asked about the firm first: the postcode (Q0), whether the
+person owns or manages the firm (Q0a), the category of the firm (Q2), its
+employees (Q3) and revenue (Q4), its service area (Q6), and whether district
+heating exists in the service area (Q6a). The six vignettes came next. Every
+question after Q6a was asked after the vignettes. Among them are the prices that
+the expert's clients paid for each energy carrier (Q15) and their expected change
+(Q17), the main customer groups (Q7), the year of birth (Q21), the highest degree
+(Q22), the year the training was completed (Q23), courses on heat pumps (Q24),
+and the heating at home (Q20). So of the characteristics in the models, only the
+profession, the owner or managing director, the employees, the service area,
+and the heating degree days of the firm's district come from answers given
+before the vignettes.
+
+\subsection{The Vignettes}
+
+Each vignette describes a couple, their house, and its heating, and asks which
+heating the expert recommends. Seven attributes vary (\cref{tab:attributes}). A
+picture illustrates them, and the heat demand is stated together with the state
+of renovation. Vignettes of this kind vary short descriptions systematically to
+elicit a respondent's judgment \citep{steinerDesigningValidReliable2017}.
+
+\begin{table}[htbp]
+\centering
+\caption{The attributes of the houses and their terms in $x_h$}
+\label{tab:attributes}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.42\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}@{}}
+\toprule
+Attribute & Levels, reference first & Term \\
+\midrule
+Age of the couple & mid-40s; mid-60s & \texttt{age\_60} \\
+Household income & 65,000 euros gross a year; below 40,000 euros &
+  \texttt{income\_low} \\
+Current heating & gas; oil & \texttt{heating\_oil} \\
+Replacement & due in the next few years; broken, due at short notice &
+  \texttt{replacement\_urgent} \\
+Year of construction & 1970; 2000 & \texttt{built\_2000} \\
+Heat demand & 120 kWh/m$^2$ (partly renovated); 70 kWh/m$^2$ (fully
+  renovated); 200 kWh/m$^2$ (not renovated) &
+  \texttt{demand\_70}, \texttt{demand\_200} \\
+Heat distribution & radiators; underfloor heating & \texttt{floor\_heating} \\
+Year $\times$ demand & built in 2000 at 70 kWh/m$^2$ &
+  \texttt{built\_2000\_x\_} \texttt{demand\_70} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The seven attributes give $2^6 \times 3 = 192$ combinations. The design leaves
+out the houses built in 2000 that were never renovated (200 kWh/m$^2$) or are
+heated with oil. These are 64 combinations: $2^4 = 16$ for the age, the income,
+the replacement, and the distribution, times the 4 pairs of heating and demand
+other than gas at 70 or 120 kWh/m$^2$. That leaves 128 houses, in which the oil
+heating and a demand of 200 kWh/m$^2$ occur only in houses built in 1970. The
+demand still varies within both years of construction, so the term for a house
+built in 2000 at 70 kWh/m$^2$, ``year $\times$ demand'', has a coefficient of
+its own on top of the two main effects.
+
+Each questionnaire showed six different vignettes, drawn uniformly without
+replacement from the 128. The draw was made for every person with an arm,
+whether or not the person reached the vignettes. It makes the house independent
+of who the expert is: neither the characteristics nor the tastes of an expert
+can predict which houses the expert sees. \texttt{04\_validate\_survey.R} checks
+the draw on the data (\texttt{tab\_draw}, \texttt{fig\_draw},
+\texttt{tab\_draw\_balance}), and \cref{sec:modelfree} explains these checks.
+
+\subsection{The Options and the Two Arms}
+
+Each vignette offered the heat pump, the gas heating, the oil heating, the
+hybrid heating, the pellet heating, and ``no recommendation'', and in one arm
+district heating. An answer written as text without a coded option counts as no
+recommendation. The models join the gas and the oil heating into one option, the
+gas or oil heating. So the options of the models are the heat pump (the
+reference), district heating, the gas or oil heating, the hybrid heating, the
+pellet heating, and no recommendation.
+
+The arm of an expert follows from Q6a, asked before the vignettes. An expert who
+answered that district heating is available or planned in their service area
+saw the district-heating option: arm fw, with $J = 5$ options besides the heat
+pump. Every other answer led to the arm without it: arm nofw, with $J = 4$. The
+arms were not randomized. A difference between the arms therefore mixes the
+options offered with who the experts are. Each arm has its own model, and no
+parameter is shared across the arms; only the test of year $\times$ demand pools
+the two (\cref{sec:q1}).
+
+\subsection{The Sample}
+
+\texttt{02\_define\_sample.R} defines one sample for every script that describes
+or models the experts. It holds the experts who (i) completed the
+questionnaire, (ii) have a profession, (iii) have a district, the NUTS 3 region
+of the firm's postcode, (iv) have an arm, and (v) answered at least one
+vignette. It writes the sample (\texttt{sample.rds}, one row per expert) and the
+answers (\texttt{answers.rds}, one row per answered vignette); section~1 of
+\texttt{check\_results.txt} prints, by arm, how many experts answered how many
+of their six vignettes. The district gives the heating degree days of the models
+and places the expert on the maps, so with this requirement the tables, the
+maps, and the models describe the same experts.
+
+The script also computes, over the sample, the values that the models use: the
+means at which the continuous terms are centered and the quartiles that define a
+change from the 25th to the 75th percentile, over both arms together, and the
+values that fill a blank, by arm (\cref{sec:model,sec:missing}). It stops if
+such a value would rest on fewer than 10 answers. \texttt{tab\_sample\_flow}
+(\texttt{03\_describe\_sample.R}) shows the flow from the invited persons to the
+sample, by profession and arm, and section~1 of \texttt{check\_results.txt}
+prints it. \texttt{R\_paper/tests/test\_pipeline.R} checks the sample in its
+section~4, and in section~9 that an expert without an arm and an expert without
+an answered vignette are left out.
+
+\subsection{Notation}
+
+Each arm is estimated on its own, so every symbol below belongs to one arm.
+
+\begin{description}[style=unboxed, leftmargin=0pt, itemsep=2pt]
+\item[Experts and houses.] $g = 1, \dots, G$ are the experts of the arm in the
+  sample; $t = 1, \dots, T_g$ are the vignettes expert $g$ answered, with
+  $1 \leq T_g \leq 6$; $h = 1, \dots, 128$ are the houses, and $h(g,t)$ is the
+  house of expert $g$'s $t$-th vignette.
+\item[Options.] $j = 0, 1, \dots, J$, with $j = 0$ the heat pump, the reference;
+  $J = 5$ in arm fw and $J = 4$ in arm nofw. $y_{gt}$ is the option expert $g$
+  chose for vignette $t$.
+\item[Terms.] $x_h$ holds the attributes of house $h$: the eight dummies and the
+  term year $\times$ demand of \cref{tab:attributes}. $z_g$ holds the
+  characteristics of expert $g$ and the firm. $w_{gj}$ holds the price the expert
+  states for the energy carrier of option $j$ and its expected change, with the
+  dummies for a blank of either, less the same terms of electricity, the heat
+  pump's carrier (\cref{sec:model} explains why only this difference matters).
+\item[Model.] $U_{gtj}$ is the utility of option $j$ for expert $g$ in vignette
+  $t$, \cref{eq:utility}. $\alpha_j$, $\beta_j$, and $\gamma_j$ are the constant
+  and the coefficients of the attributes and the characteristics of option $j$
+  against the heat pump; $\delta$ holds the coefficients of the prices and the
+  expected changes, the same for all options. $\varepsilon_{gtj}$ is an iid
+  type-I extreme value error. $\eta_g = (\eta_{g1}, \dots, \eta_{gJ})^\top \sim
+  N(0, \Omega)$ holds the random constants, drawn once per expert and the same
+  in all of the expert's vignettes, with $\Omega = L L^\top$ and $L$ lower
+  triangular, the Cholesky factor.
+\item[Taste.] $\tau_{gj} = \alpha_j + z_g^\top \gamma_j + w_{gj}^\top \delta +
+  \eta_{gj}$ is the taste of expert $g$ for option $j$ against the heat pump
+  ($\tau_{gj} = \alpha_j + \eta_{gj}$ in Model 1); $x_h^\top \beta_j$ is the
+  house's part.
+\item[The two models.] Model 1 (\texttt{house}) sets $\gamma = 0$ and
+  $\delta = 0$. Model 2 (\texttt{main}) has every term.
+\item[Parameters.] $\theta$ holds all parameters ($\alpha$, $\beta$, $\gamma$,
+  $\delta$, and the elements of $L$), $\hat\theta$ is the estimate, and $K$ is
+  the number of parameters.
+\item[Likelihood.] $\xi_{gr}$, $r = 1, \dots, R$, are the Halton draws of a
+  standard normal vector of length $J$ for expert $g$, with $R = 1{,}000$;
+  $\check P_g(\theta)$ is the simulated probability of expert $g$'s answers and
+  $\ell(\theta)$ the log-likelihood, \cref{eq:likelihood}.
+\item[Score and information.] $s_g(\theta) = \partial \log \check P_g(\theta) /
+  \partial \theta$ is expert $g$'s score, at $\hat\theta$ unless said otherwise,
+  so that $\sum_g s_g(\hat\theta) = 0$. $H = -\partial^2 \ell(\hat\theta) /
+  \partial \theta \, \partial \theta^\top$ is the information, and $H_g$ expert
+  $g$'s part of it, so that $H = \sum_g H_g$.
+\item[Variances.] $V_M = H^{-1}$ is the model-based covariance matrix; $V_S$ the
+  cluster-robust sandwich, \cref{eq:sandwich}; $m_g = \hat\theta_{(-g)} -
+  \hat\theta$ the move of expert $g$, the estimate without $g$ less the estimate
+  with all, \cref{eq:move}; and $V_J$ the jackknife over experts,
+  \cref{eq:jackknife}. $\mathrm{se}_M$, $\mathrm{se}_S$, and $\mathrm{se}_J$ are
+  the standard errors from each.
+\item[Effective number of experts.] For one parameter with moves $m_g$, the
+  effective number of experts behind it is $(\sum_g m_g^2)^2 / \sum_g m_g^4$. It
+  is $G$ if every expert moves the parameter by the same amount, and 1 if one
+  expert alone moves it.
+\end{description}

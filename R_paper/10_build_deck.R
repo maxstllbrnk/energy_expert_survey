@@ -1,10 +1,13 @@
 ################################################################################
 # 10_build_deck.R — the deck of every exhibit of the paper, one per slide, in the
-#                   order of the paper, to flip through (not the talk)
+#                   order of the paper, each after a slide on how to read it,
+#                   to review the results (not the talk)
 # Inputs : EXHIBITS_DIR/exhibits.csv and the files it names (the scripts 03 to
-#          09); R_paper/econslides.sty
+#          09); R_paper/docs/exhibit_guide.csv (the reading guide);
+#          R_paper/econslides.sty
 # Outputs: DECK_DIR/paper_exhibits.tex, .pdf and .log, econslides.sty
-# Checks : an exhibit whose file does not exist is listed under "Not shown";
+# Checks : an exhibit whose file does not exist is listed under "Not shown",
+#          and so is one without a row in the reading guide;
 #          the slide after the overview shows, per script, when it wrote its
 #          exhibits, the commit and whether the code was as committed;
 #          pdflatex's exit status
@@ -14,6 +17,14 @@
 # by part, then the appendix in the same order, each part with a slide of its
 # contents. Ported from build_presentation() in
 # R/summary_statistics/presentation.R (2026-12-04).
+# The reading guide (Max, 2026-12-07, decisions of 3 December, 24.4 (c):
+# slides on which he can see all the results): each part opens with a slide on
+# what it asks, which models and measures it uses and where the econometrics
+# report (docs/econometrics/) explains them; each exhibit follows a slide on
+# what it shows and how to read it. The texts are in
+# R_paper/docs/exhibit_guide.csv, written by hand, one row per exhibit id and
+# one per part ("part:<part>"); they describe the exhibits and hold no number
+# of the data, so the deck shows the numbers only in the exhibits.
 
 source(file.path("R_paper", "setup.R"))
 
@@ -40,6 +51,61 @@ if (anyNA(exhibits$part_order) || anyNA(exhibits$placement_order)) {
 files_missing <- exhibits$file[!exhibits$has_file]
 exhibits <- exhibits %>%
   filter(has_file)
+
+# The reading guide, one row per exhibit id and one per part ("part:<part>")
+guide_file <- file.path("R_paper", "docs", "exhibit_guide.csv")
+if (!file.exists(guide_file)) {
+  stop("No reading guide: ", guide_file)
+}
+guide <- read_csv(guide_file, show_col_types = FALSE,
+                  col_types = cols(.default = col_character()))
+# problems(): the rows read_csv() could not read as they are, such as a row
+# with an unquoted comma in a text, whose last part it drops with only a
+# warning (r-reviewer, 2026-12-07)
+if (nrow(problems(guide)) > 0) {
+  stop(guide_file, " has rows that cannot be read as they are, the first in line ",
+       problems(guide)$row[1], ": put a text with a comma in double quotes")
+}
+if (!identical(names(guide), c("id", "what", "read", "report")) ||
+    anyDuplicated(guide$id) > 0) {
+  stop(guide_file, " must have the columns id, what, read and report, each id once")
+}
+# A row whose three texts are blank counts as no row
+guide <- guide %>%
+  mutate(what = coalesce(what, ""), read = coalesce(read, ""),
+         report = coalesce(report, "")) %>%
+  filter(what != "" | read != "" | report != "")
+exhibits <- exhibits %>%
+  left_join(guide %>%
+              rename(guide_what = what, guide_read = read, guide_report = report),
+            by = "id", relationship = "many-to-one")
+without_guide <- exhibits$id[is.na(exhibits$guide_what)]
+# Rows of the guide for an exhibit this run did not list, such as a figure a
+# script draws only where the data allow it
+guide_unused <- setdiff(guide$id[!startsWith(guide$id, "part:")], exhibits$id)
+# The parts: each part of the deck needs its row, and a row of a part the deck
+# does not know is a typo
+parts_without_guide <- setdiff(paste0("part:", unique(exhibits$part)), guide$id)
+parts_unknown <- setdiff(guide$id[startsWith(guide$id, "part:")],
+                         paste0("part:", names(PAPER_PARTS)))
+
+#' The lines of a slide of the reading guide: three paragraphs, each with its
+#' heading, the texts escaped for LaTeX (latex_text())
+#'
+#' @param title    the title of the slide, as LaTeX
+#' @param headings the three headings
+#' @param texts    the three texts; an empty one is left out
+#' @return character vector, the lines of the frame
+guide_frame <- function(title, headings, texts) {
+  frame <- c(paste0("\\begin{frame}{", title, "}"), "\\small")
+  for (k in seq_along(texts)) {
+    if (texts[k] != "") {
+      frame <- c(frame, paste0("\\textbf{\\textcolor{oiblue}{", headings[k], "}} ",
+                               latex_text(texts[k])), "", "\\medskip")
+    }
+  }
+  c(frame, "\\end{frame}")
+}
 # The deck reads the exhibits from their folder: the two folders are side by
 # side in the folder of the run (config.R), so the path from the deck to an
 # exhibit is ../exhibits/<file>
@@ -91,6 +157,7 @@ lines <- c(
   "\\begin{frame}{Overview}",
   "\\footnotesize",
   "\\begin{itemize}",
+  "\\item \\hyperlink{reading}{\\textcolor{oiblue}{How to read this deck}}",
   "\\item \\hyperlink{code}{\\textcolor{oiblue}{The code behind the exhibits}}"
 )
 for (k in seq_along(sections)) {
@@ -103,6 +170,26 @@ for (k in seq_along(sections)) {
 }
 lines <- c(lines, "\\item \\hyperlink{notshown}{\\textcolor{oiblue}{Not shown}}",
            "\\end{itemize}", "\\end{frame}")
+lines <- c(
+  lines,
+  "\\begin{frame}[label=reading]{How to read this deck}",
+  "\\small",
+  "\\begin{itemize}",
+  paste0("\\item Each part of the paper opens with a slide on what it asks, which ",
+         "models and measures it uses, and which section of the econometrics ",
+         "report explains them."),
+  paste0("\\item Each exhibit follows a slide on what it shows and how to read it. ",
+         "These slides describe the exhibit and hold no number of the data: the ",
+         "numbers are in the exhibit itself, as the scripts wrote it."),
+  paste0("\\item The econometrics report, \\texttt{R\\_paper/docs/econometrics/",
+         "empirical\\_strategy.pdf} (compile \\texttt{empirical\\_strategy.tex} ",
+         "beside it if the PDF is missing), explains the methods on made-up or ",
+         "synthetic numbers."),
+  paste0("\\item The main text comes first, part by part, then the appendix in the ",
+         "same order."),
+  "\\end{itemize}",
+  "\\end{frame}"
+)
 
 # Which code wrote the exhibits: per script, when it wrote them, the commit and
 # whether the files of R_paper/ were as committed (register_exhibits()). A list
@@ -145,11 +232,15 @@ lines <- c(lines, "\\bottomrule", "\\end{tabular}",
            paste0("\\slidenote{", latex_text(code_note), "}"), "\\end{frame}")
 
 # 3. Per part: its contents, then one slide per exhibit ------------------------
+# The slide on what a part asks comes once, the first time the part comes: in
+# the main text, or in the appendix where the main text has no exhibit of it
+parts_introduced <- c()
 for (k in seq_along(sections)) {
   section_exhibits <- exhibits %>%
     filter(section == sections[k])
   lines <- c(lines, paste0("\\section{", latex_text(sections[k]), "}"),
-             paste0("\\begin{frame}[label=section", k, "]{",
+             # allowframebreaks: a long list goes on to a second slide
+             paste0("\\begin{frame}[allowframebreaks, label=section", k, "]{",
                     latex_text(sections[k]), "}"),
              "\\footnotesize",
              "\\begin{enumerate}")
@@ -159,10 +250,35 @@ for (k in seq_along(sections)) {
                              "})"))
   }
   lines <- c(lines, "\\end{enumerate}", "\\end{frame}")
+  part_key <- section_exhibits$part[1]
+  if (!(part_key %in% parts_introduced)) {
+    part_guide <- guide %>%
+      filter(id == paste0("part:", part_key))
+    if (nrow(part_guide) == 1) {
+      lines <- c(lines, guide_frame(
+        paste0(latex_text(PAPER_PARTS[[part_key]]), ": what it asks"),
+        c("What this part asks.", "Models and measures.", "In the report:"),
+        c(part_guide$what, part_guide$read, part_guide$report)
+      ))
+    }
+    parts_introduced <- c(parts_introduced, part_key)
+  }
 
   for (i in seq_len(nrow(section_exhibits))) {
     exhibit <- section_exhibits[i, ]
     frame_title <- latex_text(exhibit$caption)
+    # The slide of the reading guide before the exhibit
+    if (is.na(exhibit$guide_what)) {
+      lines <- c(lines, paste0("\\begin{frame}{How to read: ", frame_title, "}"),
+                 "\\small", "\\textit{No reading guide for this exhibit yet.}",
+                 "\\end{frame}")
+    } else {
+      lines <- c(lines, guide_frame(
+        paste("How to read:", frame_title),
+        c("What it shows.", "How to read it.", "In the report:"),
+        c(exhibit$guide_what, exhibit$guide_read, exhibit$guide_report)
+      ))
+    }
     lines <- c(lines, paste0("\\begin{frame}{", frame_title, "}"))
     # A second line of the title (of 105 characters) takes about 6% of the
     # height of the frame
@@ -204,15 +320,22 @@ for (k in seq_along(sections)) {
 lines <- c(lines, "\\section{Not shown}",
            "\\begin{frame}[allowframebreaks, label=notshown]{Not shown}",
            "\\footnotesize")
-if (length(files_missing) == 0) {
-  lines <- c(lines, "Every exhibit in the list has its file.")
+gaps <- c(paste0("In the list of exhibits, but the file does not exist: ",
+                  files_missing),
+          paste0("Shown, but without a reading guide: ", without_guide),
+          paste0("A part without a reading guide: ", parts_without_guide),
+          paste0("In the reading guide, a part the deck does not know: ",
+                 parts_unknown))
+if (length(gaps) == 0) {
+  lines <- c(lines, "Every exhibit in the list has its file and its reading guide.")
 } else {
-  lines <- c(lines, "\\begin{itemize}")
-  for (file_missing in files_missing) {
-    lines <- c(lines, paste0("\\item In the list of exhibits, but the file does ",
-                             "not exist: ", latex_text(file_missing)))
-  }
-  lines <- c(lines, "\\end{itemize}")
+  lines <- c(lines, "\\begin{itemize}", paste0("\\item ", latex_text(gaps)),
+             "\\end{itemize}")
+}
+if (length(guide_unused) > 0) {
+  lines <- c(lines, "", "\\medskip",
+             paste0("In the reading guide, but not written by this run: ",
+                    latex_text(paste(guide_unused, collapse = ", ")), "."))
 }
 lines <- c(lines, "\\end{frame}", "\\end{document}")
 
@@ -273,5 +396,15 @@ deck_status <- compile_deck(DECK_DIR, DECK_FILE)
 if (deck_status != "compiled") {
   stop("The deck was not compiled: ", deck_status, "\nIts source: ", tex_file)
 }
+# A slide whose text is too long runs off its bottom without an error: pdflatex
+# only notes it in the log as an overfull \vbox (r-reviewer, 2026-12-07)
+deck_log <- readLines(file.path(DECK_DIR, paste0(DECK_FILE, ".log")), warn = FALSE)
+n_overfull <- sum(startsWith(deck_log, "Overfull \\vbox"))
+if (n_overfull > 0) {
+  warning(n_overfull, " slides of the deck run off their bottom (Overfull \\vbox in ",
+          file.path(DECK_DIR, paste0(DECK_FILE, ".log")), ")")
+}
 message("Deck: ", file.path(DECK_DIR, paste0(DECK_FILE, ".pdf")), " (",
-        nrow(exhibits), " exhibits; ", length(files_missing), " listed without a file)")
+        nrow(exhibits), " exhibits; ", length(files_missing), " listed without a file; ",
+        length(without_guide), " without a reading guide; ", length(parts_without_guide),
+        " parts without one; ", n_overfull, " slides that run off their bottom)")

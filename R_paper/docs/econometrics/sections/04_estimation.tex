@@ -1,0 +1,266 @@
+\section{Estimation}\label{sec:estimation}
+
+\subsection{Simulated Maximum Likelihood}
+
+The probability $P_g(\theta)$ of an expert's answers is an integral over the
+$J$ random constants without a closed form (\cref{sec:model}). The estimation
+replaces it by an average over $R$ draws $\xi_{gr}$ of a standard normal vector,
+each turned into tastes by $\eta = L \xi_{gr}$:
+\begin{equation}\label{eq:likelihood}
+\check P_g(\theta) = \frac{1}{R} \sum_{r=1}^{R} \prod_{t=1}^{T_g}
+  \Pr(y_{gt} \mid \eta = L \xi_{gr}, \theta), \qquad
+\ell(\theta) = \sum_{g=1}^{G} \log \check P_g(\theta).
+\end{equation}
+The estimate $\hat\theta$ maximizes $\ell$: simulated maximum likelihood. The
+product over the vignettes sits inside the average, as one draw of the tastes
+holds for all of an expert's answers \citep{reveltMixedLogitRepeated1998}. The
+draws stay fixed while $\theta$ changes, so $\ell$ is smooth in $\theta$.
+
+With independent random draws, $\check P_g$ is an unbiased estimate of $P_g$,
+but its log is biased downward, as the log is concave. The estimator is then
+consistent if $R$ rises with $G$, and its simulation error vanishes against its
+sampling error if $R$ rises faster than $\sqrt{G}$
+\citep[ch.~10]{trainDiscreteChoiceMethods2009}. The Halton draws below are not
+random, so these results hold for them only as an approximation; they are used
+because they cover the normal distribution more evenly. A full run takes
+$R = 1{,}000$ draws per expert (\texttt{N\_DRAWS\_MODEL} in
+\texttt{R\_paper/config.R}); a quick run and a run on the synthetic data take
+100. The likelihood ratio of year $\times$ demand on 12 sets of fresh draws
+shows the simulation error (\cref{sec:q1}), and the robustness list proposes a
+refit with more draws (check 1.5 of \texttt{docs/robustness\_checks.md}).
+
+\subsection{Halton Draws}
+
+The draws are Halton points, as mlogit makes them with \texttt{halton = NA}. A
+Halton sequence in base $p$ writes the integer $n$ in base $p$ and mirrors its
+digits at the point: in base 2, $n = 1, 2, 3, 4$ gives $0.5, 0.25, 0.75,
+0.125$. mlogit takes one sequence per random constant, in the bases 2, 3, 5, 7,
+and, in arm fw, 11, for the rows of $L$ in their order. It drops the first 100
+points of each and turns each point $u$ into a standard normal draw
+$\Phi^{-1}(u)$. Expert $g$ takes the $R$ points that follow those of expert
+$g - 1$. The experts come in the order of their identifiers, as
+\texttt{06\_estimate\_models.R} sorts the decisions by expert and vignette.
+
+\begin{example}[Halton points]\label{ex:halton}
+Take one random constant (base 2), $R = 4$, two experts, and no points dropped.
+Expert 1 takes the points $n = 1$ to 4, expert 2 the points $n = 5$ to 8:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Expert 1, $u$ & 0.5 & 0.25 & 0.75 & 0.125 \\
+\quad $\Phi^{-1}(u)$ & 0 & $-0.674$ & 0.674 & $-1.150$ \\
+Expert 2, $u$ & 0.625 & 0.375 & 0.875 & 0.0625 \\
+\quad $\Phi^{-1}(u)$ & 0.319 & $-0.319$ & 1.150 & $-1.534$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Expert 2's points fall into the gaps that expert 1's left: together the eight
+points are the seven multiples of $1/8$ between 0 and 1, and $1/16$.
+\end{example}
+
+Halton points cover the unit interval more evenly than random draws, and
+consecutive experts fill each other's gaps, so the errors of the simulated
+probabilities partly cancel across experts. \citet{trainHaltonSequencesMixed2001}
+found a smaller simulation variance with 100 Halton draws than with 1,000 random
+draws in his application. Sequences in large primes cover the unit cube less
+evenly \citep[sec.~9.3.3]{trainDiscreteChoiceMethods2009}; here the largest base
+is 11. An expert's draws depend on the expert's place in the order. All fits of
+an arm therefore use the same experts in the same order, which the check of the
+starting values below confirms, and the jackknife computes each expert's move
+with the other experts' draws as they are (\cref{sec:inference}). The points
+after those of the last expert serve the direct test of the draws
+(\cref{sec:thin}).
+
+\subsection{The Fast Likelihood}
+
+mlogit maximizes $\ell$, but for the mixed logit it gives neither each expert's
+score nor a Hessian, and the standard errors need both.
+\texttt{prepare\_likelihood()} takes the data and the draws out of a fitted
+mlogit model, and \texttt{simulated\_likelihood()} computes from them
+$\ell(\theta)$, each expert's $\log \check P_g(\theta)$, and each expert's score
+$s_g(\theta)$ in closed form (both in \texttt{functions/simulated\_likelihood.R}).
+With $P_{grtk} = \Pr(y_{gt} = k \mid \eta = L \xi_{gr}, \theta)$, draw $r$
+carries the weight
+\[
+\nu_{gr} = \frac{\prod_{t} P_{grt y_{gt}}}{\sum_{r'=1}^{R} \prod_{t}
+  P_{gr't y_{gt}}}
+\]
+in expert $g$'s simulated probability. The weights add up to 1, and
+\cref{sec:thin} counts how many draws carry them. The score is the average over
+the draws, weighted by $\nu_{gr}$, of the logit's score at each draw. For the
+constant of option $k$ it is $\sum_r \nu_{gr} \sum_t [\ind(y_{gt} = k) -
+P_{grtk}]$; for the element $L_{kl}$ of $L$, each draw's sum is multiplied by
+$\xi_{grl}$, the $l$-th element of $\xi_{gr}$.
+
+\texttt{post\_estimation()} stops if the fast log-likelihood at $\hat\theta$
+differs from mlogit's by more than $10^{-6}$, so the fast likelihood is sure to
+use the estimation's data and draws. The project's
+\texttt{tests/test\_simulated\_likelihood.R} compares the two at random values
+of $\theta$, on simulated answers of 300 experts to six vignettes with five
+options: the log-likelihood in total and per expert and every score must agree
+to $10^{-8}$. Part~E of \texttt{tests/\allowbreak test\_paper\_\allowbreak
+equivalence.R} checks that the copy in \texttt{R\_paper/functions/} is
+unchanged.
+
+\subsection{Maximization and Convergence}
+
+mlogit maximizes $\ell$ by BFGS with the analytic gradient. Its first
+approximation of the inverse Hessian is the inverse of the outer product of the
+scores (BHHH). It stops with code 1 when the gradient, weighted by that
+approximation, falls below $10^{-6}$; 2 when the log-likelihood changes by less
+than $10^{-8}$ between two iterations; 3 when the search along the direction
+finds no higher value; and 4 after 2,000 iterations. Codes 2 and 3 can occur
+below the maximum, where the approximation is poor. \texttt{fit\_mixed\_logit()}
+then restarts from the last iterate, which builds the approximation anew, at
+most three times. A fit that still ends with code 3, or that ends with code 4,
+stops the run. A fit that ends with code 2 is accepted, and its log-likelihood and gradient are computed
+again at its last iterate, as mlogit returns them for a trial point one small
+step further. The restart after code 2 dates from 15 November 2026, when a model
+of the synthetic data stopped with code 2 below its maximum and one restart
+reached it.
+
+A code says only that the optimizer stopped, so \texttt{post\_estimation()}
+checks the estimate. It computes the Hessian of $-\ell$ by central differences
+of the analytic scores, with a step of $10^{-4}$, makes it symmetric, and stops
+if it is not positive definite. With $d = \sum_g s_g(\hat\theta)$ the gradient
+at the estimate, it reports the scaled gradient $d^\top H^{-1} d$, the smallest
+eigenvalue of $H$, and its condition number, the largest eigenvalue over the
+smallest. One Newton step would move the estimate by $H^{-1} d$ and raise the
+log-likelihood by about $\frac{1}{2} d^\top H^{-1} d$. By the Cauchy--Schwarz
+inequality, $|(H^{-1} d)_k| \leq \mathrm{se}_{M,k} \sqrt{d^\top H^{-1} d}$. The
+square root of the scaled gradient thus bounds how far the estimate lies from
+the maximum in any coefficient, in model-based standard errors.
+
+\begin{example}[Scaled gradient]\label{ex:gradient}
+Take $H = \diag(4, 1)$ and $d = (0.2, 0.1)^\top$. Then $H^{-1} d = (0.05,
+0.1)^\top$ and $d^\top H^{-1} d = 0.2 \times 0.05 + 0.1 \times 0.1 = 0.02$, with
+a square root of $0.14$. The standard errors are $1/\sqrt{4} = 0.5$ and $1$, so
+the Newton step moves each parameter by $0.1$ standard errors, within the bound.
+It would add $0.01$ to the log-likelihood. The condition number is 4.
+\end{example}
+
+The protocol of 28 November 2026 counts a fit as a valid maximum if three things
+hold. Its scaled gradient is at most 0.1, so that one more step would add at
+most about 0.05 to the log-likelihood and move no coefficient by more than
+$\sqrt{0.1} = 0.32$ standard errors. The condition number of $H$ is at most
+$10^8$; a larger one says that the log-likelihood is nearly flat along some
+combination of the parameters. And its log-likelihood is at least that of every
+fit it nests. Section~7 of \texttt{check\_results.txt} prints for each fit the
+code, the iterations, the scaled gradient and its square root, the smallest
+eigenvalue, and the condition number; \texttt{tab\_fit}
+(\texttt{07\_house\_effects.R}) shows the scaled gradient and whether each fit
+reaches the fits it nests.
+
+\subsection{Starting Values}
+
+Each fit starts from the estimates of the fit it nests, with the parameters it
+adds at 0: \texttt{house\_without\_yd} $\to$ \texttt{house};
+\texttt{house\_without\_yd} $\to$ \texttt{main\_without\_yd} $\to$
+\texttt{main}; and \texttt{house} $\to$ \texttt{facts} (agreed by Max on
+4 December 2026). The larger fit then starts at the likelihood of the smaller
+one, if both use the same experts in the same order with the same draws.
+\texttt{fit\_mixed\_logit()} checks this before the first iteration and stops if
+the two differ by more than $10^{-6}$. As each iteration moves only to a higher
+value, the larger fit cannot end below its start; that is all the chain
+guarantees. It was built after two models of an earlier run, in October 2026,
+had ended below the model they nest although mlogit reported convergence.
+\texttt{main\_band} starts from \texttt{main}'s estimates on its own data, where
+the band turns some prices into blanks, so its start is not checked.
+
+Section~7 of \texttt{check\_results.txt} prints each fit's gain over its start
+and the gain of every nested pair, also of the pairs that no start connects
+(\texttt{house} in \texttt{main}, \texttt{facts} in \texttt{main}), and marks a
+negative gain. The project's \texttt{tests/\allowbreak
+test\_estimation\_core.R} checks that a nesting model starts at the
+log-likelihood of the model it nests and ends above it.
+
+\subsection{A Cell Where Nobody Chose an Option}
+
+\begin{example}[An empty cell]\label{ex:emptycell}
+Four experts answer two vignettes each, with the heat pump and the gas or oil
+heating as the only options and no random constant, so that the gas or oil
+heating has the probability $\Lambda(\alpha + \gamma z_g)$. Experts 1 and 2 have
+$z_g = 0$ (say, no course on heat pumps) and each chose the gas or oil heating
+once; experts 3 and 4 have $z_g = 1$ and chose the heat pump both times. Then
+\[
+\ell(\alpha, \gamma) = 2 \log \Lambda(\alpha) + 2 \log\bigl(1 - \Lambda(\alpha)
+  \bigr) + 4 \log\bigl(1 - \Lambda(\alpha + \gamma)\bigr).
+\]
+The first two terms are largest at $\alpha = 0$, where they add up to
+$4 \log(1/2) = -2.773$. At $\alpha = 0$ the last term rises as $\gamma$ falls:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$\gamma$ & 0 & $-2$ & $-4$ & $-8$ & $\to -\infty$ \\
+$\Lambda(\gamma)$ & 0.5 & 0.119 & 0.018 & 0.0003 & $\to 0$ \\
+$\ell(0, \gamma)$ & $-5.545$ & $-3.280$ & $-2.845$ & $-2.774$ & $\to -2.773$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The log-likelihood approaches $-2.773$ but never reaches it, so no finite
+$\gamma$ maximizes it.
+\end{example}
+
+An optimizer runs $\gamma$ toward $-\infty$ until the gradient,
+$-4 \Lambda(\gamma)$, falls below its tolerance, and reports convergence at a
+large negative $\gamma$. The information about $\gamma$,
+$4 \Lambda(\gamma) (1 - \Lambda(\gamma))$, goes to 0 with it, so the standard
+error explodes. The mixed logit is no different: in every draw, the probability
+of each answer of experts 3 and 4 rises as $\gamma$ falls.
+
+The fix is to count before estimating. Before any fit,
+\texttt{06\_estimate\_models.R} counts, for each value of each discrete
+characteristic and each option, the experts with that value who ever chose the
+option. In the example, the cell of $z_g = 1$ and the gas or oil heating holds 0
+experts. A 0/1 term with one coefficient for all options has two such cells.
+Take the dummy for a blank electricity price, which is 1 in the rows of the heat
+pump and the hybrid heating of an expert who left that price blank. Among the
+decisions where it differs between the options, 06 counts the experts who ever
+chose an option where it is 1 and those who ever chose one where it is 0. If the
+first count is 0, the coefficient runs to $-\infty$; if the second is 0, to
+$+\infty$. 06 counts both sides for each carrier's dummies for a blank price and
+a blank expected change and for the three dummies of the expected change. An
+empty cell or side stops the run before any fit of the arm and names it.
+\texttt{fit\_mixed\_logit()} has a check of its own, but it sees only a term
+with two values in the rows of one option. It misses a dummy whose blanks were
+filled with a share, the base of a characteristic with three or more values, and
+a 0/1 term in the rows of several options.
+
+The rule agreed on 3 December 2026 is to fix the coefficient of an empty cell
+at 0, and to stop only if the cell is at a base value or more than one
+characteristic is hit. Fixing a coefficient is not built, so for now the run
+stops at every empty cell. For an empty side of a carrier's dummy, the
+recommendation agreed on 5 December 2026 is to merge the dummy with that of
+another carrier or to drop it, and to record the change in the project README.
+06 writes the counts to \texttt{cells.rds} and \texttt{cells.csv}. Section~6 of
+\texttt{check\_results.txt} prints how many cells hold fewer than 10 experts,
+one, or none, and lists those with fewer than 10, each with its term. The thin
+cells also mark the coefficients that rest on fewer than 10 experts
+(\cref{sec:inference}). \texttt{R\_paper/tests/test\_pipeline.R}, section~10,
+plants an empty cell of a characteristic and an empty side of the dummy for a
+blank electricity price, and checks that the run stops at each before any model,
+naming it.
+
+\subsection{What a Run Records}
+
+\texttt{fit\_mixed\_logit()} saves each fit with a fingerprint, a hash of the
+formula, the columns it uses, the index of decisions, experts, and options, the
+reference option, the number of draws, and the starting values. A run loads a
+saved fit only if its fingerprint is unchanged. A change of the data, the
+coding, the draws, or the starting values thus estimates the fit again, and the
+new estimate passes on to the fits that start from it.
+\texttt{post\_estimation()} saves the standard errors with a fingerprint of the
+estimate, the number of Krinsky--Robb draws, and the step of the Hessian. As a
+run loads the fits that have not changed, the state of the code during a run
+says nothing about a loaded fit. \texttt{06\_estimate\_models.R} therefore
+writes \texttt{code\_state.rds} beside each fit it estimates: the commit, and
+whether the files of \texttt{R\_paper/} and \texttt{renv.lock} were as
+committed, untracked files included. Section~7 of \texttt{check\_results.txt}
+prints for each fit ``as committed'', ``changed'' with the files, ``unknown'',
+or ``not recorded''.

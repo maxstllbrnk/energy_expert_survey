@@ -1,0 +1,131 @@
+\section{The Model Against the Data}
+\label{sec:shape}
+
+The MOR of question 2 (\cref{sec:q2}) reads quantiles of the normal
+distribution of the random constants $\eta_g$ of \cref{eq:utility}, and the
+variances of the tastes behind them and behind share (a) of question 3
+(\cref{sec:q3}) are estimated under it. Nothing in pass 1 checks that shape.
+The check of this section is planned for pass 2 (item 2.6 of
+\texttt{R\_paper/docs/robustness\_checks.md}) and not built; the section
+describes the method. It compares, for each option, how many of their six
+answers the experts give to it in the data and in answers simulated from
+Model 1.
+
+\subsection{What Six Answers Can Show}
+\label{sec:shape-identification}
+
+Two distributions of the tastes with the same standard deviation can differ
+where it matters. If some experts never recommend an option, a normal with the
+same spread moves them towards the middle, and the MOR then describes a smooth
+spread that the experts do not have. The answers show such experts directly:
+they pile up at a count of 0.
+
+The answers cannot show the whole shape, though. If an expert's probability of
+an option were the same $q_g$ at all six houses, the share of experts who name
+it $k$ times would be
+\[
+\Pr(S_{gj} = k) = \binom{6}{k}\, \E\big[q_g^{k} (1 - q_g)^{6-k}\big],
+\qquad k = 0, \dots, 6,
+\]
+a linear combination of the first six moments of the distribution of $q_g$
+over the experts. Two distributions with the same first six moments give the
+same counts.
+% MISSING REFERENCE: Kline, P. and C. Walters (2021). Reasonable doubt: experimental detection of job-level employment discrimination. Econometrica 89(2), 765-792.
+This is the logic by which Kline and Walters (2021) bound what a few trials per
+unit reveal about a distribution of probabilities. The check sees the shape
+through six moments; the normal supplies the rest, which matters most in the
+tails and for rare options such as no recommendation.
+
+\subsection{The Check, Step by Step}
+\label{sec:shape-steps}
+
+\begin{enumerate}
+  \item \emph{Count.} For each expert who answered all six vignettes and each
+    option $j$, count $S_{gj}$, the answers that name $j$. The observed series
+    is the share of experts at each count, from 0 to 6. It exists:
+    \texttt{count\_distributions()} in \texttt{functions/model\_free.R},
+    shown in \texttt{fig\_answer\_counts} and
+    \texttt{fig\_answer\_counts\_options}.
+  \item \emph{The benchmark without differences between experts.} Each answer
+    is an independent draw with its vignette's share among the other experts'
+    answers; the same function computes the exact distribution of $S_{gj}$ over
+    each expert's six vignettes and averages it over the experts. It exists.
+  \item \emph{The model's series.} For each expert with six answers, draw a
+    taste $\eta_g = \hat L \xi$ from Model 1's estimate with a fresh standard
+    normal vector $\xi$, compute the probabilities at the expert's own six
+    houses from \cref{eq:utility}, draw six answers, and count. Over $B$
+    simulated data sets, the mean share at each count is the model's series.
+  \item \emph{The band.} The 2.5th and 97.5th percentiles of each share over
+    the $B$ data sets: where the observed share would lie if the model were
+    true, at the sample's size.
+  \item \emph{Other counts.} The number of different options an expert names,
+    as item 2.6 proposes, and every measure of \cref{sec:modelfree} computed
+    on the simulated answers, which puts the model on the scale of the data
+    (\cref{sec:mf-compare}).
+\end{enumerate}
+Two choices are open (Claude's proposals): whether each simulated data set
+also draws the parameters from their estimated distribution, with the
+jackknife's variance as in \citet{krinskyApproximatingStatisticalProperties1986}
+(\cref{sec:inference}), which widens the band by the uncertainty of the
+estimate; and whether the seven counts of an option get one joint test, such as
+Pearson's statistic against its distribution over the simulated data sets, as
+seven bands are seven correlated tests.
+
+\subsection{How to Read the Figure}
+\label{sec:shape-reading}
+
+Two answers of one expert at two different houses covary by about $\Var(a_j)$
+(\cref{sec:mf-decomposition}). With six variances and 30 ordered pairs,
+\[
+\Var(S_{gj}) \approx 6\, p_j(1 - p_j) + 30 \Var(a_j).
+\]
+% MISSING REFERENCE: Williams, D. A. (1982). Extra-binomial variation in logistic linear models. Journal of the Royal Statistical Society, Series C (Applied Statistics) 31(2), 144-148.
+The benchmark has the first term only; the observed counts spread more by
+$30\Var(a_j)$, the extra-binomial variation of Williams (1982). Mass at 0 and 6
+beyond the benchmark shows experts who never or always name the option.
+
+The model's series should meet the observed share at every count, within the
+band. If it misses the mass at 0 or 6, or puts too much in the middle, the
+normal is the wrong shape for that option, and item 2.5 of the robustness list
+(latent classes, or a normal with a share of experts who never name the
+option) moves up to priority A. A pass is weaker than a miss: the parameters
+were fitted to these answers, so the observed counts lie closer to the model's
+than a fresh data set would, and a share inside the band does not prove the
+shape.
+
+\begin{example}[Reading the counts]
+\label{ex:shape-counts}
+\Cref{tab:shape-counts} shows made-up counts for 100 experts and the heat pump,
+with the same probability $p = 0.6$ at every house, so that the benchmark is
+binomial, $100 \binom{6}{k} 0.6^k\, 0.4^{6-k}$ experts at count $k$. All three
+series have a mean of 3.6. The benchmark's variance is $6 \times 0.6 \times 0.4
+= 1.44$; the data's 4.32 gives $\Var(a) = (4.32 - 1.44)/30 = 0.096$, a standard
+deviation of 31 points, and the model's 3.70 gives 0.075. In the data 15
+experts never name the heat pump, against 0.4 without differences and 8 in the
+model. With the model's share of 8\%, the count at 0 in a data set of 100
+experts has a standard deviation of $\sqrt{100 \times 0.08 \times 0.92} = 2.7$,
+so the band runs from about 3 to 13, and the data's 15 lie outside it. So the
+normal spreads the experts who reject the heat pump over one or two heat pumps
+out of six, where the data put them at none.
+\end{example}
+
+\begin{table}[htbp]
+\centering
+\caption{Experts by the number of heat pump recommendations among their six
+answers in \cref{ex:shape-counts}}
+\label{tab:shape-counts}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Heat pumps among six answers & 0 & 1 & 2 & 3 & 4 & 5 & 6 & Variance \\
+\midrule
+Observed                         & 15  & 5   & 9    & 13   & 16   & 18   & 24  & 4.32 \\
+Without differences, $p = 0.6$   & 0.4 & 3.7 & 13.8 & 27.6 & 31.1 & 18.7 & 4.7 & 1.44 \\
+Model 1                          & 8   & 10  & 13   & 13   & 16   & 19   & 21  & 3.70 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+What the check needs, and what does not exist yet, is one function that
+simulates answers from a fitted model, so that every measure without a model
+can be set next to the model's value.

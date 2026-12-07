@@ -1,0 +1,334 @@
+\section{The Model}\label{sec:model}
+
+The paper's model is a panel mixed logit with one normal random constant per
+option, correlated across the options
+\citep{reveltMixedLogitRepeated1998,trainDiscreteChoiceMethods2009}. Each arm
+has its own model.
+
+\subsection{Utility and Choice}
+
+For vignette $t$, expert $g$ recommends the option with the highest utility,
+\begin{equation}\label{eq:utility}
+U_{gtj} = \alpha_j + x_{h(g,t)}^\top \beta_j + z_g^\top \gamma_j
+  + w_{gj}^\top \delta + \eta_{gj} + \varepsilon_{gtj},
+  \quad j = 1, \dots, J, \qquad U_{gt0} = \varepsilon_{gt0}.
+\end{equation}
+The errors $\varepsilon_{gtj}$ are type-I extreme value, independent across
+experts, vignettes, and options, and independent of everything else. The random
+constants $\eta_g \sim N(0, \Omega)$ are drawn once per expert and are the same
+in all of the expert's vignettes; they are independent of the houses, the
+characteristics, and the stated prices. Given $\eta_g$, an expert's answers are
+independent, and each follows a logit. With
+$v_{gtj} = \alpha_j + x_{h(g,t)}^\top \beta_j + z_g^\top \gamma_j +
+w_{gj}^\top \delta$ for $j \geq 1$, and $v_{gt0} = \eta_{g0} = 0$ for the heat
+pump,
+\[
+\Pr(y_{gt} = j \mid \eta_g, \theta)
+  = \frac{\exp(v_{gtj} + \eta_{gj})}{\sum_{k=0}^{J} \exp(v_{gtk} + \eta_{gk})},
+  \qquad j = 0, \dots, J.
+\]
+The probability of all of an expert's answers integrates the product of these
+logits over the distribution of $\eta_g$,
+\[
+P_g(\theta) = \int \prod_{t=1}^{T_g} \Pr(y_{gt} \mid \eta, \theta) \,
+  \phi_\Omega(\eta) \, d\eta,
+\]
+with $\phi_\Omega$ the density of $N(0, \Omega)$. The integral has no closed
+form, and \cref{sec:estimation} simulates it. Per option, the model has a
+constant $\alpha_j$, eight coefficients of the attributes and one of year
+$\times$ demand in $\beta_j$, and, in Model 2, fourteen coefficients of the
+characteristics in $\gamma_j$. The coefficients $\delta$ of the prices and the
+expected changes are common to all options, and $L$ adds $J(J+1)/2$ elements.
+
+\subsection{Three Normalizations}
+
+\paragraph{The reference.} Adding the same number to the utility of every
+option changes no recommendation, so only differences of utility are
+identified. The model fixes the heat pump's utility at its error. Each
+$\alpha_j$, $\beta_j$, and $\gamma_j$ therefore compares option $j$ with the
+heat pump: a positive coefficient of an attribute in $\beta_j$ says that the
+attribute raises the odds of option $j$ against the heat pump.
+
+The same holds for the prices. In the data, the row of each option holds the
+terms $\tilde w_{gj}$ of its own energy carrier: electricity for the heat pump
+and the hybrid heating, gas for the gas or oil heating, pellets for the pellet
+heating, district heating for district heating, and none for no
+recommendation. Their coefficients $\delta$ are the same in every row.
+Subtracting the heat pump's part, $\tilde w_{g0}^\top \delta$, from every
+utility changes no recommendation and gives \cref{eq:utility} with
+$w_{gj} = \tilde w_{gj} - \tilde w_{g0}$. So the hybrid heating, priced by
+electricity as the heat pump is, has $w_{gj} = 0$, and no recommendation, which
+has no price, has $w_{gj} = -\tilde w_{g0}$.
+
+\paragraph{The scale.} Multiplying every utility by the same positive number
+changes no recommendation either. The model fixes the variance of each
+$\varepsilon_{gtj}$ at $\pi^2/6$, so every coefficient and every element of $L$
+is measured in units of the error's scale. The two arms have separate models
+and so separate scales. A ratio of two coefficients of one arm does not depend
+on the scale.
+
+\paragraph{The sign of a column of $L$.} The model estimates the lower
+triangular Cholesky factor $L$ in place of $\Omega$, so that $\Omega = L
+L^\top$ is positive semidefinite by construction. $L$ is not unique. If $D$ is
+a diagonal matrix of $+1$s and $-1$s, then $(LD)(LD)^\top = L L^\top$, as
+$D D^\top = I$, and $P_g(\theta)$ is the same for both, as $\xi \sim N(0, I)$
+and $D\xi$ have the same distribution. mlogit does not restrict the sign of the
+diagonal of $L$, so the $2^J$ sign patterns of the columns describe one
+$\Omega$. With finitely many Halton draws the simulated likelihood is symmetric
+only approximately, and the patterns give slightly different maxima. The rows
+and columns of $L$ follow mlogit's order of the options, the alphabetical order
+of their German names: district heating, the gas or oil heating, the hybrid
+heating, no recommendation, and the pellet heating; arm nofw has the same order
+without district heating.
+
+\begin{example}[The mirrored $L$]\label{ex:mirrored}
+Take two options besides the heat pump, district heating and the gas or oil
+heating, and
+\[
+L = \begin{pmatrix} 1 & 0 \\ 0.6 & 0.8 \end{pmatrix}, \qquad
+\Omega = L L^\top = \begin{pmatrix} 1 & 0.6 \\ 0.6 & 0.36 + 0.64
+  \end{pmatrix} = \begin{pmatrix} 1 & 0.6 \\ 0.6 & 1 \end{pmatrix}.
+\]
+Both tastes have a standard deviation of 1 and a correlation of 0.6. Change the
+sign of the first column: $L^* = \begin{psmallmatrix} -1 & 0 \\ -0.6 & 0.8
+\end{psmallmatrix}$. Then $L^* L^{*\top}$ has the elements $(-1)^2 = 1$,
+$(-0.6)(-1) = 0.6$, and $(-0.6)^2 + 0.8^2 = 1$: the same $\Omega$. The element
+in the row of the gas or oil heating and the column of district heating is
+$0.6$ in $L$ and $-0.6$ in $L^*$, yet the two describe the same model.
+\end{example}
+
+An element of $L$ thus has a meaning only together with the sign of its column.
+The measures of the paper use $\Omega$, through the standard deviations and
+correlations of the tastes, never $L$ alone. Where an element of $L$ moves to
+about minus its estimate while the variances barely move, as can happen when one
+expert is left out, the move may be the mirrored $L$ and not a change of the
+model (\cref{sec:thin}).
+
+\subsection{The Taste for Option \texorpdfstring{$j$}{j} Against the Heat Pump}
+
+Collecting the terms of the expert, the utility reads
+$U_{gtj} = \tau_{gj} + x_{h(g,t)}^\top \beta_j + \varepsilon_{gtj}$, with
+\[
+\tau_{gj} = \alpha_j + z_g^\top \gamma_j + w_{gj}^\top \delta + \eta_{gj}
+\]
+the taste of expert $g$ for option $j$ against the heat pump. The taste is
+everything about the expert that moves option $j$ against the heat pump at every
+house, and it is the same in all of the expert's vignettes. The house's part,
+$x_h^\top \beta_j$, is the same for every expert. In Model 1 the taste is
+$\alpha_j + \eta_{gj}$, so its spread across experts is $\Omega$ of Model 1:
+the answer to question 2. In Model 2 the taste has two parts: the part that the
+characteristics predict, $\alpha_j + z_g^\top \gamma_j + w_{gj}^\top \delta$,
+and the part they leave, $\eta_{gj}$, whose covariance matrix is the $\Omega$
+of Model 2. Question 3 compares the two models (\cref{sec:q3}).
+
+\begin{example}[Taste and house]\label{ex:taste}
+Take only the heat pump and the gas or oil heating, Model 1 with
+$\alpha_1 = -1$, and a coefficient of the oil heating of $0.5$. Expert A has
+$\eta_{A1} = 1.2$, so $\tau_{A1} = 0.2$; expert B has $\eta_{B1} = -1.2$, so
+$\tau_{B1} = -2.2$. With $\Lambda(u) = e^u / (1 + e^u)$, the probability of the
+gas or oil heating is:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & House with gas heating & House with oil heating & Change \\
+\midrule
+Expert A & $\Lambda(0.2) = 0.55$ & $\Lambda(0.7) = 0.67$ & $+0.12$ \\
+Expert B & $\Lambda(-2.2) = 0.10$ & $\Lambda(-1.7) = 0.15$ & $+0.05$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For both experts the oil heating multiplies the odds of the gas or oil heating
+against the heat pump by $e^{0.5} = 1.65$: from $1.22$ to $2.01$ for A, from
+$0.11$ to $0.18$ for B. In probabilities it adds 12 percentage points for A
+and 5 for B.
+\end{example}
+
+The house's part is the same for every expert on the scale of the log odds, but
+its effect on a probability depends on the taste: it is largest for an expert
+whose taste puts the two options near even. The paper therefore averages an
+effect on the probabilities over the tastes and the observed experts
+(\cref{sec:q1}).
+
+\subsection{Model 1, Model 2, and the Fits Behind Them}
+
+\texttt{06\_estimate\_models.R} estimates six fits in each arm
+(\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
+holds the attributes and the random constants and answers questions 1 and 2.
+Model 2 (\texttt{main}) adds every characteristic of the expert and the firm,
+the stated prices, and the expected changes, and answers question 3. The other
+four fits stand behind them.
+
+\begin{table}[htbp]
+\centering
+\caption{The fits of each arm}
+\label{tab:fits}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}%
+  >{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}c@{}}
+\toprule
+Fit & Terms & Purpose & Starts from & \makecell{$K$:\\ fw, nofw} \\
+\midrule
+\texttt{house\_} \texttt{without\_yd} & attributes, random constants &
+  Model 1 without year $\times$ demand & mlogit's own values & 60, 46 \\
+\texttt{house} & attributes, year $\times$ demand, random constants &
+  Model 1: questions 1 and 2 & \texttt{house\_} \texttt{without\_yd} &
+  65, 50 \\
+\texttt{main\_} \texttt{without\_yd} & \texttt{house\_without\_yd},
+  characteristics, prices, expected changes &
+  Model 2 without year $\times$ demand & \texttt{house\_} \texttt{without\_yd} &
+  142, 112 \\
+\texttt{main} & \texttt{house}, characteristics, prices, expected changes &
+  Model 2: question 3, and the attributes in Model 2 &
+  \texttt{main\_} \texttt{without\_yd} & 147, 116 \\
+\texttt{facts} & \texttt{house}, characteristics &
+  what the characteristics predict without the stated prices and expectations &
+  \texttt{house} & 135, 106 \\
+\texttt{main\_band} & \texttt{main}, with a price far from the median counted
+  as not stated & robustness of the prices (\cref{sec:missing}) &
+  \texttt{main}'s estimates, on its own data & 147, 116 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The number of parameters follows from the terms. Model 2 of arm fw has
+$5 + 40 + 5$ constants and coefficients of the attributes and of year $\times$
+demand, 15 elements of $L$, $5 \times 14 = 70$ coefficients of the
+characteristics, and 12 common coefficients: the log price, three dummies of the
+expected change, and for each of the four carriers a dummy for a blank price and
+one for a blank expected change. That makes 147. Arm nofw has four options
+besides the heat pump and three carriers: $4 + 32 + 4 + 10 + 56 + 10 = 116$.
+
+The protocol of 28 November 2026 let one test decide whether year $\times$
+demand enters the models, and the test adopted it on the sample of December
+(project README, entry of 3 December 2026). Inference after a choice made on
+the data is distorted, so both models are also estimated without the term.
+\texttt{tab\_year\_\allowbreak demand\_\allowbreak measures}
+(\texttt{09\_explained.R}) shows questions 2 and 3 with and without it. The fit
+\texttt{facts} leaves out the stated prices and the expected changes, which were
+asked after the vignettes and are beliefs that the same taste may shape;
+\texttt{09\_explained.R} compares it with Model 1 to show how much the other
+characteristics predict on their own. \Cref{sec:missing} explains
+\texttt{main\_band}, and \cref{sec:estimation} the starting values.
+
+\subsection{The Codings}
+
+Every variable is coded once, in \texttt{functions/regressors.R}:
+\texttt{code\_characteristics()} codes the terms of the expert, and
+\texttt{expand\_options()} puts the terms of each carrier into the rows of its
+options. The estimation and every measure computed from the models use the same
+coding. \Cref{tab:codings} lists it.
+
+\begin{table}[htbp]
+\centering
+\caption{The terms of the expert in $z_g$ and $w_{gj}$}
+\label{tab:codings}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
+\toprule
+Characteristic & Terms & Base, and a blank \\
+\midrule
+Profession (Q2) & HVAC installer; chimney sweep & energy adviser; no blank in
+  the sample \\
+Heating degree days of the district, 2025 & thousands, 0 at the sample mean &
+  no blank in the sample \\
+Age (Q21) & decades, 0 at the sample mean & blank: the arm's mean \\
+Years since training (Q23) & decades, 0 at the sample mean &
+  blank: the arm's mean \\
+Degree (Q22) & a university degree & vocational training; blank: the arm's
+  share \\
+Course on heat pumps (Q24) & a course in the last three years & no course; a
+  blank counts as no \\
+Heating at home (Q20) & a heat pump; another renewable heating & gas, oil,
+  another heating, or not stated \\
+Owner or managing director (Q0a) & owner or managing director & blank: the
+  arm's share \\
+Employees (Q3) & $\log(1 + \text{employees})$, 0 at the sample mean &
+  blank: the arm's mean \\
+Service area (Q6) & up to 50 km; up to 100 km or nationwide & up to 20 km;
+  blank: the arm's share of each level \\
+Main customers (Q7) & another group than private households ranked first &
+  private households; blank: the arm's share \\
+Stated price (Q15), per carrier & log of the price, 0 at the sample mean
+  price & a blank counts as the mean, with a dummy per carrier \\
+Expected change (Q17), per carrier & a rise; a rise of more than 10\%; a fall &
+  about the same; a blank counts as about the same, with a dummy per carrier \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Centering.} The continuous terms are centered at their means over
+the sample, both arms together. Centering moves only the constants: with a
+center $c$, $\alpha_j + \gamma_j (z - c) = (\alpha_j - \gamma_j c) + \gamma_j
+z$, so no other coefficient, no probability, and no effect changes. The 0/1
+terms are not centered. So $\alpha_j$ is the taste of an expert at the sample
+means and in the base group of every 0/1 term, who states the sample mean price
+of each carrier and expects it to stay about the same.
+
+\paragraph{The own log price.} Each option takes the log of the price the expert
+states for its own energy carrier, 0 at the carrier's mean price in the sample,
+with one coefficient $\delta_p$ for all options. As only the difference to the
+heat pump enters, the taste for the gas or oil heating against the heat pump
+moves with $\delta_p [\log(p_{\text{gas}}/\bar p_{\text{gas}}) -
+\log(p_{\text{el}}/\bar p_{\text{el}})]$, with $p$ the stated prices and
+$\bar p$ the sample means. The model thus compares ratios of prices: a factor
+that scales all of an expert's prices cancels among the options with a price.
+It does not cancel against no recommendation, which has no price. The heat
+pump's cost per kWh of heat is the electricity price divided by its coefficient
+of performance; in logs that is a constant, which the constants take up, so the
+model needs no coefficient of performance.
+
+\begin{example}[Prices]\label{ex:prices}
+Let the sample means be 10 cents per kWh for gas and 30 for electricity (made-up
+numbers), and $\delta_p = -0.5$. Expert A states 8 and 24 cents: both logs are
+$\log(8/10) = \log(24/30) = -0.223$, their difference is 0, and A's taste for
+the gas or oil heating against the heat pump does not move. A's taste for no
+recommendation does: that option has no price, so its difference is
+$0 - (-0.223) = 0.223$, and the taste falls by $0.5 \times 0.223 = 0.11$. Expert B states 8 and 36 cents: $\log(36/30) = 0.182$, and the
+difference for the gas or oil heating is $-0.223 - 0.182 = -0.405 =
+\log(2/3)$. B's taste for the gas or oil heating against the heat pump rises by
+$-0.5 \times (-0.405) = 0.20$. B's taste for no recommendation against the heat
+pump rises too, by $-0.5 \times (-0.182) = 0.09$, as the electricity price
+alone moves that pair.
+\end{example}
+
+\paragraph{The expected change.} Q17 asks how the price of each carrier will
+change in five years against the start of 2026; its two answers of a fall are
+joined. The dummies of a rise, of a rise of more than 10\% on top of it, and of
+a fall enter the rows of the carrier's options with one coefficient each for all
+options, as the price does. The gas or oil heating takes the gas price and its
+expected change; the price of oil enters no model.
+
+\subsection{What Identifies What}
+
+\paragraph{The houses.} The six houses of an expert are drawn uniformly from
+the 128 (\cref{sec:design}), so the house is independent of who the expert is.
+The coefficients $\beta_j$ therefore compare houses shown to comparable experts,
+within each expert and across experts alike, and measure how the attributes
+move the advice in the vignettes. The draw without replacement makes two houses
+of one expert slightly dependent: for any attribute, their covariance is
+$-1/127$ times the attribute's variance over the 128 houses.
+
+\paragraph{The characteristics.} The characteristics, the stated prices, and the
+expected changes vary only between experts. Each coefficient in $\gamma_j$ and
+$\delta$ compares experts who differ in the term, all else held fixed: it is an
+association, not an effect of the characteristic. Model 2 assumes that $\eta_g$
+is independent of $z_g$ and $w_{gj}$, so that the part of the taste that the
+characteristics leave has the same distribution for every value of them. A test
+of this assumption for the professions, Model 2 with one $\Omega$ per
+profession, will follow after the slides of 14 December 2026 (project README,
+``How models are compared''). Most characteristics were asked after the
+vignettes (\cref{sec:design}), so the vignettes may have shaped the answers;
+\cref{sec:limits} takes this up.
+
+\paragraph{The covariance of the tastes.} $\Omega$ is identified by how an
+expert's answers go together across the houses. If the tastes did not differ
+($\Omega = 0$), an expert's answers would be independent given the houses.
+The more often an expert names the same option for different houses, beyond what
+the houses explain, the larger the variance of the taste for that option; and
+if the experts who often name one option also often name another, the tastes
+for the two are positively correlated. The normal distribution of the tastes is
+an assumption; \cref{sec:shape} checks it against the answers.

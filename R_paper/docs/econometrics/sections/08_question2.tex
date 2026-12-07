@@ -1,0 +1,304 @@
+\section{Question 2: How Much the Experts Differ}\label{sec:q2}
+
+The second question asks how much the experts differ in their advice for
+the same house. Model~1 measures it through its random constants:
+$\eta_{gj}$ is expert $g$'s taste for option $j$ against the heat pump, net
+of the house, and $\Omega = LL^\top$ is their covariance matrix
+(\cref{sec:model}). The script \texttt{08\_heterogeneity.R} computes every
+measure of this section with \texttt{spread\_measures()} in
+\texttt{R\_paper/\allowbreak{}functions/\allowbreak{}model\_measures.R}, for the fits \texttt{house}
+and \texttt{house\_without\_yd} in both arms, and saves them in
+\texttt{spread.rds}. Each measure has a 95\% interval: the 2.5th and 97.5th
+percentiles of the measure over 5,000 Krinsky--Robb draws
+$\tilde\theta \sim N(\hat\theta, V_J)$ (\cref{sec:inference-draws}). The main
+text shows \texttt{tab\_spread} and \texttt{fig\_spread\_yardstick}; the
+appendix shows \texttt{tab\_pairs}, \texttt{tab\_correlations} and
+\texttt{tab\_variance\_shares}. Section~18 of \texttt{check\_results.txt}
+prints the measures of both fits.
+
+\subsection{The Spread of the Tastes}\label{sec:q2-sd}
+
+The standard deviation of the taste for option $j$ against the heat pump is
+\[
+  \sigma_j = \sqrt{\Omega_{jj}} = \Big(\sum_k L_{jk}^2\Big)^{1/2}.
+\]
+In Model~1 the taste is $\tau_{gj} = \alpha_j + \eta_{gj}$, so $\sigma_j$ is
+the standard deviation of the taste over the experts of the arm, in log-odds
+against the heat pump. Its draws are
+$\tilde\sigma_j = (\sum_k \tilde L_{jk}^2)^{1/2}$.
+
+\paragraph{How to read it.} An expert one standard deviation above the mean
+taste has odds of naming option $j$ rather than the heat pump that are
+$e^{\sigma_j}$ times those of the mean expert, at the same house: 2.7 times
+for $\sigma_j = 1$. With $\sigma_j = 0$, all experts of the arm would give
+the same advice at the same house, up to the noise of a single answer.
+
+\paragraph{The error of the estimate.} The square of an estimate exceeds the
+square of the truth on average by the estimate's variance. So
+$\hat\sigma_j^2 = \sum_k \hat L_{jk}^2$ is too large, to first order, by
+$\sum_k \Var(\hat L_{jk})$ (\cref{app:prop-bias} with the identity matrix in
+place of $S$). The measure \texttt{variance\_error\_share} divides this sum
+by $\hat\sigma_j^2$, and for a pair of options (\cref{sec:q2-pairs}) the sum
+of $\Var(\hat L_{jk} - \hat L_{lk})$ by the pair's variance. With one element
+$\hat L_{11} = 1.5$ and a standard error of 0.3, the estimate
+$\hat\sigma_1^2 = 2.25$ is too large by 0.09 on average, a share of 0.04.
+Section~18 of the check file prints the share per pair. It is not taken off:
+the standard deviations and the median odds ratios are reported as
+estimated (agreed by Max on 2 December 2026).
+
+\subsection{The Median Odds Ratio}\label{sec:q2-mor}
+
+\Citet{larsenAppropriateAssessmentNeighborhood2005} turn a standard
+deviation of log-odds into an odds ratio. Draw two experts at random from
+the arm and show them the same house. The expert who favors option $j$ more
+has odds of naming it rather than the heat pump that are a multiple of the
+other's. The median of that multiple over all pairs is the median odds ratio
+\begin{equation}\label{eq:mor}
+  \mathrm{MOR}_j = \exp\big(\sqrt{2}\,\Phi^{-1}(0.75)\,\sigma_j\big)
+                 = \exp(0.954\,\sigma_j),
+\end{equation}
+with $\Phi$ the standard normal distribution function. The two tastes differ
+by $\eta_{1j} - \eta_{2j} \sim N(0, 2\sigma_j^2)$, and the multiple is
+$\exp(|\eta_{1j} - \eta_{2j}|)$. Half of a normal distribution lies within
+$\Phi^{-1}(0.75) = 0.674$ standard deviations of its mean, so
+$|\eta_{1j} - \eta_{2j}|$ has the median $\sqrt{2}\,\sigma_j \cdot 0.674$.
+
+\paragraph{The 90th against the 10th percentile.} The odds of the expert at
+the 90th percentile of the taste, over those of the expert at the 10th, are
+$\exp(2\Phi^{-1}(0.9)\,\sigma_j) = \exp(2.563\,\sigma_j)$. Both measures are
+functions of $\sigma_j$ alone, and $\mathrm{MOR}_j = (\mathrm{P90}/\mathrm{P10})^{0.372}$.
+They read the same spread for two pairs of experts: the median pair, or two
+experts far apart. Only 7\% of the pairs drawn at random differ by as much
+as the experts at the 90th and the 10th percentile, as
+$\Pr(|Z| > 2.563/\sqrt{2}) = 0.070$ for a standard normal $Z$. The scripts
+of the paper show the MOR and no longer compute P90/P10, which rests on the
+tails of the normal shape, where six answers per expert say least.
+
+\begin{example}[The spread of one taste]\label{ex:mor}
+Let $\sigma_j = 2$. Then $\mathrm{MOR}_j = \exp(0.954 \cdot 2) = 6.74$: in
+the median pair of experts drawn at random, one has 6.7 times the other's
+odds of naming option $j$ rather than the heat pump, at the same house. The
+expert at the 90th percentile has $\exp(2.563 \cdot 2) = 168$ times the odds
+of the expert at the 10th, and $168^{0.372} = 6.7$.
+\end{example}
+
+\paragraph{How to read it.} The MOR is at least 1 by construction, and 1
+means that the experts do not differ. It is an odds ratio, so it compares
+directly with the odds ratios of the house (\cref{sec:q2-yardstick}).
+\texttt{tab\_spread} shows it next to $\sigma_j$, with the interval of
+$\exp(0.954\,\tilde\sigma_j)$ over the draws.
+
+\subsection{Pairs and Correlations}\label{sec:q2-pairs}
+
+The variance of the taste for option $j$ against option $l$ is
+\[
+  \Var(\eta_{gj} - \eta_{gl}) = \Omega_{jj} + \Omega_{ll} - 2\Omega_{jl}.
+\]
+It does not depend on which option is the reference: were each taste
+measured against another option, that option's term would cancel in the
+difference. Against the heat pump, $l = 0$, it is $\sigma_j^2$.
+\texttt{tab\_pairs} shows its square root and its MOR, $\exp(0.954\,\cdot)$
+of the square root, for every pair of options in both arms.
+
+The correlation of two tastes against the heat pump,
+$\rho_{jl} = \Omega_{jl}/(\sigma_j\sigma_l)$, does depend on the reference.
+\texttt{tab\_correlations} shows it for every pair of options other than the
+heat pump.
+
+\begin{example}[A correlation without co-movement]\label{ex:correlation}
+Let each expert have a taste of their own for every option, the heat pump
+included, $\eta^*_{g0}, \eta^*_{g1}, \dots, \eta^*_{gJ}$, independent across
+options, each with variance $s^2$. The model measures
+$\eta_{gj} = \eta^*_{gj} - \eta^*_{g0}$. Then $\Var(\eta_{gj}) = 2s^2$ and
+$\Cov(\eta_{gj}, \eta_{gl}) = \Var(\eta^*_{g0}) = s^2$, so $\rho_{jl} = 0.5$,
+though the experts' tastes for $j$ and for $l$ do not move together at all.
+The common term, how much an expert likes the heat pump, makes the
+correlation. The variance of the pair is $2s^2 + 2s^2 - 2s^2 = 2s^2$, the
+same as that of any other pair: it shows no co-movement.
+\end{example}
+
+\paragraph{How to read it.} A small standard deviation of a pair means that
+the experts disagree little about the two options against each other. A
+positive correlation means that the experts who favor one option over the
+heat pump also favor the other, but part of it reflects how much they
+differ about the heat pump itself (\cref{ex:correlation}); the note of
+\texttt{tab\_correlations} says so.
+
+\subsection{The House's Spread and the Noise of Estimated Coefficients}\label{sec:q2-house}
+
+\texttt{tab\_spread} sets the experts' spread against the houses'. The
+house's part of the log-odds of option $j$ against the heat pump is
+$x_h^\top \beta_j$. Its variance over the 128 houses of the design, each with
+weight $1/128$, is
+\begin{equation}\label{eq:house-variance}
+  V^{\mathrm{house}}_j = \frac{1}{128}\sum_{h=1}^{128}
+    \big(x_h^\top\beta_j - \bar x^\top\beta_j\big)^2 = \beta_j^\top S_x \beta_j,
+  \qquad
+  S_x = \frac{1}{128}\sum_{h=1}^{128} (x_h - \bar x)(x_h - \bar x)^\top,
+\end{equation}
+with $x_h$ the eight dummies of the attributes and, where the fit has it,
+year $\times$ demand, and $\bar x$ their mean. The weights are those of the
+design, which drew every house equally often, not those of the building
+stock.
+
+\paragraph{Why it is too large.} The coefficients are estimated, and fitted
+values from estimated coefficients vary more than the true ones, as they
+also carry the error of the estimate. If $\hat\beta_j$ has covariance matrix
+$V_{\beta_j}$, then
+\begin{equation}\label{eq:noise-bias}
+  \E\big[\hat\beta_j^\top S_x \hat\beta_j\big]
+    = \beta_j^\top S_x \beta_j + \tr(S_x V_{\beta_j})
+\end{equation}
+\citep{klineLeaveOutEstimationVariance2020}, which \cref{app:prop-bias}
+proves. Even if no attribute mattered, the estimated coefficients would give
+the houses a spread of $\tr(S_x V_{\beta_j})$. The script takes it off, with
+$V_{\beta_j}$ the block of $V_J$ that belongs to $\beta_j$:
+\[
+  \hat V^{\mathrm{house}}_j = \hat\beta_j^\top S_x \hat\beta_j - \tr(S_x V_{\beta_j}).
+\]
+
+\begin{example}[The noise of estimated coefficients]\label{ex:noise}
+Four houses form a $2 \times 2$ design of two dummies, $(0,0)$, $(1,0)$,
+$(0,1)$ and $(1,1)$, each with weight $1/4$. Each dummy has variance $1/4$,
+and the two are uncorrelated, so $S_x = 0.25\,I$. Let
+$\hat\beta = (1.2, 0.4)^\top$. The fitted values are 0, 1.2, 0.4 and 1.6,
+with mean 0.8 and variance
+\[
+  \tfrac{1}{4}(0.64 + 0.16 + 0.16 + 0.64) = 0.40
+  = 0.25\,(1.2^2 + 0.4^2) = \hat\beta^\top S_x \hat\beta .
+\]
+Let the two coefficients have standard errors 0.4 and 0.2 and no
+covariance, $V = \diag(0.16, 0.04)$. The noise is
+$\tr(S_x V) = 0.25 \cdot 0.16 + 0.25 \cdot 0.04 = 0.05$, and the corrected
+variance is $0.40 - 0.05 = 0.35$. One eighth of the estimated spread was
+noise.
+\end{example}
+
+\paragraph{How to read it.} The square root of $\hat V^{\mathrm{house}}_j$
+is in the units of $\sigma_j$, log-odds against the heat pump in the same
+arm. Set next to $\sigma_j$, it says whether two experts differ more than two
+houses of the design do. A corrected variance below 0 says that the spread of
+the estimated coefficients lies within their noise. \texttt{tab\_spread} then
+shows a standard deviation of 0 with a dagger, and the interval is the root
+of the percentiles of the variance, a negative bound shown as 0.
+
+\paragraph{The sandwich as a check.} Section~18 of the check file also
+prints $\hat V^{\mathrm{house}}_j$ with the noise computed from the
+sandwich's $V_S$ in place of $V_J$, the check of
+\cref{sec:inference-checks}.
+
+\subsection{Why a Draw Takes the Noise Off Twice}\label{sec:q2-twice}
+
+A Krinsky--Robb draw $\tilde\beta_j \sim N(\hat\beta_j, V_{\beta_j})$ adds the
+noise once more:
+\[
+  \E\big[\tilde\beta_j^\top S_x \tilde\beta_j \,\big|\, \hat\beta_j\big]
+    = \hat\beta_j^\top S_x \hat\beta_j + \tr(S_x V_{\beta_j})
+\]
+(\cref{app:prop-twice}). In \cref{ex:noise} the draws of the uncorrected
+variance center on $0.40 + 0.05 = 0.45$. A draw that took the noise off once
+would center on 0.40, above the estimate of 0.35 by the noise itself, and the
+percentile interval would sit too high. The script takes the noise off twice
+in a draw, $\tilde\beta_j^\top S_x \tilde\beta_j - 2\tr(S_x V_{\beta_j})$,
+whose mean is the estimate. The reason is that the estimate is one draw
+around the truth and carries the noise once, which the correction removes. A
+Krinsky--Robb draw scatters around the estimate and carries it once more.
+Taking it off twice lets the draws scatter around the estimate as estimates
+would scatter around the truth.
+
+\paragraph{Where it is checked.} Section~8 of
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R}
+draws 20,000 times on the synthetic fits. The mean of the draws
+of the house's variance, and of the variance of the predicted shift of
+\cref{sec:q3-b}, must lie within four Monte Carlo standard errors of the
+estimate; with the noise taken off once it would lie 100 to 300 of them
+away. Section~18 of the check file prints, per option, how far the mean of
+the draws of the house's variance lies from the estimate, in Monte Carlo
+standard errors.
+
+\subsection{The Yardstick}\label{sec:q2-yardstick}
+
+\texttt{fig\_spread\_yardstick} sets the house against the experts on the
+scale of odds ratios. For each option and each attribute, a point shows
+$\exp(\hat\beta_{jk})$, one expert's odds ratio for one change of the
+reference house, with its interval. A band runs from $1/\mathrm{MOR}_j$ to
+$\mathrm{MOR}_j$. A point outside the band says that this change of the
+house moves one expert's odds by more than the median pair of experts
+differs at the same house. An odds ratio has a direction and the MOR has
+none, so the two compare as distances from 1 on the log scale:
+$|\beta_{jk}|$ against $0.954\,\sigma_j$.
+
+\begin{example}[Reading the yardstick]\label{ex:yardstick}
+With $\sigma_j = 2$, as in \cref{ex:mor}, the band runs from
+$1/6.74 = 0.148$ to 6.74. A change of the house with $\beta_{jk} = 1.2$ has
+the odds ratio $e^{1.2} = 3.32$, inside the band: the median pair of
+experts differs more than this change of the house moves one expert.
+\end{example}
+
+\texttt{tab\_spread} gives two such odds ratios as numbers, those of 70 and
+of 200~kWh/m$^2$ against 120~kWh/m$^2$ at the reference house.
+
+\subsection{The Latent Variance and the Intraclass Correlation}\label{sec:q2-latent}
+
+A logit can be written as a choice by latent utilities. For option $j$
+against the heat pump, the latent log-odds of expert $g$ in vignette $t$ are
+$x_{h(g,t)}^\top\beta_j + \tau_{gj} + (\varepsilon_{gtj} - \varepsilon_{gt0})$.
+The difference of two type-I extreme value errors is logistic, with variance
+$\pi^2/3$. Over the houses of the design and the experts the three parts are
+independent: the houses were drawn independently of the experts, and the
+noise is independent of both. The latent variance therefore splits into
+\[
+  V^{\mathrm{house}}_j + \sigma_j^2 + \pi^2/3,
+\]
+the parts of the house, the expert and the noise
+% MISSING REFERENCE: McKelvey, R. D. and Zavoina, W. (1975). A statistical model for the analysis of ordinal level dependent variables. Journal of Mathematical Sociology 4(1), 103-120.
+(McKelvey and Zavoina 1975). The table \texttt{tab\_variance\_shares} shows
+each part as a share of the sum, and the intraclass correlation
+\[
+  \mathrm{ICC}_j = \frac{\sigma_j^2}{\sigma_j^2 + \pi^2/3},
+\]
+the correlation of two latent answers of one expert at the same house.
+
+\begin{example}[The split of the latent variance]\label{ex:latent}
+Take $\sigma_j = 2$ from \cref{ex:mor} and $V^{\mathrm{house}}_j = 0.35$
+from \cref{ex:noise}. The latent variance is
+$0.35 + 4 + 3.29 = 7.64$: 5\% of it is the house's, 52\% the expert's and
+43\% the noise's. The intraclass correlation is $4/(4 + 3.29) = 0.55$.
+\end{example}
+
+\paragraph{How to read it.} The noise's variance is not estimated: it is the
+normalization of the logit, and the other parts are measured in its units.
+The noise also holds every stable reaction of an expert to a particular
+house, which six different houses per expert cannot tell apart from the
+noise of a single answer. The split is therefore an accounting of the
+model, not a finding of its own. A larger share of the expert says that the
+model puts more of the latent variance on who answers than on which house
+is shown. The analysis without a model splits the answers themselves, on
+the scale of probabilities (\cref{sec:modelfree}); its shares are not these.
+
+\subsection{What the Measures Depend On}\label{sec:q2-depends}
+
+\begin{itemize}
+\item \textbf{The scale.} Every number in log-odds is in units of the noise
+  of one answer, whose variance the logit fixes at $\pi^2/3$. If the experts
+  of one arm answer with more noise, all coefficients and standard
+  deviations of that arm shrink by the same factor. A standard deviation of
+  the tastes therefore cannot be compared across arms. Within an arm it can
+  be set against the house's. The MOR and the odds ratios inherit the scale,
+  and so do the ICC and the shares of the latent variance, through
+  $\pi^2/3$.
+\item \textbf{The normal shape.} $\sigma_j$ is a standard deviation whatever
+  the shape, but the model estimates it under normal tastes, and
+  \cref{eq:mor} holds exactly only for a normal taste. \Cref{sec:shape}
+  checks the shape.
+\item \textbf{The reference.} $\sigma_j$ and $\rho_{jl}$ are measured against
+  the heat pump; the pairs are not.
+\item \textbf{The options and the experts.} Arm fw offers district heating
+  and arm nofw does not. The arms were not drawn at random: an expert saw the
+  district-heating option if district heating exists in their service area
+  (Q6a). A measure of one arm does not carry over to the other.
+\item \textbf{The houses.} The house's variance weights the 128 houses of the
+  design equally. It is not the spread of the building stock.
+\item \textbf{Year $\times$ demand.} \texttt{tab\_year\_demand\_measures}
+  shows $\sigma_j$ and the MOR without the term too (\cref{sec:q1-year-demand}).
+\end{itemize}

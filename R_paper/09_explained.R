@@ -19,7 +19,8 @@
 #          tab_profession_effects.tex, tab_characteristics_effects_<arm>.tex;
 #          figures/fig_explained_blocks.pdf (where an option has a bounded
 #          part); numbers.tex; the list of exhibits;
-#          RESULTS_DIR/explained.rds (aggregates, which check_results.R reads);
+#          RESULTS_DIR/explained.rds (aggregates, with the check of 14.5,
+#          which check_results.R reads);
 #          the effects in MODELS_DIR/<arm>/main/jackknife/results.rds
 # Checks : the fits are of the sample of the reference values and each
 #          jackknife and its moves of its fit (load_fit()); the joint jackknife
@@ -100,6 +101,7 @@ support_main <- list()
 explained <- tibble()
 parts <- tibble()
 coverage <- tibble()
+sandwich_check <- tibble()
 screened <- list()
 joint_difference <- c()
 tests <- tibble()
@@ -152,13 +154,17 @@ for (arm_code in ARMS) {
     contrasts <- expert_contrasts(model_large, smaller$copy, larger$copy)
     rm(model_large)
     blocks <- added_blocks(contrasts$added, larger$copy$outcomes, arm_code)
+    # vcov_check: the larger model's sandwich, for the check of 14.5 (Max,
+    # 2026-12-06), which check_results.txt prints
     measures <- explained_measures(
       smaller$copy, larger$copy, moves[[COMPARISONS$smaller[k]]],
       moves[[COMPARISONS$larger[k]]], contrasts, blocks, COMPARISONS$comparison[k],
-      coverage_estimates = N_COVERAGE_ESTIMATES
+      coverage_estimates = N_COVERAGE_ESTIMATES, vcov_check = larger$results$vcov
     )
     explained <- bind_rows(explained, measures$explained %>%
                              mutate(arm = arm_code))
+    sandwich_check <- bind_rows(sandwich_check, measures$sandwich_check %>%
+                                  mutate(arm = arm_code))
     parts <- bind_rows(parts, measures$parts %>%
                          mutate(arm = arm_code))
     coverage <- bind_rows(coverage, measures$coverage %>%
@@ -304,6 +310,7 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
              fingerprints = fingerprints,
              n_draws_kr = n_draws_kr,
              explained = explained, parts = parts, screened = screened,
+             sandwich_check = sandwich_check,
              coverage = coverage, share_interval = share_interval,
              coverage_distance = coverage_distance,
              judged = c(rows = nrow(judged), estimates = judged_estimates,

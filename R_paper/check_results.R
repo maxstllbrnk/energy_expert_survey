@@ -8,8 +8,9 @@
 #          band.rds (main_band) and jackknife/results.rds; for section 14c, in
 #          arm fw, jackknife_moves.rds of each fit and thin_check_moves.rds and
 #          model.rds of Model 2, data of the experts; RESULTS_DIR/house.rds,
-#          spread.rds and explained.rds (07 to 09). QUICK_RUN in config.R picks
-#          paper/quick/.
+#          spread.rds and explained.rds (07 to 09), the last two with the
+#          values of 14.5 (the corrections from the sandwich's variance, a
+#          check; Max, 2026-12-06). QUICK_RUN in config.R picks paper/quick/.
 # Outputs: CHECK_FILE (check_results.txt in the folder of the run), the same as
 #          the console
 # Checks : no answer, no text and no respondent ID. Counts and shares print as
@@ -23,11 +24,12 @@
 #          (Max, 2026-12-06, decisions of 3 December, 15.7 (b)), their
 #          effective draws (Max, 2026-12-07, 21.4 (a)), and their moves with
 #          their likelihood simulated again (Max, 2026-12-07, 22.3 (iv)), with
-#          their shares and the change of its log (Claude's additions, open:
-#          decisions of 3 December, 24.2), an exception of the profile (22.3
-#          (i), 23.3 (a)); where such an expert stands in a fit or the arm
-#          prints as a share of its experts, with a band at either end that
-#          holds more experts than the rows printed (22.3 (ii)); a check of
+#          their share with the fit's draws and the change of its log (Claude's
+#          additions, agreed by Max on 2026-12-07, decisions 24.2 (a)), an
+#          exception of the profile (22.3 (i), 23.3 (a), 24.2 (c)); where such
+#          an expert stands in a fit or the arm prints as a share of its
+#          experts, with a band at either end that holds more experts than the
+#          rows printed (22.3 (ii)); a check of
 #          section 14 chooses its experts by their moves and shows them in that
 #          order, and their shares of a variance can show that one of them has
 #          a fit's largest move (Max, 2026-12-07, decisions 23.3).
@@ -1116,9 +1118,10 @@ tryCatch({
           "the taste for one option against the other; cor.<option>:<option>, the",
           "correlation of the two tastes; their standard errors over Krinsky-Robb",
           "draws from both covariance matrices, from the same normal draws. The",
-          "elements of L stand apart: near a diagonal element of 0 the likelihood is",
-          "the same at L_jj and -L_jj, so it is not quadratic there and one step",
-          "cannot follow it. fewest as in section 13; for an element of L, the mixers",
+          "elements of L stand apart: the likelihood is the same when a whole column",
+          "of L changes sign, so near a diagonal element of 0 the two signs of its",
+          "column give about the same likelihood; it is not quadratic there and one",
+          "step cannot follow it. fewest as in section 13; for an element of L, the mixers",
           "of its options."
         )
       })
@@ -1298,7 +1301,7 @@ tryCatch({
               count_shown(diagnostic$n_new_draws), " draws of their own, the other experts ",
               "keeping the fit's ", count_shown(diagnostic$n_draws), " (moves in the ",
               "jackknife standard errors of ", THIN_CHECK$fit, ", those the tables use; ",
-              "shares in %):\n", sep = "")
+              "share in %):\n", sep = "")
           # Numbers of each expert the check of section 14 left out, unnamed, as
           # parts 1 and 3 print them (Max, 2026-12-07, decisions 22.3 (i), (iv)
           # and 23.3 (a))
@@ -1307,10 +1310,9 @@ tryCatch({
                                move_new = format_small(move_new, 3),
                                first_half = format_small(first_half, 3),
                                second_half = format_small(second_half, 3),
-                               share_fit = formatC(100 * share_fit, format = "f", digits = 1),
-                               share_new = formatC(100 * share_new, format = "f", digits = 1)) %>%
+                               share_fit = formatC(100 * share_fit, format = "f", digits = 1)) %>%
                         select(expert, quantity, move_fit, move_new, first_half, second_half,
-                               share_fit, share_new))
+                               share_fit))
           change_lines <- diagnostic$redraws %>%
             filter(quantity == "element")
           for (k in seq_len(nrow(change_lines))) {
@@ -1332,17 +1334,18 @@ tryCatch({
             "first_half, second_half: move_new from each half of the new draws alone,",
             "two consecutive stretches of the same Halton sequences, not independent",
             "draws: where they agree with move_new, the new draws have settled, which",
-            "does not say how large the simulation error is. share_fit, share_new:",
-            "the expert's share of the jackknife variance, with the other experts'",
-            "moves as they are with the fit's draws. The new draws change those too,",
-            "the more the larger an expert's part of the information; that is not",
-            "measured, so share_new is an approximation. How to read it: a move_new",
+            "does not say how large the simulation error is. share_fit: the expert's",
+            "share of the jackknife variance with the fit's draws. None is given with",
+            "the new draws, which change the other experts' moves too, the more the",
+            "larger an expert's part of the information; part 4 does not compute that",
+            "(24.2 (d)). How to read it: a move_new",
             "close to move_fit says that the expert's own draws do not make the",
             "expert's weight; one far from it says that they do, and the refit with",
             "5,000 draws (pass 2) decides. The other experts keep the fit's draws, so",
             "part 4 cannot show what their draws do. A",
             "log-likelihood with the new draws below that with the fit's says that the",
-            "fit's draws overstated the probability of the expert's answers. The step",
+            "fit's draws overstated the probability of the expert's answers, one",
+            "above it that they understated it. The step",
             "is compared with full refits on the synthetic data in",
             "R_paper/tests/test_model_measures.R, section 16."
           )
@@ -1505,6 +1508,27 @@ tryCatch({
                      draws_off_centre(house_variance$estimate, house_variance$draw_mean,
                                       house_variance$draw_sd, n_draws),
                      collapse = ", "), "\n", sep = "")
+          # The check of 14.5 (Max, 2026-12-06): the house's variance with its
+          # correction computed from the sandwich's variance, at the estimate.
+          # A file of 08 from before 14.5 has none: it reads as missing, never
+          # as 0 (project profile)
+          sandwich_house <- aggregates$spread$sandwich_check
+          if (is.null(sandwich_house) || nrow(sandwich_house) == 0) {
+            cat("   With the sandwich's variance in the correction (14.5): not ",
+                "computed, as 08 ran before the check was built\n", sep = "")
+          } else {
+            cat("   The house's variance and standard deviation at the estimate, ",
+                "the correction from the jackknife's variance (as the tables) and ",
+                "from the sandwich's (a check, 14.5):\n", sep = "")
+            print_table(sandwich_house %>%
+                          filter(arm == arm_name, model == model_name) %>%
+                          mutate(var_jackknife = format_small(var_house_jackknife, 3),
+                                 var_sandwich = format_small(var_house_sandwich, 3),
+                                 sd_jackknife = format_small(sqrt(pmax(var_house_jackknife, 0)), 3),
+                                 sd_sandwich = format_small(sqrt(pmax(var_house_sandwich, 0)), 3)) %>%
+                          select(technology_1, var_jackknife, var_sandwich, sd_jackknife,
+                                 sd_sandwich))
+          }
         }
         cat("   Model 1, every pair of options:\n")
         pairs <- measures %>%
@@ -1517,9 +1541,14 @@ tryCatch({
         print_note(
           "var_house: the variance of the house's part of the log-odds over the",
           "128 houses less the noise of the coefficients, once at the estimate and",
-          "twice in a draw, so that the draws centre on it. variance_error_share:",
-          "the part of each pair's variance that the estimation error of L adds,",
-          "to first order, reported and not taken off (2026-12-02)."
+          "twice in a draw, so that the draws centre on it. The noise is tr(S V),",
+          "S the covariance of the houses' terms and V the variance of the house's",
+          "coefficients: the jackknife's in the tables, the sandwich's in the check",
+          "of 14.5, where a larger V means a larger noise and a smaller variance; a",
+          "standard deviation of a negative variance prints as 0.",
+          "variance_error_share: the part of each pair's variance that the",
+          "estimation error of L adds, to first order, reported and not taken off",
+          "(2026-12-02)."
         )
       })
 
@@ -1635,6 +1664,43 @@ tryCatch({
               "percentile interval): ",
               paste0(below$measure, " ", below$technology_1, " ",
                      format_small(below$below, 3), collapse = "; "), "\n", sep = "")
+          # The check of 14.5 (Max, 2026-12-06): the noise from the larger
+          # model's sandwich, at the estimate. A file of 09 from before 14.5
+          # has none: it reads as missing, never as 0 (project profile)
+          sandwich_shift <- explained$sandwich_check
+          if (is.null(sandwich_shift) || nrow(sandwich_shift) == 0) {
+            cat("   With the sandwich's variance in the noise (14.5): not computed, ",
+                "as 09 ran before the check was built\n", sep = "")
+          } else {
+            cat("   At the estimate, the noise from the jackknife's variance (_j, as ",
+                "the tables) and from the larger model's sandwich (_s, a check, ",
+                "14.5):\n", sep = "")
+            print_table(sandwich_shift %>%
+                          filter(arm == arm_name, comparison == comparison_name,
+                                 technology_2 == REFERENCE_OPTION) %>%
+                          mutate(noise_part_j = format_small(noise_part_jackknife, 3),
+                                 noise_part_s = format_small(noise_part_sandwich, 3),
+                                 share_adjusted_j = format_small(share_adjusted_jackknife, 3),
+                                 share_adjusted_s = format_small(share_adjusted_sandwich, 3),
+                                 var_shift_j = format_small(var_shift_jackknife, 3),
+                                 var_shift_s = format_small(var_shift_sandwich, 3)) %>%
+                          select(technology_1, noise_part_j, noise_part_s, share_adjusted_j,
+                                 share_adjusted_s, var_shift_j, var_shift_s))
+            # The note once, under the first table it explains
+            if (comparison_name == unique(of_arm$comparison)[1]) {
+              print_note(
+                "The check of 14.5: share (a) is the row share_residual, 1 less the",
+                "ratio of the larger model's variance of the taste to the smaller",
+                "model's (Model 1's; house_without_yd's in the comparison without_yd).",
+                "noise_part is tr(S V) over the smaller model's variance, S the",
+                "covariance over the experts of the added terms and V the variance of",
+                "their coefficients; share_adjusted is (a) less it; var_shift is the",
+                "variance of the predicted shift less tr(S V). A larger V gives a",
+                "larger noise, so a smaller share_adjusted and var_shift; (a) itself",
+                "does not depend on V."
+              )
+            }
+          }
         }
         # The coverage check, per comparison and option against the heat pump:
         # the share of the simulated estimates whose interval covers, and whose

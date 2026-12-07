@@ -1,0 +1,173 @@
+% =============================================================================
+% econpaper.sty — layout for economics papers (pdfLaTeX)
+% Core file of the economics-latex skill: identical in every project, no
+% project settings. Update it by copying a newer version from the skill.
+% Project settings (title, paths, bibliography, extra packages) go in the
+% preamble of the main file, after \usepackage{econpaper}.
+%
+% Options:
+%   font: charter (default), palatino, times, lmodern
+%   double       double line spacing, for journal submissions
+%   endfloats    tables and figures at the end, for journals that ask for it
+% Example: \usepackage[palatino, double]{econpaper}
+% =============================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{econpaper}[2026/09/22 economics-latex paper layout]
+
+% 1. Options -------------------------------------------------------------------
+\RequirePackage{etoolbox}
+\def\econpaper@font{charter}
+\DeclareOption{charter}{\def\econpaper@font{charter}}
+\DeclareOption{palatino}{\def\econpaper@font{palatino}}
+\DeclareOption{times}{\def\econpaper@font{times}}
+\DeclareOption{lmodern}{\def\econpaper@font{lmodern}}
+\newif\ifeconpaper@double
+\DeclareOption{double}{\econpaper@doubletrue}
+\newif\ifeconpaper@endfloats
+\DeclareOption{endfloats}{\econpaper@endfloatstrue}
+\DeclareOption*{\PackageWarning{econpaper}{Unknown option `\CurrentOption'}}
+\ProcessOptions\relax
+
+% 2. Engine and encoding -------------------------------------------------------
+\RequirePackage{iftex}
+\ifPDFTeX
+  % Figures from R (cairo) are PDF 1.7, the document PDF 1.5. The difference
+  % doesn't matter to any viewer, so pdfTeX's warning for each figure is off.
+  \pdfinclusionerrorlevel=-1
+\else
+  \PackageWarning{econpaper}{This layout is made for pdfLaTeX}
+\fi
+\RequirePackage[T1]{fontenc}
+
+% 3. Page ----------------------------------------------------------------------
+% A4 with 1-inch margins: text width 6.27 in. Figures from the economics-r
+% skill (5.5 in wide) are included at natural size and sit centred.
+\RequirePackage[a4paper, margin=1in]{geometry}
+\RequirePackage{setspace}
+\ifeconpaper@double
+  \doublespacing
+\else
+  \onehalfspacing
+\fi
+
+% 4. Mathematics packages (before the fonts: newtxmath must follow amsthm) -----
+% mathtools loads amsmath. amssymb is not loaded with the newtx/newpx maths
+% fonts, which define the same symbols.
+\RequirePackage{mathtools}
+\RequirePackage{amsthm}
+
+% 5. Fonts ---------------------------------------------------------------------
+% Text and maths fonts that match; all are Type 1 fonts that ship with TeX
+% Live and MiKTeX and work on Overleaf and arXiv.
+\ifdefstring{\econpaper@font}{charter}{%
+  \RequirePackage{XCharter}
+  \RequirePackage[xcharter]{newtxmath}}{}
+\ifdefstring{\econpaper@font}{palatino}{%
+  \RequirePackage{newpxtext, newpxmath}}{}
+\ifdefstring{\econpaper@font}{times}{%
+  \RequirePackage{newtxtext, newtxmath}}{}
+\ifdefstring{\econpaper@font}{lmodern}{%
+  \RequirePackage{lmodern}
+  \RequirePackage{amssymb}}{}
+\RequirePackage{microtype}
+
+% 6. Theorem-like environments -------------------------------------------------
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+% 7. Colours: Okabe-Ito, the same values as paper_colors in R ------------------
+\RequirePackage{xcolor}
+\definecolor{oiblue}{HTML}{0072B2}
+\definecolor{oivermillion}{HTML}{D55E00}
+\definecolor{oigreen}{HTML}{009E73}
+\definecolor{oipurple}{HTML}{CC79A7}
+\definecolor{oiorange}{HTML}{E69F00}
+\definecolor{oiskyblue}{HTML}{56B4E9}
+\colorlet{econlink}{oiblue!75!black}
+
+% 8. Tables and figures --------------------------------------------------------
+% Tables written by R (economics-r) need booktabs and threeparttable; makecell
+% and multirow cover kableExtra's other layouts.
+\RequirePackage{graphicx}
+\RequirePackage{booktabs, threeparttable, array, multirow, makecell}
+% Tables in footnote size (10 pt), as in journals: the skill's default summary
+% table (six statistics) then fits the text width without shrinking. Every
+% table R writes is a threeparttable, so the size is set there; a table built
+% by hand in the document should use threeparttable too.
+\AtBeginEnvironment{threeparttable}{\footnotesize}
+\RequirePackage{caption}
+\captionsetup{font=small, labelfont=bf, labelsep=colon, skip=6pt}
+\captionsetup[table]{position=top}
+% Float placement: tables and figures go to the top of a page, and a page of
+% floats stacks them from the top instead of centring them.
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{2}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{12pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+% Figure notes below the caption, in the style of the table notes R writes
+% (footnote size, ragged-right):
+%   \figurenotes{Mean asking price by year. Source: RWI-GEO-RED.}
+% The \parbox undoes \centering, so the notes start at the left margin.
+\newcommand{\figurenotes}[1]{%
+  \par\vspace{0.3em}%
+  \parbox{\linewidth}{\footnotesize\raggedright\textit{Notes:} #1}\par}
+% Floats stay in their section: a table never drifts past the next heading
+\RequirePackage[section]{placeins}
+\ifeconpaper@endfloats
+  \RequirePackage[nomarkers, nolists]{endfloat}
+\fi
+
+% 9. Lists and footnotes -------------------------------------------------------
+\RequirePackage{enumitem}
+\setlist{itemsep=0.2em, topsep=0.4em}
+\RequirePackage[hang, flushmargin]{footmisc}
+
+% 10. Citations: natbib, author-year ---------------------------------------------
+% \citet{key} -> Author (Year); \citep{key} -> (Author Year). No comma between
+% author and year, as in AEA and Chicago style. The main file sets
+% \bibliographystyle, so that one line switches to a journal's style.
+\RequirePackage[round]{natbib}
+\setcitestyle{aysep={}}
+
+% 11. Links and cross-references (hyperref and cleveref load last) ----------
+\RequirePackage[colorlinks=true, linkcolor=econlink, citecolor=econlink,
+  urlcolor=econlink, pdfstartview=FitH, bookmarksnumbered=true]{hyperref}
+\RequirePackage[capitalise, noabbrev, nameinlink]{cleveref}
+\crefname{assumption}{Assumption}{Assumptions}
+\crefname{proposition}{Proposition}{Propositions}
+
+% 12. Title page and appendix --------------------------------------------------
+% The title page has no page number; without this, hyperref gives it and the
+% first page of text the same link target.
+\AtBeginEnvironment{titlepage}{\hypersetup{pageanchor=false}}
+\AfterEndEnvironment{titlepage}{\hypersetup{pageanchor=true}}
+
+% JEL codes and keywords, printed below the abstract:
+%   \jelkeywords{R21, R31, H24}{Transfer taxes, homeownership, mobility}
+\newcommand{\jelkeywords}[2]{%
+  \par\medskip\noindent\textbf{JEL codes:} #1%
+  \par\noindent\textbf{Keywords:} #2\par}
+
+% \startappendix: new page, sections lettered A, B, ..., and tables, figures
+% and equations numbered within them (Table A.1, Figure B.2, (A.3)).
+\newcommand{\startappendix}{%
+  \clearpage
+  \appendix
+  \counterwithin{table}{section}%
+  \counterwithin{figure}{section}%
+  \counterwithin{equation}{section}}
+
+\endinput

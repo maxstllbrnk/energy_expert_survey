@@ -1,0 +1,11 @@
+# The files pdflatex and bibtex write next to the report; the .tex files, the
+# layout (econpaper.sty, econpaper.bst) and the compiled PDF are tracked
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz

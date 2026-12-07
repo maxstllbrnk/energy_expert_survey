@@ -1,0 +1,232 @@
+\section{Which Test Checks Which Method}
+\label{app:tests}
+
+Every test listed here runs on synthetic data only, in a session with
+\texttt{CLAUDECODE=1}; the project's \texttt{tests/test\_paper\_equivalence.R},
+which compares the paper's scripts with those of December, also runs on the
+real data. The data come from \texttt{simulate\_data.R} in
+\texttt{R\_paper/tests/}, and every test needs the scripts 01 and 02 before it;
+the tests of the models also need 06 in both arms and 07 to 09. The section
+``Tests'' of \texttt{R\_paper/README.md} gives the order and the run times.
+Each test prints one line per check and stops at the end if a check failed.
+The tables name, for each test file, the part of it, the method it checks, what
+it plants or compares, and the section of this report that describes the
+method. The estimation core (\texttt{fit\_mixed\_logit.R},
+\texttt{post\_estimation.R}, \texttt{simulated\_likelihood.R},
+\texttt{compute\_ames.R}) is an unchanged copy of \texttt{R/functions/}, so its
+tests are still those in the project's \texttt{tests/} folder
+(\cref{tab:tests-other}); they will move to \texttt{R\_paper/tests/}, as
+``Still to come'' in \texttt{R\_paper/README.md} lists.
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the data, the sample and the analysis without a model}
+\label{tab:tests-data}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.21\textwidth}
+                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/simulate\_data.R}} \\
+All & The synthetic data & Invented answers with the survey's structure, six
+  houses per expert drawn without replacement; the special cases of the real
+  data in their real form: an expert in both arms, one whose only answer has a
+  text and no code, the soft launch's ``wei\ss{} nicht'' in Q7 &
+  \cref{sec:design} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_pipeline.R}} \\
+2--9 & The cleaning, the sample and the codings & The answered vignettes from
+  the final rows; the term of the employees; the state from the NUTS~3 code;
+  the conditions of the sample; \texttt{count\_unread()}; ``wei\ss{} nicht''
+  in Q7 read as a blank; the heating at home ``other or not stated'' in the
+  reference group; the band of \texttt{main\_band} at and beyond its edges; the
+  stop of the rule of 95\% & \cref{sec:design,sec:missing} \\
+10 & The stop at an empty cell & 06 stops at an empty cell of a characteristic
+  and at an empty side of a 0/1 term with one coefficient for all options (one
+  expert alone without a price of electricity) & \cref{sec:estimation} \\
+11 & The exhibits & 03, 04, 05 and 10 list exactly their exhibits and numbers,
+  each with a file of this run and the state of the code; the deck shows them
+  all & \cref{sec:report} \\
+12 & The checks of the draw & On copies: a vignette drawn twice and one
+  skipped (05 stops); 60 experts with the same six houses (both tests of the
+  pairs reject); 12 with six houses of one heat demand (only ``more often'');
+  30 with houses that split every attribute evenly (only ``less often''); a
+  balance term that one expert alone has (left out, or a stop) &
+  \cref{sec:mf-draw} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_estimators.R}} \\
+2--3 & Agreements, answers per expert & On four and three experts by hand,
+  also under the weights of a bootstrap replicate and for the seven answers as
+  registered & \cref{sec:mf-decomposition,sec:shape} \\
+4 & Bootstrap draws, Fieller & Draws reproducible by seed; Fieller's
+  interval of 2/4 by hand, and of 2/1 unbounded & \cref{sec:mf-intervals} \\
+5 & Variance components & Answers simulated with known variances: the
+  components, kappa, the region's part, the excess variance $30\Var(a_j)$ of
+  the counts & \cref{sec:mf-decomposition,sec:shape} \\
+6--8 & The parts explained & Known parts recovered, and the correction shown
+  to matter; a truth of 0 at the size of each arm, where the robust variance
+  fails at the smaller size; an expert alone in a level &
+  \cref{sec:mf-parts} \\
+9--10 & The corrections in a replicate & Both corrections computed a second
+  way (an expert drawn twice, an expert alone in a level only in the
+  replicate; the house part's against \texttt{fixest}'s clustered variance);
+  the replicates centre on the estimate, where a fixed correction would not &
+  \cref{sec:mf-intervals} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_coverage.R}} \\
+All & Fieller's intervals & 400 data sets per check at the size of the
+  smaller arm, each drawing its experts and seeding its bootstrap; four kinds;
+  pass if at least 92\% cover and half are bounded; the shares of 05, the
+  corrected slope and correlation of 03 &
+  \cref{sec:mf-intervals,sec:mf-practice} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the jackknife and the measures of the models}
+\label{tab:tests-models}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.21\textwidth}
+                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_model\_measures.R}} \\
+2--4 & Who carries a coefficient & \texttt{option\_mixers()} on four experts
+  by hand; \texttt{alone\_directions()} for each of the five kinds of cell that
+  one expert alone fills; \texttt{coefficient\_cells()} with each kind of count
+  lowered on its own & \cref{sec:inference} \\
+5 & The Wald tests & By hand on two coefficients; a left-out direction takes
+  one degree of freedom, and a shift of the coefficients along it does not move
+  the statistic &
+  \cref{sec:q1,sec:q3} \\
+6 & The jackknife with a lone dummy & One expert alone has a dummy: $H - H_g$
+  counted as not positive definite, no move along the dummy &
+  \cref{sec:inference} \\
+7 & The screen of 09 & A 0/1 term with a large standard error left out, a
+  continuous one kept & \cref{sec:q3} \\
+8 & Draws centre on the estimate & Over 20,000 Krinsky--Robb draws, the
+  house's variance and the variance of the predicted shift centre on the
+  estimate; with the noise taken off once they would not &
+  \cref{sec:q2,sec:q3} \\
+9 & Unbounded ratios & A ratio of 09 is unbounded exactly where its
+  denominator lies within 1.96 standard errors of its draws of 0; planted
+  cases for each branch & \cref{sec:inference,sec:q3} \\
+10 & \texttt{taste\_se\_ratio()} & 1 for the same matrix twice; a wider element
+  of $L$ moves only that option's rows & \cref{sec:inference} \\
+11--12 & The figure of the parts; the intervals of share (a) & The options
+  left out of the figure; BC against \texttt{quantile()} and kept where the
+  draws lie on one side; \texttt{share\_coverage()} against a loop by hand &
+  \cref{sec:q3} \\
+13 & The check of the thin taste & The three experts with the largest moves,
+  chosen by their steps, left out in order; each maximum converged and at
+  least as high as the step; the first, and the one without all three,
+  against \texttt{nlminb()} by hand; the counts of planted prices; a maximum
+  forced not to converge keeps its step & \cref{sec:thin} \\
+14 & True maxima in the jackknife & \texttt{thin\_coefficient\_experts()}
+  against \texttt{coefficient\_cells()}, naming the experts planted alone in a
+  count; the choice of \texttt{newton\_check()} and its gaps by hand;
+  \texttt{jackknife\_with\_maxima()}: converged maxima replace the steps, one
+  that did not converge keeps its step; the note on the thin taste for every
+  combination of signs & \cref{sec:inference,sec:thin} \\
+15 & The tables of every pair & A pair's cells filled exactly where the arm has
+  both options, in either order & \cref{sec:q2,sec:q3} \\
+16 & The direct test of the draws & The step with new draws within 0.05 of a
+  jackknife standard error of full refits, for every expert the check left out
+  & \cref{sec:thin} \\
+17 & The sandwich as a check & The corrections of 08 and 09 with the
+  sandwich's variance by hand; the check changes no measure &
+  \cref{sec:inference} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the check file, of rare branches and of the estimation
+core}
+\label{tab:tests-other}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.21\textwidth}
+                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_check\_results.R}} \\
+All & What leaves the secure drive & Groups of 7 experts behind each kind of
+  masked mean or quantile print as ``<10'', groups of 10 print; an extreme
+  answer and the respondent IDs never print; every count printed equals one
+  counted by the test; sections 12 to 14c and 19 against what 06 and 09 saved,
+  and the choice of the interval of share (a) recomputed from its criterion &
+  \cref{sec:report,sec:inference,sec:thin} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
+All & An expert alone in a cell, through 09 & One HVAC installer alone ever
+  chose no recommendation in arm nofw: that coefficient marked b without a
+  jackknife standard error, the profession tested with one degree of freedom
+  fewer & \cref{sec:inference,sec:q3} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_explained\_branches.R}} \\
+All & Branches of 09 that the synthetic data never reach & Bounded parts
+  planted: the figure of the parts is drawn; rows planted with the marks c and
+  d: each table marks the rows it shows; a row bounded in no simulated
+  estimate reads ``not measured'' & \cref{sec:q3} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_band\_failure.R}} \\
+All & An error in \texttt{main\_band} & An error planted in its fit, then in its
+  jackknife: 06 ends without an error and saves it in \texttt{band.rds}, and
+  section 14b of the check file prints it & \cref{sec:thin,sec:missing} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{tests/test\_estimation\_core.R}} \\
+All & \texttt{fit\_mixed\_logit()}, \texttt{post\_estimation()} & A nesting fit
+  starts at the log-likelihood of the fit it nests and ends above it; each
+  expert's scores give back the clustered covariance; starting values from a
+  fit on other data & \cref{sec:estimation,sec:inference} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{tests/test\_simulated\_likelihood.R}} \\
+All & The fast likelihood & Against mlogit's: the log-likelihood per expert and
+  in total, and the scores per expert & \cref{sec:estimation} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{tests/test\_compute\_ames.R}} \\
+All & \texttt{compute\_ames()} & Probabilities sum to 1; equal levels give 0;
+  $L$ near 0 gives the closed form; effects over the observed experts against a
+  brute-force computation & \cref{sec:q1,sec:q3} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{tests/test\_paper\_equivalence.R}} \\
+A--E & \texttt{R\_paper/} against December's scripts & The same cleaned data,
+  regressors and inputs to mlogit, apart from changes named exactly; the
+  likelihood at December's estimates; every copied function file unchanged but
+  the three changed on purpose & \cref{sec:estimation,sec:deviations} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Methods without a test of their own.} Four methods of the report
+have no test that checks their numbers.
+\begin{itemize}
+  \item The pooled robust likelihood-ratio test of year $\times$ demand and its
+    weighted $\chi^2$ (\cref{sec:q1}), which \texttt{pooled\_test()} and
+    \texttt{nested\_test()} in \texttt{functions/model\_tests.R} compute. Of
+    these, the test of the check file checks only the degrees of freedom that
+    section 20 of the check file prints. December's
+    \texttt{compare\_models()} has a test of its own on simulated decisions,
+    but that test runs December's code, not these functions.
+  \item The noise of that likelihood ratio on 12 sets of fresh draws,
+    \texttt{likelihood\_noise()} (\cref{sec:q1}).
+  \item The TIC, which \texttt{post\_estimation()} computes and no exhibit
+    shows (\cref{sec:q1}). The test of the estimation core prints it but
+    does not check it.
+  \item The check of the normal shape (\cref{sec:shape}), which is not built.
+\end{itemize}

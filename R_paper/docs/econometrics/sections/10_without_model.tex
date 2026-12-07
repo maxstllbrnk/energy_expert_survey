@@ -1,0 +1,323 @@
+\section{The Analysis Without a Model}
+\label{sec:modelfree}
+
+\texttt{05\_model\_free.R} measures how much the house and the expert move the
+answers without the mixed logit. It rests on three facts only: the houses were
+drawn at random (\cref{sec:design}), the experts answered independently of each
+other, and an expert's answers are independent given the expert. There is no
+logit, no normal distribution and no reference option, and the spreads are in
+percentage points. Everything is computed per arm, with the gas and the oil
+heating as one; the functions are in \texttt{functions/model\_free.R}, and
+\cref{app:tests} lists their tests.
+
+\subsection{What Is Decomposed}
+\label{sec:mf-decomposition}
+
+Fix an option $j$ and write each answer as a two-way linear probability model,
+\begin{equation}
+\label{eq:mf-twoway}
+\ind\{y_{gt} = j\} = p_j + a_{gj} + b_{h(g,t)j} + e_{gtj}.
+\end{equation}
+Here $p_j$ is the share of $j$ over the 128 houses of the design. The expert
+effect $a_{gj}$ is expert $g$'s probability of $j$, averaged over the houses,
+less $p_j$; the house effect $b_{hj}$ is house $h$'s probability of $j$,
+averaged over the experts, less $p_j$. The rest $e_{gtj}$ holds the noise of a
+single answer and any stable reaction of one expert to one house, which the
+design cannot tell apart, as no expert saw a house twice. As the houses were
+drawn independently of the expert, $\Var(y_j) = p_j(1-p_j) = \Var(b_j) +
+\Var(a_j) + \Var(e_j)$.
+
+A single answer cannot separate the parts, but a pair of different answers can,
+as two answers share only what they have in common. \texttt{agreement\_core()}
+computes four probabilities that both answers of a pair name $j$:
+\begin{itemize}
+  \item $A^{\mathrm{h}}_j$, two experts at the same house: $p_j^2 + \Var(b_j)$
+    in expectation;
+  \item $A^{0}_j$, the baseline agreement, two experts at two houses, every
+    pair of houses with equal weight: $p_j^2$;
+  \item $A^{\mathrm{e}}_j$, the same expert at two different houses: $p_j^2 +
+    \Var(a_j) - \Var(b_j)/127 - \Var(c_j)/127$, as two different houses of a
+    draw without replacement have house effects that covary by
+    $-\Var(b_j)/127$, and one expert's stable reactions to them, the part
+    $c_{ghj}$ of the rest $e_{gtj}$, by $-\Var(c_j)/127$;
+  \item $A^{0\mathrm{e}}_j$, two experts at two different houses: $p_j^2 -
+    \Var(b_j)/127$.
+\end{itemize}
+So $\Var(b_j) = A^{\mathrm{h}}_j - A^{0}_j$, and $A^{\mathrm{e}}_j -
+A^{0\mathrm{e}}_j = \Var(a_j) - \Var(c_j)/127$ estimates $\Var(a_j)$ up to a
+term below $0.25/127 \approx 0.002$ (\cref{app:proofs-modelfree}). Summed over the options,
+$A^{\mathrm{h}} = \sum_j A^{\mathrm{h}}_j$ is the probability that two experts
+give the same answer at the same house and $A^{0} = \sum_j A^{0}_j$ the
+baseline agreement. As $\sum_j p_j = 1$, the house's share of the variance of
+the answers, pooled over the options, is
+\begin{equation}
+\label{eq:mf-kappa}
+\kappa = \frac{\sum_j \Var(b_j)}{\sum_j \Var(y_j)}
+       = \frac{A^{\mathrm{h}} - A^{0}}{1 - A^{0}},
+\end{equation}
+% MISSING REFERENCE: Fleiss, J. L. (1971). Measuring nominal scale agreement among many raters. Psychological Bulletin 76(5), 378-382.
+the kappa of Fleiss (1971) with the baseline in place of the sum of the squared
+shares. The expert's share has $\Var(a_j)$ in the numerator.
+
+\begin{example}[Agreement on two houses]
+\label{ex:mf-agreement}
+Two houses, A (not renovated) and B (fully renovated), are each drawn with
+probability one half, and there are two options, the heat pump and the gas or
+oil heating. Half of the experts are keen on the heat pump and half are
+reluctant (\cref{tab:mf-agreement}). So $p = 0.5$, the house effects are $\mp
+0.2$ and the expert effects $\pm 0.2$: $\Var(b) = \Var(a) = 0.04$, and $\Var(e)
+= 0.25 - 0.08 = 0.17$. The gas or oil heating mirrors the heat pump.
+\begin{itemize}
+  \item Two experts at the same house both name the heat pump with $0.7^2 =
+    0.49$ at B and $0.3^2 = 0.09$ at A, so $A^{\mathrm{h}}_{\mathrm{HP}} = 0.29 =
+    0.25 + 0.04$, and $A^{\mathrm{h}} = 0.58$.
+  \item At two houses drawn independently, $A^{0}_{\mathrm{HP}} = 0.5^2 = 0.25$
+    and $A^{0} = 0.5$, so $\kappa = (0.58 - 0.5)/(1 - 0.5) = 0.16$, the house's
+    share $(0.04 + 0.04)/(0.25 + 0.25)$.
+  \item The same expert names the heat pump at A and B with $0.5 \times 0.9 =
+    0.45$ if keen and $0.1 \times 0.5 = 0.05$ if reluctant, so
+    $A^{\mathrm{e}} = 2 \times 0.25 = 0.5 = A^{0}$: against the baseline the
+    experts seem not to differ, as the two houses differ. Two experts at the
+    two different houses agree with $0.3 \times 0.7 = 0.21$ per option, so
+    $A^{0\mathrm{e}} = 0.42$ and $\Var(a) = 0.25 - 0.21 = 0.04$. With two
+    houses, the 127 of the formulas above becomes 1: $A^{0\mathrm{e}}_j =
+    0.25 - 0.04$, and $A^{\mathrm{e}}_j = 0.25 + 0.04 - 0.04$, as no expert here
+    reacts to a house beyond the two effects.
+\end{itemize}
+\end{example}
+
+\begin{table}[htbp]
+\centering
+\caption{The probability of recommending the heat pump in \cref{ex:mf-agreement}}
+\label{tab:mf-agreement}
+\begin{tabular}{lccc}
+\toprule
+ & House A & House B & Mean over the houses \\
+\midrule
+Keen expert           & 0.5 & 0.9 & 0.7 \\
+Reluctant expert      & 0.1 & 0.5 & 0.3 \\
+Mean over the experts & 0.3 & 0.7 & 0.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{How to read the numbers.} $\sqrt{\Var(b_j)}$ and $\sqrt{\Var(a_j)}$
+are standard deviations of probabilities, 20 percentage points each in
+\cref{ex:mf-agreement}. Kappa is 0 if the house does not matter and 1 if all
+experts give the same answer at each house. A negative estimate of a variance
+prints as ``--'': no spread that the data can detect (\texttt{tab\_agreement},
+\texttt{tab\_answer\_variance}).
+
+\paragraph{The region's part.} Two experts of one district at two different
+houses share their district's mean expert effect. The products of their
+centred answers, averaged within districts, less the same average over any two
+experts, give the district's part of $\Var(a_j)$ (\texttt{tab\_region\_part},
+with the federal state as a check). The district is where the firm sits, and
+whatever its experts share counts as place.
+
+\subsection{The Parts That the Attributes and the Characteristics Explain}
+\label{sec:mf-parts}
+
+In the house part (\texttt{tab\_house\_part}), the vignettes' shares of option
+$j$ are regressed on the main effects of the attributes; the variance of the
+fitted values, less its noise, over $\Var(b_j)$ is the share of the house
+effects that they explain, split by attribute with Shapley values. In the
+expert part (\texttt{tab\_explained\_parts\_answers}), each expert's share of
+answers that name $j$, $\hat s_{gj}$, is regressed on the characteristics as
+the models code them (\cref{sec:missing}). The houses were drawn at random, so
+the expected share is $p_j + a_{gj}$, and the variance of the fitted values,
+less its noise, over $\Var(a_j)$ is the share of the expert effects that the
+characteristics explain. \texttt{09\_explained.R} shows it next to the model's
+share (a) (\cref{sec:q3}).
+
+\paragraph{Why the noise must come off.} With $\hat\lambda_j$ the coefficients
+of either regression, $V_j$ their variance and $\Sigma$ the covariance of the
+regressors,
+\begin{equation}
+\label{eq:mf-noise}
+\E\big[\hat\lambda_j^\top \Sigma \hat\lambda_j\big]
+  = \lambda_j^\top \Sigma \lambda_j + \tr(\Sigma V_j).
+\end{equation}
+The plug-in overstates the explained variance by $\tr(\Sigma V_j)$, which is
+$\sigma^2 d/n$ for $d$ terms, $n$ units and the same noise $\sigma^2$ in each.
+Both parts subtract an estimate of it, and how well they estimate $V_j$ decides
+how well they correct. The house part clusters by expert, with the factor
+$G/(G-1)$ (\texttt{house\_noise()}), as the answers of one expert share the
+expert effect. The expert part takes the leave-one-out variance of
+\citet{klineLeaveOutEstimationVariance2020} (\texttt{expert\_noise()}), in
+which expert $g$'s variance is the centred share times the residual of the fit
+without $g$,
+\[
+\hat\sigma^2_{g} = (\hat s_{gj} - \bar s_j)\, \frac{\hat u_{gj}}{1 - \nu_g},
+\]
+with $\hat u_{gj}$ the residual of the fit with all experts, $\nu_g$ the
+leverage and $\bar s_j$ the mean share. As the share is independent of the fit
+without the expert, the estimator is unbiased where all experts have the same
+variance, and up to a term of order $1/G$ otherwise
+(\cref{app:proofs-modelfree}). An expert alone in a level of a characteristic
+has a leverage of 1, and then not every such variance has an unbiased estimator
+\citep[Lemma~1]{klineLeaveOutEstimationVariance2020}; the code gives that
+expert the mean of the others' variances.
+
+\begin{example}[Why the robust variance is too small]
+\label{ex:mf-leverage}
+Take 200 experts, an option with a share of one half, $\Var(a_j) = 0.01$, and
+40 characteristics that explain nothing. Six answers add noise of $(0.25 -
+0.01)/6 = 0.04$, so each share varies by $\sigma^2 = 0.05$. Uncorrected, the
+fitted values vary by $0.05 \times 40/200 = 0.01$: the characteristics seem to
+explain 100\% of $\Var(a_j)$. The robust variance (HC0) squares the residuals of
+the fit with all experts, which are too small by the factor $1 - \nu_g$, on
+average about $1 - d/n = 0.8$; it takes off $0.008$, and the characteristics
+seem to explain 20\%. The leave-one-out variance takes off $0.01$ on average: 0\%.
+\end{example}
+
+On the synthetic data of 4 December 2026, before the heating at home lost a
+group, at a truth of 0 and with 39 terms and the 226 experts of the arm without
+district heating, the robust variance gave 28\% and the leave-one-out variance
+2\%; that diagnostic was not kept, and the comment of \texttt{expert\_noise()}
+in \texttt{functions/model\_free.R} quotes it. Section 7 of
+\texttt{test\_estimators.R} tests both corrections at a truth of 0, at the size
+of the smaller arm. A clustered variance
+falls short by about the number of coefficients over the number of clusters
+\citep{mackinnonClusterrobustInferenceGuide2023}: for the house part, nine over
+the arm's experts, about 3\% with 300 experts. So the house part keeps it
+(agreed by Max on 5 December 2026).
+
+\subsection{Intervals: The Bootstrap and Fieller's Interval}
+\label{sec:mf-intervals}
+
+\texttt{bootstrap\_measures()} draws the experts with replacement, 999 times,
+each with their own answers \citep{efronIntroductionBootstrap1994}, and most
+measures get the estimate plus or minus 1.96 bootstrap standard errors. A share
+of the variance of the house or the expert effects is a ratio $N/D$ whose
+denominator can be near 0, where that fails. Fieller's interval
+\citep{fiellerProblemsIntervalEstimation1954a} holds every ratio $\phi$ that a
+test at 5\% does not reject,
+\begin{equation}
+\label{eq:mf-fieller}
+(\hat N - \phi \hat D)^2 \le z^2 \big(v_{NN} - 2\phi\, v_{ND} + \phi^2 v_{DD}\big),
+\qquad z = 1.96,
+\end{equation}
+% MISSING REFERENCE: Willan, A. R. and B. J. O'Brien (1996). Confidence intervals for cost-effectiveness ratios: an application of Fieller's theorem. Health Economics 5(4), 297-305.
+with the bootstrap variances and covariance of numerator and denominator, as in
+Willan and O'Brien (1996). It is bounded if, and only if, $\hat D^2 > z^2
+v_{DD}$, that is, if the denominator differs from 0 at 5\%
+(\cref{app:proofs-modelfree}). ``Unbounded'' says that no share is ruled out.
+The region's part and the corrected values of \cref{sec:mf-practice} get the
+same interval.
+
+\begin{example}[Fieller's interval]
+\label{ex:mf-fieller}
+Let $\hat N = 2$, $\hat D = 4$, $v_{NN} = 0.25$, $v_{DD} = 1$, $v_{ND} = 0.25$,
+and take $z = 2$. Then \cref{eq:mf-fieller} reads $(2 - 4\phi)^2 \le 4\,(0.25 -
+0.5\phi + \phi^2)$, that is $12\phi^2 - 14\phi + 3 \le 0$, with roots $(7 \pm
+\sqrt{13})/12$: the interval runs from 0.28 to 0.88. The delta method gives a
+standard error of $\sqrt{0.25 - 0.25 + 0.25}/4 = 0.125$ and the interval from
+0.25 to 0.75; Fieller's reaches further up, as a smaller denominator pushes the
+share up more than a larger one pulls it down. With $v_{DD} = 4.5$, $\hat D^2 =
+16 < z^2 v_{DD} = 18$, and the interval is unbounded.
+\end{example}
+
+\paragraph{The correction in every replicate.} A replicate estimates the
+coefficients again, so its fitted values carry their noise a second time, and
+a correction held at the estimate's value takes off only one of the two. The
+replicates then centre above the estimate by about the correction, and a
+percentile interval can miss its own estimate. The fixed correction also
+distorts the covariance that Fieller's interval
+uses: a replicate that draws an expert twice moves that expert's noise in the
+numerator together with the expert's effect in the denominator. Since 5
+December 2026 both parts compute the correction anew in every replicate, the
+copies of an expert as one cluster; as an expert is drawn $k$ times with
+$\E[k^2] = 2 - 1/G$, the replicate's correction is about twice the estimate's
+(\cref{app:proofs-modelfree}). With all characteristics and the correction held
+fixed, Fieller's interval covered a true share of 50\% in 89\% of 100 simulated
+data sets, and computed anew in 99\% (\texttt{test\_coverage.R} of 5 December
+2026, run on the code before that day's change; the comment in
+\texttt{functions/model\_free.R} names the commit). The test now passes a check if at
+least 92\% of 400 intervals cover the truth and half are bounded. The shares
+that the attributes and all characteristics explain were covered in 98.0\% to
+99.8\% of the data sets (97.8\% before the heating at home lost a group on 6
+December 2026), so their intervals err on the wide side, as the notes of 05
+say; the share of the profession, in 94.5\% to 99.8\%.
+
+\subsection{Checks of the Draw}
+\label{sec:mf-draw}
+
+Every measure above takes for granted that each expert saw six different
+houses, drawn uniformly without replacement from the 128 of the design.
+\texttt{04\_validate\_survey.R} counts the experts with a vignette drawn twice
+or an unanswered vignette before an answered one, and tests (\texttt{tab\_draw}):
+\begin{itemize}
+  \item \emph{equal draws}, by Pearson's statistic of the counts per vignette,
+    $122/127$ times a $\chi^2$ with 127 degrees of freedom where every expert
+    drew six, as an expert's six vignettes differ;
+  \item \emph{pairs drawn together} for one expert, against 999 simulated
+    draws, as there is about one draw per pair;
+  \item \emph{shared levels} of an attribute among the vignettes of one expert,
+    in two one-sided tests. Houses alike more often than a uniform draw implies
+    would inflate $\Var(a_j)$; houses alike less often would shrink it and inflate
+    the share that the characteristics explain. The second test has little
+    power: six houses share the level of an attribute with two equally common
+    levels in at least 6 of their 15 pairs, against about 7.4 under a uniform
+    draw;
+  \item whether a vignette's attributes predict that an expert left the
+    questionnaire on its page.
+\end{itemize}
+The p-values are not corrected for multiple tests, as no result rests on them.
+
+\paragraph{The balance of the draw} (\texttt{tab\_draw\_balance}). Each level of
+an attribute is regressed on characteristics of the expert, clustered by
+expert. The test of the draw uses what was asked before the vignettes: the
+profession, Q0a, Q3, Q6, the degree days and the arm. A second test uses every
+characteristic; most were asked after the vignettes, so a level that predicts
+them may show a vignette that shaped a later answer. Each p-value comes from
+999 permutations of the characteristics across the experts, with Holm's
+adjustment over the eight levels \citep{holmSimpleSequentiallyRejective1979}.
+
+\subsection{The Vignettes Against the Experts' Own Practice}
+\label{sec:mf-practice}
+
+Do experts who recommend more heat pumps in the vignettes also recommend or
+install more in their work? \texttt{03\_describe\_sample.R}
+(\texttt{tab\_practice\_vignettes}) regresses, per technology, the share the
+expert reported for the firm (Q10b for energy advisers and chimney sweeps, Q11b
+for HVAC installers) on the expert's share among six answers. Six answers
+measure the taste with noise, which attenuates the slope by the reliability
+$\rho_j = \Var(a_j)/\Var(\hat s_j)$ and the correlation by $\sqrt{\rho_j}$,
+% MISSING REFERENCE: Spearman, C. (1904). The proof and measurement of association between two things. American Journal of Psychology 15(1), 72-101.
+the correction for attenuation of Spearman (1904). $\Var(a_j)$ comes from the
+agreement of the expert's own answers (\cref{sec:mf-decomposition}), and the
+corrected values divide by $\rho_j$ and $\sqrt{\rho_j}$.
+
+\begin{example}[The reliability of six answers]
+\label{ex:mf-reliability}
+Let $p = 0.5$ and $\Var(a_j) = 0.05$. Six answers add noise of $(0.25 -
+0.05)/6 = 1/30$, so the shares vary by $0.05 + 1/30 = 1/12$ and $\rho_j = 0.6$.
+An observed slope of 0.3 becomes $0.3/0.6 = 0.5$: an expert whose probability
+of the heat pump is 10 points higher reports 5 points more heat pumps in their
+own work. An observed correlation of 0.3 becomes $0.3/\sqrt{0.6} = 0.39$.
+\end{example}
+
+The reliability is estimated from the same answers, and its noise can take the
+corrected correlation above 1 in absolute value; the table marks such a value
+with a dagger. As the reliability can be near 0, both corrected values get
+Fieller's interval. The own shares were asked after the vignettes, so the
+numbers are associations.
+
+\subsection{What Can Be Compared With the Mixed Logit}
+\label{sec:mf-compare}
+
+The measures here are variances of probabilities; the model's are variances of
+tastes in log-odds, where the error of an option against the heat pump has the
+fixed variance $\pi^2/3$ (\cref{sec:model}). A share of the variance of the
+answers depends on how common an option is: near a share of 0, $p_j(1 - p_j)$
+is small and mostly noise, so the house's and the expert's shares stay small
+however much the tastes differ. So the shares here cannot be compared across
+options, nor with the shares of the latent variance (\cref{sec:q2}). The share
+of the expert effects that the characteristics explain and the model's share
+(a), side by side in \texttt{tab\_explained}, answer one question on two
+scales: their signs and orders of magnitude can be compared, their values
+cannot. Directly comparable are whether a spread exists at all, the direction
+in which an attribute moves an option, and, once the check of \cref{sec:shape}
+is built, the counts of answers per expert in \texttt{fig\_answer\_counts}
+against answers simulated from the model.

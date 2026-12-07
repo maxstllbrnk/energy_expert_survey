@@ -1,0 +1,91 @@
+% =============================================================================
+% empirical_strategy.tex — the report on the empirical strategy of the paper:
+% every method of the scripts in R_paper/, why it is needed, how it works on a
+% small example, how to read its number, and how it is checked.
+% Created from the economics-latex skill. Compile with pdfLaTeX and BibTeX:
+%   pdflatex empirical_strategy, bibtex empirical_strategy,
+%   pdflatex empirical_strategy, pdflatex empirical_strategy
+% The layout lives in econpaper.sty (a core file; don't edit it here).
+% The report is tracked in a public repository, so it holds no estimate of the
+% survey's data (Max, 2026-12-07, decisions of 3 December, 24.4 (a)): every
+% example is made up or comes from the synthetic data, and each section names
+% the exhibit or the section of check_results.txt that shows the number of the
+% real data.
+% =============================================================================
+\documentclass[12pt]{article}
+\usepackage{econpaper}   % options: palatino, times, lmodern; double; endfloats
+
+% 1. Project settings ----------------------------------------------------------
+% No exhibit of the data is included: the report explains methods. The
+% bibliography is Max's Zotero export, outside git (library/, in
+% .git/info/exclude), three folders up from this file.
+
+% Notation used throughout (section 2 defines each symbol)
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\diag}{diag}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbf{1}}
+
+% Worked examples, numbered within sections (Example 5.1)
+\theoremstyle{definition}
+\newtheorem{example}{Example}[section]
+\crefname{example}{Example}{Examples}
+
+% 2. Title page ----------------------------------------------------------------
+\title{Same House, Different Advice:\\The Empirical Strategy\thanks{This
+  report documents the scripts in \texttt{R\_paper/} of the project's
+  repository, as of December 2026. It holds no estimate of the survey's data:
+  every number in it is made up or comes from the synthetic data that the
+  tests simulate.}}
+\author{Max Stellbrink\thanks{University of Mannheim and ZEW Mannheim. Drafted
+  with Claude.}}
+\date{\today}
+
+\begin{document}
+
+\begin{titlepage}
+\maketitle
+\thispagestyle{empty}
+\begin{abstract}
+\noindent
+This report describes how the paper's estimates are made and checked: the
+design of the survey and the sample, the panel mixed logit and its estimation
+by simulated maximum likelihood, the standard errors and intervals, the
+measures that answer the three research questions, and the analysis of the
+answers without a model. For each method it says why it is needed, shows it
+on a small example, explains how to read its number and names the test that
+checks it.
+\end{abstract}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% 3. Main text -----------------------------------------------------------------
+\input{sections/01_report}
+\input{sections/02_design}
+\input{sections/03_model}
+\input{sections/04_estimation}
+\input{sections/05_inference}
+\input{sections/06_thin_taste}
+\input{sections/07_question1}
+\input{sections/08_question2}
+\input{sections/09_question3}
+\input{sections/10_without_model}
+\input{sections/11_model_fit}
+\input{sections/12_missing}
+\input{sections/13_deviations}
+\input{sections/14_limits}
+
+% 4. References ----------------------------------------------------------------
+\bibliographystyle{econpaper}
+\bibliography{../../../library/energy-experts}
+
+% 5. Appendix ------------------------------------------------------------------
+\startappendix
+\input{sections/A_proofs}
+\input{sections/B_tests}
+
+\end{document}

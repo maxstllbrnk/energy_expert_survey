@@ -933,10 +933,10 @@ share_within_ends <- function(count, n_experts) {
 #'   expert, quantity, move_fit and move_new (the move with the fit's draws, as
 #'   part 1 shows it, and with the expert's likelihood simulated again, in the
 #'   check's fit's jackknife standard errors), first_half and second_half
-#'   (move_new from each half of the new draws alone), share_fit and share_new
-#'   (the expert's share of the jackknife variance), log_likelihood_change (the
-#'   expert's log-likelihood at the estimate with the new draws less with the
-#'   fit's)), n_new_draws
+#'   (move_new from each half of the new draws alone), share_fit (the expert's
+#'   share of the jackknife variance with the fit's draws),
+#'   log_likelihood_change (the expert's log-likelihood at the estimate with
+#'   the new draws less with the fit's)), n_new_draws
 thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top = 20,
                                     n_new = N_DRAWS_REDRAW) {
   element <- thin$element
@@ -1150,13 +1150,11 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   # -delta. All experts' information, not H - H_g as in the jackknife's step:
   # for a mean, whose term of g moves by c, the estimate with all moves by
   # c / n exactly, where (H - H_g)^{-1} would give c / (n - 1). The other
-  # experts keep the fit's draws, and the shares with the new draws replace
-  # g's move alone, holding the other experts' moves as they are. That is an
-  # approximation, and it is not measured (decisions of 3 December, 24.2):
-  # without another expert h, the estimate moves by about
-  # (H - H_h)^{-1} (s_g' - s_g), not by delta, so h's move changes by about
-  # (H - H_h)^{-1} H_h delta, small where h carries a small part of the
-  # information, which an expert who carries the element may not.
+  # experts keep the fit's draws. Their moves change too: without another
+  # expert h, the estimate moves by about (H - H_h)^{-1} (s_g' - s_g), not by
+  # delta, so h's move changes by about (H - H_h)^{-1} H_h delta, which is not
+  # computed. So no share of the variance is given with the new draws (Max,
+  # 2026-12-07, decisions of 3 December, 24.2 (d)).
   # tests/test_model_measures.R, section 16, compares the step for g's own
   # move with full refits on the synthetic data.
   #
@@ -1257,7 +1255,6 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
         first_half = move_of$first_half[[quantity]] / se_quantity,
         second_half = move_of$second_half[[quantity]] / se_quantity,
         share_fit = m_fit^2 / sum(m_all^2),
-        share_new = m_new^2 / (sum(m_all^2) - m_fit^2 + m_new^2),
         log_likelihood_change = log_likelihood_change
       ))
     }
@@ -1365,8 +1362,10 @@ taste_se_ratio <- function(results, V_steps, V_maxima) {
 #' 2026-12-06, over all the experts replaced in the fit): on the coefficients
 #' other than the elements of L, and on the standard deviations and
 #' correlations of the tastes, which stand for L. The elements of L stand
-#' apart: near 0 the likelihood is the same at L_jj and -L_jj, so it is not
-#' quadratic there and one step cannot follow it, while a standard deviation,
+#' apart: the likelihood is the same when a whole column of L changes sign, so
+#' near a diagonal element of 0 the two signs of its column give about the
+#' same likelihood; it is not quadratic there and one step cannot follow it,
+#' while a standard deviation,
 #' the root of a sum of squares of a row of L, hardly moves with such an
 #' element. Above 10%, Max sees the numbers before anything that rests on the
 #' changed standard errors is quoted (14.9; 17.6 (ii) (b)).

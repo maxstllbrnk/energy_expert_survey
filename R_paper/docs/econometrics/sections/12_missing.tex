@@ -1,0 +1,166 @@
+\section{Missing Answers and Codings}\label{sec:missing}
+
+\subsection{The Rule of 95\%}
+
+The registration lets Model 2 hold ``the set of comprehensively available
+characteristics''. The protocol of 28 November 2026 turned this into a rule,
+fixed before the run of December 2026. A question is a candidate if it is a
+characteristic of the expert or the firm, something that distinguishes two
+experts before either looks at a house. A candidate enters if it was asked of
+every expert, was not routed, and was answered by at least 95\% of the
+completers in each arm. The rule is judged on all completers of each arm, not
+on a sample that already requires the answer. In an arm with 200 completers, a
+question answered by 188 of them has 94\% and stays out, and one answered by 190
+has 95\% and enters; judged only on the experts who answered, both would have
+100\%.
+
+The verdicts are written into the code. Eight candidates pass, in the list of
+28 to 30 November 2026: the owner or managing director (Q0a), the employees
+(Q3), the service area (Q6), the main customers (Q7), having heard of the carbon
+price (Q18), the age (Q21), the degree (Q22), and the years since training
+(Q23). \texttt{02\_define\_sample.R} computes the rule again in every run and
+stops if a verdict differs from the list, so that no run changes the model by
+itself. Q18 passes but is in no model of the paper (\cref{sec:deviations}).
+
+Other questions enter or stay out by argument. The profession enters, as the
+sample requires it, and so do the stated prices, the expected changes, the
+heating at home, and the course on heat pumps, each with a rule of its own for a
+blank (below). The revenue (Q4) stays out as a second measure of the firm's
+size, and the time and risk preferences until their staircases are checked on
+the data. The barriers (Q19), the customers' criteria (Q28), and the heat pump
+share of the expert's own practice restate the taste that the random constants
+measure, or are its outcome,
+% MISSING REFERENCE: Angrist, Joshua D., and Jorn-Steffen Pischke (2009),
+% Mostly Harmless Econometrics: An Empiricist's Companion, Princeton University
+% Press.
+a ``bad control'' (Angrist and Pischke 2009, sec.~3.2.3). The heat pumps that
+BAFA funded at the expert's postcode validate the vignettes. Every routed
+question stays out, the stated level of the carbon price (Q18b) among them.
+\texttt{tab\_availability} (\texttt{04\_validate\_survey.R}) shows the share of
+the completers of each arm who answered each candidate, and section~3 of
+\texttt{check\_results.txt} prints it with the verdicts.
+\texttt{R\_paper/tests/test\_pipeline.R}, section~8, plants a copy in which one
+in eight completers of arm nofw left Q7 blank, and checks that
+\texttt{02\_\allowbreak define\_sample.R} stops and names the main customers.
+
+\subsection{The Fills}
+
+A blank in a characteristic that passed the rule is filled with the arm's mean
+of the answers, a 0/1 term with the arm's share, and each dummy of a category
+with the arm's share of its level, without a dummy for the blank (agreed by Max
+on 28 November 2026). The means and shares are taken over the experts of the arm
+in the sample who answered.
+
+\begin{example}[Fills]\label{ex:fills}
+In an arm, four experts state their ages as 40, 50, 60, and 70, and a fifth
+leaves the age blank. The fifth expert gets the arm's mean, 55. With the sample
+mean of both arms at 52, the term in decades is $(55 - 52)/10 = 0.3$. If three
+of the four own or manage the firm, a blank in Q0a becomes $0.75$. If two of the
+four serve up to 20 km, one up to 50 km, and one up to 100 km, a blank service
+area gets $0.25$ in each of its two dummies.
+\end{example}
+
+The fill keeps every expert in both models. Question 3 compares the tastes of
+Model 1 and Model 2, which compares like with like only if both models hold the
+same experts. A dummy for each blank would keep them too, but it costs one
+coefficient per option, resting on the few experts with a blank. A filled value
+gives the expert the same part of the taste as an expert at the arm's mean. By
+the rule, at most 5\% of an arm's completers left the term blank;
+\texttt{02\_define\_sample.R} prints a note where more than 5\% of an arm's
+experts in the sample did. If the experts with a blank differ in their tastes
+from those at the arm's mean, the fill still biases the coefficient; the fit on
+the complete cases is its check, promised as check 3.3 of
+\texttt{R\_paper/docs/robustness\_checks.md}.
+
+Four blanks keep rules of their own. A blank course on heat pumps (Q24) counts
+as no course. A heating at home ``not stated'' (Q20) joins the base. A blank
+price (Q15) means that none of the expert's clients uses the carrier, or that
+the expert does not know its price; this says something about the expert's
+practice. So it counts as the carrier's mean price in the sample, with a log
+term of 0, and gets a dummy per carrier, which reads as ``price not known''. A
+blank expected change (Q17) counts as ``about the same'', with a dummy per
+carrier. \texttt{code\_characteristics()} in \texttt{functions/regressors.R}
+applies every fill, and section~4 of \texttt{check\_results.txt} prints the
+centers and the fills. \texttt{R\_paper/tests/test\_pipeline.R}, section~7,
+checks that a blank of Q7 takes the arm's share and that ``other or not
+stated'' falls into the base of the heating at home.
+
+\subsection{The Stated Prices and Their Band}
+
+Q15 asks what households among the expert's clients paid per kWh of each carrier
+in January and February 2026, in cents. \texttt{cleaning/06\_experts\_vignettes.R}
+converts answers in other units, in this order: (1) an answer below 1 is read as
+euros and multiplied by 100, and so is an oil price up to 1.4, read as euros per
+liter; (2) an oil price from 40 to 140 is read as cents per liter and divided by
+10, as a liter of heating oil holds about 10 kWh; (3) a pellet price from 20 to
+70 is read as cents per kilogram and divided by 5, as a kilogram holds about
+5 kWh; (4) a price more than 5 times above or below the median answer for its
+carrier counts as not stated. The median is taken over the completers with a
+profession, both arms together. The bounds are wide on purpose, as the survey
+measures beliefs (Max, 9 November 2026), and Model 2 keeps the prices as stated,
+with no editing by hand (Max, 4 December 2026). \texttt{tab\_cleaning\_prices}
+(\texttt{04\_validate\_survey.R}) shows what the cleaning did.
+
+The coefficient of the log price compares ratios of stated prices
+(\cref{sec:model}). A price far from the median can be a belief or an answer in
+a unit that steps 1 to 3 did not catch, and a few such prices can carry much of
+the coefficient. The fit \texttt{main\_band} shows how much: it is Model 2 with
+a price outside half to twice the cleaning's median of its carrier counted as
+not stated, with the dummy and the fill of a blank price (\texttt{PRICE\_BAND}
+in \texttt{R\_paper/config.R}). It is fitted in both arms, whatever the checks
+show (Max, 6 December 2026).
+
+\begin{example}[The band]\label{ex:band}
+Let the median gas price be 10 cents. Step 4 keeps the prices from 2 to 50
+cents, and the band those from 5 to 20. A stated 4 cents enters Model 2 and is a
+blank in \texttt{main\_band}, and so is a stated 25 cents. A stated 60 cents is a
+blank in both, and a price of exactly 5 or 20 cents stays in both.
+\end{example}
+
+If the two fits give similar coefficients of the log price, the prices far from
+the median do not drive it. Wherever the paper quotes the coefficient of the log
+price or the effects of the prices, it says how the band changes the
+coefficient in each arm (Max, 7 December 2026). Section~14b of
+\texttt{check\_results.txt} prints how many prices the band turns into blanks
+and the coefficients next to Model 2's. No later script reads
+\texttt{main\_band}, so an error in its fit stops nothing: 06 saves the error in
+\texttt{band.rds}, and section~14b prints it
+(\texttt{R\_paper/tests/test\_band\_failure.R}).
+\texttt{R\_paper/tests/test\_pipeline.R}, section~7, checks for every carrier
+that a price just outside the band becomes a blank with its dummy and fill, and
+that a price at its edge stays.
+
+\subsection{Two Codings of 6 December 2026}
+
+After the paper's models had been estimated and their check file read, Max
+changed two codings of Model 2 (project README, ``Changes to the protocol'').
+First, the cleaned data keep four groups of the heating at home: a heat pump,
+another renewable heating (pellets, district heating, or a hybrid), a
+conventional heating (gas or oil), and ``other or not stated''. The models now
+join the last two in the base. The group ``other or not stated'' mixes the
+answer ``other'', whose text is not read, with the experts who did not state
+their heating, so its coefficients had no clear reading. Second, the term of the
+main customers is 1 if a group other than private households is ranked first in
+Q7; before, it was 1 if the private households were. This is a
+reparametrization, as
+$\alpha_j + \gamma_j (1 - z) = (\alpha_j + \gamma_j) - \gamma_j z$: the
+likelihood stays the same, and the coefficient only changes its sign, up to the
+tolerance of the optimizer. The reasons were what a group means and the counts
+of the experts behind the coefficients (section~6 of
+\texttt{check\_results.txt}), not the size or the significance of any
+coefficient. The other codings were reviewed and stay, year $\times$ demand
+included, and every model was estimated again before any result was quoted. The
+registered coding of the heating at home, four groups, is promised as check 8.1
+of the robustness list.
+
+A recoding can move a test across a threshold. The recoding of the heating at
+home changes what the protocol's Wald test of that characteristic asks: two
+dummies instead of three, against a base that now holds ``other or not
+stated''. Section~15 of \texttt{check\_results.txt} shows whether a recoding
+moved a protocol test across 5\%; the paper names any such test as borderline,
+with its p-value under both codings, and check 8.1 computes the registered
+coding's on the final code before the paper goes out. Since 7 December 2026, a
+recoding proposed after the results names the tests it can move across a
+threshold, with their p-values before it.
+\texttt{tab\_characteristics\_tests} (\texttt{09\_explained.R}) shows the
+protocol's Wald tests.

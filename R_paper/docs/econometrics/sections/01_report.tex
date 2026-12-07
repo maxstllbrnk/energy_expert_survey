@@ -1,0 +1,108 @@
+\section{What the Report Is}\label{sec:report}
+
+The paper asks three questions about the advice that experts give on the
+heating of a household:
+\begin{enumerate}[label=(\arabic*)]
+\item How does the advice depend on the house?
+\item How much do experts differ in their advice for the same house?
+\item How much of these differences do the experts' characteristics predict?
+\end{enumerate}
+Energy advisers, HVAC installers, and chimney sweeps each recommended a heating
+for six houses described in vignettes (\cref{sec:design}). This report documents
+how the scripts in \texttt{R\_paper/} answer the three questions, from the raw
+exports of the survey to the check file of a run. \Cref{tab:report_scripts}
+lists the scripts and functions behind each section. The scripts run in the
+order of their numbers; \texttt{R\_paper/run\_all.R} runs them one after another,
+each in an R session of its own, and \texttt{R\_paper/README.md} says how.
+
+\begin{table}[htbp]
+\centering
+\caption{The sections of the report and the code they document}
+\label{tab:report_scripts}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.61\textwidth}@{}}
+\toprule
+Section & Scripts, and files in \texttt{functions/} \\
+\midrule
+\Cref{sec:design}: design, sample, notation &
+  \texttt{01\_clean\_data.R} with \texttt{cleaning/},
+  \texttt{02\_define\_sample.R}, \texttt{03\_describe\_sample.R},
+  \texttt{04\_validate\_survey.R} \\
+\Cref{sec:model}: the model &
+  \texttt{06\_estimate\_models.R}; \texttt{regressors.R} \\
+\Cref{sec:estimation}: estimation &
+  \texttt{06\_estimate\_models.R}; \texttt{fit\_mixed\_logit.R},
+  \texttt{simulated\_likelihood.R}, \texttt{post\_estimation.R} \\
+\Cref{sec:inference}: standard errors and intervals &
+  \texttt{06\_estimate\_models.R}, \texttt{07} to \texttt{09};
+  \texttt{jackknife.R}, \texttt{post\_estimation.R} \\
+\Cref{sec:thin}: one taste that few experts carry &
+  \texttt{06\_estimate\_models.R}, \texttt{09\_explained.R},
+  \texttt{check\_results.R}; \texttt{jackknife.R} \\
+\Cref{sec:q1}: question 1 &
+  \texttt{07\_house\_effects.R}, \texttt{09\_explained.R};
+  \texttt{compute\_ames.R}, \texttt{model\_tests.R} \\
+\Cref{sec:q2}: question 2 &
+  \texttt{08\_heterogeneity.R}; \texttt{model\_measures.R} \\
+\Cref{sec:q3}: question 3 &
+  \texttt{09\_explained.R}; \texttt{model\_measures.R},
+  \texttt{model\_tests.R} \\
+\Cref{sec:modelfree}: the analysis without a model &
+  \texttt{05\_model\_free.R}, \texttt{03\_describe\_sample.R},
+  \texttt{04\_validate\_survey.R}; \texttt{model\_free.R} \\
+\Cref{sec:shape}: the model against the data &
+  none yet: check 2.6 of \texttt{docs/robustness\_checks.md}, which will come
+  with the second pass \\
+\Cref{sec:missing}: missing answers, codings &
+  \texttt{cleaning/06\_experts\_vignettes.R},
+  \texttt{02\_define\_sample.R}; \texttt{regressors.R} \\
+\Cref{sec:deviations}: deviations &
+  the project's \texttt{README.md}, ``How models are compared'' \\
+\Cref{app:tests}: the tests & \texttt{R\_paper/tests/} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{No number of the data.} The report is tracked in a public
+repository, so it holds no number of the survey's data. Every number in it is
+made up and small enough to check by hand, or comes from the synthetic data that
+\texttt{R\_paper/tests/simulate\_data.R} draws, and then the test that produced
+it is named. The numbers of the data stay on the secure drive, in the folder
+\texttt{paper/} of a run: the tables and figures in \texttt{exhibits/}, with the
+numbers of the text in \texttt{numbers.tex}; the deck
+\texttt{deck/paper\_exhibits.pdf}, which shows every exhibit on a slide of its
+own; and \texttt{check\_results.txt}, a text summary of a run with aggregates
+only. Where a section explains a number, it names the exhibit by its id (for
+example \texttt{tab\_spread}) or the section of \texttt{check\_results.txt} that
+prints it.
+
+\paragraph{How each method is presented.} Each method follows the same five
+steps: why the problem arises, on a small example where one helps; the fix, on
+the same example; how to read the number, what counts as large and which way is
+good; what it compares with, the other method or the measure next to it; and
+which script and function compute it, which exhibit or section of the check file
+shows it, and which test checks it. The examples are made up, with a few experts
+and two options, so that their arithmetic can be checked by hand.
+\Cref{app:tests} lists which test checks which method.
+
+\paragraph{Where to start.} The report need not be read from front to back.
+\Cref{sec:design,sec:model} set out the survey, the notation, and the model that
+every later section uses. Each research question then has its section:
+\cref{sec:q1} for the house, \cref{sec:q2} for how much the experts differ, and
+\cref{sec:q3} for what the characteristics predict, with \cref{sec:modelfree} for
+the same questions without a model. \Cref{sec:inference} explains the two
+standard errors that every table of the models shows, and \cref{sec:thin} the
+one taste of arm fw that few experts carry, with the checks it led to. The
+deck of the exhibits names, before each exhibit, the section that explains it.
+The proofs are in \cref{app:proofs}.
+
+\paragraph{Where the decisions are recorded.} \texttt{R\_paper/README.md}
+describes the folder and every method, with the date of each decision. The
+project's \texttt{README.md} holds the protocol of 28 November 2026 (``How
+models are compared'') and every later change to it (``Changes to the
+protocol''), each with its date and its reason; \cref{sec:deviations} lists them.
+\texttt{R\_paper/docs/robustness\_checks.md} lists the robustness checks, built
+and promised, and \texttt{R\_paper/docs/data\_contract.md} the columns of the
+cleaned data. Next to the code, a comment with a name and a date records who
+decided what. The notes that quote estimates of the data, with the reasons of
+each decision, stay outside the repository.

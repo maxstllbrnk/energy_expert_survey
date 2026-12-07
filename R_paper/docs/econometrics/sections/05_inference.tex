@@ -1,0 +1,408 @@
+\section{Standard Errors and Intervals}\label{sec:inference}
+
+Every coefficient of the paper has two standard errors: the cluster-robust
+sandwich and the jackknife over experts. The text, the Wald tests, and every
+interval rest on the jackknife, as the sandwich can be too small where a
+coefficient rests on few experts. The jackknife was added on 4 December 2026,
+after the results of the run of December 2026 had been seen
+(\cref{sec:deviations}).
+
+\subsection{The Model-Based Variance and the Sandwich}\label{sec:inference-sandwich}
+
+The estimate $\hat\theta$ maximizes the simulated log-likelihood $\ell(\theta)$
+of \cref{eq:likelihood}. The information $H$ is its curvature at $\hat\theta$:
+how sharply the likelihood falls as $\theta$ moves away. The score $s_g$ is
+expert $g$'s pull: the direction in which $g$'s answers would move the
+estimate. At the maximum, the pulls balance and add up to zero. If the model is
+right, the variance of an expert's score equals the expected curvature of the
+expert's log-likelihood, the information-matrix equality, and the model-based
+variance $V_M = H^{-1}$ is the variance of $\hat\theta$ in large samples. The
+cluster-robust sandwich does without that equality
+% MISSING REFERENCE: White, H. (1982). Maximum likelihood estimation of misspecified models. Econometrica 50(1), 1-25.
+(White 1982):
+\begin{equation}\label{eq:sandwich}
+  V_S = \frac{G}{G-1}\, H^{-1} \Big( \sum_{g=1}^{G} s_g s_g^\top \Big) H^{-1}.
+\end{equation}
+The outer matrices turn a pull into a change of the estimate; the middle one
+measures how much the pulls differ between experts. Each expert is one cluster,
+as an expert's answers share the expert's tastes $\eta_g$, and the sandwich
+stays valid where the model describes that dependence wrongly, for instance
+where the tastes are not normal. For a mean, the factor $G/(G-1)$ makes $V_S$
+unbiased where every expert carries the same share of the information
+(\cref{app:proofs-inference}), and it is meant to do about the same in the
+model; in the terms of
+\citet{mackinnonClusterrobustInferenceGuide2023}, $V_S$ is CV1 without the
+factor $(N-1)/(N-K)$ of linear regression. The standard errors
+$\mathrm{se}_M$, $\mathrm{se}_S$, and $\mathrm{se}_J$ are the square roots of
+the diagonals of $V_M$, $V_S$, and the jackknife's $V_J$.
+
+\subsection{Why the Sandwich Can Be Too Small}\label{sec:inference-leverage}
+
+The middle of \cref{eq:sandwich} takes each expert's score at $\hat\theta$, an
+estimate that the same expert helped to fit. The estimate is pulled toward
+every expert, and most toward an expert who carries much of the information on a
+coefficient. At the estimate, that expert's score is smaller than at the true
+parameters, and the sandwich takes the smaller score for the expert's
+contribution to the uncertainty, as HC0 does at observations of high leverage
+in linear regression \citep{mackinnonClusterrobustInferenceGuide2023}. Let
+$q_g = H_g/H$ be expert $g$'s share of the information on one parameter. If the
+model is right, then to first order (\cref{app:proofs-inference})
+\[
+  \E\big[s_g(\hat\theta)^2\big] \approx H_g\,(1 - q_g) ,
+\]
+so the sandwich misses a factor $1 - q_g$ for every expert. With $K$
+parameters, the traces of the leverages $H_g H^{-1}$ add up to $K$, so an
+expert's leverage is $K/G$ on average. It concentrates on the experts who inform
+a coefficient that few others inform: those who chose an option that few
+choose, or who have a value of a characteristic that few have. If $k$ experts
+inform a coefficient in equal shares and the others not at all, the sandwich's
+variance of it falls short by about $1/k$, a third at $k = 3$.
+
+\begin{example}[The sandwich and the jackknife of a mean]\label{ex:mean}
+Let $\theta$ be a mean, and let each answer, here a number $a_{gt}$, add
+$-\tfrac12 (a_{gt} - \theta)^2$ to the log-likelihood, as an answer drawn from a
+normal distribution with variance 1 would. Then $H_g = T_g$, $H = \sum_g T_g$,
+and $s_g = T_g (\bar a_g - \hat\theta)$, with $\bar a_g$ the mean of expert
+$g$'s answers. \Cref{tab:mean} lists four experts. Expert 4 answered three times
+and the others once, so expert 4 carries half of the information. The estimate
+is the mean of all six answers, $\hat\theta = 15/6 = 2.5$, and the scores add up
+to zero. The model-based variance is $V_M = 1/6 = 0.167$, and the sandwich is
+\[
+  V_S = \frac{4}{3} \cdot \frac{1}{6^2} \cdot \big(1.5^2 + 0.5^2 + 0.5^2 + 1.5^2\big)
+      = \frac{4}{3} \cdot \frac{5}{36} = 0.185 .
+\]
+If the answers are independent with variance 1, as the model says, $V_M$ is the
+true variance, and the sandwich has the expectation
+\[
+  \E[V_S] = \frac{4}{3} \cdot \frac{1}{36} \cdot
+    \Big( 3 \cdot 1 \cdot \frac{5}{6} + 3 \cdot \frac{1}{2} \Big) = 0.148 ,
+\]
+11\% below the truth. Most of the shortfall is expert 4's, whose score at the
+estimate keeps only half of its variance.
+\end{example}
+
+\begin{table}[t]
+\centering
+\caption{The four experts of \cref{ex:mean}}
+\label{tab:mean}
+\begin{threeparttable}
+\begin{tabular}{ccccccc}
+\toprule
+Expert $g$ & Answers $T_g$ & Mean $\bar a_g$ & Score $s_g$ & Share $q_g$
+  & Move $m_g$ & Step with $H$, $-s_g/H$ \\
+\midrule
+1 & 1 & 1 & $-1.5$ & $1/6$ & $0.3$  & $0.25$ \\
+2 & 1 & 2 & $-0.5$ & $1/6$ & $0.1$  & $0.083$ \\
+3 & 1 & 3 & $0.5$  & $1/6$ & $-0.1$ & $-0.083$ \\
+4 & 3 & 3 & $1.5$  & $1/2$ & $-0.5$ & $-0.25$ \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\item \textit{Notes:} Made-up numbers; $\hat\theta = 2.5$ and $H = 6$. The move
+$m_g$ is the mean without expert $g$ less $\hat\theta$; one Newton step with
+$H - H_g$, $-s_g/(H - H_g)$, gives it exactly, as the log-likelihood is
+quadratic. The last column is the step with $H$ in place of $H - H_g$.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\subsection{The Jackknife over Experts}\label{sec:inference-jackknife}
+
+The jackknife asks directly how far the estimate moves when one expert is left
+out. Let $\hat\theta_{(-g)}$ maximize the log-likelihood without expert $g$,
+$\ell(\theta) - \log \check P_g(\theta)$. The move of expert $g$ is
+\begin{equation}\label{eq:move}
+  m_g = \hat\theta_{(-g)} - \hat\theta \approx -(H - H_g)^{-1} s_g ,
+\end{equation}
+and the jackknife's variance is the spread of the moves:
+\begin{equation}\label{eq:jackknife}
+  V_J = \frac{G-1}{G} \sum_{g=1}^{G} m_g m_g^\top .
+\end{equation}
+This is CV3 in \citet[sect.~3.4]{mackinnonClusterrobustInferenceGuide2023}.
+Another survey would reach other experts and give another estimate; how much
+one expert moves the estimate, scaled up, measures how much a new set of
+experts would. For a mean of $G$ values $x_g$, the moves are
+$(\bar x - x_g)/(G-1)$, and \cref{eq:jackknife} gives exactly the textbook
+variance of a mean. In the simulations of
+\citet[sect.~4.3]{mackinnonClusterrobustInferenceGuide2023}, tests and
+intervals with CV3 keep their level better than those with the other
+cluster-robust variances, in some designs by a wide margin. In \cref{ex:mean}
+the moves are $(0.3, 0.1, -0.1, -0.5)$, so
+$V_J = \frac{3}{4} \cdot 0.36 = 0.27$ and $\mathrm{se}_J = 0.52$, against
+$\mathrm{se}_S = 0.43$ and $\mathrm{se}_M = 0.41$. Expert 4 alone carries
+$0.25/0.36 = 69\%$ of $V_J$. If the model is right, $\E[V_J] = 0.200$, 20\%
+above the true $0.167$ (\cref{app:proofs-inference}): the jackknife errs on the
+large side where the sandwich errs on the small side.
+
+\paragraph{One Newton step.} Estimating each model again without each expert
+would take as many fits as there are experts, so the code takes one Newton step
+instead. Without expert $g$, the log-likelihood has the gradient $-s_g$ at
+$\hat\theta$ and the curvature $H - H_g$; one Newton step from $\hat\theta$
+gives \cref{eq:move}. It is exact where the log-likelihood is quadratic, as for
+a mean, and gives CV3 exactly in linear regression
+(\cref{app:proofs-inference}). The step takes $H - H_g$, not $H$, because
+leaving $g$ out removes $g$'s information along with $g$'s pull. With $H$, the
+step would be too short by about the factor $1 - q_g$: for expert 4 of
+\cref{ex:mean}, $-1.5/6 = -0.25$, half of the true move. A jackknife built from
+such steps equals $\big((G-1)/G\big)^2 V_S$: the sandwich is, up to that factor,
+the jackknife that forgets that leaving an expert out also removes the expert's
+information. The two coincide where every expert carries the same share of it
+and part where the information is concentrated.
+
+\paragraph{Each expert's part of the Hessian.} The step needs $H_g$ for every
+expert. It is computed as \texttt{post\_estimation()} computes $H$, by central
+differences of the scores with a step of $10^{-4}$, but with each expert's
+scores kept apart, in a function of its own (\texttt{jackknife\_experts()}), so
+that \texttt{post\_estimation()} stays an unchanged copy of the estimation core
+of December 2026. The script stops unless the likelihood at
+$\hat\theta$ reproduces the saved log-likelihood to $10^{-6}$ and the parts add
+up to the saved $H$ to a relative $10^{-6}$; section 12 of the check file
+prints the difference (\texttt{hessian\_difference}). The other experts keep
+their draws, so a move is the effect of leaving $g$ out, not of new draws.
+
+\paragraph{Where $H - H_g$ is not positive definite.} Without $g$, the
+likelihood may be flat, or curve upward, in some direction at $\hat\theta$, and
+the step takes the generalized inverse of $H - H_g$ (\texttt{MASS::ginv()}).
+Where $H - H_g$ curves upward but is not singular, the generalized inverse is
+the ordinary inverse, and the step is the usual one. Where it is singular,
+along a direction that only $g$ informs, such as a dummy that only $g$ has, the
+move is zero in that direction. Section 12 counts both kinds of expert
+(\texttt{not\_pos\_definite}). Section 6 of
+\texttt{R\_paper/tests/test\_model\_measures.R} plants such a dummy and checks
+that its expert, and nobody else, is counted and moves by zero along it.
+
+\paragraph{An expert alone in a cell.} A cell, as \cref{sec:estimation} counts
+them, holds the experts with one value of a characteristic who ever chose one
+option. Where one expert alone fills a cell, the estimate without that expert
+does not exist: nobody left with that value chose that option, and the
+likelihood keeps rising as the coefficient goes to minus infinity. One step
+still returns a number, but it measures nothing, as in a regression in which
+one cluster alone is treated
+\citep[sect.~3.4]{mackinnonClusterrobustInferenceGuide2023}. So the tables
+show no jackknife standard error for such a coefficient, nor for the effects
+that move it (mark b, \texttt{-{}-}). Which direction loses its estimate depends
+on the cell (\cref{tab:alone}). If the expert is the only one with value $v$ who
+ever chose the heat pump, all of $v$'s coefficients can rise together without
+bound, while their differences keep their estimates. The Wald test leaves out
+that direction and tests the contrasts across it, with one degree of freedom
+less (\texttt{alone\_directions()} and \texttt{wald\_tests()}, tested in
+sections 3 and 5 of \texttt{R\_paper/tests/test\_model\_measures.R}). In the
+Krinsky--Robb draws, such a coefficient is still drawn with the variance of its
+steps. \texttt{R\_paper/tests/test\_alone\_cell.R} runs \texttt{09\_explained.R}
+on a planted expert alone in a cell.
+
+\begin{table}[t]
+\centering
+\caption{The direction that an expert alone in a cell leaves without an estimate}
+\label{tab:alone}
+\begin{threeparttable}
+\begin{tabular}{ll}
+\toprule
+The cell one expert fills & The direction without an estimate \\
+\midrule
+A value $\times$ an option & that value's coefficient of that option \\
+A value $\times$ the heat pump & that value's coefficients of every option, together \\
+The base $\times$ an option & every value's coefficient of that option, together \\
+The base $\times$ the heat pump & all coefficients of the characteristic, together \\
+One side of a 0/1 term with one coefficient & that coefficient \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\item \textit{Notes:} The base is the value against which a characteristic's
+other values are measured. A 0/1 term with one coefficient for all options is
+a fuel's dummy for a blank price or a blank expected change, or a dummy of the
+expected change; its two sides are the experts who ever chose an option where
+the term is 1, and those who ever chose one where it is 0.
+Source: \texttt{alone\_directions()} in \texttt{R\_paper/functions/jackknife.R}.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\paragraph{CV3 and CV3J.} CV3 centers the moves at $\hat\theta$; the textbook
+jackknife, which the code calls CV3J and keeps as a diagnostic
+(\texttt{se\_centred}), centers them at their mean $\bar m$
+\citep[ch.~11]{efronIntroductionBootstrap1994}. The two variances differ by
+$(G-1)\,\bar m \bar m^\top$, so CV3 is never the smaller
+(\cref{app:proofs-inference}); in \cref{ex:mean}, CV3J gives $0.2625$ against
+$0.27$. Section 12 prints the largest $|\bar m|/\mathrm{se}_J$ over the
+coefficients (\texttt{cv3\_cv3j}).
+
+\subsection{True Maxima That Check and Replace the Step}\label{sec:inference-maxima}
+
+One step is exact only where the log-likelihood without the expert is
+quadratic (\cref{app:lemma-step}). The mixed logit's is not, least so where a coefficient rests on few
+experts or an element of $L$ lies near zero. So \texttt{06\_estimate\_models.R}
+computes, for some experts, the true maximum without them.
+
+\paragraph{Which experts.} In arm nofw, for Models 1 and 2,
+\texttt{newton\_check()} takes three groups (\texttt{NEWTON\_CHECK} in
+\texttt{R\_paper/config.R}): every expert behind a coefficient that rests on
+fewer than 10 experts, where one step errs most; the three experts with the
+largest moves among the others; and 20 experts drawn at random from the rest,
+to show whether the step errs elsewhere too. A coefficient rests on fewer than
+10 experts if fewer fill a cell it compares, have its term in its option's rows,
+or chose the option there, or, for an element of $L$, if fewer are its mixers,
+the experts who chose one of its options in some but not all of their vignettes
+(\texttt{thin\_coefficient\_experts()}). In arm fw, the check of
+\cref{sec:thin} takes the experts who carry half of the jackknife variance of
+one element of $L$ in Model 2. Neither check leaves out an expert who alone
+fills a count behind a coefficient, as the likelihood without that expert has
+no maximum.
+
+\paragraph{How.} \texttt{maximum\_without\_expert()} maximizes the likelihood
+without the expert by BFGS from $\hat\theta + m_g$, in coordinates scaled by
+the Cholesky factor of $H$, in which the likelihood is nearly round; the other
+experts keep their draws. A maximum has converged if BFGS ends normally and the
+squared length of its gradient in the metric $H^{-1}$ lies below $10^{-6}$. A
+true move is measured from the maximum with all experts, about
+$\hat\theta + H^{-1}\nabla\ell(\hat\theta)$, as the optimizer leaves a small
+gradient at $\hat\theta$. Section 14 of the check file lists
+each expert checked, unnamed: the kind, whether the maximum converged, and the
+largest gap between the step and the true move over the coefficients, in the
+jackknife standard errors of the steps. By kind, it prints the median gap and
+how many gaps exceed 0.1. A gap of 0.1 says that the step put that expert's
+estimate a tenth of a standard error from the true one, in the coefficient
+where it erred most.
+
+\paragraph{The true maxima replace the steps.} Since 6 December 2026, every
+converged true move takes the place of the expert's step in the jackknife that
+07 to 09 draw from (\texttt{jackknife\_with\_maxima()}). A maximum that did not
+converge is no maximum, and its expert keeps the step; section 12 counts both
+(\texttt{replaced}, \texttt{not\_converged}). The steps stay beside the final
+moves, and the checks choose their experts from them, so that a later run finds
+the same experts. The jackknife then mixes exact moves, for the experts the
+checks picked, with one-step moves for all others. That is acceptable because
+$V_J$ is a sum over experts: each term is one expert's own move, an exact move
+measures it better than its approximation, and replacing some terms leaves the
+others as they were. The mix cannot correct the steps of the experts not
+picked; the random 20 show whether those steps err.
+
+\paragraph{The verdict of 10\%.} How much the maxima change the standard errors
+is judged on what the paper reports: the coefficients other than the elements of
+$L$, and the standard deviations and correlations of the tastes, including the
+standard deviation of the taste for one option against another.
+\texttt{taste\_se\_ratio()} takes the latter from Krinsky--Robb draws of both
+covariance matrices on the same normal draws, so that the ratio shows the change
+of the matrix, not new draws. If any of these standard errors changes by more
+than 10\%, section 14 says \texttt{ABOVE 10\%}, and Max sees the numbers before
+anything that rests on them is quoted. The elements of $L$ are reported on a
+line of their own: the likelihood is the same when a whole column of $L$
+changes sign, so near a diagonal element of zero the two signs of its column
+give about the same likelihood, and one step cannot follow it
+(\cref{sec:thin-check}), while the standard deviations and correlations depend
+on $\Omega = LL^\top$ alone. Section 14 of
+\texttt{R\_paper/tests/test\_model\_measures.R} tests
+\texttt{thin\_coefficient\_experts()}, \texttt{newton\_check()} and
+\texttt{jackknife\_with\_maxima()}, and section 10 tests
+\texttt{taste\_se\_ratio()}.
+
+\subsection{Reading the Ratios and the Effective Number of Experts}\label{sec:inference-ratios}
+
+Section 12 of the check file sets the three standard errors side by side for
+each fit. The median of $\mathrm{se}_S/\mathrm{se}_M$ over the coefficients
+(\texttt{median\_sw\_model}) asks whether the model's curvature describes how
+much the experts' scores differ: near 1, it does; above 1, the scores differ
+more than the model implies (\cref{sec:inference-facts}); below 1, the sandwich
+may be too small (\cref{sec:inference-leverage}). The ratio
+$\mathrm{se}_J/\mathrm{se}_S$ (\texttt{median\_jk\_sw},
+\texttt{largest\_jk\_sw}) asks how concentrated the information is: near 1
+where every expert carries the same share, it rises as a coefficient comes to
+rest on fewer experts. The check file lists the six coefficients with the
+largest ratio of each kind, with their effective numbers of experts and their
+fewest experts in a cell.
+
+\paragraph{The effective number of experts.} For one coefficient with moves
+$m_g$,
+\begin{equation}\label{eq:effective}
+  G^{\mathrm{eff}} = \frac{\big(\sum_g m_g^2\big)^2}{\sum_g m_g^4}
+\end{equation}
+counts the experts who carry the coefficient's jackknife variance in effect.
+If $k$ experts move the coefficient by the same amount and the others not at
+all, $G^{\mathrm{eff}} = k$; if the moves are normal, it is about $G/3$. No
+expert carries a larger share of the jackknife variance than
+$1/\sqrt{G^{\mathrm{eff}}}$ (\cref{app:proofs-inference}). In \cref{ex:mean},
+$G^{\mathrm{eff}} = 0.36^2/0.0708 = 1.8$ of four experts. Section 12 prints the
+fewest effective experts of any coefficient per fit
+(\texttt{fewest\_effective}). The tables' mark a counts experts in cells
+instead, and a coefficient can rest on a cell of hundreds of experts and still
+on a few in effect, when the moves concentrate on a few of them.
+\Cref{sec:thin} describes the checks for such a coefficient.
+
+\subsection{Krinsky--Robb Draws and Unbounded Intervals}\label{sec:inference-draws}
+
+Most numbers of the paper are functions of the coefficients: the effects, the
+standard deviations and correlations of the tastes, and the shares of
+\cref{sec:q2,sec:q3}. Their intervals come from draws
+$\theta^{(d)} = \hat\theta + V_J^{1/2} \zeta_d$, with $\zeta_d$ a standard
+normal vector and 5,000 draws in a full run
+\citep{krinskyApproximatingStatisticalProperties1986}: each function is
+evaluated at every draw, and its interval runs from the 2.5th to the 97.5th
+percentile of its values (\cref{sec:q3} explains the bias-corrected interval of
+three shares). The draws take the jackknife's variance, so that the text, the
+tables, and the figures rest on one variance (agreed by Max on 4 December
+2026); they come from the copy of each fit's results with $V_J$ that
+\texttt{jackknife\_results()} makes.
+
+\paragraph{When the interval of a ratio is unbounded.} Some measures are ratios
+$a/b$: share (a), its noise part and (a) less it, $(b')$, and the parts of the
+predicted shift (\cref{sec:q3}). Where the draws of $b$ come close to zero, the
+draws of the ratio explode, and their percentiles mean nothing. So a ratio's
+interval is shown only where $\hat b$ lies more than 1.96 standard deviations of
+its draws above zero; otherwise it is \emph{unbounded}. The rule mirrors
+Fieller's interval \citep{fiellerProblemsIntervalEstimation1954a}, the set of
+$\rho$ for which $\hat a - \rho \hat b$ does not differ significantly from zero,
+which is bounded exactly when $\hat b^2 > 1.96^2 \Var(\hat b)$
+(\cref{app:proofs-inference}). With $\hat b = 0.5$ and draws of $b$ with a
+standard deviation of 0.3, $0.5/0.3 = 1.7$ falls short of 1.96, and the
+interval is unbounded; with $\hat b = 0.8$, $0.8/0.3 = 2.7$ clears it. A rule
+on the percentiles, such as ``every draw of $b$ above zero'', would never mark
+share (a), whose denominator, a variance of Model 1, is above zero in every
+draw. Section 9 of \texttt{R\_paper/tests/test\_model\_measures.R} checks the
+rule with a planted case for each branch.
+
+\subsection{The Sandwich against the Model-Based Standard Error}\label{sec:inference-facts}
+
+Where $\mathrm{se}_S$ exceeds $\mathrm{se}_M$ for many coefficients of a fit,
+the excess may come from one expert with an extreme score, as the middle of
+\cref{eq:sandwich} is a sum of squared scores. Then few experts carry the
+coefficients concerned in effect, and the excess says nothing about the
+distribution of the tastes, as one expert cannot show a tail. Or the excess is
+spread over many experts, and then the model's shape may be wrong, for instance
+where the tastes are not normal; the simulation error of the experts'
+likelihoods may break the information-matrix equality, which holds for the
+exact likelihood; or the ratio may be noisy. Section 12 shows which kind holds
+for each fit, including \texttt{facts}, Model 2 without the stated prices and
+the expected changes, which sits between Model 1 and Model 2 and so shows
+whether an excess comes with the prices: the median ratio,
+the six coefficients with the largest ratio, and their effective numbers of
+experts. A refit with more draws separates the simulation's part from the
+model's: an excess that shrinks came from the simulation, and one that stays
+points to the model's shape (\cref{sec:shape}). A refit of Model 2 with 5,000
+draws will come with pass 2 of the robustness checks; it is listed under
+``Still to come'' in \texttt{R\_paper/README.md}.
+
+\subsection{The Sandwich as a Check}\label{sec:inference-checks}
+
+The sandwich stays in the paper as a check, in four places.
+\begin{itemize}
+\item Every table of coefficients shows both standard errors, the jackknife's
+  first.
+\item Section 15 of the check file prints the Wald tests of the protocol with
+  each variance; the text uses the jackknife's, with Holm's correction within
+  each family \citep{holmSimpleSequentiallyRejective1979}. The robust
+  likelihood-ratio tests keep the sandwich in their weights (\cref{sec:q1}).
+\item The house's variance and standard deviation (\cref{sec:q2}) and the noise
+  part of share (a), (a) less it, and the variance of the predicted shift
+  (\cref{sec:q3}) subtract the noise of the coefficients. Sections 18 and 19 of
+  the check file print them with the correction from each variance
+  (\texttt{vcov\_check}, added on 7 December 2026), or ``not computed'' where
+  08 or 09 ran before; section 17 of
+  \texttt{R\_paper/tests/test\_model\_measures.R} checks them by hand. The
+  larger variance takes off more noise, so where $V_J$ exceeds $V_S$, the
+  tables show the smaller values.
+\item In pass 2 of the robustness checks, the main set of effects of 07 and 09
+  will be drawn from the sandwich too, and the check file will print how far its
+  bounds lie from the jackknife's (agreed by Max on 7 December 2026), as an effect
+  depends on the whole covariance matrix, not on the ratio of two standard
+  errors.
+\end{itemize}

@@ -300,11 +300,16 @@ added_blocks <- function(added, outcomes, arm_name) {
 #'                   and draws (jackknife_results())
 #' @param houses     design_houses()
 #' @param model_name the fit, for the rows
+#' @param vcov_check the sandwich's covariance matrix of the same fit
+#'                   (results.rds), for the check of 14.5; NULL: no check
 #' @return list: measures (tibble: model, measure, technology_1, technology_2 (the
 #'   reference for a technology against it), estimate, ci_low, ci_high, and
 #'   draw_mean and draw_sd, the mean and the standard deviation of the draws),
-#'   draws (draws x measures, for the tests)
-spread_measures <- function(results, houses, model_name) {
+#'   draws (draws x measures, for the tests), sandwich_check (tibble: model,
+#'   technology_1, technology_2, var_house_jackknife and var_house_sandwich,
+#'   the house's variance at the estimate with its correction from each
+#'   variance; no rows without vcov_check)
+spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
   # 1. What the measures need --------------------------------------------------
   outcomes <- results$outcomes
   reference <- results$reference
@@ -331,6 +336,7 @@ spread_measures <- function(results, houses, model_name) {
   S_houses <- crossprod(scale(houses, scale = FALSE)) / nrow(houses)
   house_parameters <- list()
   correction <- c()
+  correction_check <- c()
   for (technology in technologies) {
     parameters <- paste0(colnames(houses), ":", technology)
     if (!all(parameters %in% names(results$coefficients))) {
@@ -340,6 +346,11 @@ spread_measures <- function(results, houses, model_name) {
     correction[technology] <- sum(diag(
       S_houses %*% results$vcov[parameters, parameters, drop = FALSE]
     ))
+    if (!is.null(vcov_check)) {
+      correction_check[technology] <- sum(diag(
+        S_houses %*% vcov_check[parameters, parameters, drop = FALSE]
+      ))
+    }
   }
   # The estimation error in the variance of each pair of tastes, to first order:
   # with Sigma = L L' that variance is the sum over the columns k of L of
@@ -443,7 +454,25 @@ spread_measures <- function(results, houses, model_name) {
     estimate = pair_error / estimate[pair_keys]^2,
     ci_low = NA_real_, ci_high = NA_real_, draw_mean = NA_real_, draw_sd = NA_real_
   ))
-  list(measures = measures, draws = draw_values)
+
+  # 5. The check of 14.5: the house's variance with the sandwich's correction --
+  # The tables take the jackknife's variance for every draw and every
+  # correction; the house's variance with its correction computed from the
+  # sandwich's variance is a check, at the estimate only, in check_results.txt
+  # and the econometrics report (Max, 2026-12-06, decisions of 3 December, 14.5)
+  sandwich_check <- tibble()
+  if (!is.null(vcov_check)) {
+    for (technology in technologies) {
+      fitted <- as.numeric(houses %*% results$coefficients[house_parameters[[technology]]])
+      uncorrected <- mean((fitted - mean(fitted))^2)
+      sandwich_check <- bind_rows(sandwich_check, tibble(
+        model = model_name, technology_1 = technology, technology_2 = reference,
+        var_house_jackknife = uncorrected - correction[[technology]],
+        var_house_sandwich = uncorrected - correction_check[[technology]]
+      ))
+    }
+  }
+  list(measures = measures, draws = draw_values, sandwich_check = sandwich_check)
 }
 
 #' The two 95% intervals of each column of draws: the percentile interval, and
@@ -643,6 +672,9 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
 #' @param coverage_estimates           the simulated estimates of the coverage
 #'                                     check of (a) and its two rows
 #'                                     (share_coverage()); 0: no check
+#' @param vcov_check                   the sandwich's covariance matrix of the
+#'                                     larger model (results.rds), for the
+#'                                     check of 14.5; NULL: no check
 #' @return list: explained (comparison, measure, technology_1, technology_2,
 #'   estimate, ci_low, ci_high (the percentile interval), draw_mean and draw_sd,
 #'   the mean and the standard deviation of the draws, and for (a), its noise
@@ -657,12 +689,15 @@ share_coverage <- function(theta_hat, V_joint, results_small, results_large, pai
 #'   rows without the check), draws (draws x pairs, for the tests: the
 #'   corrected variances of the shift, with every coefficient and without the
 #'   screened ones, each with its estimate, and the variances of the tastes in
-#'   both models). The interval of a ratio is -Inf to Inf unless its
-#'   denominator lies more than 1.96 standard errors of its draws above 0
+#'   both models), sandwich_check (comparison, technology_1, technology_2, and
+#'   at the estimate with the noise from the jackknife's and from the
+#'   sandwich's variance: noise_part_*, share_adjusted_* and var_shift_*; no
+#'   rows without vcov_check). The interval of a ratio is -Inf to Inf unless
+#'   its denominator lies more than 1.96 standard errors of its draws above 0
 #'   (14.16.1 (b); for (a) 14.17, agreed by Max on 2026-12-05).
 explained_measures <- function(results_small, results_large, moves_small,
                                moves_large, contrasts, blocks, comparison,
-                               coverage_estimates = 0) {
+                               coverage_estimates = 0, vcov_check = NULL) {
   # 1. The joint covariance matrix of both models' coefficients -----------------
   # Each expert's moves of both models side by side, in the order of the experts
   # of the contrasts and of the coefficients of each model:
@@ -757,11 +792,15 @@ explained_measures <- function(results_small, results_large, moves_small,
   var_shift <- matrix(NA_real_, nrow(theta_rows), nrow(pairs))
   var_shift_screened <- matrix(NA_real_, nrow(theta_rows), nrow(pairs))
   noise_of_pair <- numeric(nrow(pairs))
+  noise_of_pair_check <- rep(NA_real_, nrow(pairs))
   for (m in seq_len(nrow(pairs))) {
     contrast <- contrasts$contrasts[[pairs$technology_1[m]]] -
       contrasts$contrasts[[pairs$technology_2[m]]]
     S <- crossprod(scale(contrast, scale = FALSE)) / nrow(contrast)
     noise_of_pair[m] <- sum(diag(S %*% V_added))
+    if (!is.null(vcov_check)) {
+      noise_of_pair_check[m] <- sum(diag(S %*% vcov_check[added, added, drop = FALSE]))
+    }
     var_shift[, m] <- rowSums((theta_added %*% S) * theta_added) -
       times_noise * noise_of_pair[m]
     S_kept <- S[keep, keep, drop = FALSE]
@@ -911,8 +950,34 @@ explained_measures <- function(results_small, results_large, moves_small,
       mutate(comparison = comparison)
   }
 
+  # 9. The check of 14.5: the noise from the sandwich's variance ---------------
+  # The tables take the jackknife's variance for every draw and every
+  # correction; the noise part of (a), (a) less it and the variance of the
+  # predicted shift with the noise computed from the larger model's sandwich
+  # are a check, at the estimate only, in check_results.txt and the econometrics
+  # report (Max, 2026-12-06, decisions of 3 December, 14.5). Row 1 of the rows
+  # is the estimate, where the noise is taken off once.
+  sandwich_check <- tibble()
+  if (!is.null(vcov_check)) {
+    uncorrected_shift <- var_shift[1, ] + noise_of_pair
+    sandwich_check <- tibble(
+      comparison = comparison,
+      technology_1 = pairs$technology_1,
+      technology_2 = pairs$technology_2,
+      noise_part_jackknife = noise_of_pair / var_small[1, ],
+      noise_part_sandwich = noise_of_pair_check / var_small[1, ],
+      share_adjusted_jackknife = 1 - var_large[1, ] / var_small[1, ] -
+        noise_of_pair / var_small[1, ],
+      share_adjusted_sandwich = 1 - var_large[1, ] / var_small[1, ] -
+        noise_of_pair_check / var_small[1, ],
+      var_shift_jackknife = uncorrected_shift - noise_of_pair,
+      var_shift_sandwich = uncorrected_shift - noise_of_pair_check
+    )
+  }
+
   list(explained = explained, parts = parts, screened = screened,
        joint_difference = joint_difference, n_draws = n_draws, coverage = coverage,
+       sandwich_check = sandwich_check,
        draws = list(var_shift = var_shift[in_draws, , drop = FALSE],
                     var_shift_estimate = var_shift[1, ],
                     var_shift_screened = var_shift_screened[in_draws, , drop = FALSE],

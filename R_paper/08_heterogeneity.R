@@ -10,7 +10,8 @@
 #          tab_correlations.tex, tab_variance_shares.tex;
 #          figures/fig_spread_yardstick.pdf; numbers.tex; the list of exhibits;
 #          RESULTS_DIR/spread.rds (the measures of both fits in both arms,
-#          aggregates, which 09_explained.R and check_results.R read)
+#          and the check of 14.5, aggregates, which 09_explained.R and
+#          check_results.R read)
 # Checks : the fits are of the sample of the reference values, and each
 #          jackknife is of its fit's results (load_fit()). No minimum cell (Max,
 #          2026-11-24 and 2026-12-04, project profile)
@@ -31,7 +32,10 @@
 # 14.6, agreed on 2026-12-06). A negative corrected variance of the house prints as a
 # standard deviation of 0 with a mark, its interval the root of the
 # percentiles of the variance, a negative bound shown as 0 (review of 3
-# December, 3.4; Max, "yes that makes more sense").
+# December, 3.4; Max, "yes that makes more sense"). The house's variance with
+# its correction computed from the sandwich's variance is a check, at the
+# estimate, which check_results.txt prints (Max, 2026-12-06, decisions of 3
+# December, 14.5).
 # The measures of house_without_yd are computed here for 09_explained.R, whose
 # tab_year_demand shows the spread with and without the term for a house built
 # in 2000 at 70 kWh/m².
@@ -49,6 +53,7 @@ sample_sentence <- paper_sample_note(sample)
 # 2. The measures of each fit in each arm --------------------------------------
 houses <- design_houses()
 measures <- tibble()
+sandwich_check <- tibble()
 fingerprints <- list()
 technologies <- list()
 n_draws_model <- c()
@@ -57,9 +62,12 @@ for (arm_code in ARMS) {
   fingerprints[[arm_code]] <- list()
   for (fit_name in SPREAD_FITS) {
     fit <- load_fit(arm_code, fit_name, reference_values)
-    spread <- spread_measures(fit$copy, houses, fit_name)
+    spread <- spread_measures(fit$copy, houses, fit_name,
+                              vcov_check = fit$results$vcov)
     measures <- bind_rows(measures, spread$measures %>%
                             mutate(arm = arm_code))
+    sandwich_check <- bind_rows(sandwich_check, spread$sandwich_check %>%
+                                  mutate(arm = arm_code))
     fingerprints[[arm_code]][[fit_name]] <- fit$copy$fingerprint
     n_draws_model <- c(n_draws_model, fit$results$fit$n_draws_per_expert)
     n_draws_kr <- c(n_draws_kr, fit$copy$n_draws_kr)
@@ -83,7 +91,8 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
              code_state = record_code_state(),
              fingerprints = fingerprints,
              n_draws_kr = n_draws_kr[1],
-             measures = measures),
+             measures = measures,
+             sandwich_check = sandwich_check),
         file.path(RESULTS_DIR, "spread.rds"))
 
 #' The two cells of one measure of Model 1 in one arm: the estimate and its

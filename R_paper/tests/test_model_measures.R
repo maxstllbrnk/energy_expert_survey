@@ -74,7 +74,11 @@
 #          part 4 of section 14c of the check file (22.3 (iv)), one Newton
 #          step, gives the moves with an expert's likelihood simulated again
 #          to within 0.05 jackknife standard errors of full refits, on arm
-#          fw's Model 2, for every expert the check of 15.7 left out
+#          fw's Model 2, for every expert the check of 15.7 left out; and the
+#          check of 14.5: that spread_measures() and explained_measures() give
+#          the house's variance, the noise part of (a), (a) less it and the
+#          variance of the predicted shift with the sandwich's correction as
+#          by hand, the jackknife's as the measures, and change no measure
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/09_explained.R:
@@ -2079,7 +2083,144 @@ outcomes <- c(outcomes, check(
 ))
 rm(prepared_redraw, z_new)
 
-# 17. The verdict --------------------------------------------------------------
+# 17. The check of 14.5: the corrections from the sandwich's variance ----------
+# spread_measures() and explained_measures() give, at the estimate, the house's
+# variance, the noise part of (a), (a) less it and the variance of the
+# predicted shift with the correction from the sandwich's variance next to the
+# jackknife's (Max, 2026-12-06, decisions of 3 December, 14.5). Checked: the
+# jackknife's column is the measure the tables show; the sandwich's column by
+# hand; the jackknife's variance passed as the check gives the same column
+# twice; and the check changes no measure. 50 draws, as only the estimate is
+# checked.
+cat("\nThe check of 14.5, the corrections from the sandwich's variance:\n")
+results_few <- house$results
+results_few$n_draws_kr <- 50
+house_few <- jackknife_results(results_few, house$jackknife)
+spread_plain <- spread_measures(house_few, houses, "house")
+spread_check <- spread_measures(house_few, houses, "house",
+                                vcov_check = house$results$vcov)
+spread_same <- spread_measures(house_few, houses, "house",
+                               vcov_check = house_few$vcov)
+sandwich_house <- spread_check$sandwich_check
+house_table <- spread_check$measures %>%
+  filter(measure == "var_house", technology_2 == REFERENCE_OPTION)
+# The noise with each variance by hand, as in section 8: S_houses of the terms
+# Model 1 has, tr(S V)
+noise_sandwich <- c()
+noise_jackknife <- c()
+for (technology in technologies) {
+  parameters <- paste0(colnames(houses_of_model), ":", technology)
+  noise_sandwich[technology] <- sum(diag(S_houses %*%
+                                           house$results$vcov[parameters, parameters]))
+  noise_jackknife[technology] <- sum(diag(S_houses %*%
+                                            house_few$vcov[parameters, parameters]))
+}
+row_of <- match(technologies, sandwich_house$technology_1)
+outcomes <- c(outcomes, check(
+  "spread_measures(): no rows of the check without vcov_check",
+  nrow(spread_plain$sandwich_check) == 0
+))
+outcomes <- c(outcomes, check(
+  "spread_measures(): the check changes no measure",
+  isTRUE(all.equal(spread_plain$measures, spread_check$measures, tolerance = 0))
+))
+outcomes <- c(outcomes, check(
+  "the house's variance with the jackknife's correction is the measure, every option",
+  nrow(sandwich_house) == length(technologies) &&
+    max(abs(sandwich_house$var_house_jackknife[row_of] -
+              house_table$estimate[match(technologies, house_table$technology_1)])) < 1e-10
+))
+outcomes <- c(outcomes, check(
+  "the house's variance with the sandwich's correction, by hand, every option",
+  max(abs(sandwich_house$var_house_sandwich[row_of] -
+            (sandwich_house$var_house_jackknife[row_of] + noise_jackknife -
+               noise_sandwich))) < 1e-10 &&
+    max(abs(noise_sandwich - noise_jackknife)) > 0
+))
+outcomes <- c(outcomes, check(
+  "the jackknife's variance as the check gives the same column twice",
+  max(abs(spread_same$sandwich_check$var_house_sandwich -
+            spread_same$sandwich_check$var_house_jackknife)) < 1e-12
+))
+
+main_few <- main$copy
+main_few$n_draws_kr <- 50
+explained_plain <- explained_measures(house$copy, main_few, moves_house, moves_main,
+                                      contrasts, blocks, "house_main")
+explained_check <- explained_measures(house$copy, main_few, moves_house, moves_main,
+                                      contrasts, blocks, "house_main",
+                                      vcov_check = main$results$vcov)
+explained_same <- explained_measures(house$copy, main_few, moves_house, moves_main,
+                                     contrasts, blocks, "house_main",
+                                     vcov_check = main_few$vcov)
+sandwich_shift <- explained_check$sandwich_check
+# The measures at the estimate, in the order of the check's pairs
+measure_of <- function(measure_name) {
+  rows <- explained_check$explained %>%
+    filter(measure == measure_name)
+  rows$estimate[match(paste(sandwich_shift$technology_1, sandwich_shift$technology_2),
+                      paste(rows$technology_1, rows$technology_2))]
+}
+# The noise of each pair with each variance by hand: S the covariance over the
+# experts of the difference of the two options' contrasts, tr(S V) of the
+# added coefficients
+added <- contrasts$added
+noise_pair_sandwich <- c()
+noise_pair_jackknife <- c()
+for (m in seq_len(nrow(sandwich_shift))) {
+  contrast <- contrasts$contrasts[[sandwich_shift$technology_1[m]]] -
+    contrasts$contrasts[[sandwich_shift$technology_2[m]]]
+  S <- cov(contrast) * (nrow(contrast) - 1) / nrow(contrast)
+  noise_pair_sandwich[m] <- sum(diag(S %*% main$results$vcov[added, added]))
+  noise_pair_jackknife[m] <- sum(diag(S %*% main_few$vcov[added, added]))
+}
+var_smaller <- measure_of("var_smaller")
+outcomes <- c(outcomes, check(
+  "explained_measures(): no rows of the check without vcov_check",
+  nrow(explained_plain$sandwich_check) == 0
+))
+outcomes <- c(outcomes, check(
+  "explained_measures(): the check changes no measure",
+  isTRUE(all.equal(explained_plain$explained, explained_check$explained,
+                   tolerance = 0)) &&
+    isTRUE(all.equal(explained_plain$parts, explained_check$parts, tolerance = 0))
+))
+outcomes <- c(outcomes, check(
+  paste0("the noise part, (a) less it and the shift's variance with the jackknife's ",
+         "noise are the measures, every pair (", nrow(sandwich_shift), ")"),
+  nrow(sandwich_shift) == nrow(outcome_pairs(main$results$outcomes)) &&
+    max(abs(sandwich_shift$noise_part_jackknife - measure_of("noise_part")),
+        abs(sandwich_shift$share_adjusted_jackknife - measure_of("share_adjusted")),
+        abs(sandwich_shift$var_shift_jackknife - measure_of("var_shift"))) < 1e-10
+))
+outcomes <- c(outcomes, check(
+  "the three with the sandwich's noise, by hand, every pair",
+  max(abs(sandwich_shift$noise_part_sandwich - noise_pair_sandwich / var_smaller),
+      abs(sandwich_shift$share_adjusted_sandwich -
+            (measure_of("share_residual") - noise_pair_sandwich / var_smaller)),
+      abs(sandwich_shift$var_shift_sandwich -
+            (measure_of("var_shift") + noise_pair_jackknife - noise_pair_sandwich))) < 1e-10 &&
+    max(abs(noise_pair_sandwich - noise_pair_jackknife)) > 0
+))
+outcomes <- c(outcomes, check(
+  "the jackknife's variance as the check gives the same columns twice",
+  max(abs(explained_same$sandwich_check$noise_part_sandwich -
+            explained_same$sandwich_check$noise_part_jackknife),
+      abs(explained_same$sandwich_check$share_adjusted_sandwich -
+            explained_same$sandwich_check$share_adjusted_jackknife),
+      abs(explained_same$sandwich_check$var_shift_sandwich -
+            explained_same$sandwich_check$var_shift_jackknife)) < 1e-12
+))
+cat("    the house's variance, sandwich less jackknife:",
+    paste(signif(sandwich_house$var_house_sandwich - sandwich_house$var_house_jackknife, 2),
+          collapse = ", "),
+    "| (a) less noise, sandwich less jackknife, against the heat pump:",
+    paste(signif((sandwich_shift$share_adjusted_sandwich -
+                    sandwich_shift$share_adjusted_jackknife)[
+                      sandwich_shift$technology_2 == REFERENCE_OPTION], 2),
+          collapse = ", "), "\n")
+
+# 18. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

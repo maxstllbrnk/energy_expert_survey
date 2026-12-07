@@ -1,0 +1,217 @@
+\subsection{The Measures of Questions 2 and 3}\label{app:proofs-questions}
+
+This part proves the four properties that \cref{sec:q2,sec:q3} use: the
+noise in a variance of fitted values, why a Krinsky--Robb draw takes it off
+twice, why the parts of the predicted shift add up, and why a ratio of two
+variances does not center in its draws, with what Efron's bias-corrected
+interval assumes instead.
+
+\begin{proposition}[The noise in a variance of fitted values]\label{app:prop-bias}
+Let $\hat\theta \in \mathbb{R}^p$ be an estimator with
+$\E[\hat\theta] = \theta$ and $\Var(\hat\theta) = V$, and let $S$ be a fixed
+symmetric $p \times p$ matrix. Then
+\[
+  \E\big[\hat\theta^\top S \hat\theta\big] = \theta^\top S \theta + \tr(SV).
+\]
+\end{proposition}
+
+\begin{proof}
+Write $\hat\theta = \theta + e$, with $\E[e] = 0$ and $\E[ee^\top] = V$.
+Then $\hat\theta^\top S \hat\theta = \theta^\top S \theta + 2\theta^\top S e
++ e^\top S e$. The middle term has mean 0. The last is a scalar and equals
+its trace, so
+$\E[e^\top S e] = \E[\tr(S ee^\top)] = \tr(S\,\E[ee^\top]) = \tr(SV)$.
+\end{proof}
+
+\begin{remark}
+The variance of fitted values $x_i^\top\theta$ over $n$ units with equal
+weights is $\theta^\top S_x \theta$, with
+$S_x = \frac{1}{n}\sum_i (x_i - \bar x)(x_i - \bar x)^\top$, as
+$x_i^\top\theta - \bar x^\top\theta = (x_i - \bar x)^\top\theta$. The units
+are the 128 houses of the design for the house's variance
+(\cref{eq:house-variance}), and the $G$ experts of the arm for the variance
+of the predicted shift (\cref{eq:shift-variance}), whose $S_{jl}$ is held
+fixed at the experts' characteristics. For the variance of a taste,
+$\hat\sigma_j^2 = \sum_k \hat L_{jk}^2$, the matrix $S$ picks out the
+elements of row $j$ of $L$. The estimates of the models are unbiased only to
+first order, and $V$ is estimated by $V_J$, so the correction is right to
+that order.
+\end{remark}
+
+\begin{proposition}[Why a draw takes the noise off twice]\label{app:prop-twice}
+Let $\tilde\theta \mid \hat\theta \sim N(\hat\theta, V)$, a Krinsky--Robb
+draw. Then
+\[
+  \E\big[\tilde\theta^\top S \tilde\theta - 2\tr(SV) \,\big|\, \hat\theta\big]
+    = \hat\theta^\top S \hat\theta - \tr(SV),
+\]
+the corrected estimate. A draw that took the noise off once would have the
+conditional mean $\hat\theta^\top S\hat\theta$, which lies $\tr(SV)$ above
+the corrected estimate.
+\end{proposition}
+
+\begin{proof}
+Apply \cref{app:prop-bias} to $\tilde\theta$, conditionally on
+$\hat\theta$: its mean is $\hat\theta$ and its variance $V$, so
+$\E[\tilde\theta^\top S\tilde\theta \mid \hat\theta]
+= \hat\theta^\top S\hat\theta + \tr(SV)$. Subtract $2\tr(SV)$.
+\end{proof}
+
+\begin{remark}
+The draws also have the right spread, to first order. For a normal vector
+$u \sim N(\mu, V)$ and a symmetric $S$,
+$\Var(u^\top S u) = 4\mu^\top S V S \mu + 2\tr(SVSV)$. With $u = \hat\theta$
+and $\mu = \theta$ this is the sampling variance of the estimate; with
+$u = \tilde\theta$ and $\mu = \hat\theta$ it is the variance of the draws.
+The two differ only by $\hat\theta$ in place of $\theta$. Corrected twice,
+the draws therefore scatter around the estimate as estimates scatter around
+the truth, which is what a percentile interval needs.
+\end{remark}
+
+\begin{proposition}[The parts of the predicted shift]\label{app:prop-parts}
+Let the shift of expert $g$ be $s_g = c_g^\top \psi$, with the coordinates
+of $\psi$ split into blocks $b = 1, \dots, B$; let $S$ be the covariance
+matrix of $c_g$ over the experts and $V$ that of $\hat\psi$. For a set $T$ of
+blocks, let
+\[
+  v(T) = \psi_T^\top S_{TT}\, \psi_T - \tr(S_{TT} V_{TT})
+\]
+be the corrected variance of the shift that the blocks in $T$ give, with
+$\psi_T$, $S_{TT}$ and $V_{TT}$ the parts of $\psi$, $S$ and $V$ that
+belong to $T$. Let
+$\pi_b = \psi_b^\top (S\psi)_b - \sum_{k \in b} (SV)_{kk}$ as in
+\cref{eq:parts}. Then
+\begin{enumerate}[label=(\roman*)]
+\item the parts add up: $\sum_b \pi_b = v(\{1, \dots, B\})
+  = \psi^\top S \psi - \tr(SV)$;
+\item $\pi_b$ is the Shapley value of block $b$ in the game $v$: the mean,
+  over the $B!$ orders of the blocks, of $v(P_b \cup \{b\}) - v(P_b)$, with
+  $P_b$ the blocks before $b$ in the order.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) $\sum_b \psi_b^\top (S\psi)_b = \psi^\top S \psi$, and
+$\sum_b \sum_{k \in b} (SV)_{kk} = \tr(SV)$.
+
+(ii) For two blocks $c$ and $d$, let
+$a_{cd} = \psi_c^\top S_{cd}\, \psi_d - \tr(S_{cd} V_{dc})$. Then
+$v(T) = \sum_{c \in T}\sum_{d \in T} a_{cd}$. As $S$ and $V$ are symmetric,
+$a_{cd} = a_{dc}$: the first term is a scalar and equals its transpose, and
+$\tr(S_{cd} V_{dc}) = \tr\big((S_{cd} V_{dc})^\top\big) = \tr(V_{cd} S_{dc})
+= \tr(S_{dc} V_{cd})$. For a set $P$ without $b$, therefore,
+\[
+  v(P \cup \{b\}) - v(P) = a_{bb} + 2\sum_{c \in P} a_{bc}.
+\]
+In an order drawn at random, every other block $c$ comes before $b$ with
+probability one half. The mean contribution of $b$ is thus
+$a_{bb} + \sum_{c \neq b} a_{bc} = \sum_c a_{bc}$. Last,
+$\sum_c \psi_b^\top S_{bc}\, \psi_c = \psi_b^\top (S\psi)_b$, and
+$\sum_c \tr(S_{bc} V_{cb})$ is the trace of the diagonal block $b$ of the
+product $SV$, which is $\sum_{k \in b} (SV)_{kk}$.
+\end{proof}
+
+\begin{remark}
+The identities are algebraic, so they hold for any symmetric matrix in place
+of $V$. In a draw, the script takes the noise off twice in $v$ and in
+$\pi_b$ alike, which is the proposition with $2V$ in the noise terms and
+$\tilde\psi$ in place of $\psi$. With the screen of \cref{sec:q3-screen}, the screened
+coefficients and their rows and columns of $S$ are set to 0, which is the
+proposition for the remaining coordinates. So the parts add to the variance
+of the shift at the estimate and in every draw, with every coefficient and
+without the screened ones. A part is negative where the block's
+contributions $a_{bc}$ to the other blocks are negative enough.
+\end{remark}
+
+\begin{proposition}[A ratio of two variances does not center]\label{app:prop-ratio}
+Let $\ell$ stack the elements of $L$ of both models, with draws
+$\tilde\ell \mid \hat\ell \sim N(\hat\ell, V_\ell)$, and let
+$v_i(\ell) = \ell^\top A_i \ell$, $i = 1, 2$, be Model~1's and the larger
+model's variance of the tastes for one pair of options, with $A_i$ symmetric
+and positive semidefinite. Let $f = v_2/v_1$, so that $(a) = 1 - f$, and
+write $\hat v_i = v_i(\hat\ell)$ and $\hat f = f(\hat\ell)$. To second
+order,
+\[
+  \E\big[f(\tilde\ell) \,\big|\, \hat\ell\big] - \hat f \approx
+  \frac{\tr(A_2 V_\ell) - \hat f\,\tr(A_1 V_\ell)}{\hat v_1}
+  + \frac{4\big(\hat f\,\hat\ell^\top A_1 V_\ell A_1 \hat\ell
+                - \hat\ell^\top A_1 V_\ell A_2 \hat\ell\big)}{\hat v_1^2}.
+\]
+\end{proposition}
+
+\begin{proof}
+As $\E[\tilde\ell - \hat\ell \mid \hat\ell] = 0$, a Taylor expansion to
+second order gives
+$\E[f(\tilde\ell) \mid \hat\ell] \approx \hat f
++ \tfrac{1}{2}\tr\big(\nabla^2 f(\hat\ell)\, V_\ell\big)$. With
+$\nabla v_i = 2A_i\ell$ and $\nabla^2 v_i = 2A_i$,
+\[
+  \nabla^2 f = \frac{\nabla^2 v_2}{v_1}
+    - \frac{\nabla v_2 \nabla v_1^\top + \nabla v_1 \nabla v_2^\top}{v_1^2}
+    - \frac{v_2\, \nabla^2 v_1}{v_1^2}
+    + \frac{2 v_2\, \nabla v_1 \nabla v_1^\top}{v_1^3}.
+\]
+Half the trace of each term times $V_\ell$ is, in turn,
+\[
+  \frac{\tr(A_2 V_\ell)}{v_1}, \qquad
+  -\frac{4\,\ell^\top A_1 V_\ell A_2 \ell}{v_1^2}, \qquad
+  -\frac{f\tr(A_1 V_\ell)}{v_1} \qquad \text{and} \qquad
+  \frac{4f\,\ell^\top A_1 V_\ell A_1 \ell}{v_1^2},
+\]
+using $\tr(ab^\top V_\ell) = b^\top V_\ell a$ and the symmetry of $A_1$,
+$A_2$ and $V_\ell$. Their sum at $\hat\ell$ is the expression above.
+\end{proof}
+
+The first term says that each variance rises in the draws by its noise
+$\tr(A_i V_\ell)$ (\cref{app:prop-bias}); it vanishes only if the noise of
+$v_2$ is $\hat f$ times that of $v_1$. The second term comes from the
+curvature of $1/v_1$ and from the covariance of the two variances' draws.
+Neither vanishes in general. Unlike a variance of fitted values, the ratio
+has no exact correction: the offset holds only to second order, it depends
+on $\hat\ell$, $A_1$, $A_2$ and $V_\ell$ together, and the draws are skewed
+besides. So the share of the draws below the estimate differs from one
+half. The percentile interval ignores that share; BC uses it
+(\cref{app:lemma-bc}).
+
+\begin{remark}[The case of mark d]
+Take one element of $L$ with estimate $\hat\ell = a\,\sigma_\ell$, $a > 0$,
+where $\sigma_\ell$ is the standard deviation of its draws, and the variance
+$v = \ell^2$. A draw of $v$ lies below $\hat v$ where
+$|\tilde\ell| < \hat\ell$, which has the probability
+$\Phi(0) - \Phi(-2a) = 0.5 - \Phi(-2a)$: 0.48 for $a = 1$ and 0.34 for
+$a = 0.5$. It falls below 2.5\% for $a < 0.031$, where the element lies
+within 0.03 standard deviations of 0. A variance near 0 thus pushes almost
+all draws to one side of the estimate. Where the larger model's variance
+$v_2$ lies near 0 and $v_1$ does not, the ratio $f$ inherits this, and so
+do share (a) and (a) less it. Mark d flags such rows.
+\end{remark}
+
+\begin{lemma}[What BC assumes]\label{app:lemma-bc}
+Suppose an increasing function $\phi$, a constant $z_0$ and a scale
+$\tau > 0$ exist such that
+$\phi(\hat r) - \phi(r) \sim N(-z_0\tau, \tau^2)$ for the estimate $\hat r$
+of a measure $r$, and $\phi(\tilde r) - \phi(\hat r) \mid \hat r \sim
+N(-z_0\tau, \tau^2)$ for its draws $\tilde r$. Then the share of the draws
+below $\hat r$ is $\Phi(z_0)$, and the interval between the draws'
+percentiles at $\Phi(2z_0 - 1.96)$ and $\Phi(2z_0 + 1.96)$ covers $r$ with
+probability 95\%.
+\end{lemma}
+
+\begin{proof}
+$\Pr(\tilde r < \hat r \mid \hat r)
+= \Pr\big(\phi(\tilde r) - \phi(\hat r) < 0\big) = \Phi(z_0\tau/\tau)
+= \Phi(z_0)$. The percentile of the draws at level $\alpha$ is
+$\phi^{-1}\big(\phi(\hat r) - z_0\tau + \tau\Phi^{-1}(\alpha)\big)$. At
+$\alpha = \Phi(2z_0 \pm 1.96)$ this is
+$\phi^{-1}\big(\phi(\hat r) + z_0\tau \pm 1.96\tau\big)$. The first
+assumption gives $\phi(r) = \phi(\hat r) + z_0\tau + \tau Z$ with $Z$
+standard normal, so $r$ lies between the two bounds where $|Z| \le 1.96$,
+with probability 95\%.
+\end{proof}
+
+Neither $\phi$ nor $\tau$ need be known: the share of the draws below the
+estimate gives $z_0$, and the percentiles do the rest
+\citep{efronIntroductionBootstrap1994}. With $z_0 = 0$ the lemma gives the
+percentile interval. Whether the assumption holds well enough for the
+ratios at hand is what the coverage check of \cref{sec:q3-intervals}
+measures.

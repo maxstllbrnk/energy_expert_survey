@@ -1,0 +1,380 @@
+\section{Question 3: What the Characteristics Predict}\label{sec:q3}
+
+The third question asks how much of the experts' differences their
+characteristics predict. Model~2 (\texttt{main}) adds to Model~1 every
+characteristic of the expert and the firm, with coefficients $\gamma_j$ per
+option, and the price the expert states for the energy carrier of each
+option with its expected change, with common coefficients $\delta$
+(\cref{sec:model}). The script \texttt{09\_explained.R} compares a larger
+model with a smaller one in three comparisons, each in both arms:
+\begin{itemize}
+\item \texttt{house\_main}: Model~2 against Model~1;
+\item \texttt{house\_facts}: the facts against Model~1, where the facts are
+  Model~2 without the stated prices and the expected changes, which were
+  asked after the vignettes and could restate the taste;
+\item \texttt{without\_yd}: Model~2 against Model~1, both without year
+  $\times$ demand.
+\end{itemize}
+\texttt{explained\_measures()} in \texttt{R\_paper/\allowbreak{}functions/\allowbreak{}model\_measures.R}
+computes the measures. The characteristics vary only between experts, so
+every number of this section is an association (\cref{sec:limits}).
+
+\subsection{The Predicted Shift}\label{sec:q3-shift}
+
+Let $\psi$ collect the coefficients that the larger model adds, the
+$\gamma_j$ of every option and $\delta$. They shift expert $g$'s taste for
+option $j$ against the heat pump by
+\[
+  s_{gj} = z_g^\top \gamma_j + w_{gj}^\top \delta = c_{gj}^\top \psi ,
+\]
+with $w_{gj} = \tilde w_{gj} - \tilde w_{g0}$ as in \cref{sec:model}: in the
+code the heat pump's row holds the expert's price and expected change for
+electricity, as the hybrid heating's row does, so the terms of the prices enter
+the taste as option $j$'s less the heat pump's. The vector $c_{gj}$ holds the
+added terms in option $j$'s row less
+those in the heat pump's row (\texttt{expert\_contrasts()}, which stops if an
+added term varies within an expert). For a pair of options $j$ and $l$, the
+shift of the taste for $j$ against $l$ is $(c_{gj} - c_{gl})^\top\psi$, and
+its variance over the $G$ experts of the arm is
+\begin{equation}\label{eq:shift-variance}
+  \psi^\top S_{jl}\, \psi, \qquad
+  S_{jl} = \frac{1}{G}\sum_{g=1}^{G} (d_g - \bar d)(d_g - \bar d)^\top,
+  \quad d_g = c_{gj} - c_{gl}.
+\end{equation}
+This is the house's variance of \cref{eq:house-variance} with the experts in
+place of the houses.
+
+\subsection{Share (a) and Its Noise Part}\label{sec:q3-a}
+
+Let $v^{(1)}_{jl}$ be the variance of the tastes for $j$ against $l$ in
+Model~1, $\Omega_{jj} + \Omega_{ll} - 2\Omega_{jl}$ as in
+\cref{sec:q2-pairs}, and $v^{(2)}_{jl}$ the same in the larger model, the
+variance that its terms leave. Share (a) is
+\begin{equation}\label{eq:share-a}
+  (a)_{jl} = 1 - \frac{v^{(2)}_{jl}}{v^{(1)}_{jl}},
+\end{equation}
+the share of the variance of the tastes in Model~1 that the larger model's
+terms take up. Against the heat pump it is $1 - \Omega^{(2)}_{jj}/\Omega^{(1)}_{jj}$.
+
+\paragraph{Why it overstates.} Terms that predict nothing still take up some
+variance, as their estimated coefficients fit noise. Suppose that $\psi = 0$
+and that the larger model splits Model~1's taste into the shift and what is
+left, $v^{(1)} \approx \widehat{\Var}(s) + v^{(2)}$. By
+\cref{app:prop-bias}, the estimated shift has the expected variance
+$\tr(S_{jl} V_\psi)$, with $V_\psi$ the block of the larger model's $V_J$
+that belongs to $\psi$. So $v^{(2)}$ falls short of $v^{(1)}$ by about that
+much, and (a) is about
+\begin{equation}\label{eq:noise-part}
+  n_{jl} = \frac{\tr(S_{jl} V_\psi)}{v^{(1)}_{jl}},
+\end{equation}
+the noise part. The text quotes $(a)_{jl} - n_{jl}$, (a) less its noise
+part, the counterpart of an adjusted $R^2$: in a linear regression on $n$
+observations, $k$ regressors of pure noise have an expected $R^2$ of
+$k/(n - 1)$.
+
+\begin{example}[Share (a) and its noise part]\label{ex:share}
+Let $v^{(1)} = 2.0$ and $v^{(2)} = 1.5$, so that $(a) = 1 - 1.5/2.0 = 0.25$.
+The larger model adds three 0/1 characteristics, each held by half of the
+experts and uncorrelated, so $S = 0.25\,I_3$. Their coefficients have
+variances 0.2, 0.2 and 0.4 and no covariances. The noise is
+$\tr(S V_\psi) = 0.25\,(0.2 + 0.2 + 0.4) = 0.2$, the noise part
+$0.2/2.0 = 0.10$, and (a) less it 0.15. Three characteristics that predicted
+nothing would have taken up about 10\% of the variance; the text quotes 15\%.
+\end{example}
+
+In a draw, the noise part keeps its numerator at the estimate and takes the
+drawn $v^{(1)}$ as its denominator: a draw does not fit the characteristics
+again. (a) less its noise part thus loses the noise once in every draw.
+
+\subsection{(b\texorpdfstring{$'$}{'}) and the Variance of the Shift}\label{sec:q3-b}
+
+The variance of the predicted shift is too large by its noise, as the
+house's variance is (\cref{sec:q2-house}). The script takes it off once at
+the estimate and twice in a draw (\cref{sec:q2-twice}):
+\[
+  \widehat{\Var}(s_j - s_l) = \hat\psi^\top S_{jl}\, \hat\psi - \tr(S_{jl} V_\psi).
+\]
+\Cref{ex:noise} carries over with the four houses read as four experts with
+two 0/1 characteristics: the variance of the shift is
+$0.40 - 0.05 = 0.35$. Share (b$'$) puts it against the variance that the
+larger model leaves:
+\begin{equation}\label{eq:share-b}
+  (b')_{jl} = \frac{\widehat{\Var}(s_j - s_l)}{\widehat{\Var}(s_j - s_l) + v^{(2)}_{jl}}.
+\end{equation}
+With $v^{(2)} = 1.0$, the example gives $(b') = 0.35/1.35 = 0.26$.
+
+\paragraph{(a) against (b$'$).} Share (a) compares two models; (b$'$) stays
+inside the larger one. If Model~1's taste were the larger model's shift plus
+its residual, $v^{(1)} = \Var(s) + v^{(2)} + 2\Cov(s, \eta^{(2)})$. The
+larger model sets the covariance to 0, and with it (a) equals (b$'$). The
+data need not agree. The two also differ because Model~1's normal taste
+cannot equal a shift that is not normal plus a normal residual, and through
+noise. A small gap says that the two models tell one story; a large gap
+points to the form of the larger model. \texttt{tab\_explained\_pairs}
+(appendix) shows (a), (a) less its noise part and (b$'$) for every pair of
+options, Model~2 against Model~1.
+
+\subsection{The Parts of the Shift}\label{sec:q3-parts}
+
+Which characteristics carry the prediction? The added coefficients fall
+into five blocks: the prices and expectations (the stated prices and the
+expected changes; ``Prices'' in the code), the profession, the heating
+degree days, the person (age, years since training, education, a course on
+heat pumps, the heating at home) and the firm (owner or managing director,
+employees, service area, main customers). Write $\psi_b$ for the
+coefficients of block $b$. For option $j$ against the heat pump, with
+$S = S_{j0}$ and $V = V_\psi$, the part of block $b$ is
+\begin{equation}\label{eq:parts}
+  \pi_b = \psi_b^\top (S\psi)_b - \sum_{k \in b} (SV)_{kk},
+\end{equation}
+the covariance of the block's shift with the whole shift, less the block's
+share of the noise. Divided by $\widehat{\Var}(s_j)$, the parts add to
+100\%, and each part is the block's Shapley value: the mean of its
+contribution over every order in which the blocks can be added
+% MISSING REFERENCE: Fields, G. S. (2003). Accounting for income inequality and its change: A new method, with application to the distribution of earnings in the United States. Research in Labor Economics 22, 1-38.
+% MISSING REFERENCE: Shorrocks, A. F. (2013). Decomposition procedures for distributional analysis: A unified framework based on the Shapley value. Journal of Economic Inequality 11(1), 99-126.
+(Fields 2003; Shorrocks 2013). So the parts do not depend on the order of
+the blocks (\cref{app:prop-parts}). The same holds per characteristic.
+
+\begin{example}[The parts]\label{ex:parts}
+In \cref{ex:noise}, read as two characteristics of four experts, each a
+block of its own: $S\hat\psi = 0.25\,(1.2, 0.4)^\top = (0.3, 0.1)^\top$ and
+$(SV)_{kk} = (0.04, 0.01)$. The parts are $1.2 \cdot 0.3 - 0.04 = 0.32$ and
+$0.4 \cdot 0.1 - 0.01 = 0.03$. They add to 0.35, the variance of the shift,
+and are 91\% and 9\% of it. Now let the characteristics be correlated: the
+four experts hold $(0,0)$, $(1,0)$, $(1,1)$ and $(1,1)$. Then
+\[
+  S = \begin{pmatrix} 0.1875 & 0.125 \\ 0.125 & 0.25 \end{pmatrix}, \qquad
+  S\hat\psi = (0.275, 0.25)^\top, \qquad (SV)_{kk} = (0.03, 0.01).
+\]
+The uncorrected parts are $1.2 \cdot 0.275 = 0.33$ and $0.4 \cdot 0.25 = 0.10$:
+the covariance term $2 \cdot 1.2 \cdot 0.4 \cdot 0.125 = 0.12$ is split
+equally between the two. The corrected parts, 0.30 and 0.09, add to
+$0.43 - 0.04 = 0.39$ and are 77\% and 23\% of it.
+\end{example}
+
+\paragraph{How to read it.} A part says which characteristics carry the
+prediction, not how much of the experts' differences each explains: that
+would need the larger model fitted again without the block. A part can be
+negative, where a block works against the blocks it is correlated with. The
+hybrid heating's part of the prices and expectations is 0, as the hybrid and
+the heat pump share their energy carrier. \texttt{fig\_explained\_blocks}
+(main text) shows the parts of the blocks, for Model~2 against Model~1;
+\texttt{tab\_explained\_parts\_<arm>} (appendix) shows the parts of the
+characteristics. Both show the parts with every coefficient and without the
+screened ones (\cref{sec:q3-screen}). The figure leaves out an option of an
+arm whose parts all have unbounded intervals (\cref{sec:q3-intervals}), and
+it is not drawn where no option of either arm is left, as on the synthetic
+data. \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_explained\_branches.R} forces the figure
+with bounded parts planted.
+
+\subsection{The Joint Covariance of Two Models}\label{sec:q3-joint}
+
+Share (a) divides one model's variance by another's. Both models are fitted
+on the same experts, so their estimates move together, and their
+covariance matters as much as their variances. The jackknife gives it
+directly. Let $m_g^{(1)}$ and $m_g^{(2)}$ be expert $g$'s moves in the
+smaller and the larger model (\cref{eq:move}). Stacked, they give
+\begin{equation}\label{eq:joint}
+  V_{\mathrm{joint}} = \frac{G-1}{G}\sum_{g=1}^{G}
+    \begin{pmatrix} m_g^{(1)} \\ m_g^{(2)} \end{pmatrix}
+    \begin{pmatrix} m_g^{(1)} \\ m_g^{(2)} \end{pmatrix}^{\!\top},
+\end{equation}
+whose diagonal blocks are each model's own $V_J$. The script stops if they
+differ from it by more than $10^{-6}$, relative to its largest element.
+
+\begin{example}[The covariance of two models]\label{ex:joint}
+Four experts move one parameter of each model by
+$m^{(1)} = (0.2, -0.1, -0.3, 0.2)$ and $m^{(2)} = (0.1, -0.1, -0.2, 0.2)$.
+With the factor $3/4$, the variances are $0.75 \cdot 0.18 = 0.135$ and
+$0.75 \cdot 0.10 = 0.075$, and the covariance is $0.75 \cdot 0.13 = 0.0975$,
+a correlation of 0.97. The variance of the difference of the two parameters
+is $0.135 + 0.075 - 2 \cdot 0.0975 = 0.015$. Treated as independent, it
+would be $0.21$, fourteen times as large.
+\end{example}
+
+The joint draws, $N(\hat\theta_{\mathrm{joint}}, V_{\mathrm{joint}})$, 5,000
+in a full run, carry every measure of this section but the effects of the
+characteristics, which \texttt{compute\_ames()} draws from Model 2 alone
+(\cref{sec:q3-effects}). Their seed is their own, so that they are never paired
+with a model's own draws. The variance of the shift loses its noise twice in a
+draw, as in \cref{sec:q2-twice}: a draw adds its own noise to the estimate's,
+which already holds the noise once.
+
+\subsection{The Screen of Barely Identified Terms}\label{sec:q3-screen}
+
+A 0/1 characteristic that few experts with a given value carry at an
+option has a coefficient that is barely identified: large, with a large
+standard error. Its square enters $\hat\psi^\top S \hat\psi$. The noise
+correction takes off its expected noise, but one such coefficient can still
+dominate the shift and its parts. The screen sets to 0, with their noise,
+the added coefficients of 0/1 terms whose jackknife standard error exceeds
+1.5 or whose estimate exceeds 4 in absolute value. A coefficient of 4
+multiplies the odds by $e^4 = 55$; a standard error of 1.5 gives a 95\%
+interval that spans a factor of $e^{2 \cdot 1.96 \cdot 1.5} \approx 360$ in
+the odds. The coefficients of continuous terms (the degree days per 1,000,
+age and years since training per 10 years, the log of the employees, the
+log price) are on the scale of their units and are not screened. The
+screened variance of the shift and its parts are shown next to those with
+every coefficient. Share (a) compares the two models' $L$ and is not
+screened. \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R}, section~7, checks
+that the screen leaves out a 0/1 term with a large standard error and keeps
+a continuous one.
+
+\subsection{Intervals}\label{sec:q3-intervals}
+
+Every measure of this section has a percentile interval over the joint
+draws. Three rules refine it.
+
+\paragraph{``Unbounded''.} A ratio is shown with an interval only where its
+denominator lies more than 1.96 standard deviations of its draws above 0,
+the rule of \cref{sec:inference-draws}; otherwise the interval reads
+``unbounded'', as Fieller's interval would. The denominator is $v^{(1)}$ for
+(a), its noise part and (a) less it; $\widehat{\Var}(s) + v^{(2)}$ for
+(b$'$); and $\widehat{\Var}(s)$ for the parts. A variance of the shift of
+0.05 whose draws have a standard deviation of 0.04 lies below
+$1.96 \cdot 0.04 = 0.078$, so its parts are unbounded.
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R}, section~9, checks the rule
+row by row, with planted cases for each branch.
+
+\paragraph{Why share (a) does not center.} Each variance of (a) is a sum of
+squares of elements of $L$, or of their differences. In a draw, each rises
+by its noise, as in \cref{eq:noise-bias}, and the two rise by different
+amounts. The ratio's draws therefore lie off the estimate, and the share of
+the draws below it differs from one half (\cref{app:prop-ratio}). Unlike the
+house's variance, the ratio has no exact correction to subtract.
+
+\paragraph{BC against the percentile interval.} Efron's bias-corrected
+percentile interval (BC) moves the levels of the percentiles with the share
+of the draws below the estimate \citep{efronIntroductionBootstrap1994}. With
+$z_0 = \Phi^{-1}(\text{share below})$, BC takes the percentiles at
+$\Phi(2z_0 - 1.96)$ and $\Phi(2z_0 + 1.96)$. Where half the draws lie below,
+$z_0 = 0$ and BC is the percentile interval. If 40\% lie below,
+$z_0 = -0.253$, and BC takes the 0.7th and the 92.7th percentiles: the draws
+lie too high, so BC reads lower ones. BC is exact where an increasing
+transformation would make the estimate and the draws normal, with a common
+offset and spread (\cref{app:lemma-bc}). \texttt{draw\_intervals()}
+computes both for (a), its noise part and (a) less it.
+
+\paragraph{The coverage check.} Which of the two covers closer to 95\%
+depends on the curvature of the ratios, so \texttt{share\_coverage()} checks
+it. It takes the estimates as the truth. It draws 3,000 simulated estimates
+of the elements of $L$ of both models from their joint normal with the block
+of $V_{\mathrm{joint}}$, and gives each as many draws as the script takes
+around the estimate, each with a seed of its own. On the same draws it
+computes both intervals and counts how often each covers the truth, among
+the simulated estimates where the interval is bounded. The criterion is the
+mean distance of that coverage from 95\%, over the rows of the options
+against the heat pump other than no recommendation whose interval the
+tables show, in both arms and the three comparisons. No recommendation is
+not judged, as its shares are too uncertain to be read. A shown row bounded
+in no simulated estimate cannot be judged; it is counted. The method that
+comes nearer is used for every row (agreed by Max on 6 December 2026). With
+3,000 estimates, a coverage near 95\% has a Monte Carlo standard error of
+$\sqrt{0.95 \cdot 0.05/3{,}000} = 0.4$ points.
+
+\begin{example}[Choosing the interval]\label{ex:coverage}
+Three rows are judged. BC covers 94.1\%, 95.6\% and 93.0\%, at a mean
+distance of $(0.9 + 0.6 + 2.0)/3 = 1.17$ points from 95\%. The percentile
+interval covers 91.0\%, 96.5\% and 92.0\%, at $(4.0 + 1.5 + 3.0)/3 = 2.83$
+points. Every row shows BC.
+\end{example}
+
+\paragraph{The marks.} A row whose chosen interval covers less than 90\% of
+its bounded simulated estimates is marked c, with its coverage in the note;
+so is a shown row that no simulated estimate bounds (``not measured''). A row
+where fewer than 2.5\% of the draws lie on one side of the estimate is marked
+d. Neither interval contains the estimate there, a sign that a variance is
+near 0, and no interval can be trusted; BC is kept. The check sees the
+curvature of the ratios. It cannot see the error of the simulation in the
+fits, an estimate of $L$ that is not normal, or a variance that rests on a
+few experts (\cref{sec:thin}).
+
+\paragraph{Where it is shown and checked.} \texttt{tab\_explained} (main
+text) shows, per option against the heat pump, (a), its noise part and (a)
+less it for the facts and for all characteristics, with the chosen
+interval; next to them it shows the shares of the analysis without a model,
+which are on the scale of probabilities and not the same number
+(\cref{sec:modelfree}). Its note names the method, the range of the coverage
+and the marked rows. Section~19 of the check file prints the method, each
+row's coverage, the marks and the share of the draws below the estimate,
+and the noise part, (a) less it and the variance of the shift with the
+sandwich's variance in the noise (\cref{sec:inference-checks}).
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R}, section~12, checks
+\texttt{draw\_intervals()} against \texttt{quantile()}, BC where half the
+draws lie below, \texttt{share\_coverage()} against a slow loop by hand,
+and that both intervals cover 92.5\% to 97.5\% of 1,000 simulated estimates
+where the ratios are nearly linear.
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_check\_results.R}, section~19, recomputes the
+choice from the saved coverage, and
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_explained\_branches.R} plants rows marked c and
+d.
+
+\subsection{The Protocol's Tests}\label{sec:q3-tests}
+
+\texttt{tab\_characteristics\_tests} (main text) shows the protocol's Wald
+tests of the characteristics in Model~2, built as in \cref{eq:wald}, in two
+families. The first holds each characteristic as a block of its own: the
+profession, age, years since training, education, a course on heat pumps,
+the heating at home, owner or managing director, the employees, the service
+area and the main customers. The degree days are a control without a test.
+The second holds the stated prices (the log price and the dummies for a
+price not stated) and the expectations (the three dummies of the expected
+change and the dummies for no answer), as two blocks. Holm's correction
+runs within each family (\cref{ex:holm}). These families are the
+protocol's, not the paper's three questions.
+
+\paragraph{A direction that one expert alone holds up.} If only one expert
+with a given value of a characteristic ever chose an option, the
+coefficient of that value for that option has no finite estimate without
+that expert. The jackknife has no move in that direction, and its test
+leaves the direction out while it keeps the contrasts across it
+(\texttt{alone\_directions()}; \cref{sec:inference}). The degrees of freedom
+then count one fewer, and the table marks them b. With
+$\hat\theta = (1, 2)^\top$ and $V = \diag(1, 4)$, the full test has
+$W = 2$ on 2 degrees of freedom. Leaving out the direction $(1, 1)$ tests
+the contrast $(\theta_1 - \theta_2)/\sqrt{2}$, with value $-1/\sqrt{2}$ and
+variance $(1 + 4)/2 = 2.5$: $W = 0.5/2.5 = 0.2$ on 1 degree of freedom. The
+sandwich's test, the check, keeps every coefficient. The table's note warns
+that in the smaller arm the tests of characteristics with a rare level
+reject too often at their nominal level. Section~15 of the check file
+prints both tests, and \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R},
+section~5, checks the example above.
+
+\subsection{The Effects of the Characteristics at the Same House}\label{sec:q3-effects}
+
+\texttt{09\_explained.R} computes the effects of the characteristics with
+\texttt{compute\_ames()} over the observed experts of each arm. Each expert
+keeps their own characteristics and sees the reference vignette. A change
+sets one characteristic for every expert, on the scale of
+\cref{sec:q1-ames}, and the effect averages \cref{eq:ame} over the experts
+and their random constants. An expert whose own answer to the question that
+a change sets is blank is left out of that change's average.
+
+\texttt{tab\_profession\_effects} (main text) shows the profession twice.
+``All else held fixed'' sets every expert once as an energy adviser and once
+as an installer of heating systems or a chimney sweep, with everything else
+as it is. ``As they are'' compares the average probability of the experts
+of one profession with that of the energy advisers, each with their own
+characteristics; it also holds how the professions differ in every other
+characteristic.
+
+\begin{example}[Held fixed and as they are]\label{ex:profession}
+For the arithmetic, let the probability of naming the gas or oil heating be
+linear: $0.10 + 0.05$ for an installer $+\,0.10$ for an owner. Of the energy
+advisers 20\% are owners, of the installers 60\%. Held fixed, an installer
+names the gas or oil heating 5 points more often. As they are, the
+installers do so with probability $0.10 + 0.05 + 0.10 \cdot 0.6 = 0.21$ and
+the advisers with $0.10 + 0.10 \cdot 0.2 = 0.12$, 9 points apart: 5 from
+the profession and 4 from the installers being owners more often.
+\end{example}
+
+\texttt{tab\_characteristics\_effects\_<arm>} (appendix) shows every change,
+block by block. Both tables say in their notes what the numbers are: ``The
+characteristics vary only between experts: each number compares experts who
+differ in it, all else held fixed, and is not an effect of the
+characteristic. The stated prices and the expected changes were asked after
+the vignettes.'' Where a change moves a coefficient that one expert alone
+holds up, the jackknife has no standard error for it, and the tables show
+``(--)'' and mark the row b. Section~17 of the check file prints the effects;
+a mean over fewer than 10 experts prints as ``$<$10''.

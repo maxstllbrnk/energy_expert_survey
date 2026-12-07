@@ -1,0 +1,364 @@
+\section{One Taste That Few Experts Carry}\label{sec:thin}
+
+\paragraph{What a move is, and why this section exists.} An expert's move is
+how far an estimate shifts when that expert is left out of the data,
+$m_g = \hat\theta_{(-g)} - \hat\theta$ (\cref{eq:move}). The jackknife's
+variance is the sum of the squared moves over all experts (\cref{eq:jackknife}),
+so a standard error is large where a few experts move the estimate a lot, and
+the share of one expert's squared move in that sum says how much of the
+standard error rests on that expert. By every count of the tables, a
+coefficient may rest on hundreds of experts and still, in effect, on a handful;
+its interval, and every measure that uses it, then depends on how a few experts
+answered.
+
+On the real data, the jackknife showed one such parameter in arm fw's Model 2
+(\texttt{R\_paper/README.md}, ``The jackknife over experts''): the element of
+$L$ that links the taste for the gas or oil heating to that for district
+heating, and with it the variance of the taste for the gas or oil heating.
+\texttt{THIN\_CHECK} in \texttt{R\_paper/config.R} names it. This section
+explains how a few experts can carry a parameter, and the questions the scripts
+ask about these experts. \Cref{tab:thin-checks} lists them. None of the checks
+changes an estimate of Model 2; only the first changes standard errors, those of
+every table that rests on the jackknife.
+
+\begin{table}[htbp]
+\centering
+\caption{The questions asked about the experts who carry the element}
+\label{tab:thin-checks}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.14\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}@{}}
+\toprule
+Question & How the scripts answer it & Check file & What it changes \\
+\midrule
+Is one Newton step right for these experts? &
+  The true maximum without each of them (\cref{sec:thin-check}) &
+  section 14 &
+  The converged maxima replace their steps in the jackknife, and so the
+  standard errors and intervals of the tables \\
+Do they hold the estimate up together? &
+  One maximum without all of them (\cref{sec:thin-check}) &
+  section 14 &
+  Nothing; the notes of the tables say how far the variance and the element
+  move without them (\cref{sec:thin-note}) \\
+Are their stated prices the reason? &
+  \texttt{main\_band}, Model 2 with prices far from the median as not stated
+  (\cref{sec:thin-band}) &
+  section 14b &
+  Nothing; a robustness check for the appendix \\
+What did they choose? &
+  Counts of the choices of the 20 experts with the largest moves, against the
+  arm (\cref{sec:thin-diagnostic}) &
+  section 14c, part 2 &
+  Nothing; a description \\
+Do the simulation's draws, rather than their answers, give them their weight? &
+  How many draws carry each one's likelihood, and their moves with the
+  likelihood simulated again on new draws (\cref{sec:thin-diagnostic}) &
+  section 14c, parts 3 and 4 &
+  Nothing; the refit with 5,000 draws of pass 2 settles it \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every number of the data that answers these questions is printed in sections
+14, 14b, and 14c of the check file; none is quoted here.
+
+\subsection{How One Expert Can Carry a Variance}\label{sec:thin-example}
+
+\begin{example}[One planted expert]\label{ex:planted}
+Ten experts move a parameter: expert 1 by 0.6, five others by $-0.1$, and four
+by $0.1$. The sum of the squared moves is $0.36 + 9 \cdot 0.01 = 0.45$, so
+$V_J = 0.9 \cdot 0.45 = 0.405$ and $\mathrm{se}_J = 0.64$. Expert 1 carries
+$0.36/0.45 = 80\%$ of the jackknife variance, and the effective number of
+experts (\cref{eq:effective}) is
+$0.45^2/(0.6^4 + 9 \cdot 0.1^4) = 0.2025/0.1305 = 1.55$ of ten. Had expert 1
+moved the parameter by 0.1 like the others, $\mathrm{se}_J$ would be 0.30: one
+expert doubles the standard error. If the true maximum without expert 1 lies
+0.5 from the estimate, not 0.6, then with it in place of the step the standard
+error falls by 13\% to 0.55, and expert 1 still carries 74\%
+(\cref{tab:planted}).
+\end{example}
+
+\begin{table}[t]
+\centering
+\caption{The jackknife of \cref{ex:planted}}
+\label{tab:planted}
+\begin{threeparttable}
+\begin{tabular}{lccccc}
+\toprule
+ & Move of & Sum of the & & Share of & \\
+ & expert 1 & squared moves & $\mathrm{se}_J$ & expert 1 & $G^{\mathrm{eff}}$ \\
+\midrule
+The one-step moves & 0.6 & 0.45 & 0.64 & 80\% & 1.55 \\
+Expert 1's true maximum in place of the step & 0.5 & 0.34 & 0.55 & 74\% & 1.82 \\
+Expert 1 moving it like the others & 0.1 & 0.10 & 0.30 & 10\% & 10 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\item \textit{Notes:} Made-up numbers. Ten experts; nine move the parameter by
+$0.1$ or $-0.1$ in every row. $\mathrm{se}_J = \sqrt{0.9 \cdot \sum_g m_g^2}$;
+$G^{\mathrm{eff}}$ as in \cref{eq:effective}.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+The sandwich offers no check here. Its middle is a sum of the same experts'
+squared scores, and where one move dominates $V_J$, that expert's score often
+dominates the sum as well: the two standard errors can agree and both rest on
+how one expert answered.
+
+\subsection{The Element between the Gas or Oil Heating and District Heating}\label{sec:thin-element}
+
+In arm fw, the model orders the options of $L$ by their German names: district
+heating ($j = 1$), the gas or oil heating ($j = 2$), the hybrid heating, no
+recommendation, and the pellet heating. So
+\[
+  \Omega_{11} = L_{11}^2 , \qquad
+  \Omega_{21} = L_{21} L_{11} , \qquad
+  \Omega_{22} = L_{21}^2 + L_{22}^2 .
+\]
+With $L_{11} > 0$, the element $L_{21}$ is the correlation of the two tastes
+times the standard deviation of the taste for the gas or oil heating. It is one
+of the two squares in $\Omega_{22}$, the variance of the taste for the gas or
+oil heating that the characteristics leave, and through $\Omega_{22}$ and the
+covariances it enters every pair and correlation with the gas or oil heating
+and the measures of \cref{sec:q3} that use them. Expert $g$'s score for
+$L_{21}$ is
+\begin{equation}\label{eq:score-element}
+  s_g = \sum_{r=1}^{R} \nu_{gr}\, \xi_{gr1}
+        \sum_{t=1}^{T_g} \big( \ind\{y_{gt} = 2\} - P_{gt2}(r) \big) ,
+\end{equation}
+where $\nu_{gr}$ is the weight of draw $r$, the probability of the expert's
+answers at that draw over its sum over the draws; $\xi_{gr1}$ is the element of
+the draw that makes the taste for district heating, $L_{11}\xi_{gr1}$, and
+enters that for the gas or oil heating, $L_{21}\xi_{gr1} + L_{22}\xi_{gr2}$;
+and $P_{gt2}(r)$ is the model's probability of the gas or oil heating in
+vignette $t$ at draw $r$. The pull is roughly a product: where the answers put
+the expert's taste for district heating, times how often the expert chose the
+gas or oil heating beyond what the model predicts. An expert who chose it
+several times, and whose answers put the taste for district heating far from
+zero, pulls hard; one who never chose it adds only small terms, the model's
+small probabilities times $-\xi_{gr1}$, whose sign follows the draws. Where
+few experts choose the gas or oil heating, one such expert can carry much of
+the element. Counting experts does not flag this: the count behind the mark a
+of an element of $L$ is its mixers, and they can be many while the moves
+concentrate on a few of them.
+
+\subsection{Leaving Out the Experts Who Carry Half of Its Variance}\label{sec:thin-check}
+
+For arm fw's Model 2, \texttt{06\_estimate\_models.R} runs the check in four
+steps; the function is \texttt{thin\_element\_check()} in
+\texttt{R\_paper/functions/jackknife.R}.
+\begin{enumerate}
+\item It ranks the experts by their share of the element's jackknife variance
+  with the steps, $m_g^2/\sum_{g'} m_{g'}^2$, and takes them in that order until
+  they carry half of it, at most eight, never an expert who alone fills a count
+  behind a coefficient (\cref{sec:inference-maxima}).
+\item It computes the true maximum without each of them, and once more without
+  all of them together, starting from the estimate plus the sum of their steps.
+\item It compares each step with the true move, for the element and for
+  $\Omega_{22}$, and recomputes both standard errors and effective numbers with
+  the converged maxima in place of the steps. The move of $\Omega_{22}$ is
+  $\Omega_{22}$ at the estimate without the expert, $\hat\theta + m_g$, less
+  $\Omega_{22}$ at $\hat\theta$.
+\item It counts, among the chosen experts and in the arm, the prices of gas and
+  of district heating left blank, not usable, or outside half to twice the
+  cleaning's median, and the expected changes left blank. No price is kept, and
+  no expert is named.
+\end{enumerate}
+The converged maxima of the experts left out one at a time replace their steps
+in the jackknife (\cref{sec:inference-maxima}); the maximum without all of them
+is only reported. In \cref{ex:planted}, expert 1 alone carries more than half,
+so the check leaves out that one expert and reports the second row of
+\cref{tab:planted}. The check picks the experts by their steps, so it cannot
+find an expert whose step understates the true move. Section 13 of
+\texttt{R\_paper/tests/test\_model\_measures.R} runs it on an element of $L$ of
+the synthetic arm nofw, with three experts whose prices it plants, and compares
+the first maximum with one found by another optimizer.
+
+\paragraph{What ``together'' adds.} Experts can hide one another: if two pull
+the element the same way, each one's move is small, as the other still holds
+the estimate.
+
+\begin{example}[Two experts who hide each other]\label{ex:together}
+Take ten answers and a mean, as in \cref{ex:mean}. Experts 1 and 2 gave three
+answers each, all equal to 1, and the four other answers add up to $-6$, so
+$\hat\theta = 0$, $H = 10$, and each of the two has $s_g = 3$ and $H_g = 3$.
+Without expert 1, the mean is $-3/7$, a move of $-0.43$, and the same holds
+without expert 2: together $-0.86$. Without both, the mean is $-6/4$, a move of
+$-1.5$, which the step $-(H - H_1 - H_2)^{-1}(s_1 + s_2)$ gives exactly.
+\end{example}
+
+Section 14 prints the move without all of them next to the sum of their moves
+one at a time; a move together far beyond the sum says that the element rests
+on these experts together.
+
+\paragraph{The mirrored $L$.} The likelihood is about the same when every
+element of a column of $L$ changes sign, as $\Omega = LL^\top$ does not change;
+only about, as the simulation's draws are not exactly symmetric around zero. A
+maximum without some experts may land on the mirrored $L$: the whole first
+column, $L_{11}$ included, changes sign, so the element moves to about minus its
+estimate while $\Omega_{22}$ barely moves. The same signature has a real
+alternative: the element alone changes sign, $\Omega_{22}$ again barely moves,
+and the correlation of the two tastes reverses. Only $L_{11}$ tells the two
+apart, as the mirror flips it too; the check prints the element and
+$\Omega_{22}$, not $L_{11}$, so such a move may be the mirror, and is not read
+as a change of the tastes without a look at $L_{11}$.
+
+\subsection{The Band of the Stated Prices}\label{sec:thin-band}
+
+The counts of step 4 cannot show that the experts' prices are the reason. The
+fit \texttt{main\_band} tests it: Model 2 with every usable stated price outside
+half to twice the cleaning's median of its fuel counted as not stated, with the
+dummy and the fill of a blank price (\texttt{PRICE\_BAND} in
+\texttt{R\_paper/config.R}; \cref{sec:missing}). The rule applies to every
+expert and does not look at the results, and the fit is made in both arms from
+Model 2's estimates. If the element barely changes with the band, prices outside
+it are not what makes it rest on few experts. Section 14b of the check file
+prints how many prices the band turns into blanks and the coefficients of both
+fits, each change in Model 2's jackknife standard errors. No later script reads
+\texttt{main\_band}, so an error in its fit does not stop the fits the paper
+rests on; 06 records the error in \texttt{band.rds}
+(\texttt{R\_paper/tests/test\_band\_failure.R}). The main model keeps the
+prices as stated (agreed by Max on 4 December 2026); where the text quotes the
+coefficient of the log price or the effects of the prices, it says how the band
+changes the coefficient in each arm.
+
+\subsection{The Sentence in the Notes of the Tables}\label{sec:thin-note}
+
+The tables of \texttt{09\_explained.R} that show the taste for the gas or oil
+heating in arm fw (\texttt{tab\_explained}, \texttt{tab\_explained\_pairs}, and
+\texttt{tab\_year\_demand\_measures}) carry in their notes a sentence that
+\texttt{thin\_taste\_sentence()} writes from the check:
+\begin{quote}\small
+In the arm with the district-heating option, Model 2's variance of the taste
+for the gas or oil heating against the heat pump rests in effect on few
+experts: its jackknife variance on [$G^{\mathrm{eff}}$ of $\Omega_{22}$] of
+[$G$] experts, and that of the element of L in its row and the column of
+district heating on [$G^{\mathrm{eff}}$ of $L_{21}$] (the effective number of
+experts, [its formula]). Without the [$k$] experts who carry [their share]\% of
+the element's jackknife variance, the variance falls by [a] and the element by
+[b] of their jackknife standard errors.
+\end{quote}
+The numbers come from the jackknife that the tables use, with the converged
+maxima in place of the steps, and the moves from the maximum without all the
+experts left out. Each verb follows the sign of its move as printed, ``falls'',
+``rises'', or ``moves'' at 0.00; the element's verb is repeated only where it
+differs from the variance's. A variance that falls without the experts is one
+that they raise; an element that moves by about twice its estimate toward the
+opposite sign, while the variance barely moves, may be the mirrored $L$
+(\cref{sec:thin-check}). Where the
+maximum without all of them did not converge, the sentence says so, and the
+function stops where the check is not the one whose maxima the jackknife holds.
+The phrase ``rests in effect on few experts'' does not change with the numbers,
+so it is read against them after every run. Section 14 of
+\texttt{R\_paper/tests/test\_model\_measures.R} forces every combination of
+signs.
+
+\subsection{Section 14c of the Check File: Four Sides}\label{sec:thin-diagnostic}
+
+\texttt{thin\_element\_diagnostic()} looks at the element from four more sides.
+It reads the saved moves and Model 2's \texttt{model.rds}, prints aggregates
+and, unnamed, the numbers of the experts the check left out, and changes
+nothing.
+
+\paragraph{Part 1: the move in each fit.} For each fit of the arm
+(\texttt{house\_without\_yd}, \texttt{house}, \texttt{main\_without\_yd},
+\texttt{main}, \texttt{facts}, and \texttt{main\_band}), the part prints the
+move of the element without each of these experts, in that fit's
+jackknife standard errors and with the true maxima where 06 computed them; the
+expert's share of the fit's jackknife variance; the fit's effective number of
+experts; and the share of the fit's experts whose move is larger, with a band
+at either end that holds more experts than the rows printed, so that this
+column does not show who has a fit's largest move. The part shows at which fit
+the experts' weight grows; \texttt{facts} and \texttt{main} differ only in the
+stated prices and the expected changes. As the experts were chosen by their
+moves in Model 2, their moves in the other fits are smaller in part by that
+choice; the effective numbers, over all experts of a fit, are free of that
+bias.
+
+\paragraph{Part 2: what they chose.} Among the 20 experts with the largest
+moves of the element in Model 2, and in the arm, the part counts the experts
+who chose the gas or oil heating never, once, twice, or three times or more;
+who chose district heating at least once; who never chose the heat pump; and,
+among the 20, who raise the element. It prints counts only, as a share of the
+variance by what was chosen would show the choices of an expert who carries
+much of it. \Cref{eq:score-element} says what to expect: experts who chose the
+gas or oil heating more often than the model expects for them, with a taste for
+district heating far from zero.
+
+\paragraph{Part 3: the draws behind each expert.} Kish's effective number of
+draws,
+% MISSING REFERENCE: Kish, L. (1965). Survey Sampling. New York: Wiley.
+$R_g^{\mathrm{eff}} = 1/\sum_r \nu_{gr}^2$ (Kish 1965), counts the draws that
+carry an expert's simulated probability: $R$ where the expert's answers are
+equally likely at every draw, and 1 where a single draw carries all of it. The
+part prints it for each expert left out, with the fewest draws whose weights add
+up to half, next to the median of the 20 of part 2 and the median and 10th
+percentile of the arm. It evaluates the likelihood one draw at a time at Model
+2's estimate and stops unless the log of the mean over the draws reproduces the
+fit's log-likelihood to $10^{-6}$. Were the draws independent, the relative
+standard error of an expert's simulated probability would be about
+$\sqrt{1/R_g^{\mathrm{eff}} - 1/R}$ (\cref{app:proofs-inference}): 31\% at
+$R_g^{\mathrm{eff}} = 10$ and 9.5\% at 100, with $R = 1{,}000$. This is a rough
+guide: $R_g^{\mathrm{eff}}$ comes from the same draws, it concerns the
+likelihood and not the move, and Halton draws usually simulate more accurately
+than independent ones \citep{trainHaltonSequencesMixed2001}. Nor can it tell
+an artifact of the draws from an expert whose answers are unusual, as answers
+that only tastes far out explain are carried by few draws; the true maxima of
+section 14 use the same draws and cannot tell either. Part 4 can.
+
+\paragraph{Part 4: the direct test of the draws.} Part 4 simulates the
+likelihood of each expert left out again, on $20{,}000$ draws of the expert's
+own (\texttt{N\_DRAWS\_REDRAW} in \texttt{R\_paper/config.R}): the points of
+the estimation's Halton sequences that follow those of its last expert, none of
+them a draw of the fit. The estimate
+without expert $g$ does not involve $g$'s likelihood, so only the estimate with
+all experts moves. Its log-likelihood gains at $\hat\theta$ the gradient
+$s_g' - s_g$, the expert's score with the new draws less that with the fit's,
+and one Newton step moves it by
+\[
+  \Delta_g = H^{-1} \big( s_g' - s_g \big) ,
+\]
+so the expert's move changes by $-\Delta_g$. The step takes $H$, not
+$H - H_g$, because expert $g$ stays in the likelihood, with other draws; for a
+mean, the step with $H$ is exact (\cref{app:proofs-inference}).
+
+For each expert left out, the part prints the move of the element and of
+$\Omega_{22}$ with the fit's draws (\texttt{move\_fit}), with the new draws
+(\texttt{move\_new}), and with each half of them (\texttt{first\_half},
+\texttt{second\_half}), in Model 2's jackknife standard errors; the expert's
+share of the variance with the fit's draws (\texttt{share\_fit}); and the
+change of the expert's log-likelihood at $\hat\theta$. If \texttt{move\_new}
+lies close to \texttt{move\_fit}, the expert's own draws do not make the
+expert's weight; if far, they do, and the weight is in part an artifact of the
+simulation. The halves are two consecutive stretches of the same Halton
+sequences, not independent draws: where they agree with each other and with
+\texttt{move\_new}, the new draws have settled the expert; where they differ,
+even $20{,}000$ draws have not. A log-likelihood that falls with the new draws
+says that the fit's draws overstated the probability of the expert's answers;
+one that rises, that they understated it. The other experts keep the fit's
+draws, so part 4 cannot show what their draws do.
+
+Two choices of 7 December 2026, both agreed by Max, shape the part. It gives no
+share of the variance with the new draws: they change the other experts' moves
+too, the more the larger their part of the information
+(\cref{app:proofs-inference}), and a share that held those fixed would mislead.
+And the full maximum on the new draws was not built, as a more exact step does
+not settle a large change. The step with $H$ tends to understate the change, as
+few draws carrying the expert's likelihood make the expert's part of $H$ large
+and the step short (\cref{app:proofs-inference}); and where the halves differ,
+an exact maximum would be exact about a number that is itself not settled. What
+settles it is the refit with 5,000 draws for every expert, in pass 2 of the
+robustness checks.
+
+\paragraph{The check against refits.} Section 16 of
+\texttt{R\_paper/tests/test\_model\_measures.R} compares part 4's step with full
+refits by BFGS on the synthetic data, for every expert the check left out: the
+maximum of all experts on the fit's draws, and the maximum with the expert's
+likelihood on the new draws. It passes if every refit converged, if part 4's
+moves lie within 0.05 jackknife standard errors of the refits', and if the
+refits change some move by more than that, so that a step that changed nothing
+would fail. One step catches most of a change of up to about a tenth of a
+standard error, not all of it. The synthetic experts carry little of the
+element's variance, so the test does not reach the move of an expert who
+carries most of it.

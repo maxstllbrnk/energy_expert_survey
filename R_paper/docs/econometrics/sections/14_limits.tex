@@ -1,0 +1,98 @@
+\section{What the Estimates Do Not Identify}
+\label{sec:limits}
+
+The houses were drawn at random, so the coefficients and the effects of the
+attributes are causal effects on the advice that the experts state for the 128
+houses of the design. The random draw is what gives a vignette experiment its
+internal validity; it does not carry the results to other attributes or levels,
+other settings, other outcomes or other respondents
+\citep{steinerDesigningValidReliable2017}. Everything else in the paper rests on
+more than the draw. This section lists what the estimates do not identify, and
+where the report treats each point.
+
+\paragraph{Associations, not effects.} The characteristics of the expert and the
+firm vary only between experts. Each coefficient of a characteristic compares
+experts who differ in it, all else in the model held fixed; it is not an effect
+of the characteristic. A trait the survey did not ask about loads on every
+characteristic it goes with: the firm's business, the customers of its region,
+the expert's training. If firms that sell gas boilers both state lower gas
+prices and recommend the gas or oil heating more often, the coefficient of the
+price that the expert states for the energy carrier shows that, and not what a
+lower price would do. The titles of the exhibits of question 3 say ``at the
+same house'', and their notes say that each number compares experts and is not
+an effect of the characteristic.
+
+\paragraph{The arms.} The arms were not drawn at random: an expert saw the
+district-heating option if district heating exists in their service area
+(Q6a). A difference between the arms mixes the options offered with who the
+experts are. Each arm has a model of its own, and nothing in the paper reads a
+difference between the arms as the effect of the option.
+
+\paragraph{The order of the questions.} The profession, Q0a, Q3 and Q6 were
+asked before the vignettes, and the degree days follow from the district.
+Everything after Q6a was answered after the vignettes, the prices that the
+experts state for the energy carriers and their expected changes included. An
+association between a taste and a later answer may therefore run from the
+vignettes to the answer: an expert who has just recommended the heat pump six
+times may state a lower price for electricity, or expect gas to get dearer, to
+stay consistent. The balance test on all characteristics (\cref{sec:mf-draw})
+sees one route only, a particular house drawn that shaped a later answer. It
+cannot see the expert's own recommendations shaping the later answers, which is
+the route that would move the coefficients.
+
+\paragraph{The normal shape.} The MOR and the latent variances of
+questions 2 and 3 are estimated under the assumption that the random constants
+are normal. Until the check of \cref{sec:shape} is built, nothing tests that
+assumption, and even then six answers per expert show the shape through six
+moments only. The analysis without a model (\cref{sec:modelfree}) does not rest
+on it.
+
+\paragraph{The error of the simulation.} The likelihood (\cref{eq:likelihood})
+is simulated with 1,000 Halton draws per expert. The log of a simulated
+probability is biased for a finite number of draws, and simulated maximum
+likelihood is consistent only if the draws grow with the sample, and as
+efficient as maximum likelihood only if they grow faster than its square root
+\citep[ch.~10]{trainDiscreteChoiceMethods2009}. Halton draws cover the normal
+more evenly than pseudo-random draws, so fewer of them reach the same precision
+\citep{trainHaltonSequencesMixed2001}, but they do not remove the error. The
+estimates, their standard errors and the jackknife's moves all carry it. A
+refit of the main model with 5,000 draws, listed under ``Still to come'' in
+\texttt{R\_paper/README.md} as a check of pass 2, will show how far the
+estimates move with more draws. Until then, the
+direct test of the draws in section 14c of the check file measures the part of
+one expert's move that comes from that expert's own draws, for the experts that
+the check of the thin taste left out (\cref{sec:thin}).
+
+\paragraph{Stated advice, not given advice.} The vignettes measure what experts
+say they would recommend for a described house: in a survey, without a
+customer, without stakes, and among the experts who answered a mailing and
+completed the questionnaire. \citet{hainmuellerValidatingVignetteConjoint2015}
+compared survey experiments with the votes of real referendums on the same
+kind of choice. The effects of the attributes in the surveys came close to
+those in the votes; the design with a single profile in a vignette did worst
+among those they tested on their main sample; and even the best design missed
+the level of acceptance. This survey shows one house at a time, which is closest to their
+single-profile vignette. So the effects of the attributes are the part of the
+results that is more likely to carry over to real advice, and the levels, how
+often the experts recommend the heat pump, the part that is less likely to.
+\citet{steinerDesigningValidReliable2017} note that embedding a vignette
+experiment in a survey of a random sample carries its results to the survey's
+target population. The experts here chose to answer the mailing, so the
+results carry over to the respondents, not to all experts. The comparison with
+the experts' own practice (\cref{sec:mf-practice}) is an association, and the
+own shares were asked after the vignettes.
+
+\paragraph{A fixed scale.} A logit identifies the coefficients only relative to
+the scale of its errors, which the model fixes, the same for every expert and
+every house \citep[ch.~2]{trainDiscreteChoiceMethods2009}. An expert
+who answers more erratically has, in truth, a larger error, which shrinks all of
+their differences in utility towards 0 and makes the options more equally
+likely. The model holds the scale fixed and reads such answers as tastes: a
+rarely chosen option looks less disliked by that expert, and the experts'
+tastes seem to differ more than they do. So part of what reads as the spread of
+the tastes, and part of the coefficient of a characteristic that goes with
+answering erratically, may be differences in how consistently experts answer.
+% MISSING REFERENCE: Fiebig, D. G., M. P. Keane, J. Louviere and N. Wasi (2010). The generalized multinomial logit model: accounting for scale and coefficient heterogeneity. Marketing Science 29(3), 393-421.
+A model with an error scale by profession or by the speed of answering, in the
+spirit of Fiebig, Keane, Louviere and Wasi (2010), would separate the two; it is
+item 2.4 of the robustness list and not built.

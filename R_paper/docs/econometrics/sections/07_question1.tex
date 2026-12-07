@@ -1,0 +1,397 @@
+\section{Question 1: The House}\label{sec:q1}
+
+The first question asks how the advice depends on the house. Model~1
+(\texttt{house}) answers it. It holds the attributes of the house and one
+random constant per option, and nothing that was asked after the vignettes.
+The script \texttt{07\_house\_effects.R} computes four things: the
+coefficients of the attributes, their effects on the probabilities of the
+advice, the protocol's tests of the attributes, and the table of the fit of
+the five fits. The houses were drawn at random, independently of the
+experts, so the attributes' effects are effects of the house on the advice
+that the experts state.
+
+\subsection{Coefficients and Odds Ratios}\label{sec:q1-coefficients}
+
+Let $\beta_{jk}$ be the coefficient of the house's term $k$ for option $j$,
+the $k$-th element of $\beta_j$ in \cref{eq:utility}; each term is a 0/1
+dummy of an attribute's level. Take one expert and two houses that differ
+only in term $k$. The odds of naming option $j$
+rather than the heat pump differ between the two houses by the factor
+\[
+  \frac{\Pr(y_{gt} = j \mid x_{hk} = 1, \eta_g) \,/\, \Pr(y_{gt} = 0 \mid x_{hk} = 1, \eta_g)}
+       {\Pr(y_{gt} = j \mid x_{hk} = 0, \eta_g) \,/\, \Pr(y_{gt} = 0 \mid x_{hk} = 0, \eta_g)}
+  = \exp(\beta_{jk}).
+\]
+The taste $\tau_{gj}$ cancels, so the odds ratio is the same for every
+expert.
+
+\paragraph{How to read it.} A coefficient of 0.7 doubles the odds of the
+option against the heat pump ($e^{0.7} = 2.01$); a coefficient of $-0.7$
+halves them. The odds ratio of two options $j$ and $l$ other than the heat
+pump is $\exp(\beta_{jk} - \beta_{lk})$. A coefficient says how strongly the
+house moves one expert's odds. It does not say how many experts change their
+advice, which depends on where each expert's odds start
+(\cref{sec:q1-ames}).
+
+\paragraph{Model 1 against Model 2.} The appendix table
+\texttt{tab\_house\_coefficients\_<arm>} shows the coefficients of the
+attributes in both models side by side, one table per arm. Below each
+coefficient it gives two standard errors, the jackknife's and the
+sandwich's (\cref{sec:inference}). Mark a flags a coefficient that rests on
+fewer than 10 experts, mark b one that one expert alone holds up. Both
+models estimate the same coefficients of the attributes. The attributes
+vary within an expert, and the houses were drawn independently of the
+experts. The terms that Model~2 adds are constant within an expert, and
+Model~1 folds them into its random constants. A difference beyond the noise
+would point to the shape of the tastes: Model~1 assumes that the whole taste
+is normal, Model~2 only the part its terms leave (\cref{sec:shape}). A joint
+test that the two models agree on the attributes will come with the second
+pass of the robustness checks (listed in
+\texttt{R\_paper/\allowbreak{}docs/\allowbreak{}robustness\_checks.md}). The joint covariance of two
+models from the experts' stacked moves (\cref{sec:q3-joint}) can give its
+variance.
+
+\subsection{The Effects on the Probabilities}\label{sec:q1-ames}
+
+The odds ratio is the same for every expert; the change in the probability
+is not. An expert whose taste puts an option far below the heat pump hardly
+moves when the house changes, as the logistic curve is flat there. The
+effects therefore average over the tastes.
+
+\paragraph{Definition.} A state $v$ fixes the house and, in Model~2, the
+characteristics of an expert. Let $u_{vj}$ be the part of the utility of
+option $j$ that the state fixes, with $u_{v0} = 0$ for the heat pump. The
+probability that an expert drawn at random from the arm names option $j$ in
+state $v$ is
+\begin{equation}\label{eq:probability}
+  \bar P_j(v) = \frac{1}{R_P} \sum_{r=1}^{R_P}
+    \frac{\exp\big(u_{vj} + (L\xi_r)_j\big)}
+         {\sum_{l=0}^{J} \exp\big(u_{vl} + (L\xi_r)_l\big)},
+\end{equation}
+with $(L\xi_r)_0 = 0$ and $\xi_1, \dots, \xi_{R_P}$ Halton draws of a
+standard normal vector, one sequence per random constant, the first 100
+elements of each dropped. A full run takes $R_P = 5{,}000$ draws, a quick
+or synthetic run 1,000. The effect of a change from state $v$ to state $v'$
+on option $j$ is
+\begin{equation}\label{eq:ame}
+  \Delta_j = \bar P_j(v') - \bar P_j(v),
+\end{equation}
+in percentage points. The effects of one change add to 0 over the options.
+Both states use the same draws $\xi_r$, so the difference holds no noise of
+different draws.
+
+\begin{example}[Why the effects average over the tastes]\label{ex:ame}
+Take two options, the heat pump and the gas or oil heating, with
+$\alpha = -1$ and a taste with standard deviation 2. To keep the arithmetic
+short, two equally likely experts stand in for the normal distribution, one
+with $\eta = -2$ and one with $\eta = +2$; they have its mean and variance.
+A change of the house has $\beta = 1$. Write $\Lambda(u) = 1/(1 + e^{-u})$
+for the probability of the gas or oil heating at log-odds $u$.
+\Cref{tab:ex-ame} works it through. For an expert drawn at random, the
+change raises the probability of the gas or oil heating by 11.1 percentage
+points. For an expert with the median taste, $\eta = 0$, it raises it by
+23.1 points, twice as much. The odds of every expert rise by the same factor,
+$e^1 = 2.72$.
+\end{example}
+
+\begin{table}[ht]
+\centering
+\caption{The effect of one change of the house in \cref{ex:ame}}
+\label{tab:ex-ame}
+\begin{threeparttable}
+\begin{tabular}{lccc}
+\toprule
+ & Before & After & Change \\
+\midrule
+Expert with $\eta = -2$ & $\Lambda(-3) = 0.047$ & $\Lambda(-2) = 0.119$ & 0.072 \\
+Expert with $\eta = +2$ & $\Lambda(1) = 0.731$ & $\Lambda(2) = 0.881$ & 0.150 \\
+Expert drawn at random & 0.389 & 0.500 & 0.111 \\
+\midrule
+Expert with $\eta = 0$ & $\Lambda(-1) = 0.269$ & $\Lambda(0) = 0.500$ & 0.231 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\item \textit{Notes:} Probability of the gas or oil heating; $\alpha = -1$,
+$\beta = 1$; the expert drawn at random is either of the first two with
+probability one half.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\paragraph{How to read it.} An effect of 5 points means that an expert drawn
+at random from the arm names the option with a probability 5 points higher
+at the changed house: 5 more experts in 100. The first row of
+\texttt{tab\_house\_effects} gives the probability at the reference vignette,
+against which an effect can be judged. \Cref{ex:ame} shows why the effect at
+the median taste would misstate how many experts move.
+
+\paragraph{Which house.} The effects start from the reference vignette: a
+couple in their mid-40s with 65,000 euros gross a year, a gas heating that is
+due for replacement in the next few years, a house built in 1970 that needs
+120~kWh/m$^2$ a year, and radiators. Each change sets one attribute to
+another level: the couple in their mid-60s, an income below 40,000 euros, an
+oil heating, a heating that is broken and must be replaced at short notice,
+a house built in 2000, a heat demand of 70 or of 200~kWh/m$^2$, and
+underfloor heating. One more change sets year and demand together, from a
+house built in 1970 at 120~kWh/m$^2$ to one built in 2000 at
+70~kWh/m$^2$. It takes in the term year $\times$ demand, which neither change
+alone moves.
+
+\paragraph{Which expert.} In Model~1 the experts of an arm differ only in
+their random constants, so the average over the draws in
+\cref{eq:probability} is the probability for an expert drawn at random from
+the arm, and \texttt{compute\_ames()} runs without a population. The expert
+of \texttt{reference\_expert()} that the script passes only lets the
+regressors be built; Model~1 has no term that reads it.
+
+\paragraph{Standard errors.} The Krinsky--Robb draws of
+\cref{sec:inference-draws}, $\tilde\theta \sim N(\hat\theta, V_J)$ with
+$V_J$ of \cref{eq:jackknife}, pass the uncertainty of $\hat\theta$ on to the
+effects: 5,000 draws in a full run, 200 in a quick or synthetic run. Each
+draw computes every effect with the same $\xi_r$, so the standard deviation
+of an effect over the draws, its standard error, reflects only the
+uncertainty of the coefficients.
+
+\paragraph{One scale for every change.} The effects of the house move each
+attribute from its reference level to another level, from 0 to 1 in its
+dummy. The effects of the characteristics in \texttt{09\_explained.R}
+(\cref{sec:q3-effects}) follow the same rule. A 0/1 term moves from 0 to 1,
+a category from its base level, and a continuous term from its 25th to its
+75th percentile. The percentiles come from \texttt{reference\_values.rds},
+which \texttt{02\_define\_sample.R} computes over the answers of the sample in
+both arms together; it stops if a value would rest on fewer than 10 answers.
+The move from the 25th to the 75th percentile spans the middle half of the
+experts, so the effect of a continuous term compares with that of a dummy.
+
+\paragraph{Where it is shown and checked.} \texttt{tab\_house\_effects} (main
+text) shows, per arm, the probability of each option at the reference
+vignette and every effect, each with its standard error. The text quotes them
+through the macros \texttt{houseBaseline...} and \texttt{houseEffect...} of
+\texttt{numbers.tex}, and section~16 of \texttt{check\_results.txt} prints
+them. \texttt{tests/\allowbreak{}test\_compute\_ames.R} checks \texttt{compute\_ames()}:
+the probabilities add to 1, a change to the same state gives 0, and effects
+over observed experts agree with a computation by brute force.
+\texttt{R\_paper/\allowbreak{}functions/\allowbreak{}compute\_ames.R} is a copy of that function, and
+part E of \texttt{tests/\allowbreak{}test\_paper\_equivalence.R} checks that the copy has
+not changed.
+
+\subsection{The Protocol's Tests of the Attributes}\label{sec:q1-tests}
+
+The protocol of 28 November 2026 (the project's \texttt{README.md}, ``How
+models are compared'') tests each term of the attributes across the
+options. Let
+$\hat\beta_{\cdot k} = (\hat\beta_{1k}, \dots, \hat\beta_{Jk})^\top$ collect
+the coefficients of term $k$, and $V_{J,k}$ their block of $V_J$. The Wald
+statistic of the hypothesis that the term moves no option against the heat
+pump is
+\begin{equation}\label{eq:wald}
+  W_k = \hat\beta_{\cdot k}^\top V_{J,k}^{-1} \hat\beta_{\cdot k},
+\end{equation}
+which is compared with $\chi^2(J)$: 5 degrees of freedom in arm fw and 4 in
+arm nofw.
+
+\begin{example}[A Wald test on two coefficients]\label{ex:wald}
+Let $\hat\beta_{\cdot k} = (0.6, -0.2)^\top$, with variances 0.04 and 0.09
+and covariance 0.01. The determinant of $V_{J,k}$ is
+$0.04 \cdot 0.09 - 0.01^2 = 0.0035$, and
+\[
+  W_k = \frac{0.09 \cdot 0.6^2 - 2 \cdot 0.01 \cdot 0.6 \cdot (-0.2)
+              + 0.04 \cdot (-0.2)^2}{0.0035}
+      = \frac{0.0364}{0.0035} = 10.4 .
+\]
+With 2 degrees of freedom, $p = e^{-10.4/2} = 0.0055$. The first coefficient
+alone has $z = 0.6/0.2 = 3$; the test asks whether the two together could be
+0.
+\end{example}
+
+\paragraph{Holm's correction.} The family of the attributes holds nine tests
+per model and arm: one for each of the eight terms of the attributes (the
+heat demand has two) and one for year $\times$ demand. Holm's
+correction keeps the chance of rejecting any true hypothesis of the family
+at 5\% or less \citep{holmSimpleSequentiallyRejective1979}. It sorts the $m$
+p-values, $p_{(1)} \le \dots \le p_{(m)}$, multiplies the $i$-th by
+$m - i + 1$, and lets no result fall below the one before it.
+
+\begin{example}[Holm's correction]\label{ex:holm}
+Four tests have p-values 0.004, 0.020, 0.025 and 0.300. Holm multiplies them
+by 4, 3, 2 and 1, which gives 0.016, 0.060, 0.050 and 0.300. The third may
+not fall below the second, so it becomes 0.060: a test cannot reject where a
+test with a smaller p did not. At 5\%, only the first test rejects. Without
+the correction, three would.
+\end{example}
+
+\paragraph{Two variances.} The statistic and the p-value of
+\texttt{tab\_house\_tests} use the jackknife's variance, as the protocol has
+it since 4 December 2026 (\cref{sec:inference}). The column ``p, sandwich''
+repeats the test with the cluster-robust sandwich, as a check. Section~15 of
+the check file flags each test whose two p-values after Holm lie on
+different sides of 5\% (\texttt{differ\_at\_5pct}). The jackknife's test
+leaves out a direction in which the coefficients have no estimate without
+one expert, so that its degrees of freedom count fewer (mark b;
+\cref{sec:q3-tests}). Such directions come from the cells of a
+characteristic and from the 0/1 terms with one coefficient for all options
+(\texttt{alone\_directions()}, \cref{tab:alone}), never from an attribute,
+so the tests of the attributes keep their $J$ degrees of freedom.
+
+\paragraph{Which model's tests the text quotes.} The protocol, written
+before any result of the paper, makes the tests in the main model, Model~2,
+and the text quotes these. \texttt{tab\_house\_tests} shows the same tests in
+Model~1 next to them, as Model~1 answers the question and both models
+estimate the same coefficients (agreed by Max on 6 December 2026). Quoting
+the protocol's tests avoids choosing, after the results, the model whose
+test falls on the preferred side of 5\%. Where a p-value after Holm lies
+close to 5\%, the text names the test as borderline and gives its p-value in
+both models. \texttt{tab\_house\_tests} and section~15 of the check file show
+which tests these are.
+
+\paragraph{Where it is checked.} \texttt{wald\_tests()} in
+\texttt{R\_paper/\allowbreak{}functions/\allowbreak{}model\_tests.R} computes the tests.
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R}, section~5, recomputes them
+by hand on two coefficients: with $\hat\theta = (1, 2)^\top$ and
+$V = \diag(1, 4)$ the statistic must be $W = 1 + 1 = 2$ on 2 degrees of
+freedom.
+
+\subsection{The Fit of the Five Models}\label{sec:q1-fit}
+
+\texttt{tab\_fit} (appendix) describes the five fits behind the two models
+in each arm: \texttt{house}, \texttt{main}, \texttt{facts},
+\texttt{house\_without\_yd} and \texttt{main\_without\_yd}
+(\cref{sec:model}). Per fit it shows the experts, the answers, the number
+of parameters $K$, the log-likelihood $\ell(\hat\theta)$ and three more
+columns.
+\begin{itemize}
+\item McFadden's $R^2 = 1 - \ell(\hat\theta)/\ell_0$, with $\ell_0$ the
+  log-likelihood of a model with one constant per option, which predicts
+  each option's share of the answers. With $\ell_0 = -1{,}000$ and
+  $\ell(\hat\theta) = -700$ it is 0.30. It grows with every term and decides
+  nothing.
+\item The scaled gradient
+  $\nabla\ell(\hat\theta)^\top H^{-1} \nabla\ell(\hat\theta)$, with
+  $\nabla\ell(\hat\theta) = \sum_g s_g(\hat\theta)$ the gradient at the
+  estimate. It is 0 at a maximum, whatever the units of the parameters. One
+  more Newton step would raise the log-likelihood by about half of it. Its
+  square root bounds how far the estimate lies from the maximum in any one
+  coefficient, in model-based standard errors, by the Cauchy--Schwarz
+  inequality. The protocol asks for at most 0.1.
+\item Whether the fit ends at least as high as every fit it nests. Each
+  fit nests the fits to its left:
+  \begin{gather*}
+    \texttt{house\_without\_yd} \subset \texttt{house} \subset
+      \texttt{facts} \subset \texttt{main}, \\
+    \texttt{house\_without\_yd} \subset \texttt{main\_without\_yd} \subset
+      \texttt{main}.
+  \end{gather*}
+  At its maximum a larger fit cannot lie below a fit it nests, so ``No''
+  says that the larger fit stopped short of its maximum.
+\end{itemize}
+
+Section~7 of the check file adds, per fit, the BIC,
+$-2\ell(\hat\theta) + K \log G$, which counts experts, as the likelihood is
+a product over experts; the ratio $\tr(H^{-1}B)/K$, with
+$B = \sum_g s_g s_g^\top$ the outer product of the scores; the gain of the
+log-likelihood over the fit it started from; and the gain of each nested
+pair, with the number of parameters it adds, marked ``BELOW THE FIT IT
+NESTS'' where it is negative. Takeuchi's information criterion,
+$\mathrm{TIC} = -2\ell(\hat\theta) + 2\tr(H^{-1}B)$, replaces the $2K$ of
+AIC by $2\tr(H^{-1}B)$ in
+% MISSING REFERENCE: Takeuchi, K. (1976). Distribution of informational statistics and a criterion of model fitting. Suri-Kagaku (Mathematical Sciences) 153, 12-18 (in Japanese).
+Takeuchi (1976). It is saved in \texttt{results.rds} and
+\texttt{results.xlsx} of each fit; no exhibit shows it.
+
+\paragraph{How to read $\tr(H^{-1}B)/K$.} In a correctly specified model
+$B$ and $H$ estimate the same matrix, and the ratio is close to 1. As
+$V_S V_M^{-1} = \frac{G}{G-1} H^{-1} B$, the ratio is, up to the factor
+$G/(G-1)$, the mean eigenvalue of $V_S V_M^{-1}$, and each eigenvalue is the
+ratio of the sandwich's to the model-based variance of one linear
+combination of the parameters. A ratio of 1.2 says that the sandwich's
+variance lies 20\% above the model-based one on average; with $K = 50$, TIC
+then charges 120 points for the parameters, where AIC charges 100.
+
+\subsection{Year \texorpdfstring{$\times$}{x} Demand: The Pooled Robust Test}\label{sec:q1-year-demand}
+
+The design leaves out some combinations of the year of construction and the
+heat demand, so their interaction is a choice that the registration does not
+cover. The protocol of 28 November 2026 let one test decide it: the term
+enters both arms if, and only if, both fits are valid maxima in both arms
+and the cluster-robust likelihood-ratio test, pooled over the arms, rejects
+at 5\%. On 30 November 2026 that test adopted the term on the sample of
+December. The paper's sample was defined later. A second test on it would
+be a second chance at the choice, so \texttt{09\_explained.R} computes the
+test again on the paper's sample, reports it, and lets it decide nothing
+(agreed by Max on 3 December 2026). Both models are also shown without the
+term.
+
+\paragraph{The statistic.} In arm $a$, the fit \texttt{main} adds $q_a$
+coefficients to \texttt{main\_without\_yd}, one per option against the heat
+pump: $q_a = 5$ in arm fw and 4 in arm nofw. The likelihood ratio is
+$\mathrm{LR}_a = 2\big(\ell_a^{\mathrm{main}} - \ell_a^{\mathrm{without}}\big)$.
+In a correctly specified model it follows $\chi^2(q_a)$ under the null. In
+general it follows a weighted sum of independent $\chi^2(1)$ variables,
+\[
+  \mathrm{LR}_a \;\to\; \sum_{i=1}^{q_a} \lambda_{ai} Z_i^2,
+  \qquad Z_i \sim N(0, 1),
+\]
+whose weights $\lambda_{a1}, \dots, \lambda_{aq_a}$ are the eigenvalues of
+$V_{M,yd}^{-1} V_{S,yd}$, with $V_{M,yd}$ and $V_{S,yd}$ the model-based and
+the sandwich's covariance matrices of the added coefficients in the larger
+fit
+% MISSING REFERENCE: Kent, J. T. (1982). Robust properties of likelihood ratio tests. Biometrika 69(1), 19-27.
+% MISSING REFERENCE: White, H. (1982). Maximum likelihood estimation of misspecified models. Econometrica 50(1), 1-25.
+(Kent 1982; White 1982). If the model is correct, every weight is 1. The
+arms are independent samples, so the pooled statistic
+$\mathrm{LR}_{fw} + \mathrm{LR}_{nofw}$ is compared with the weighted sum
+over both arms' nine weights. \texttt{pooled\_test()} draws that sum
+1,000,000 times. Its 95th percentile is the critical value, and the share of
+draws at or above the LR is the robust p-value. The classical p-value
+compares the LR with $\chi^2(9)$.
+
+\begin{example}[One weight]\label{ex:lr}
+Let one coefficient be added, with model-based variance 0.04 and sandwich
+variance 0.06. Its weight is $0.06/0.04 = 1.5$, and the LR follows
+$1.5\,\chi^2(1)$. The critical value at 5\% rises from 3.84 to
+$1.5 \cdot 3.84 = 5.76$. An LR of 4.5 has a classical p-value of
+$\Pr(\chi^2(1) \ge 4.5) = 0.034$, but a robust one of
+$\Pr(\chi^2(1) \ge 3) = 0.083$.
+\end{example}
+
+\paragraph{Valid maxima.} A fit counts as a valid maximum if its scaled
+gradient is at most 0.1, the condition number of its Hessian at most $10^8$,
+and the larger fit lies at least as high as the smaller. The column
+``Valid'' of \texttt{tab\_year\_demand} says whether this holds in both arms.
+
+\paragraph{The noise of the simulation.} Both log-likelihoods are simulated
+with $R = 1{,}000$ Halton draws per expert (\cref{eq:likelihood}), and other
+draws would give another LR. \texttt{likelihood\_noise()} evaluates both fits
+at their estimates on 12 sets of fresh draws. Each set shifts every Halton
+sequence by a random constant, $u \mapsto (u + c) \bmod 1$, one $c$ per
+prime, the same for both fits \citep{trainDiscreteChoiceMethods2009}. The
+standard deviation of the 12 LRs is the noise of the arm's LR, and the pooled
+test adds the two arms' variances. A pooled LR within two noise standard
+deviations of the critical value is flagged (\texttt{near\_critical\_value}).
+The fits are not estimated again on the new draws, so the noise is that of
+the simulated likelihood at the estimates.
+
+\paragraph{Where it is shown and checked.} The table
+\texttt{tab\_year\_demand} (appendix) shows, per arm and pooled, the LR, its
+degrees of freedom, the critical value, the robust and the classical
+p-value, the noise and validity; section~20 of the check file prints the
+same. The table \texttt{tab\_year\_demand\_measures} (appendix) shows the
+headline measures of questions 2 and 3 with and without the term: the
+standard deviation of each taste and its median odds ratio (\cref{sec:q2}),
+and (a) less its noise part for all characteristics (\cref{sec:q3}).
+
+The three functions of the test are in the file
+\texttt{R\_paper/\allowbreak{}functions/\allowbreak{}model\_tests.R}. The
+first, \texttt{nested\_test()}, computes the test in one arm; the second,
+\texttt{pooled\_test()}, pools the two arms; and the third,
+\texttt{likelihood\_noise()}, measures the noise of the simulation, which
+the script \texttt{06\_estimate\_models.R} computes after the fits.
+Section~20 of
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_check\_results.R}
+checks only their degrees of freedom; no test of \texttt{R\_paper/}
+recomputes them by hand. December's version of the pooled test is checked
+in section~7 of
+\texttt{tests/\allowbreak{}test\_compare\_models.R}: with every weight 1,
+the robust p-value must equal the $\chi^2$ p-value, the pooled noise must be
+the root of the summed variances, and a fit that is not valid must prevent
+a rejection.

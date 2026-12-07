@@ -1,0 +1,211 @@
+\subsection{The Analysis Without a Model}
+\label{app:proofs-modelfree}
+
+This part proves the statements of \cref{sec:modelfree}: the expectations of
+the four agreements, the noise of fitted values and its two corrections,
+Fieller's interval, and why a correction held fixed shifts the bootstrap
+replicates.
+
+\paragraph{Setting.} Fix an option and drop the index $j$. The experts are
+independent draws from a population of experts. Write $q_{gh}$ for the
+probability that expert $g$ names the option at house $h$, $\bar q_g$ for its
+mean over the 128 houses of the design, and, as in \cref{eq:mf-twoway},
+\[
+p = \E_g[\bar q_g], \qquad a_g = \bar q_g - p, \qquad
+b_h = \E_g[q_{gh}] - p, \qquad c_{gh} = q_{gh} - p - a_g - b_h,
+\]
+where $c_{gh}$ is the expert's stable reaction to that house. By construction
+$\sum_h b_h = 0$ and $\E_g[a_g] = 0$, and $\sum_h c_{gh} = 0$ for every expert
+and $\E_g[c_{gh}] = 0$ for every house. Write $\Var(b) = \frac{1}{128}\sum_h
+b_h^2$, $\Var(a) = \E_g[a_g^2]$ and $\Var(c) = \E_g\big[\frac{1}{128}\sum_h
+c_{gh}^2\big]$. Given the probabilities, two different answers are independent,
+and each expert's houses are drawn uniformly without replacement, independently
+of the expert.
+
+\begin{lemma}[The four agreements]
+For the agreements of \cref{sec:mf-decomposition},
+\begin{align*}
+A^{\mathrm{h}} &= p^2 + \Var(b), &
+A^{0} &= p^2, \\
+A^{\mathrm{e}} &= p^2 + \Var(a) - \frac{\Var(b) + \Var(c)}{127}, &
+A^{0\mathrm{e}} &= p^2 - \frac{\Var(b)}{127}.
+\end{align*}
+\end{lemma}
+
+\begin{proof}
+Two different answers are independent given their probabilities, so the
+expectation of their product is the expectation of the product of their
+probabilities. Two different houses $h \neq h'$ of a draw without replacement
+have
+\[
+\E[b_h b_{h'}] = \frac{1}{128 \cdot 127} \sum_{h \neq h'} b_h b_{h'}
+  = \frac{\big(\sum_h b_h\big)^2 - \sum_h b_h^2}{128 \cdot 127}
+  = -\frac{\Var(b)}{127},
+\]
+and, by the same step with $\sum_h c_{gh} = 0$, one expert's reactions to two
+different houses have $\E[c_{gh} c_{gh'}] = -\Var(c)/127$ on average over the
+experts.
+
+Two different experts at house $h$ have independent probabilities with mean
+$p + b_h$, so the expectation of their product is $(p + b_h)^2$; its mean over
+the houses with equal weight is $p^2 + \Var(b)$, as $\sum_h b_h = 0$. The
+baseline takes two different experts at houses $v$ and $w$, every pair of houses
+with equal weight and $v = w$ included; the mean of $(p + b_v)(p + b_w)$ over
+all these pairs is $(p + \frac{1}{128}\sum_h b_h)^2 = p^2$.
+
+For one expert at two different houses, expand $(p + a_g + b_h + c_{gh})(p +
+a_g + b_{h'} + c_{gh'})$. A product with one factor of mean zero vanishes: $a_g$
+has mean zero over the experts, $b_h$ over the houses, and $c_{gh}$ over the
+experts at each house; and $a_g c_{gh'}$ vanishes because $h'$ is uniform given
+$g$ and $\sum_h c_{gh} = 0$. What is left is $p^2 + \Var(a) + \E[b_h b_{h'}] +
+\E[c_{gh} c_{gh'}]$. For two different experts at two different houses, the
+expectation is $\E[(p + b_h)(p + b_{h'})] = p^2 - \Var(b)/127$.
+\end{proof}
+
+So the estimate of $\Var(a)$, $A^{\mathrm{e}} - A^{0\mathrm{e}}$, has the
+expectation $\Var(a) - \Var(c)/127$. The baseline of the same expert removes the
+covariance of two different houses, but not the covariance of one expert's
+stable reactions to two different houses, which sum to zero over the design. As
+$c$ is part of the rest $e$, the bias is at most $\Var(e)/127$, so at most
+$0.25/127 \approx 0.002$. It matters only where $\Var(a)$ itself is that small:
+for a rare option, or one on which the experts barely differ. The code's
+comments do not mention this term.
+
+\begin{lemma}[The noise of fitted values]
+Let the regressors be fixed and $\hat\lambda = \lambda + \delta$ with $\E[\delta]
+= 0$ and $\Var(\delta) = V$. Then \cref{eq:mf-noise} holds. If each of the $n$
+units has noise of variance $\sigma^2$, then $\tr(\Sigma V) = \sigma^2 d/n$ for
+the $d$ slopes.
+\end{lemma}
+
+\begin{proof}
+$\E[(\lambda + \delta)^\top \Sigma (\lambda + \delta)] = \lambda^\top \Sigma
+\lambda + 2\lambda^\top \Sigma\, \E[\delta] + \E[\delta^\top \Sigma \delta]$,
+and $\E[\delta^\top \Sigma \delta] = \tr(\Sigma\, \E[\delta\delta^\top]) =
+\tr(\Sigma V)$. With equal variances, the slopes have the variance $V =
+\sigma^2 (n\Sigma)^{-1}$, as $n\Sigma$ is the cross-product of the centred
+regressors, so $\tr(\Sigma V) = \sigma^2 \tr(I_d)/n$.
+\end{proof}
+
+For the two corrections, write the expert part's regression as $\hat s_g =
+\tilde z_g^\top \lambda + u_g$ for $g = 1, \dots, n$, with the noise $u_g$
+independent across experts, of mean 0 and variance $\sigma_g^2$, and $Z$ the
+matrix of the $\tilde z_g$. Let $\nu_{gk} = \tilde z_g^\top (Z^\top Z)^{-1}
+\tilde z_k$, so that $\nu_g = \nu_{gg}$ is expert $g$'s leverage; let $\hat u_g$
+be the residual of the fit with all experts, and $\hat\lambda_{(-g)}$ the
+estimate without expert $g$, which exists if $\nu_g < 1$.
+
+\begin{lemma}[The leave-one-out variance]
+Let $\nu_g < 1$.
+\begin{enumerate}
+  \item $\hat s_g\big(\hat s_g - \tilde z_g^\top \hat\lambda_{(-g)}\big)$ has the
+    expectation $\sigma_g^2$, and $\hat s_g - \tilde z_g^\top
+    \hat\lambda_{(-g)} = \hat u_g/(1 - \nu_g)$.
+  \item With $\bar s = \frac{1}{n}\sum_k \hat s_k$, the centred version $(\hat
+    s_g - \bar s)\big(\hat s_g - \tilde z_g^\top \hat\lambda_{(-g)}\big)$ has the
+    expectation $\sigma_g^2 + (\bar\sigma_{(g)}^2 - \sigma_g^2)/n$, where
+    $\bar\sigma^2_{(g)} = \sum_{k \neq g} w_{gk} \sigma_k^2$, $w_{gk} = \tilde
+    z_g^\top (Z_{(-g)}^\top Z_{(-g)})^{-1} \tilde z_k$ and $\sum_{k \neq g}
+    w_{gk} = 1$. It is exactly $\sigma_g^2$ where all variances are equal.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+$\hat\lambda_{(-g)}$ depends on the other experts only, so it is independent of
+$u_g$ and has the mean $\lambda$. With $\mu_g = \tilde z_g^\top \lambda$,
+$\E[\hat s_g^2] = \mu_g^2 + \sigma_g^2$ and $\E[\hat s_g\, \tilde z_g^\top
+\hat\lambda_{(-g)}] = \mu_g^2$, which gives the first statement. The identity for
+the leave-one-out residual is the Sherman--Morrison formula applied to $Z^\top Z
+- \tilde z_g \tilde z_g^\top$. For the second, the leave-one-out residual is
+$u_g - \sum_{k \neq g} w_{gk} u_k$, with mean 0. Its expected product with
+$\hat s_k$ is $\sigma_g^2$ for $k = g$ and $-w_{gk}\sigma_k^2$ for $k \neq g$,
+so its expected product with $\bar s$ is $(\sigma_g^2 - \bar\sigma^2_{(g)})/n$.
+The weights sum to 1 because $\tilde z$ holds the constant: $\sum_{k \neq g}
+w_{gk} = \tilde z_g^\top (Z_{(-g)}^\top Z_{(-g)})^{-1} Z_{(-g)}^\top \mathbf{1}$,
+and the regression of the constant on $Z_{(-g)}$ has the first unit vector as
+its coefficients.
+\end{proof}
+
+The estimated variance of the coefficients, $(Z^\top Z)^{-1}\big(\sum_g
+\hat\sigma_g^2\, \tilde z_g \tilde z_g^\top\big)(Z^\top Z)^{-1}$, is linear in
+the $\hat\sigma_g^2$, so it is unbiased for $V$, and its trace with $\Sigma$ is
+unbiased for $\tr(\Sigma V)$. An expert alone in a level has $\nu_g = 1$ and no
+estimate without them, and \citet[Lemma~1]{klineLeaveOutEstimationVariance2020}
+show that no estimator is unbiased for every quadratic form once a leverage
+reaches 1.
+
+\begin{lemma}[The robust variance falls short by the leverage]
+$\E[\hat u_g^2] = \sigma_g^2 (1 - 2\nu_g) + \sum_k \nu_{gk}^2 \sigma_k^2$, which
+is $\sigma^2(1 - \nu_g)$ where all variances equal $\sigma^2$.
+\end{lemma}
+
+\begin{proof}
+$\hat u_g = u_g - \sum_k \nu_{gk} u_k$, and the $u_k$ are independent. With
+equal variances, $\sum_k \nu_{gk}^2 = \nu_g$, as the hat matrix is idempotent.
+\end{proof}
+
+So the robust variance (HC0) builds its meat from squares that are too small by
+the factor $1 - \nu_g$, and its correction falls short by about the mean
+leverage, $(d + 1)/n$, where $d$ counts the slopes and the 1 the constant;
+\cref{sec:mf-parts} writes $d/n$, which leaves the constant out. With clusters, the residuals of cluster $g$ have
+$\E[\hat u_g \hat u_g^\top] = \sigma^2(I - H_{gg})$ under equal variances, with
+$H_{gg}$ the cluster's block of the hat matrix, and the shortfall is about the
+cluster's leverage $\tr(H_{gg})$, whose mean over the clusters is the number of
+coefficients over the number of clusters
+\citep{mackinnonClusterrobustInferenceGuide2023}. The factor $G/(G-1)$ of the
+clustered variance makes up about $1/G$ of that, the leverage of the constant
+where the clusters are of equal size.
+
+\begin{lemma}[Fieller's interval]
+Let $(\hat N, \hat D)$ be about normal around $(N, D)$ with the variances
+$v_{NN}$ and $v_{DD}$ and the covariance $v_{ND}$, and let $\phi_0 = N/D$. Then
+the set of \cref{eq:mf-fieller} holds $\phi_0$ with a probability of about 95\%,
+whatever the size of $D$. With $Q_2 = \hat D^2 - z^2 v_{DD}$, $Q_1 = \hat N
+\hat D - z^2 v_{ND}$ and $Q_0 = \hat N^2 - z^2 v_{NN}$, the set is $\{\phi :
+Q_2\phi^2 - 2Q_1\phi + Q_0 \le 0\}$. If $Q_2 > 0$, it is the interval between
+$\big(Q_1 \mp \sqrt{Q_1^2 - Q_2 Q_0}\big)/Q_2$. If $Q_2 \le 0$, it is
+unbounded.
+\end{lemma}
+
+\begin{proof}
+As $N - \phi_0 D = 0$, the difference $\hat N - \phi_0 \hat D$ is about normal
+with mean 0 and variance $v_{NN} - 2\phi_0 v_{ND} + \phi_0^2 v_{DD}$, whatever
+$D$; so its square falls below $z^2$ times that variance with a probability of
+about 95\%. Expanding the square gives the quadratic. At $\hat\phi = \hat N/\hat
+D$ the left side of \cref{eq:mf-fieller} is 0 and the right side is not
+negative, so the quadratic is at most 0 there. If $Q_2 > 0$ it opens upwards
+and has two real roots around $\hat\phi$. If $Q_2 < 0$ it opens downwards and is
+at most 0 outside its roots, or everywhere if it has none; if $Q_2 = 0$ the set
+is a half-line.
+\end{proof}
+
+\texttt{fieller\_interval()} returns $(-\infty, \infty)$ in every unbounded
+case, also where the exact set leaves out an interval in the middle; the tables
+call all of them unbounded.
+
+\begin{lemma}[A correction held fixed shifts the replicates]
+To first order, with $\Sigma$ and the bread of the variance treated as fixed,
+let $\hat E = \hat\lambda^\top \Sigma \hat\lambda$ be the explained variance
+before the correction and $\hat C$ the estimated noise, so that the estimate is
+$\hat E - \hat C$. A replicate that subtracts $\hat C$ centres at about $\hat E$,
+above the estimate by $\hat C$. A replicate that computes its correction $\hat
+C^*$ anew for the experts it draws centres at about $\hat E - \hat C$.
+\end{lemma}
+
+\begin{proof}
+In a replicate the coefficients $\hat\lambda^*$ scatter around $\hat\lambda$
+with about the variance $V$ that the bootstrap estimates. \Cref{eq:mf-noise},
+applied to the bootstrap distribution, gives $\E^*[\hat\lambda^{*\top} \Sigma
+\hat\lambda^*] \approx \hat E + \tr(\Sigma V) \approx \hat E + \hat C$, so $\E^*[\hat
+E^* - \hat C] \approx (\hat E - \hat C) + \hat C$. The replicate's own correction
+sums over the experts it draws, with the copies of expert $g$ in one cluster, so
+that expert's variance enters with the weight $k_g^2$, where $k_g$, the number of
+times $g$ is drawn, is binomial with $G$ trials and probability $1/G$. As
+$\E[k_g^2] = \Var(k_g) + 1 = 2 - 1/G$, $\E^*[\hat C^*] \approx (2 - 1/G)\hat C$,
+and $\E^*[\hat E^* - \hat C^*] \approx \hat E - \hat C$.
+\end{proof}
+
+\texttt{R\_paper/tests/test\_estimators.R} checks the last lemma on simulated
+answers (section 10), the corrections of a replicate against refits and a
+regression written out row by row (section 9), and the leave-one-out variance
+against the robust one at a truth of 0 (section 7).
