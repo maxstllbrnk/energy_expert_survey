@@ -21,10 +21,15 @@
 #          than MIN_N experts stops that section instead. Sections 14 and 14c
 #          print numbers of each expert a check left out, unnamed: their moves
 #          (Max, 2026-12-06, decisions of 3 December, 15.7 (b)) and their
-#          effective draws (Max, 2026-12-07, 21.4 (a)); an expert's rank in the
-#          arm prints as "<1" or ">99" at either end, so that no rank shows the
-#          arm's smallest or largest value. R_paper/tests/test_check_results.R
-#          plants the masked cases, an extreme answer and the ends of the arm.
+#          effective draws (Max, 2026-12-07, 21.4 (a)), an exception of the
+#          profile (22.3 (i)); where such an expert stands in a fit or the arm
+#          prints as a share of its experts, with a band at either end that
+#          holds more experts than the rows printed (22.3 (ii)); a check of
+#          section 14 chooses its experts by their moves and shows them in that
+#          order, and their shares of a variance can show that one of them has
+#          a fit's largest move (decisions 23.3).
+#          R_paper/tests/test_check_results.R plants the masked cases, an extreme
+#          answer and the ends of a fit and of the arm.
 ################################################################################
 # To have a run checked by Claude: source this script and share
 # check_results.txt. It reads only what the scripts 01 to 09 saved and changes
@@ -885,18 +890,22 @@ tryCatch({
                                largest_difference, largest_parameter,
                                log_likelihood_gain))
           # The experts drawn at random show whether the step errs outside the
-          # thin cells too (15.3 (c))
+          # thin cells too (15.3 (c)). Each expert's gap prints in the rows
+          # above, so the summary prints no largest gap, a maximum of single
+          # experts' values, and a median only over at least MIN_N experts,
+          # "<10" otherwise (project profile, "Confidential data"; r-reviewer,
+          # 2026-12-07)
           by_kind <- check$checks %>%
             group_by(kind) %>%
             summarise(experts = n(),
-                      largest = max(largest_difference),
                       median = median(largest_difference),
                       above_0.1 = sum(largest_difference > 0.1))
           cat("   The gap between a step and its true move, in jackknife standard ",
               "errors of the steps, by kind:\n", sep = "")
           print_table(by_kind %>%
-                        mutate(largest = formatC(largest, format = "f", digits = 3),
-                               median = formatC(median, format = "f", digits = 3)))
+                        mutate(median = if_else(experts >= MIN_N,
+                                                formatC(median, format = "f", digits = 3),
+                                                paste0("<", MIN_N))))
           cat("   The true maximum lies at most ", format_small(check$centre_shift, 2),
               " jackknife standard errors from the estimate in any coefficient\n",
               sep = "")
@@ -908,7 +917,9 @@ tryCatch({
             "maximum with all), over the coefficients, in jackknife standard errors",
             "of the steps; largest_parameter: the coefficient of that gap.",
             "log_likelihood_gain: how much higher the maximum without the expert lies",
-            "than the step. A thin cell: fewer than", MIN_N, "experts behind a",
+            "than the step. By kind: the median gap over at least", MIN_N, "experts, and",
+            paste0("\"<", MIN_N, "\""), "over fewer; above_0.1: how many gaps lie above",
+            "0.1. A thin cell: fewer than", MIN_N, "experts behind a",
             "coefficient (section 13), whose experts are all left out one at a time,",
             "but an expert who alone fills a cell. The experts drawn at random show",
             "whether the step errs outside the thin cells too; if it does widely, the",
@@ -1213,7 +1224,7 @@ tryCatch({
                                move = format_small(move, 3),
                                share_pct = formatC(100 * share, format = "f", digits = 1)) %>%
                         select(fit, expert, estimate, se_jackknife, effective_experts, move,
-                               share_pct, rank_in_fit))
+                               share_pct, pct_larger))
           if (length(diagnostic$skipped) > 0) {
             cat("   Not shown: ", paste(diagnostic$skipped, collapse = "; "), "\n", sep = "")
           }
@@ -1232,9 +1243,10 @@ tryCatch({
               formatC(diagnostic$log_likelihood[["fit"]], format = "f", digits = 1),
               "):\n", sep = "")
           # The rows of one expert left out are no mean, as the moves of section 14
-          # are not (Max, 2026-12-07, 21.4 (a)); a median rests on at least MIN_N
-          # experts, or thin_element_diagnostic() stops; it gives arm_pct_fewer
-          # as text, "<1" or ">99" at either end of the arm
+          # are not (Max, 2026-12-07, 21.4 (a) and 22.3 (i)); a median rests on at
+          # least MIN_N experts, or thin_element_diagnostic() stops; it gives
+          # pct_larger and arm_pct_fewer as text, a band at either end
+          # (22.3 (ii))
           print_table(diagnostic$draws %>%
                         mutate(effective_draws = formatC(effective_draws, format = "f",
                                                          digits = 1),
@@ -1246,12 +1258,18 @@ tryCatch({
             "the true maximum where section 14 computed one that converged, elsewhere",
             "one Newton step); below 0, the element falls without the expert, who raises",
             "it. share_pct: the expert's share of the element's jackknife variance, the",
-            "square of the move over the sum of the squares. rank_in_fit: of the size of",
-            "the move among the fit's experts, 1 the largest. effective_experts: (sum of",
-            "the moves^2)^2 / sum of the moves^4. expert: the rank in the check of",
-            "section 14. The experts are chosen by their moves in", THIN_CHECK$fit,
-            "so their moves in the other fits are smaller in part by that choice: read",
-            "where their weight grows also from effective_experts and rank_in_fit. 2.",
+            "square of the move over the sum of the squares. pct_larger: the share of",
+            "the fit's experts whose move is larger in size, in %, with a band at either",
+            "end that holds more experts than the rows printed, so that this column does",
+            "not show which expert has the fit's largest or smallest move. The check of",
+            "section 14 chose its experts by their moves in", THIN_CHECK$fit, "and a",
+            "share of the variance can show that one of them has a fit's largest move,",
+            "as one above a half does (an exception of the project profile).",
+            "effective_experts: (sum of the moves^2)^2 / sum of the moves^4. expert: the",
+            "place in the order of the check of section 14. The experts are chosen by",
+            "their moves in", THIN_CHECK$fit, "so their moves in the other fits are",
+            "smaller in part by that choice: read where their weight grows also from",
+            "effective_experts and pct_larger. 2.",
             "Counts of experts by what they chose; counts do not single out an expert,",
             "where a share of the variance by what was chosen would show the choices of",
             "an expert who carries much of it. 3. effective_draws: Kish's effective",
@@ -1259,14 +1277,17 @@ tryCatch({
             "expert's simulated likelihood (each draw's probability of the expert's",
             "answers over the sum over the draws); draws_half: the fewest draws whose",
             "weights add up to half; arm_pct_fewer: the share of the arm's experts with",
-            "fewer effective draws, in %, \"<1\" or \">99\" at either end of the arm, so",
-            "that no rank shows the arm's smallest or largest value. The draws are those",
+            "fewer effective draws, in %, with a band at either end of the arm that",
+            "holds more experts than the rows printed, so that the rows cannot show the",
+            "arm's smallest or largest value. The draws are those",
             "of the estimation; a median or a percentile rests on at least", MIN_N,
             "experts, or the section stops. The effective draws are a proxy of the",
             "simulation error, not a measure of it: with a handful, the error of an",
             "expert's likelihood and score is large, and so may be the error of their",
             "move. The maxima of section 14 use the same draws; the refit with 5,000",
-            "draws (pass 2) would show it."
+            "draws (pass 2) would show it. A small number is also what any expert with",
+            "a large pull shows, so it cannot tell an artefact of the draws from an",
+            "expert whose answers are unusual (decisions 22.2)."
           )
         }
       })

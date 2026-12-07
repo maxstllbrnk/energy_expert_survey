@@ -822,6 +822,34 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
   check
 }
 
+#' Where some experts stand among all experts of a fit or an arm, as text for
+#' a file that comes to Claude (Max, 2026-12-07, decisions 22.3 (ii)): per
+#' printed row, the share of all experts on one side of that expert, in %, to
+#' one decimal; at either end a band, "<b" or ">(100 - b)", wide enough to
+#' hold more experts than the rows printed, so that the printed values cannot
+#' order the band and show the largest or smallest value (r-reviewer,
+#' 2026-12-07).
+#'
+#' @param count     per printed row, how many experts lie on one side of it
+#'                  (a larger move, fewer effective draws)
+#' @param n_experts how many experts there are in all
+#' @return text, one entry per printed row
+share_within_ends <- function(count, n_experts) {
+  # b % of the experts are at least the rows printed and two more: the lower
+  # band then holds at least two experts more than the rows printed, the
+  # upper one at least one more
+  band <- max(1, ceiling(100 * (length(count) + 2) / n_experts))
+  if (2 * band >= 100) {
+    stop("Too few experts (", n_experts, ") to show where ", length(count),
+         " of them stand")
+  }
+  pct <- 100 * count / n_experts
+  text <- formatC(pct, format = "f", digits = 1)
+  text[pct < band] <- paste0("<", band)
+  text[pct > 100 - band] <- paste0(">", 100 - band)
+  text
+}
+
 #' The element of L that few experts carry, seen from three sides (Max,
 #' 2026-12-07, decisions of 3 December, 21.4 (a)), for section 14c of the
 #' check file. Moves, counts and effective numbers of draws; no expert is
@@ -830,9 +858,10 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
 #'      left out, in each fit of the arm that has the element, in that fit's
 #'      jackknife standard errors: those the tables use, with the true maxima
 #'      in place of the steps where 06 computed them. With each fit's
-#'      effective experts and the rank of each move, it shows at which fit the
-#'      experts' weight grows; as the experts are chosen by their moves in the
-#'      check's fit, their moves elsewhere are smaller in part by that choice.
+#'      effective experts and the share of the fit's experts whose move is
+#'      larger, it shows at which fit the experts' weight grows; as the experts
+#'      are chosen by their moves in the check's fit, their moves elsewhere are
+#'      smaller in part by that choice.
 #'   2. Among the n_top experts with the largest moves of the element in the
 #'      check's fit, and in the arm: how often they chose the option of the
 #'      element's row, whether they ever chose that of its column, and whether
@@ -848,7 +877,9 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
 #'      half. A proxy, not a measure, of the simulation error: with a handful,
 #'      the error of the expert's likelihood and score is large, and so may be
 #'      the error of their move; the refit with 5,000 draws (pass 2) would show
-#'      it. The likelihood is evaluated one draw at a time by
+#'      it. It cannot tell an artefact of the draws from an expert whose answers
+#'      are unusual, as any expert with a large pull rests on few draws
+#'      (decisions 22.2). The likelihood is evaluated one draw at a time by
 #'      simulated_likelihood(), an unchanged copy of December's, on the draws of
 #'      the estimation: the log of their mean must give the fit's
 #'      log-likelihood, or it stops.
@@ -856,7 +887,8 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
 #' thin_check_moves.rds) and model.rds of the check's fit, which hold data of
 #' the experts. It returns aggregates, but for the moves and effective draws of
 #' the experts the check left out (Max, 2026-12-06, 15.7 (b), and 2026-12-07,
-#' 21.4 (a)), whose rank in the arm reads "<1" or ">99" at either end. It stops
+#' 21.4 (a) and 22.3 (i)), whose place in the fit or the arm, a share of its
+#' experts, prints a band at either end (share_within_ends(); 22.3 (ii)). It stops
 #' where a median would rest on fewer than MIN_N experts, and where the check
 #' is not the one whose maxima the jackknife holds. About a minute in a full
 #' run, most of it in part 3; it saves nothing.
@@ -868,16 +900,17 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
 #' @param n_top       how many experts with the largest moves parts 2 and 3 take
 #' @return list: element, row_option, column_option, n_experts, n_top, fits
 #'   (part 1, one row per fit and expert left out: fit, expert (the expert's
-#'   rank in the check), estimate, se_jackknife and effective_experts (of the
-#'   element in that fit), move (in the fit's jackknife standard errors),
-#'   share (of the element's jackknife variance), rank_in_fit (of the size of
-#'   the move among the fit's experts, 1 the largest)), skipped (the fits not
+#'   place in the order of the check), estimate, se_jackknife and
+#'   effective_experts (of the element in that fit), move (in the fit's
+#'   jackknife standard errors), share (of the element's jackknife variance),
+#'   pct_larger (the share of the fit's experts whose move is larger in size,
+#'   in %, as text from share_within_ends(), a band at the ends)), skipped (the fits not
 #'   shown, with the reason), patterns (part 2: answer, top, arm), raise_top
 #'   (how many of the n_top raise the element: it falls without each of them),
 #'   draws (part 3: group, experts, statistic ("expert", "median" or "10th
 #'   percentile"), effective_draws, draws_half, arm_pct_fewer (for an expert
 #'   left out, the share of the arm's experts with fewer effective draws, in
-#'   %, as text to one decimal, "<1" or ">99" at the ends; "" in the other
+#'   %, as text from share_within_ends(), a band at the ends; "" in the other
 #'   rows)), n_draws, log_likelihood (from the draws one at a time, and the
 #'   fit's)
 thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top = 20) {
@@ -922,8 +955,15 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
     if (anyNA(rows)) {
       stop("An expert the check left out is not among the experts of ", fit_name)
     }
-    # rank(-abs(m)): 1 for the largest move, whatever its sign
-    rank_of_size <- rank(-abs(m), ties.method = "min")
+    # Where each expert stands in the fit: how many of the fit's experts move
+    # the element more, whatever the sign, printed as a share with a band at
+    # either end, as a rank would show the fit's largest move (Max, 2026-12-07,
+    # decisions 22.3 (ii))
+    larger <- integer(length(rows))
+    for (k in seq_along(rows)) {
+      larger[k] <- sum(abs(m) > abs(m[rows[k]]))
+    }
+    pct_larger <- share_within_ends(larger, G)
     fits <- bind_rows(fits, tibble(
       fit = fit_name,
       expert = seq_along(left_out),
@@ -932,7 +972,7 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
       effective_experts = sum(m^2)^2 / sum(m^4),
       move = unname(m[rows]) / se_element,
       share = unname(m[rows])^2 / sum(m^2),
-      rank_in_fit = rank_of_size[rows]
+      pct_larger = pct_larger
     ))
     if (fit_name == thin$name) {
       # The check must be the one whose maxima this jackknife holds, as for the
@@ -1041,21 +1081,15 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   }
   # The share of the arm with fewer effective draws, as text: at either end of
   # the arm it would show the arm's smallest or largest value, a minimum or
-  # maximum of individual values (project profile), so it reads "<1" or ">99"
-  # there (r-reviewer, 2026-12-07)
-  arm_pct_fewer <- character(length(rows_left))
+  # maximum of individual values (project profile), so it prints a band there
+  # (r-reviewer, 2026-12-07; Max, 2026-12-07, decisions 22.3 (ii))
+  fewer <- integer(length(rows_left))
   for (k in seq_along(rows_left)) {
-    pct <- 100 * mean(effective_draws < effective_draws[rows_left[k]])
-    arm_pct_fewer[k] <- formatC(pct, format = "f", digits = 1)
-    if (pct < 1) {
-      arm_pct_fewer[k] <- "<1"
-    }
-    if (pct > 99) {
-      arm_pct_fewer[k] <- ">99"
-    }
+    fewer[k] <- sum(effective_draws < effective_draws[rows_left[k]])
   }
+  arm_pct_fewer <- share_within_ends(fewer, length(effective_draws))
   draws <- bind_rows(
-    tibble(group = paste0("left out by the check, rank ", seq_along(left_out)),
+    tibble(group = paste0("left out by the check, expert ", seq_along(left_out)),
            experts = 1, statistic = "expert",
            effective_draws = effective_draws[rows_left],
            draws_half = draws_half[rows_left],

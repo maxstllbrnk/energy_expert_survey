@@ -34,7 +34,8 @@
 #          Section 14: in arm nofw, the check of the Newton step (15.3 (c))
 #          prints per fit the experts of each kind, a planted maximum that did
 #          not converge, the state of the code, each expert's row as 06 saved
-#          it and the gaps by kind counted here, and whether its maxima are
+#          it and the gaps by kind counted here (a median over fewer than
+#          MIN_N experts as "<10", no largest gap), and whether its maxima are
 #          those in the jackknife (Model 1's planted of another jackknife, so
 #          "NO"); per fit whose jackknife holds
 #          true maxima, the experts replaced, the verdict without the elements
@@ -53,8 +54,8 @@
 #          counted here, and each of Model 2's coefficients once next to
 #          main_band's, with the change in its jackknife standard errors.
 #          Section 14c, in the arm of the check of the element (21.4 (a)):
-#          the move, share and rank of each expert left out in each fit,
-#          counted here from the saved moves; what the 20 with the largest
+#          the move, share and place (pct_larger) of each expert left out in
+#          each fit, counted here from the saved moves; what the 20 with the largest
 #          moves and the arm chose, counted here from the answers; the
 #          effective draws of those left out, the medians and the 10th
 #          percentile, computed here by hand from the model's data, and the
@@ -63,7 +64,10 @@
 #          (test_check_results_14c/), a fit with the moves of another
 #          jackknife, one without the element and one without a jackknife are
 #          named as not shown, the experts of the fewest and the most effective
-#          draws planted as those left out have the ranks "<1" and ">99", and
+#          draws planted as those left out print the bands at the ends of the
+#          arm, and, given the largest and the smallest move of a fit, those
+#          of that fit (22.3 (ii)); every band printed holds more experts than
+#          the rows printed in it, also where the rows nearly fill it; and
 #          it stops on the moves of another check, on a check that is not the
 #          jackknife's and where the draws do not give the log-likelihood; in
 #          the other arm, where it runs. In
@@ -831,6 +835,8 @@ for (arm_name in ARMS) {
     same_14 <- length(fit_lines) == length(NEWTON_CHECK$fits)
     head_14 <- same_14
     kinds_14 <- same_14
+    masked_14 <- FALSE
+    shown_14 <- FALSE
     in_jackknife_14 <- same_14
     for (k in seq_along(fit_lines)) {
       fit_name <- str_match(section_14[fit_lines[k]], "^   ([a-z_]+), computed ")[, 2]
@@ -858,16 +864,25 @@ for (arm_name in ARMS) {
         all(rows_14[, 4] == as.character(saved$converged)) &&
         all(as.numeric(rows_14[, 5]) == saved$iterations) &&
         all(rows_14[, 6] == saved$largest_parameter)
+      # A median over fewer than MIN_N experts prints as "<10", and no largest
+      # gap prints (r-reviewer, 2026-12-07)
       by_kind <- saved %>%
         group_by(kind) %>%
-        summarise(experts = n(), above = sum(largest_difference > 0.1))
+        summarise(experts = n(), median = median(largest_difference),
+                  above = sum(largest_difference > 0.1))
+      expected_median <- formatC(by_kind$median, format = "f", digits = 3)
+      expected_median[by_kind$experts < MIN_N] <- paste0("<", MIN_N)
+      masked_14 <- masked_14 || any(by_kind$experts < MIN_N)
+      shown_14 <- shown_14 || any(by_kind$experts >= MIN_N)
       rows_kind <- matched_rows(lines_of_fit, paste0(
-        "^ *(thin cell|largest move|drawn at random) +([0-9]+) +[0-9.]+ +[0-9.]+ +",
+        "^ *(thin cell|largest move|drawn at random) +([0-9]+) +(<", MIN_N, "|[0-9.]+) +",
         "([0-9]+)$"))
       row_of_kind <- match(rows_kind[, 2], by_kind$kind)
       kinds_14 <- kinds_14 && nrow(rows_kind) == nrow(by_kind) && !anyNA(row_of_kind) &&
         all(as.numeric(rows_kind[, 3]) == by_kind$experts[row_of_kind]) &&
-        all(as.numeric(rows_kind[, 4]) == by_kind$above[row_of_kind])
+        all(rows_kind[, 4] == expected_median[row_of_kind]) &&
+        all(as.numeric(rows_kind[, 5]) == by_kind$above[row_of_kind]) &&
+        !any(str_detect(lines_of_fit, "^ +kind +experts +largest"))
       # Model 1's check has the planted fingerprint of another jackknife
       in_jackknife_line <- lines_of_fit[str_detect(
         lines_of_fit, "^   These maxima are those in the jackknife of 07 to 09: ")]
@@ -892,8 +907,10 @@ for (arm_name in ARMS) {
       same_14
     ))
     outcomes <- c(outcomes, check(
-      paste0("14, ", arm_name, ": the gaps by kind, counted here from the saved rows"),
-      kinds_14
+      paste0("14, ", arm_name, ": the gaps by kind, counted here from the saved rows; a ",
+             "median over fewer than ", MIN_N, " experts prints as <", MIN_N, ", one over ",
+             MIN_N, " or more as its value, and no largest gap prints"),
+      kinds_14 && masked_14 && shown_14
     ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": Model 2's maxima are those in its jackknife, and ",
@@ -1189,7 +1206,7 @@ for (arm_name in ARMS) {
   # Section 14c, the element of L that few experts carry from three sides (Max,
   # 2026-12-07, 21.4 (a)), in the arm of its check: part 1, the move of the
   # element without each expert the check left out, in each fit, its share,
-  # its rank and the fit's effective experts, counted here from the moves 06
+  # its place and the fit's effective experts, counted here from the moves 06
   # saved; part 2, what the experts with the largest moves chose, counted here
   # from the answers; part 3, the effective draws of each expert left out, the
   # medians of the 20 and of the arm and the arm's 10th percentile, computed
@@ -1203,15 +1220,54 @@ for (arm_name in ARMS) {
     element <- thin$element
     left_out <- readRDS(in_copy(file.path(est_dir, THIN_CHECK$fit,
                                           "thin_check_moves.rds")))$experts
+    one_decimal <- function(x) formatC(x, format = "f", digits = 1)
+    # Where an expert stands in a fit or the arm: of all n_experts, how many
+    # lie on one side, in %, with a band of b % at either end, b the smallest
+    # whole percent of at least 1 that holds the rows printed and two more
+    # (r-reviewer, 2026-12-07; Max, 2026-12-07, 22.3 (ii))
+    within_ends <- function(count, n_experts) {
+      band <- max(1, ceiling(100 * (length(count) + 2) / n_experts))
+      pct <- 100 * count / n_experts
+      text <- one_decimal(pct)
+      text[pct < band] <- paste0("<", band)
+      text[pct > 100 - band] <- paste0(">", 100 - band)
+      text
+    }
+    # Whatever the band, it must hold more experts than the rows printed in
+    # it, or the printed values would order it and show the end (r-reviewer,
+    # 2026-12-07): per printed band, the experts of all whose share lies in it,
+    # against the rows that print it
+    bands_hold_more <- function(printed_text, count_all) {
+      pct_all <- 100 * count_all / length(count_all)
+      holds <- TRUE
+      for (text in unique(printed_text[str_detect(printed_text, "^[<>]")])) {
+        limit <- as.numeric(str_remove(text, "^[<>]"))
+        in_band <- sum(pct_all < limit)
+        if (str_detect(text, "^>")) {
+          in_band <- sum(pct_all > limit)
+        }
+        holds <- holds && in_band > sum(printed_text == text)
+      }
+      holds
+    }
     # Part 1, one row per fit and expert left out, as the file prints them
     expected_14c_1 <- tibble()
+    larger_of_fit <- list()
     for (fit_name in names(fits)) {
       moves_saved <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife_moves.rds")))
       jackknife_saved <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))
       m <- moves_saved$moves[, element]
       se_here <- sqrt((length(m) - 1) / length(m) * sum(m^2))
+      # For every expert of the fit, how many move the element more
+      larger_all <- c()
+      for (j in seq_along(m)) {
+        larger_all[j] <- sum(abs(m) > abs(m[j]))
+      }
+      larger_of_fit[[fit_name]] <- larger_all
+      rows_left_fit <- match(left_out, moves_saved$experts)
+      place_here <- within_ends(larger_all[rows_left_fit], length(m))
       for (k in seq_along(left_out)) {
-        move_k <- m[[match(left_out[k], moves_saved$experts)]]
+        move_k <- m[[rows_left_fit[k]]]
         expected_14c_1 <- bind_rows(expected_14c_1, tibble(
           fit = fit_name, expert = as.character(k),
           estimate = small_text(fits[[fit_name]]$coefficients[[element]], 3),
@@ -1220,24 +1276,39 @@ for (arm_name in ARMS) {
           effective_experts = small_text(sum(m^2)^2 / sum(m^4), 3),
           move = small_text(move_k / se_here, 3),
           share_pct = formatC(100 * move_k^2 / sum(m^2), format = "f", digits = 1),
-          rank_in_fit = as.character(sum(abs(m) > abs(move_k)) + 1)
+          pct_larger = place_here[k]
         ))
       }
     }
     rows_14c_1 <- matched_rows(section_14c, paste0(
-      "^ *([a-z_]+) +([0-9]+) +(\\S+) +(\\S+) +(\\S+) +(\\S+) +([0-9.]+) +([0-9]+)$"))
+      "^ *([a-z_]+) +([0-9]+) +(\\S+) +(\\S+) +(\\S+) +(\\S+) +([0-9.]+) +([<>]?[0-9.]+)$"))
     printed_14c_1 <- tibble(fit = rows_14c_1[, 2], expert = rows_14c_1[, 3],
                             estimate = rows_14c_1[, 4], se_jackknife = rows_14c_1[, 5],
                             effective_experts = rows_14c_1[, 6], move = rows_14c_1[, 7],
-                            share_pct = rows_14c_1[, 8], rank_in_fit = rows_14c_1[, 9])
+                            share_pct = rows_14c_1[, 8], pct_larger = rows_14c_1[, 9])
     outcomes <- c(outcomes, check(
-      paste0("14c, ", arm_name, ": part 1, the move, share and rank of each of the ",
+      paste0("14c, ", arm_name, ": part 1, the move, share and place of each of the ",
              length(left_out), " experts left out in each of the ", length(fits),
              " fits, counted here from the saved moves"),
       nrow(printed_14c_1) == nrow(expected_14c_1) && nrow(expected_14c_1) > 0 &&
         nrow(anti_join(expected_14c_1, printed_14c_1,
                        by = names(expected_14c_1))) == 0 &&
         !any(str_detect(section_14c, "^   Not shown: "))
+    ))
+    # In the check's own fit the rows fill its top band, as the check chose
+    # its experts by their moves there: the band must still hold more
+    bands_1 <- TRUE
+    filled_1 <- FALSE
+    for (fit_name in names(fits)) {
+      printed_fit <- printed_14c_1$pct_larger[printed_14c_1$fit == fit_name]
+      bands_1 <- bands_1 && bands_hold_more(printed_fit, larger_of_fit[[fit_name]])
+      filled_1 <- filled_1 || sum(str_detect(printed_fit, "^<")) >= length(left_out) - 1
+    }
+    outcomes <- c(outcomes, check(
+      paste0("14c, ", arm_name, ": part 1, each band at an end of a fit holds more experts ",
+             "than the rows printed in it, also in a fit where all rows but at most one ",
+             "print in its top band"),
+      bands_1 && filled_1
     ))
 
     # Part 2: the 20 with the largest moves in the check's fit, and the arm
@@ -1322,17 +1393,15 @@ for (arm_name in ARMS) {
     }
     rows_left <- match(left_out, prepared$experts)
     rows_top <- match(top_experts, prepared$experts)
-    fewer_here <- c()
-    for (k in seq_along(rows_left)) {
-      fewer_here[k] <- 100 * mean(effective_here < effective_here[rows_left[k]])
+    # For every expert of the arm, how many have fewer effective draws; at
+    # either end of the arm, a band
+    fewer_all <- c()
+    for (n in seq_len(prepared$n_experts)) {
+      fewer_all[n] <- sum(effective_here < effective_here[n])
     }
-    one_decimal <- function(x) formatC(x, format = "f", digits = 1)
-    # At either end of the arm, "<1" or ">99" (r-reviewer, 2026-12-07)
-    fewer_text <- one_decimal(fewer_here)
-    fewer_text[fewer_here < 1] <- "<1"
-    fewer_text[fewer_here > 99] <- ">99"
+    fewer_text <- within_ends(fewer_all[rows_left], prepared$n_experts)
     expected_14c_3 <- tibble(
-      group = c(paste0("left out by the check, rank ", seq_along(left_out)),
+      group = c(paste0("left out by the check, expert ", seq_along(left_out)),
                 "the 20 with the largest moves", "the arm", "the arm"),
       experts = c(rep("1", length(left_out)), "20",
                   rep(format(prepared$n_experts, big.mark = ","), 2)),
@@ -1346,7 +1415,7 @@ for (arm_name in ARMS) {
       arm_pct_fewer = c(fewer_text, NA, NA, NA)
     )
     rows_14c_3 <- matched_rows(section_14c, paste0(
-      "^ *(left out by the check, rank [0-9]+|the 20 with the largest moves|the arm) +",
+      "^ *(left out by the check, expert [0-9]+|the 20 with the largest moves|the arm) +",
       "([0-9,]+) +(expert|median|10th percentile) +([0-9.]+) +([0-9.]+)( +([<>]?[0-9.]+))?$"))
     printed_14c_3 <- tibble(group = rows_14c_3[, 2], experts = rows_14c_3[, 3],
                             statistic = rows_14c_3[, 4], effective_draws = rows_14c_3[, 5],
@@ -1365,7 +1434,9 @@ for (arm_name in ARMS) {
         as.numeric(str_remove_all(head_3[1, 2], ",")) == prepared$n_draws &&
         head_3[1, 3] == fit_log_likelihood && head_3[1, 4] == fit_log_likelihood &&
         prepared$n_experts == experts_of_arm[[arm_name]] &&
-        isTRUE(all.equal(printed_14c_3, expected_14c_3))
+        isTRUE(all.equal(printed_14c_3, expected_14c_3)) &&
+        bands_hold_more(printed_14c_3$arm_pct_fewer[printed_14c_3$statistic == "expert"],
+                        fewer_all)
     ))
 
     # A median over fewer than MIN_N experts may not print: with the 20 made
@@ -1394,7 +1465,9 @@ for (arm_name in ARMS) {
     # not those of its jackknife, a fit without the element and a fit without a
     # jackknife are named as not shown, and the others shown; with the experts
     # of the fewest and the most effective draws in the arm planted as those
-    # left out, their rank prints as "<1" and ">99" (r-reviewer, 2026-12-07);
+    # left out, their shares of the arm print as the bands at its ends
+    # (r-reviewer, 2026-12-07), and with the largest and the smallest move of a
+    # third fit given to them, so do their shares of that fit (22.3 (ii));
     # and it stops where thin_check_moves.rds is not of the check, where the
     # check is not the one whose maxima the jackknife holds, and where the
     # draws do not give the fit's log-likelihood
@@ -1412,7 +1485,7 @@ for (arm_name in ARMS) {
                 file.path(forced_dir, THIN_CHECK$fit, file_name))
     }
     other_fits <- setdiff(names(fits), THIN_CHECK$fit)
-    stopifnot(length(other_fits) >= 2)
+    stopifnot(length(other_fits) >= 3)
     stale_file <- file.path(forced_dir, other_fits[1], "jackknife_moves.rds")
     stale_moves <- readRDS(stale_file)
     stale_moves$fingerprint <- "the moves of another jackknife"
@@ -1427,6 +1500,16 @@ for (arm_name in ARMS) {
     ends_moves$experts <- prepared$experts[c(which.min(effective_here),
                                              which.max(effective_here))]
     saveRDS(ends_moves, ends_file)
+    # In a third fit, the first expert planted gets a move ten times the
+    # fit's largest, and the second a move of 0, the smallest
+    ends_fit <- other_fits[3]
+    ends_fit_file <- file.path(forced_dir, ends_fit, "jackknife_moves.rds")
+    ends_fit_moves <- readRDS(ends_fit_file)
+    rows_planted <- match(ends_moves$experts, ends_fit_moves$experts)
+    largest_move <- max(abs(ends_fit_moves$moves[, element]))
+    ends_fit_moves$moves[rows_planted[1], element] <- 10 * largest_move
+    ends_fit_moves$moves[rows_planted[2], element] <- 0
+    saveRDS(ends_fit_moves, ends_fit_file)
     forced <- thin_element_diagnostic(forced_dir, c(names(fits), "no_such_fit"), thin,
                                       answers_arm)
     expected_skipped <- c(paste0(other_fits[1], ": its moves are not those of its jackknife"),
@@ -1438,11 +1521,20 @@ for (arm_name in ARMS) {
       setequal(forced$skipped, expected_skipped) &&
         setequal(unique(forced$fits$fit), setdiff(names(fits), other_fits[1:2]))
     ))
+    # The two ends, as the bands for two rows print them (here "<1" and ">99")
+    ends_text <- within_ends(c(0, prepared$n_experts - 1), prepared$n_experts)
     outcomes <- c(outcomes, check(
-      paste0("14c, ", arm_name, ": the ranks in the arm of the experts with the fewest and ",
-             "the most effective draws print as \"<1\" and \">99\""),
-      identical(forced$draws$arm_pct_fewer[forced$draws$statistic == "expert"],
-                c("<1", ">99"))
+      paste0("14c, ", arm_name, ": the shares of the arm of the experts with the fewest and ",
+             "the most effective draws print as \"", ends_text[1], "\" and \"",
+             ends_text[2], "\""),
+      identical(forced$draws$arm_pct_fewer[forced$draws$statistic == "expert"], ends_text) &&
+        all(str_detect(ends_text, "^[<>]"))
+    ))
+    outcomes <- c(outcomes, check(
+      paste0("14c, ", arm_name, ": in part 1, the shares of ", ends_fit, " of the experts ",
+             "given its largest and its smallest move print as \"", ends_text[1],
+             "\" and \"", ends_text[2], "\""),
+      identical(forced$fits$pct_larger[forced$fits$fit == ends_fit], ends_text)
     ))
     stops_with <- function(thin_given, pattern) {
       tryCatch({
