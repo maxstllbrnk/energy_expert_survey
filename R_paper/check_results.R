@@ -5,18 +5,26 @@
 #          CLEAN_DATA_DIR/reference_values.rds and answers.rds;
 #          MODELS_DIR/<arm>/cells.rds; MODELS_DIR/<arm>/<fit>/results.rds,
 #          code_state.rds, jackknife.rds, newton_check.rds, thin_check.rds,
-#          band.rds (main_band) and jackknife/results.rds; RESULTS_DIR/house.rds,
-#          spread.rds and
-#          explained.rds (07 to 09). QUICK_RUN in config.R picks paper/quick/.
+#          band.rds (main_band) and jackknife/results.rds; for section 14c, in
+#          arm fw, jackknife_moves.rds of each fit and thin_check_moves.rds and
+#          model.rds of Model 2, data of the experts; RESULTS_DIR/house.rds,
+#          spread.rds and explained.rds (07 to 09). QUICK_RUN in config.R picks
+#          paper/quick/.
 # Outputs: CHECK_FILE (check_results.txt in the folder of the run), the same as
 #          the console
-# Checks : aggregates only: no answer, no text and no respondent ID. Counts and
-#          shares print as they are, however small (Max, 2026-12-04). A mean or
-#          a quartile over fewer than MIN_N experts prints as "<10": the effects
-#          of 09 over the experts of a profession, and, should 02 ever let one
-#          through, a reference value or the arm's mean that fills a blank
-#          (project profile, "Confidential data"). R_paper/tests/
-#          test_check_results.R plants both and an extreme answer.
+# Checks : no answer, no text and no respondent ID. Counts and shares print as
+#          they are, however small (Max, 2026-12-04). A mean or a quartile over
+#          fewer than MIN_N experts prints as "<10": the effects of 09 over the
+#          experts of a profession, and, should 02 ever let one through, a
+#          reference value or the arm's mean that fills a blank (project
+#          profile, "Confidential data"); a median of section 14c over fewer
+#          than MIN_N experts stops that section instead. Sections 14 and 14c
+#          print numbers of each expert a check left out, unnamed: their moves
+#          (Max, 2026-12-06, decisions of 3 December, 15.7 (b)) and their
+#          effective draws (Max, 2026-12-07, 21.4 (a)); an expert's rank in the
+#          arm prints as "<1" or ">99" at either end, so that no rank shows the
+#          arm's smallest or largest value. R_paper/tests/test_check_results.R
+#          plants the masked cases, an extreme answer and the ends of the arm.
 ################################################################################
 # To have a run checked by Claude: source this script and share
 # check_results.txt. It reads only what the scripts 01 to 09 saved and changes
@@ -950,8 +958,8 @@ tryCatch({
                 format_small(thin$effective_variance[["maxima"]], 3),
                 " (the notes of 09 quote the numbers with the maxima, 17.6 (iii))\n",
                 sep = "")
-            cat("   Left out one at a time: ", experts_shown(thin$n_chosen), ", who ",
-                "carry ", formatC(100 * thin$carried_steps, format = "f", digits = 1),
+            cat("   Left out one at a time: ", experts_shown(thin$n_chosen), ", carrying ",
+                formatC(100 * thin$carried_steps, format = "f", digits = 1),
                 "% of its jackknife variance with their steps and ",
                 formatC(100 * thin$carried_maxima, format = "f", digits = 1),
                 "% with their maxima (as many as carry ",
@@ -972,7 +980,7 @@ tryCatch({
                                  scaled_gradient, element_step, element_maximum,
                                  variance_step, variance_maximum, log_likelihood_gain))
             together <- thin$together
-            cat("   Without all of them together (converged: ", together$converged,
+            cat("   Without all those left out, at once (converged: ", together$converged,
                 ", scaled gradient ", formatC(together$scaled_gradient, format = "e",
                                               digits = 1),
                 "): the element moves by ", format_small(together$element_move, 3),
@@ -998,10 +1006,10 @@ tryCatch({
             cat("   The jackknife's standard errors with the steps and with these experts' ",
                 "maxima in place of their steps:\n", sep = "")
             print_table(ses)
-            cat("   What the experts left out stated for the prices of ",
-                paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "), " (",
-                experts_shown(thin$n_chosen), "), and the arm (",
-                experts_shown(thin$n_experts), "):\n", sep = "")
+            cat("   The prices of ",
+                paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "),
+                " that those left out stated (", experts_shown(thin$n_chosen),
+                "), and the arm (", experts_shown(thin$n_experts), "):\n", sep = "")
             print_table(thin$counts %>%
                           mutate(fuel = FUEL_LABELS[fuel],
                                  arm_pct = formatC(100 * arm_share, format = "f", digits = 1)) %>%
@@ -1010,7 +1018,7 @@ tryCatch({
               "The experts whose one-step moves carry the largest shares of the",
               "element's jackknife variance are left out one at a time, and the",
               "likelihood without each is maximised (Max, 2026-12-06, 15.7 (b)); once",
-              "more without all of them together (17.6 (i)): if together they move the",
+              "more without all those left out, at once (17.6 (i)): if together they move the",
               "element much more than the sum of their moves one at a time, the element",
               "rests on them together. share_of_variance_pct: the expert's share of",
               "that variance, with the steps. element_step, element_maximum: the",
@@ -1169,6 +1177,96 @@ tryCatch({
             "standard errors. The main model keeps the prices as stated (Max,",
             "2026-12-04); the band is the robustness check of the list, fitted whatever",
             "the counts of section 14 show (17.6 (iv))."
+          )
+        }
+      })
+
+      section(paste0("14c. The element of L that few experts carry, from three sides ",
+                     "(Max, 2026-12-07, decisions of 3 December, 21.4 (a)): its move ",
+                     "without each expert the check of section 14 left out, in each fit; ",
+                     "what the experts with the largest moves in Model 2 chose; how many ",
+                     "of the simulation's draws carry the likelihood of those left out"), {
+        thin_file <- file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")
+        if (arm_name != THIN_CHECK$arm) {
+          cat("   It runs in arm ", THIN_CHECK$arm, " only, with the check of the element ",
+              "in section 14 (15.7)\n", sep = "")
+        } else if (!file.exists(thin_file)) {
+          cat("   No check of the element of L that few experts carry: run 06 ", arm_name,
+              " again (15.7)\n", sep = "")
+        } else if (is.null(answers)) {
+          stop("the answers could not be read")
+        } else {
+          # functions/jackknife.R. It reads model.rds of the check's fit and the
+          # moves beside the fits, which hold data of the experts, and returns
+          # aggregates, but for the moves and effective draws of the experts the
+          # check left out, unnamed; about a minute in a full run.
+          diagnostic <- thin_element_diagnostic(est_dir, model_names, readRDS(thin_file),
+                                                answers %>%
+                                                  filter(arm == arm_name))
+          cat("   1. Without each expert the check of section 14 left out, the element ",
+              diagnostic$element, " moves in each fit by (move, in that fit's jackknife ",
+              "standard errors, those the tables use):\n", sep = "")
+          print_table(diagnostic$fits %>%
+                        mutate(estimate = format_small(estimate, 3),
+                               se_jackknife = format_small(se_jackknife, 3),
+                               effective_experts = format_small(effective_experts, 3),
+                               move = format_small(move, 3),
+                               share_pct = formatC(100 * share, format = "f", digits = 1)) %>%
+                        select(fit, expert, estimate, se_jackknife, effective_experts, move,
+                               share_pct, rank_in_fit))
+          if (length(diagnostic$skipped) > 0) {
+            cat("   Not shown: ", paste(diagnostic$skipped, collapse = "; "), "\n", sep = "")
+          }
+          cat("   2. What the ", diagnostic$n_top, " experts with the largest moves of the ",
+              "element in ", THIN_CHECK$fit, " chose in their answered vignettes (top), and ",
+              "the arm (", experts_shown(diagnostic$n_experts), "); counts of experts:\n",
+              sep = "")
+          print_table(diagnostic$patterns)
+          cat("   Of the ", diagnostic$n_top, ", ", diagnostic$raise_top, " raise the element: ",
+              "it falls without each of them\n", sep = "")
+          cat("   3. How many of the ", count_shown(diagnostic$n_draws), " draws carry ",
+              "each expert's likelihood, at the estimate of ", THIN_CHECK$fit, " (the ",
+              "log-likelihood from the draws one at a time: ",
+              formatC(diagnostic$log_likelihood[["draws"]], format = "f", digits = 1),
+              "; of the fit: ",
+              formatC(diagnostic$log_likelihood[["fit"]], format = "f", digits = 1),
+              "):\n", sep = "")
+          # The rows of one expert left out are no mean, as the moves of section 14
+          # are not (Max, 2026-12-07, 21.4 (a)); a median rests on at least MIN_N
+          # experts, or thin_element_diagnostic() stops; it gives arm_pct_fewer
+          # as text, "<1" or ">99" at either end of the arm
+          print_table(diagnostic$draws %>%
+                        mutate(effective_draws = formatC(effective_draws, format = "f",
+                                                         digits = 1),
+                               draws_half = formatC(draws_half, format = "f", digits = 1),
+                               experts = format(experts, big.mark = ",")))
+          print_note(
+            "1. move: the estimate without the expert less the estimate with all, in the",
+            "fit's jackknife standard errors, those the tables use (in", THIN_CHECK$fit,
+            "the true maximum where section 14 computed one that converged, elsewhere",
+            "one Newton step); below 0, the element falls without the expert, who raises",
+            "it. share_pct: the expert's share of the element's jackknife variance, the",
+            "square of the move over the sum of the squares. rank_in_fit: of the size of",
+            "the move among the fit's experts, 1 the largest. effective_experts: (sum of",
+            "the moves^2)^2 / sum of the moves^4. expert: the rank in the check of",
+            "section 14. The experts are chosen by their moves in", THIN_CHECK$fit,
+            "so their moves in the other fits are smaller in part by that choice: read",
+            "where their weight grows also from effective_experts and rank_in_fit. 2.",
+            "Counts of experts by what they chose; counts do not single out an expert,",
+            "where a share of the variance by what was chosen would show the choices of",
+            "an expert who carries much of it. 3. effective_draws: Kish's effective",
+            "number of draws, 1 / the sum of the squared weights of the draws in the",
+            "expert's simulated likelihood (each draw's probability of the expert's",
+            "answers over the sum over the draws); draws_half: the fewest draws whose",
+            "weights add up to half; arm_pct_fewer: the share of the arm's experts with",
+            "fewer effective draws, in %, \"<1\" or \">99\" at either end of the arm, so",
+            "that no rank shows the arm's smallest or largest value. The draws are those",
+            "of the estimation; a median or a percentile rests on at least", MIN_N,
+            "experts, or the section stops. The effective draws are a proxy of the",
+            "simulation error, not a measure of it: with a handful, the error of an",
+            "expert's likelihood and score is large, and so may be the error of their",
+            "move. The maxima of section 14 use the same draws; the refit with 5,000",
+            "draws (pass 2) would show it."
           )
         }
       })
@@ -1437,9 +1535,9 @@ tryCatch({
                    off_centre = draws_off_centre(estimate, draw_mean, draw_sd,
                                                  n_draws)) %>%
             arrange(measure)
-          cat("   ", comparison_name, ", screened: ",
+          cat("   ", comparison_name, ", coefficients screened: ",
               length(explained$screened[[paste(arm_name, comparison_name)]]),
-              " coefficients; the joint jackknife reproduces each model's own to ",
+              "; the joint jackknife reproduces each model's own to ",
               format_small(explained$joint_difference[[paste(arm_name, comparison_name)]], 2),
               ":\n", sep = "")
           print_table(of_comparison %>%

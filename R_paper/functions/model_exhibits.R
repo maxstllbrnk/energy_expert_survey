@@ -277,7 +277,8 @@ MARK_ONE_SIDED <- "$^{d}$"
 #' 2026-12-07 (Max, 20.3.1 (c)) it says how far the variance and the element
 #' move without the experts who carry the largest shares of the element's
 #' jackknife variance, in place of the claim that the intervals are less
-#' certain than their level says.
+#' certain than their level says, and in which direction, "falls" or "rises"
+#' (Max, 2026-12-07, 21.4 (d)).
 #'
 #' @param jackknife the jackknife of that fit, as 09 loads it (load_fit())
 #' @param thin_file the saved check; a test may give a copy
@@ -321,10 +322,31 @@ thin_taste_sentence <- function(jackknife,
   }
   carried <- paste0(who, formatC(100 * thin$carried_maxima, format = "f", digits = 0),
                     "% of the element's jackknife variance")
+  # The direction of each move, "falls" or "rises" (Max, 2026-12-07, decisions
+  # 21.4 (d)), so that a maximum on the mirrored L, where the element moves to
+  # about minus its estimate while the variance barely moves, would show. The
+  # verb of the element is repeated only where the two move apart. The verb
+  # follows the move as printed, to two decimals, so that "0.00" reads "moves".
+  variance_word <- "moves"
+  if (round(variance_move, 2) < 0) {
+    variance_word <- "falls"
+  } else if (round(variance_move, 2) > 0) {
+    variance_word <- "rises"
+  }
+  element_word <- "moves"
+  if (round(element_move, 2) < 0) {
+    element_word <- "falls"
+  } else if (round(element_move, 2) > 0) {
+    element_word <- "rises"
+  }
+  element_part <- paste0(" and the element ", element_word, " by ")
+  if (element_word == variance_word) {
+    element_part <- " and the element by "
+  }
   if (isTRUE(thin$together$converged)) {
     without <- paste0(
-      "Without ", carried, ", the variance moves by ",
-      fmt_num(abs(variance_move), 2), " and the element by ",
+      "Without ", carried, ", the variance ", variance_word, " by ",
+      fmt_num(abs(variance_move), 2), element_part,
       fmt_num(abs(element_move), 2), " of their jackknife standard errors."
     )
   } else {

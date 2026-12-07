@@ -1,8 +1,9 @@
 ################################################################################
 # jackknife.R — the jackknife over experts (CV3) by one Newton step per expert,
 #               its check against the maxima without a few experts, the copy of
-#               a model's results with the jackknife's variance, and the cells
-#               behind each coefficient
+#               a model's results with the jackknife's variance, the cells
+#               behind each coefficient, and the look at the element of L that
+#               few experts carry for the check file (section 14c)
 # Inputs : a fitted model (model.rds) and its results (post_estimation()); the
 #          cells of 06_estimate_models.R (cells.rds)
 # Outputs: <est_dir>/<name>/jackknife.rds, aggregates: the jackknife's
@@ -819,6 +820,273 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
           round(se_element_maxima / se_element_steps, 3), " (", round(minutes, 1),
           " minutes)")
   check
+}
+
+#' The element of L that few experts carry, seen from three sides (Max,
+#' 2026-12-07, decisions of 3 December, 21.4 (a)), for section 14c of the
+#' check file. Moves, counts and effective numbers of draws; no expert is
+#' named.
+#'   1. The move of the element without each expert whom thin_element_check()
+#'      left out, in each fit of the arm that has the element, in that fit's
+#'      jackknife standard errors: those the tables use, with the true maxima
+#'      in place of the steps where 06 computed them. With each fit's
+#'      effective experts and the rank of each move, it shows at which fit the
+#'      experts' weight grows; as the experts are chosen by their moves in the
+#'      check's fit, their moves elsewhere are smaller in part by that choice.
+#'   2. Among the n_top experts with the largest moves of the element in the
+#'      check's fit, and in the arm: how often they chose the option of the
+#'      element's row, whether they ever chose that of its column, and whether
+#'      they never chose the heat pump. It shows the kind of experts the
+#'      element rests on without singling one out: a share of its variance by
+#'      choice pattern would show the choices of an expert who carries much of
+#'      it.
+#'   3. How many of the draws of the simulation carry each expert's likelihood
+#'      at the estimate of the check's fit: Kish's effective number of draws,
+#'      1 / sum_r w_r^2, w_r the weight of draw r, the probability of the
+#'      expert's answers at that draw over its sum over the draws (as in
+#'      simulated_likelihood.R), and the fewest draws whose weights add up to
+#'      half. A proxy, not a measure, of the simulation error: with a handful,
+#'      the error of the expert's likelihood and score is large, and so may be
+#'      the error of their move; the refit with 5,000 draws (pass 2) would show
+#'      it. The likelihood is evaluated one draw at a time by
+#'      simulated_likelihood(), an unchanged copy of December's, on the draws of
+#'      the estimation: the log of their mean must give the fit's
+#'      log-likelihood, or it stops.
+#' It reads the moves beside model.rds (jackknife_moves.rds,
+#' thin_check_moves.rds) and model.rds of the check's fit, which hold data of
+#' the experts. It returns aggregates, but for the moves and effective draws of
+#' the experts the check left out (Max, 2026-12-06, 15.7 (b), and 2026-12-07,
+#' 21.4 (a)), whose rank in the arm reads "<1" or ">99" at either end. It stops
+#' where a median would rest on fewer than MIN_N experts, and where the check
+#' is not the one whose maxima the jackknife holds. About a minute in a full
+#' run, most of it in part 3; it saves nothing.
+#'
+#' @param est_dir     the folder of the arm's fits (MODELS_DIR/<arm>)
+#' @param fit_names   the fits of the arm, in the order to show
+#' @param thin        thin_element_check() of the arm, as saved (thin_check.rds)
+#' @param answers_arm the answers of the arm (answers.rds): resp_uid, option
+#' @param n_top       how many experts with the largest moves parts 2 and 3 take
+#' @return list: element, row_option, column_option, n_experts, n_top, fits
+#'   (part 1, one row per fit and expert left out: fit, expert (the expert's
+#'   rank in the check), estimate, se_jackknife and effective_experts (of the
+#'   element in that fit), move (in the fit's jackknife standard errors),
+#'   share (of the element's jackknife variance), rank_in_fit (of the size of
+#'   the move among the fit's experts, 1 the largest)), skipped (the fits not
+#'   shown, with the reason), patterns (part 2: answer, top, arm), raise_top
+#'   (how many of the n_top raise the element: it falls without each of them),
+#'   draws (part 3: group, experts, statistic ("expert", "median" or "10th
+#'   percentile"), effective_draws, draws_half, arm_pct_fewer (for an expert
+#'   left out, the share of the arm's experts with fewer effective draws, in
+#'   %, as text to one decimal, "<1" or ">99" at the ends; "" in the other
+#'   rows)), n_draws, log_likelihood (from the draws one at a time, and the
+#'   fit's)
+thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top = 20) {
+  element <- thin$element
+  check_folder <- file.path(est_dir, thin$name)
+
+  # 1. The experts the check left out, in the order of its ranks ---------------
+  saved <- readRDS(file.path(check_folder, thin$moves_file))
+  if (!identical(saved$fingerprint, thin$fingerprint)) {
+    stop("thin_check_moves.rds is not of the check in thin_check.rds: run 06 again")
+  }
+  left_out <- saved$experts
+
+  # 2. Part 1: their move of the element in each fit ----------------------------
+  # A fit is shown only where its moves are the final ones of its jackknife,
+  # with the true maxima in place where 06 computed them (jackknife_with_maxima())
+  fits <- tibble()
+  skipped <- character(0)
+  moves_of_check <- NULL
+  for (fit_name in fit_names) {
+    jackknife_file <- file.path(est_dir, fit_name, "jackknife.rds")
+    moves_path <- file.path(est_dir, fit_name, "jackknife_moves.rds")
+    if (!file.exists(jackknife_file) || !file.exists(moves_path)) {
+      skipped <- c(skipped, paste0(fit_name, ": no jackknife"))
+      next
+    }
+    jackknife <- readRDS(jackknife_file)
+    moves_file <- readRDS(moves_path)
+    if (!identical(moves_file$fingerprint, jackknife$fingerprint) ||
+        !identical(moves_file$maxima_fingerprint, jackknife$maxima_fingerprint)) {
+      skipped <- c(skipped, paste0(fit_name, ": its moves are not those of its jackknife"))
+      next
+    }
+    if (!element %in% colnames(moves_file$moves)) {
+      skipped <- c(skipped, paste0(fit_name, ": the fit has no ", element))
+      next
+    }
+    m <- moves_file$moves[, element]
+    G <- length(m)
+    se_element <- sqrt((G - 1) / G * sum(m^2))
+    rows <- match(left_out, moves_file$experts)
+    if (anyNA(rows)) {
+      stop("An expert the check left out is not among the experts of ", fit_name)
+    }
+    # rank(-abs(m)): 1 for the largest move, whatever its sign
+    rank_of_size <- rank(-abs(m), ties.method = "min")
+    fits <- bind_rows(fits, tibble(
+      fit = fit_name,
+      expert = seq_along(left_out),
+      estimate = jackknife$se$estimate[jackknife$se$parameter == element],
+      se_jackknife = se_element,
+      effective_experts = sum(m^2)^2 / sum(m^4),
+      move = unname(m[rows]) / se_element,
+      share = unname(m[rows])^2 / sum(m^2),
+      rank_in_fit = rank_of_size[rows]
+    ))
+    if (fit_name == thin$name) {
+      # The check must be the one whose maxima this jackknife holds, as for the
+      # note of 09 (thin_taste_sentence()): a run of 06 that rebuilt the
+      # jackknife but stopped before the check would leave experts chosen on
+      # other steps (r-reviewer, 2026-12-07)
+      if (!identical(thin$jackknife_fingerprint, jackknife$fingerprint) ||
+          !isTRUE(thin$fingerprint %in% jackknife$check_fingerprints)) {
+        stop("thin_check.rds is not the check whose maxima the jackknife of ", thin$name,
+             " holds: run 06 again")
+      }
+      moves_of_check <- moves_file
+    }
+  }
+  if (is.null(moves_of_check)) {
+    stop("The fit of the check, ", thin$name, ", has no final moves: run 06 again")
+  }
+
+  # 3. Part 2: what the experts with the largest moves in the check's fit chose -
+  m <- moves_of_check$moves[, element]
+  experts <- moves_of_check$experts
+  n_top <- min(n_top, length(experts))
+  # Part 3 prints medians over the n_top and over the arm: a median over fewer
+  # than MIN_N experts may not leave the secure drive (project profile,
+  # "Confidential data"), so it stops rather than print one
+  if (n_top < MIN_N) {
+    stop("A median of section 14c would rest on ", n_top, " experts, fewer than ", MIN_N)
+  }
+  top <- order(abs(m), decreasing = TRUE)[seq_len(n_top)]
+  if (!setequal(experts, answers_arm$resp_uid)) {
+    stop("The experts of the answers are not those of ", thin$name)
+  }
+  per_expert <- answers_arm %>%
+    group_by(resp_uid) %>%
+    summarise(row_chosen = sum(option == thin$row_option),
+              column_chosen = sum(option == thin$column_option),
+              reference_chosen = sum(option == REFERENCE_OPTION),
+              .groups = "drop")
+  is_top <- per_expert$resp_uid %in% experts[top]
+  conditions <- list(
+    per_expert$row_chosen == 0,
+    per_expert$row_chosen == 1,
+    per_expert$row_chosen == 2,
+    per_expert$row_chosen >= 3,
+    per_expert$column_chosen >= 1,
+    per_expert$reference_chosen == 0
+  )
+  answer_names <- c(paste0("chose ", thin$row_option, " never"),
+                    paste0("chose ", thin$row_option, " once"),
+                    paste0("chose ", thin$row_option, " twice"),
+                    paste0("chose ", thin$row_option, " three times or more"),
+                    paste0("chose ", thin$column_option, " at least once"),
+                    paste0("never chose ", REFERENCE_OPTION))
+  patterns <- tibble()
+  for (k in seq_along(conditions)) {
+    patterns <- bind_rows(patterns, tibble(
+      answer = answer_names[k],
+      top = sum(conditions[[k]] & is_top),
+      arm = sum(conditions[[k]])
+    ))
+  }
+  # A move below 0: the element falls without the expert, who raises it
+  raise_top <- sum(m[top] < 0)
+
+  # 4. Part 3: the draws that carry each expert's likelihood --------------------
+  # At the estimate of the check's fit, one draw at a time: a copy of the
+  # prepared likelihood with a single draw gives, for every expert, the log of
+  # the probability of their answers at that draw
+  model <- readRDS(file.path(check_folder, "model.rds"))
+  results <- readRDS(file.path(check_folder, "results.rds"))
+  prepared <- prepare_likelihood(model)
+  rm(model)
+  theta_hat <- results$coefficients
+  n_draws <- prepared$n_draws
+  log_probability <- matrix(NA_real_, prepared$n_experts, n_draws)
+  one_draw <- prepared
+  one_draw$n_draws <- 1
+  for (r in seq_len(n_draws)) {
+    for (k in seq_len(prepared$K_r)) {
+      one_draw$Z[[k]] <- prepared$Z[[k]][, r, drop = FALSE]
+    }
+    log_probability[, r] <- simulated_likelihood(theta_hat, one_draw,
+                                                 want_scores = FALSE)$log_likelihood_expert
+  }
+  # The log of each expert's mean over the draws, from their largest draw on,
+  # so that exp() does not round small probabilities to 0
+  largest <- apply(log_probability, 1, max)
+  scaled <- exp(log_probability - largest)
+  log_likelihood_draws <- sum(largest + log(rowMeans(scaled)))
+  if (abs(log_likelihood_draws - results$fit$log_likelihood) > 1e-6) {
+    stop("The draws one at a time do not give the log-likelihood of ", thin$name,
+         " (", round(log_likelihood_draws, 4), " against ",
+         round(results$fit$log_likelihood, 4), "): other draws or data")
+  }
+  weights <- scaled / rowSums(scaled)
+  effective_draws <- 1 / rowSums(weights^2)
+  draws_half <- integer(nrow(weights))
+  for (n in seq_len(nrow(weights))) {
+    sorted <- sort(weights[n, ], decreasing = TRUE)
+    draws_half[n] <- which(cumsum(sorted) >= 0.5)[1]
+  }
+  rows_left <- match(left_out, prepared$experts)
+  rows_top <- match(experts[top], prepared$experts)
+  if (anyNA(rows_left) || anyNA(rows_top)) {
+    stop("An expert of the check is not among the experts of model.rds")
+  }
+  # The share of the arm with fewer effective draws, as text: at either end of
+  # the arm it would show the arm's smallest or largest value, a minimum or
+  # maximum of individual values (project profile), so it reads "<1" or ">99"
+  # there (r-reviewer, 2026-12-07)
+  arm_pct_fewer <- character(length(rows_left))
+  for (k in seq_along(rows_left)) {
+    pct <- 100 * mean(effective_draws < effective_draws[rows_left[k]])
+    arm_pct_fewer[k] <- formatC(pct, format = "f", digits = 1)
+    if (pct < 1) {
+      arm_pct_fewer[k] <- "<1"
+    }
+    if (pct > 99) {
+      arm_pct_fewer[k] <- ">99"
+    }
+  }
+  draws <- bind_rows(
+    tibble(group = paste0("left out by the check, rank ", seq_along(left_out)),
+           experts = 1, statistic = "expert",
+           effective_draws = effective_draws[rows_left],
+           draws_half = draws_half[rows_left],
+           arm_pct_fewer = arm_pct_fewer),
+    tibble(group = paste0("the ", n_top, " with the largest moves"),
+           experts = n_top, statistic = "median",
+           effective_draws = median(effective_draws[rows_top]),
+           draws_half = median(draws_half[rows_top]),
+           arm_pct_fewer = ""),
+    tibble(group = "the arm", experts = length(effective_draws),
+           statistic = c("median", "10th percentile"),
+           effective_draws = c(median(effective_draws),
+                               unname(quantile(effective_draws, 0.1))),
+           draws_half = c(median(draws_half), unname(quantile(draws_half, 0.1))),
+           arm_pct_fewer = "")
+  )
+
+  list(
+    element = element,
+    row_option = thin$row_option,
+    column_option = thin$column_option,
+    n_experts = length(experts),
+    n_top = n_top,
+    fits = fits,
+    skipped = skipped,
+    patterns = patterns,
+    raise_top = raise_top,
+    draws = draws,
+    n_draws = n_draws,
+    log_likelihood = c(draws = log_likelihood_draws, fit = results$fit$log_likelihood)
+  )
 }
 
 #' How much the standard errors of the standard deviations and correlations of

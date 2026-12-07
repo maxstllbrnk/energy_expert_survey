@@ -61,7 +61,12 @@
 #          jackknife_with_maxima() (17.6 (ii) (b)): the true moves in place of
 #          the steps, everything that follows from them by hand, a maximum that
 #          did not converge keeping its step, its two stops; that the
-#          run's jackknives hold the converged maxima of their checks; and that
+#          run's jackknives hold the converged maxima of their checks; that the
+#          note of 09 on the taste that few experts carry
+#          (thin_taste_sentence()) quotes the check the jackknife holds, the
+#          moves without the experts left out in the standard errors the
+#          tables use, with their direction in each combination of signs (21.4
+#          (d)), a maximum that did not converge and one expert; and that
 #          the run's tables of every pair (tab_pairs, tab_correlations,
 #          tab_explained_pairs) fill a pair's cells exactly where the arm has
 #          both options, whichever order the measures hold it in
@@ -1772,8 +1777,25 @@ variance_move_maxima <- thin_saved$together$variance_move *
   thin_saved$se_variance[["steps"]] / thin_saved$se_variance[["maxima"]]
 element_move_maxima <- thin_saved$together$element_move *
   thin_saved$se_element[["steps"]] / thin_saved$se_element[["maxima"]]
-expected_moves <- paste0("moves by ", fmt_num(abs(variance_move_maxima), 2),
-                         " and the element by ", fmt_num(abs(element_move_maxima), 2))
+# The verbs, written out here: "falls" below 0, "rises" above, "moves" where
+# the move prints as 0.00; the element's verb only where it differs (21.4 (d))
+verb_of <- function(move) {
+  if (round(move, 2) < 0) {
+    return("falls")
+  }
+  if (round(move, 2) > 0) {
+    return("rises")
+  }
+  "moves"
+}
+element_verb <- ""
+if (verb_of(element_move_maxima) != verb_of(variance_move_maxima)) {
+  element_verb <- paste0(verb_of(element_move_maxima), " ")
+}
+expected_moves <- paste0("the variance ", verb_of(variance_move_maxima), " by ",
+                         fmt_num(abs(variance_move_maxima), 2), " and the element ",
+                         element_verb, "by ", fmt_num(abs(element_move_maxima), 2),
+                         " of their jackknife standard errors.")
 expected_share <- paste0(formatC(100 * thin_saved$carried_maxima, format = "f", digits = 0),
                          "% of the element's jackknife variance")
 not_converged <- thin_saved
@@ -1797,9 +1819,41 @@ outcomes <- c(outcomes, check(
     grepl(expected_share, note_now, fixed = TRUE) &&
     !grepl("level says", note_now, fixed = TRUE) &&
     grepl("did not converge", note_not_converged, fixed = TRUE) &&
-    !grepl("moves by", note_not_converged, fixed = TRUE) &&
+    !grepl("(moves|falls|rises) by", note_not_converged) &&
     grepl("Without the one expert who carries ", note_one_expert, fixed = TRUE) &&
     !grepl("experts who carry", note_one_expert, fixed = TRUE)
+))
+# The direction of each move (Max, 2026-12-07, 21.4 (d)), on copies with each
+# combination of signs, as the run has one; with the standard errors of the
+# steps set to those of the maxima, a move prints as planted. A move that
+# prints as 0.00 "moves".
+direction_cases <- tibble(
+  variance = c(-0.8, 0.8, -0.8, 0.8, 0.004, 0.004),
+  element = c(0.6, 0.6, -0.6, -0.6, -0.6, -0.003),
+  expected = c("the variance falls by 0.80 and the element rises by 0.60 of",
+               "the variance rises by 0.80 and the element by 0.60 of",
+               "the variance falls by 0.80 and the element by 0.60 of",
+               "the variance rises by 0.80 and the element falls by 0.60 of",
+               "the variance moves by 0.00 and the element falls by 0.60 of",
+               "the variance moves by 0.00 and the element by 0.00 of")
+)
+direction_found <- logical(0)
+for (k in seq_len(nrow(direction_cases))) {
+  signed <- thin_saved
+  signed$se_variance[["steps"]] <- signed$se_variance[["maxima"]]
+  signed$se_element[["steps"]] <- signed$se_element[["maxima"]]
+  signed$together$variance_move <- direction_cases$variance[k]
+  signed$together$element_move <- direction_cases$element[k]
+  signed_file <- file.path(tempdir(), "thin_check_signed.rds")
+  saveRDS(signed, signed_file)
+  direction_found[k] <- grepl(paste0(", ", direction_cases$expected[k], " their jackknife"),
+                              thin_taste_sentence(thin_jackknife, thin_file = signed_file),
+                              fixed = TRUE)
+}
+outcomes <- c(outcomes, check(
+  paste0("the note of 09 says in which direction the variance and the element move, ",
+         "in each of ", nrow(direction_cases), " combinations of signs (21.4 (d))"),
+  all(direction_found)
 ))
 
 # 15. The tables of every pair of options --------------------------------------
