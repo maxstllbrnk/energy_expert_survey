@@ -20,14 +20,17 @@
 #          profile, "Confidential data"); a median of section 14c over fewer
 #          than MIN_N experts stops that section instead. Sections 14 and 14c
 #          print numbers of each expert a check left out, unnamed: their moves
-#          (Max, 2026-12-06, decisions of 3 December, 15.7 (b)) and their
-#          effective draws (Max, 2026-12-07, 21.4 (a)), an exception of the
-#          profile (22.3 (i)); where such an expert stands in a fit or the arm
+#          (Max, 2026-12-06, decisions of 3 December, 15.7 (b)), their
+#          effective draws (Max, 2026-12-07, 21.4 (a)), and their moves with
+#          their likelihood simulated again (Max, 2026-12-07, 22.3 (iv)), with
+#          their shares and the change of its log (Claude's additions, open:
+#          decisions of 3 December, 24.2), an exception of the profile (22.3
+#          (i), 23.3 (a)); where such an expert stands in a fit or the arm
 #          prints as a share of its experts, with a band at either end that
 #          holds more experts than the rows printed (22.3 (ii)); a check of
 #          section 14 chooses its experts by their moves and shows them in that
 #          order, and their shares of a variance can show that one of them has
-#          a fit's largest move (decisions 23.3).
+#          a fit's largest move (Max, 2026-12-07, decisions 23.3).
 #          R_paper/tests/test_check_results.R plants the masked cases, an extreme
 #          answer and the ends of a fit and of the arm.
 ################################################################################
@@ -1192,11 +1195,12 @@ tryCatch({
         }
       })
 
-      section(paste0("14c. The element of L that few experts carry, from three sides ",
-                     "(Max, 2026-12-07, decisions of 3 December, 21.4 (a)): its move ",
-                     "without each expert the check of section 14 left out, in each fit; ",
-                     "what the experts with the largest moves in Model 2 chose; how many ",
-                     "of the simulation's draws carry the likelihood of those left out"), {
+      section(paste0("14c. The element of L that few experts carry, from four sides ",
+                     "(Max, 2026-12-07, decisions of 3 December, 21.4 (a) and 22.3 (iv)): ",
+                     "its move without each expert the check of section 14 left out, in ",
+                     "each fit; what the experts with the largest moves in Model 2 chose; ",
+                     "how many of the simulation's draws carry the likelihood of those left ",
+                     "out; and how their moves change with their likelihood simulated again"), {
         thin_file <- file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")
         if (arm_name != THIN_CHECK$arm) {
           cat("   It runs in arm ", THIN_CHECK$arm, " only, with the check of the element ",
@@ -1287,7 +1291,60 @@ tryCatch({
             "move. The maxima of section 14 use the same draws; the refit with 5,000",
             "draws (pass 2) would show it. A small number is also what any expert with",
             "a large pull shows, so it cannot tell an artefact of the draws from an",
-            "expert whose answers are unusual (decisions 22.2)."
+            "expert whose answers are unusual (decisions 22.2); part 4 measures the",
+            "part that comes from the expert's own draws."
+          )
+          cat("   4. The likelihood of each expert left out, simulated again on ",
+              count_shown(diagnostic$n_new_draws), " draws of their own, the other experts ",
+              "keeping the fit's ", count_shown(diagnostic$n_draws), " (moves in the ",
+              "jackknife standard errors of ", THIN_CHECK$fit, ", those the tables use; ",
+              "shares in %):\n", sep = "")
+          # Numbers of each expert the check of section 14 left out, unnamed, as
+          # parts 1 and 3 print them (Max, 2026-12-07, decisions 22.3 (i), (iv)
+          # and 23.3 (a))
+          print_table(diagnostic$redraws %>%
+                        mutate(move_fit = format_small(move_fit, 3),
+                               move_new = format_small(move_new, 3),
+                               first_half = format_small(first_half, 3),
+                               second_half = format_small(second_half, 3),
+                               share_fit = formatC(100 * share_fit, format = "f", digits = 1),
+                               share_new = formatC(100 * share_new, format = "f", digits = 1)) %>%
+                        select(expert, quantity, move_fit, move_new, first_half, second_half,
+                               share_fit, share_new))
+          change_lines <- diagnostic$redraws %>%
+            filter(quantity == "element")
+          for (k in seq_len(nrow(change_lines))) {
+            cat("   Expert ", change_lines$expert[k], ": the log-likelihood at the estimate ",
+                "with the new draws less that with the fit's: ",
+                format_small(change_lines$log_likelihood_change[k], 3), "\n", sep = "")
+          }
+          print_note(
+            "4. quantity: the element, and the variance of the taste for the",
+            diagnostic$row_option, "against the heat pump, the sum of the squares of",
+            "its row of L. move_fit: the move without the expert as in part 1, with",
+            "the draws of the estimation. move_new: the same with the expert's",
+            "likelihood simulated again on", count_shown(diagnostic$n_new_draws),
+            "draws of their own, the points of the estimation's Halton sequences that",
+            "follow those of its last expert. The estimate without the expert does not",
+            "involve that likelihood, so only the estimate with all experts moves: by",
+            "one Newton step, the inverse of the information of all experts times the",
+            "expert's score with the new draws less that with the fit's.",
+            "first_half, second_half: move_new from each half of the new draws alone,",
+            "two consecutive stretches of the same Halton sequences, not independent",
+            "draws: where they agree with move_new, the new draws have settled, which",
+            "does not say how large the simulation error is. share_fit, share_new:",
+            "the expert's share of the jackknife variance, with the other experts'",
+            "moves as they are with the fit's draws. The new draws change those too,",
+            "the more the larger an expert's part of the information; that is not",
+            "measured, so share_new is an approximation. How to read it: a move_new",
+            "close to move_fit says that the expert's own draws do not make the",
+            "expert's weight; one far from it says that they do, and the refit with",
+            "5,000 draws (pass 2) decides. The other experts keep the fit's draws, so",
+            "part 4 cannot show what their draws do. A",
+            "log-likelihood with the new draws below that with the fit's says that the",
+            "fit's draws overstated the probability of the expert's answers. The step",
+            "is compared with full refits on the synthetic data in",
+            "R_paper/tests/test_model_measures.R, section 16."
           )
         }
       })

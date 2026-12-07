@@ -850,10 +850,10 @@ share_within_ends <- function(count, n_experts) {
   text
 }
 
-#' The element of L that few experts carry, seen from three sides (Max,
-#' 2026-12-07, decisions of 3 December, 21.4 (a)), for section 14c of the
-#' check file. Moves, counts and effective numbers of draws; no expert is
-#' named.
+#' The element of L that few experts carry, seen from four sides (Max,
+#' 2026-12-07, decisions of 3 December, 21.4 (a) and 22.3 (iv)), for section
+#' 14c of the check file. Moves, counts and effective numbers of draws; no
+#' expert is named.
 #'   1. The move of the element without each expert whom thin_element_check()
 #'      left out, in each fit of the arm that has the element, in that fit's
 #'      jackknife standard errors: those the tables use, with the true maxima
@@ -883,21 +883,37 @@ share_within_ends <- function(count, n_experts) {
 #'      simulated_likelihood(), an unchanged copy of December's, on the draws of
 #'      the estimation: the log of their mean must give the fit's
 #'      log-likelihood, or it stops.
+#'   4. The direct test of the draws (Max, 2026-12-07, decisions 22.3 (iv)):
+#'      the likelihood of each expert left out, simulated again on n_new draws
+#'      of their own, and how far that changes the move of the element and of
+#'      the variance of the taste of its row against the heat pump in the
+#'      check's fit. The estimate without the expert does not involve that
+#'      expert's likelihood, so only the estimate with all experts moves, by
+#'      one Newton step with the information of all experts. Where part 3 can
+#'      say only that few draws carry an expert's likelihood, part 4 shows
+#'      whether the expert's own draws change the expert's move, as an
+#'      artefact of those draws would; the other experts keep the fit's draws.
+#'      Each half of the new draws gives the change on its own: two
+#'      consecutive stretches of the same Halton sequences, so their agreement
+#'      shows that the new draws have settled, not how large the simulation
+#'      error is.
 #' It reads the moves beside model.rds (jackknife_moves.rds,
 #' thin_check_moves.rds) and model.rds of the check's fit, which hold data of
-#' the experts. It returns aggregates, but for the moves and effective draws of
-#' the experts the check left out (Max, 2026-12-06, 15.7 (b), and 2026-12-07,
-#' 21.4 (a) and 22.3 (i)), whose place in the fit or the arm, a share of its
-#' experts, prints a band at either end (share_within_ends(); 22.3 (ii)). It stops
-#' where a median would rest on fewer than MIN_N experts, and where the check
-#' is not the one whose maxima the jackknife holds. About a minute in a full
-#' run, most of it in part 3; it saves nothing.
+#' the experts. It returns aggregates, but for the numbers of the experts the
+#' check left out (Max, 2026-12-06, 15.7 (b), and 2026-12-07, 21.4 (a), 22.3
+#' (i) and (iv), and 23.3 (a)), whose place in the fit or the arm, a share of
+#' its experts, prints a band at either end (share_within_ends(); 22.3 (ii)).
+#' It stops where a median would rest on fewer than MIN_N experts, and where
+#' the check is not the one whose maxima the jackknife holds. About a minute
+#' in a full run, most of it in part 3; it saves nothing.
 #'
 #' @param est_dir     the folder of the arm's fits (MODELS_DIR/<arm>)
 #' @param fit_names   the fits of the arm, in the order to show
 #' @param thin        thin_element_check() of the arm, as saved (thin_check.rds)
 #' @param answers_arm the answers of the arm (answers.rds): resp_uid, option
 #' @param n_top       how many experts with the largest moves parts 2 and 3 take
+#' @param n_new       how many draws part 4 simulates each expert's likelihood
+#'                    on, an even number (N_DRAWS_REDRAW in config.R)
 #' @return list: element, row_option, column_option, n_experts, n_top, fits
 #'   (part 1, one row per fit and expert left out: fit, expert (the expert's
 #'   place in the order of the check), estimate, se_jackknife and
@@ -912,9 +928,21 @@ share_within_ends <- function(count, n_experts) {
 #'   left out, the share of the arm's experts with fewer effective draws, in
 #'   %, as text from share_within_ends(), a band at the ends; "" in the other
 #'   rows)), n_draws, log_likelihood (from the draws one at a time, and the
-#'   fit's)
-thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top = 20) {
+#'   fit's), redraws (part 4, two rows per expert left out, quantity "element"
+#'   and "variance" (of the taste of the element's row against the heat pump):
+#'   expert, quantity, move_fit and move_new (the move with the fit's draws, as
+#'   part 1 shows it, and with the expert's likelihood simulated again, in the
+#'   check's fit's jackknife standard errors), first_half and second_half
+#'   (move_new from each half of the new draws alone), share_fit and share_new
+#'   (the expert's share of the jackknife variance), log_likelihood_change (the
+#'   expert's log-likelihood at the estimate with the new draws less with the
+#'   fit's)), n_new_draws
+thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top = 20,
+                                    n_new = N_DRAWS_REDRAW) {
   element <- thin$element
+  if (n_new %% 2 != 0) {
+    stop("n_new must be an even number, as part 4 splits the draws in two halves")
+  }
   check_folder <- file.path(est_dir, thin$name)
 
   # 1. The experts the check left out, in the order of its ranks ---------------
@@ -1044,6 +1072,8 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   model <- readRDS(file.path(check_folder, "model.rds"))
   results <- readRDS(file.path(check_folder, "results.rds"))
   prepared <- prepare_likelihood(model)
+  # How the estimation drew its Halton draws, which part 4 continues
+  halton <- eval(model$call$halton)
   rm(model)
   theta_hat <- results$coefficients
   n_draws <- prepared$n_draws
@@ -1061,7 +1091,8 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   # so that exp() does not round small probabilities to 0
   largest <- apply(log_probability, 1, max)
   scaled <- exp(log_probability - largest)
-  log_likelihood_draws <- sum(largest + log(rowMeans(scaled)))
+  log_likelihood_each <- largest + log(rowMeans(scaled))
+  log_likelihood_draws <- sum(log_likelihood_each)
   if (abs(log_likelihood_draws - results$fit$log_likelihood) > 1e-6) {
     stop("The draws one at a time do not give the log-likelihood of ", thin$name,
          " (", round(log_likelihood_draws, 4), " against ",
@@ -1107,6 +1138,131 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
            arm_pct_fewer = "")
   )
 
+  # 5. Part 4: the likelihood of each expert left out, simulated again ---------
+  # (Max, 2026-12-07, decisions 22.3 (iv)). The estimate without expert g does
+  # not involve g's likelihood: only the estimate with all experts depends on
+  # how that likelihood is simulated. Simulated again on draws of g's own, the
+  # log-likelihood of all experts gains at the estimate the gradient
+  # s_g' - s_g, g's score with the new draws less that with the fit's, and one
+  # Newton step moves the estimate by delta = H^{-1} (s_g' - s_g), with H the
+  # information of all experts (results$inverse_hessian is H^{-1}); so g's
+  # move, the estimate without g less the estimate with all, changes by
+  # -delta. All experts' information, not H - H_g as in the jackknife's step:
+  # for a mean, whose term of g moves by c, the estimate with all moves by
+  # c / n exactly, where (H - H_g)^{-1} would give c / (n - 1). The other
+  # experts keep the fit's draws, and the shares with the new draws replace
+  # g's move alone, holding the other experts' moves as they are. That is an
+  # approximation, and it is not measured (decisions of 3 December, 24.2):
+  # without another expert h, the estimate moves by about
+  # (H - H_h)^{-1} (s_g' - s_g), not by delta, so h's move changes by about
+  # (H - H_h)^{-1} H_h delta, small where h carries a small part of the
+  # information, which an expert who carries the element may not.
+  # tests/test_model_measures.R, section 16, compares the step for g's own
+  # move with full refits on the synthetic data.
+  #
+  # The new draws are the points of the estimation's Halton sequences that
+  # follow those of the last expert: of the same kind as the fit's, and none
+  # of them a draw of the fit. mlogit:::make.random.nb() makes the draws as
+  # prepare_likelihood() does, here n_new more for each random coefficient;
+  # each of its sequences starts the same whatever its length, so its first
+  # rows are the estimation's draws (the test computes the new ones by hand).
+  n_fit <- prepared$n_experts * n_draws
+  z_all <- mlogit:::make.random.nb(n_fit + n_new, prepared$K_r, halton)
+  z_new <- z_all[n_fit + seq_len(n_new), , drop = FALSE]
+  rm(z_all)
+
+  # A copy of the prepared likelihood with one expert alone, on draws z of
+  # their own (draws x random coefficients). The rows of X_long are ordered
+  # decision by decision, each with its alternatives (prepare_likelihood()).
+  one_expert <- function(row_expert, z) {
+    decisions <- which(prepared$expert_idx == row_expert)
+    J <- prepared$n_alternatives
+    # outer(a, b, "+"): every a[i] + b[j], here the rows of each decision
+    rows <- as.vector(outer(seq_len(J), (decisions - 1) * J, "+"))
+    copy <- prepared
+    copy$X_long <- prepared$X_long[rows, , drop = FALSE]
+    copy$x_chosen <- prepared$x_chosen[decisions, , drop = FALSE]
+    copy$chosen <- prepared$chosen[decisions]
+    copy$expert_idx <- rep(1L, length(decisions))
+    copy$experts <- prepared$experts[row_expert]
+    copy$n_decisions <- length(decisions)
+    copy$n_experts <- 1L
+    copy$n_draws <- nrow(z)
+    copy$random_value <- prepared$random_value[row_expert, , drop = FALSE]
+    for (k in seq_len(prepared$K_r)) {
+      copy$Z[[k]] <- matrix(z[, k], nrow = 1)
+    }
+    copy
+  }
+
+  # The moves of the check's fit as part 1 shows them, with the maxima, and
+  # those of the variance of the taste of the element's row against the heat
+  # pump, the sum of the squares of its row of L, as thin_element_check()
+  # computes them; each in its jackknife standard error from these moves
+  final_moves <- moves_of_check$moves
+  n_check <- nrow(final_moves)
+  random_names <- results$random$name
+  row_of_l <- match(thin$row_option, results$random$technology)
+  row_elements <- paste0("chol.", random_names[seq_len(row_of_l)], ":",
+                         random_names[row_of_l])
+  row_elements <- row_elements[row_elements %in% names(theta_hat)]
+  variance_estimate <- sum(theta_hat[row_elements]^2)
+  # sweep(m, 2, v, "+"): adds v to each row of m
+  variance_moves <- rowSums(sweep(final_moves[, row_elements, drop = FALSE], 2,
+                                  theta_hat[row_elements], "+")^2) - variance_estimate
+  all_moves <- list(element = final_moves[, element], variance = variance_moves)
+  information_inverse <- results$inverse_hessian[names(theta_hat), names(theta_hat)]
+  draw_sets <- list(new = seq_len(n_new), first_half = seq_len(n_new / 2),
+                    second_half = n_new / 2 + seq_len(n_new / 2))
+  redraws <- tibble()
+  for (position in seq_along(left_out)) {
+    row_expert <- rows_left[position]
+    row_moves <- match(left_out[position], moves_of_check$experts)
+    fit_draws <- matrix(0, n_draws, prepared$K_r)
+    for (k in seq_len(prepared$K_r)) {
+      fit_draws[, k] <- prepared$Z[[k]][row_expert, ]
+    }
+    at_fit <- simulated_likelihood(theta_hat, one_expert(row_expert, fit_draws))
+    # The copy must give the expert's log-likelihood of part 3
+    if (abs(at_fit$log_likelihood - log_likelihood_each[row_expert]) > 1e-8) {
+      stop("The copy of one expert does not give that expert's likelihood of part 3")
+    }
+    move <- final_moves[row_moves, ]
+    # Per set of new draws, the move of the element and of the variance
+    move_of <- list()
+    for (set_name in names(draw_sets)) {
+      new_draws <- z_new[draw_sets[[set_name]], , drop = FALSE]
+      at_new <- simulated_likelihood(theta_hat, one_expert(row_expert, new_draws))
+      if (set_name == "new") {
+        log_likelihood_change <- at_new$log_likelihood - at_fit$log_likelihood
+      }
+      delta <- as.vector(information_inverse %*% (at_new$scores[1, ] - at_fit$scores[1, ]))
+      names(delta) <- names(theta_hat)
+      move_of[[set_name]] <- c(
+        element = move[[element]] - delta[[element]],
+        variance = sum((theta_hat[row_elements] + move[row_elements])^2) -
+          sum((theta_hat[row_elements] + delta[row_elements])^2)
+      )
+    }
+    for (quantity in names(all_moves)) {
+      m_all <- all_moves[[quantity]]
+      se_quantity <- sqrt((n_check - 1) / n_check * sum(m_all^2))
+      m_fit <- m_all[[row_moves]]
+      m_new <- move_of$new[[quantity]]
+      redraws <- bind_rows(redraws, tibble(
+        expert = position,
+        quantity = quantity,
+        move_fit = m_fit / se_quantity,
+        move_new = m_new / se_quantity,
+        first_half = move_of$first_half[[quantity]] / se_quantity,
+        second_half = move_of$second_half[[quantity]] / se_quantity,
+        share_fit = m_fit^2 / sum(m_all^2),
+        share_new = m_new^2 / (sum(m_all^2) - m_fit^2 + m_new^2),
+        log_likelihood_change = log_likelihood_change
+      ))
+    }
+  }
+
   list(
     element = element,
     row_option = thin$row_option,
@@ -1119,7 +1275,9 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
     raise_top = raise_top,
     draws = draws,
     n_draws = n_draws,
-    log_likelihood = c(draws = log_likelihood_draws, fit = results$fit$log_likelihood)
+    log_likelihood = c(draws = log_likelihood_draws, fit = results$fit$log_likelihood),
+    redraws = redraws,
+    n_new_draws = n_new
   )
 }
 

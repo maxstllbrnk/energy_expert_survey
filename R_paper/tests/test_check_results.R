@@ -59,8 +59,11 @@
 #          moves and the arm chose, counted here from the answers; the
 #          effective draws of those left out, the medians and the 10th
 #          percentile, computed here by hand from the model's data, and the
-#          log-likelihood; a median over fewer than MIN_N experts stops it,
-#          one over MIN_N does not; on a copy of the arm's fits
+#          log-likelihood; the moves and shares of those left out with their
+#          likelihood simulated again (22.3 (iv)), from the continued Halton
+#          draws and the scores computed here by hand; a median over fewer
+#          than MIN_N experts stops it, one over MIN_N does not; on a copy of
+#          the arm's fits
 #          (test_check_results_14c/), a fit with the moves of another
 #          jackknife, one without the element and one without a jackknife are
 #          named as not shown, the experts of the fewest and the most effective
@@ -69,8 +72,8 @@
 #          of that fit (22.3 (ii)); every band printed holds more experts than
 #          the rows printed in it, also where the rows nearly fill it; and
 #          it stops on the moves of another check, on a check that is not the
-#          jackknife's and where the draws do not give the log-likelihood; in
-#          the other arm, where it runs. In
+#          jackknife's, where the draws do not give the log-likelihood and on
+#          an odd number of new draws; in the other arm, where it runs. In
 #          each arm one interval of share (a) is planted unbounded:
 #          "[unbounded]" prints in section 19 as often as 09 saved such an
 #          interval, an infinite bound never as a number, and how far the
@@ -1203,17 +1206,20 @@ for (arm_name in ARMS) {
       all(rows_side[, 7] == expected_side$change[row_of_side])
   ))
 
-  # Section 14c, the element of L that few experts carry from three sides (Max,
-  # 2026-12-07, 21.4 (a)), in the arm of its check: part 1, the move of the
-  # element without each expert the check left out, in each fit, its share,
-  # its place and the fit's effective experts, counted here from the moves 06
-  # saved; part 2, what the experts with the largest moves chose, counted here
-  # from the answers; part 3, the effective draws of each expert left out, the
-  # medians of the 20 and of the arm and the arm's 10th percentile, computed
-  # here by hand from the model's data, decision by decision over the draws of
-  # the estimation, and the log-likelihood, which the hand computation must
-  # give too. A median over fewer than MIN_N experts stops the section, and
-  # one over MIN_N does not. In the other arm, the line that says where it runs.
+  # Section 14c, the element of L that few experts carry from four sides (Max,
+  # 2026-12-07, 21.4 (a) and 22.3 (iv)), in the arm of its check: part 1, the
+  # move of the element without each expert the check left out, in each fit,
+  # its share, its place and the fit's effective experts, counted here from the
+  # moves 06 saved; part 2, what the experts with the largest moves chose,
+  # counted here from the answers; part 3, the effective draws of each expert
+  # left out, the medians of the 20 and of the arm and the arm's 10th
+  # percentile, computed here by hand from the model's data, decision by
+  # decision over the draws of the estimation, and the log-likelihood, which
+  # the hand computation must give too; part 4, the moves and shares of each
+  # expert left out with their likelihood simulated again, from Halton draws
+  # and scores computed here by hand. A median over fewer than MIN_N experts
+  # stops the section, and one over MIN_N does not. In the other arm, the line
+  # that says where it runs.
   section_14c <- section_text(printed, "14c", arm_name)
   if (arm_name == THIN_CHECK$arm) {
     thin <- readRDS(in_copy(file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")))
@@ -1361,6 +1367,8 @@ for (arm_name in ARMS) {
     # value of it times (L z)_k at the draw
     model_copy <- readRDS(in_copy(file.path(est_dir, THIN_CHECK$fit, "model.rds")))
     prepared <- prepare_likelihood(model_copy)
+    # How the estimation drew its Halton draws, which part 4 continues
+    halton_of_fit <- eval(model_copy$call$halton)
     rm(model_copy)
     theta <- fits[[THIN_CHECK$fit]]$coefficients
     L <- matrix(0, prepared$K_r, prepared$K_r)
@@ -1438,6 +1446,176 @@ for (arm_name in ARMS) {
         bands_hold_more(printed_14c_3$arm_pct_fewer[printed_14c_3$statistic == "expert"],
                         fewer_all)
     ))
+
+    # Part 4, by hand (Max, 2026-12-07, 22.3 (iv)). The draws: with halton =
+    # NA, mlogit gives random coefficient k the Halton sequence of the k-th
+    # prime, drops its first 100 points and gives the expert in row n the next
+    # R, from point 100 + (n - 1) R on, counted from 0, through qnorm(); the
+    # new draws are the N_DRAWS_REDRAW points after those of the last expert.
+    # Point t of the sequence of a prime p is the radical inverse of t, its
+    # digits in base p mirrored at the point: written out here, and checked on
+    # the estimation's draws of the first expert left out.
+    radical_inverse <- function(t, p) {
+      value <- numeric(length(t))
+      for (digit in seq_len(ceiling(log(max(t) + 1, base = p)) + 1)) {
+        value <- value + (t %% p) / p^digit
+        t <- t %/% p
+      }
+      value
+    }
+    halton_by_hand <- function(first, count) {
+      primes <- c(2, 3, 5, 7, 11, 13, 17, 19, 23, 29)
+      z <- matrix(0, count, prepared$K_r)
+      for (k in seq_len(prepared$K_r)) {
+        z[, k] <- qnorm(radical_inverse(first + seq_len(count) - 1, primes[k]))
+      }
+      z
+    }
+    R_fit <- prepared$n_draws
+    draws_of_fit <- list()
+    for (k in seq_along(left_out)) {
+      draws_of_fit[[k]] <- halton_by_hand(100 + (rows_left[k] - 1) * R_fit, R_fit)
+    }
+    stored_first <- matrix(0, R_fit, prepared$K_r)
+    for (k in seq_len(prepared$K_r)) {
+      stored_first[, k] <- prepared$Z[[k]][rows_left[1], ]
+    }
+    new_by_hand <- halton_by_hand(100 + prepared$n_experts * R_fit, N_DRAWS_REDRAW)
+    # The log-likelihood of the expert in row n and its score at theta, on the
+    # draws z (draws x random coefficients). At each draw, the log of the
+    # probability of the expert's answers and its derivatives: for a
+    # coefficient of the mean utility, summed over the decisions, its value at
+    # the option chosen less its mean under the probabilities; for an element
+    # L[k, i], the expert's value of random constant k times draw i times 1
+    # where the option of k was chosen less its probability. The score weights
+    # the draws by their probability over the sum over the draws.
+    expert_by_hand <- function(n, z) {
+      n_z <- nrow(z)
+      # (L z)_k at each draw: draws x random coefficients
+      constants <- z %*% t(L)
+      log_p_n <- rep(0, n_z)
+      gradient <- matrix(0, length(theta), n_z,
+                         dimnames = list(c(prepared$beta_names, prepared$cholesky_names),
+                                         NULL))
+      for (d in which(prepared$expert_idx == n)) {
+        rows_d <- (d - 1) * J + seq_len(J)
+        x_d <- prepared$X_long[rows_d, , drop = FALSE]
+        utility <- matrix(mean_utility[rows_d], J, n_z)
+        for (k in seq_len(prepared$K_r)) {
+          option_k <- prepared$random_alternative[k]
+          utility[option_k, ] <- utility[option_k, ] +
+            prepared$random_value[n, k] * constants[, k]
+        }
+        probability <- exp(utility) / matrix(colSums(exp(utility)), J, n_z, byrow = TRUE)
+        chosen_d <- prepared$chosen[d]
+        log_p_n <- log_p_n + log(probability[chosen_d, ])
+        gradient[prepared$beta_names, ] <- gradient[prepared$beta_names, ] +
+          x_d[chosen_d, ] - t(x_d) %*% probability
+        for (e in seq_along(prepared$cholesky_names)) {
+          option_k <- prepared$random_alternative[prepared$cholesky_i[e]]
+          gradient[prepared$cholesky_names[e], ] <- gradient[prepared$cholesky_names[e], ] +
+            prepared$random_value[n, prepared$cholesky_i[e]] *
+            z[, prepared$cholesky_j[e]] * ((chosen_d == option_k) - probability[option_k, ])
+        }
+      }
+      largest_n <- max(log_p_n)
+      weights_n <- exp(log_p_n - largest_n) / sum(exp(log_p_n - largest_n))
+      list(log_likelihood = largest_n + log(mean(exp(log_p_n - largest_n))),
+           score = as.vector(gradient[names(theta), ] %*% weights_n))
+    }
+    # The moves of the check's fit with the maxima, of the element and of the
+    # variance of the taste of its row, the sum of the squares of the row's
+    # elements of L; each in its jackknife standard error from these moves.
+    # The new draws move the estimate with all experts by one Newton step with
+    # the information of all experts, and leave the estimate without the
+    # expert as it is.
+    i_of_row <- prepared$cholesky_i[prepared$cholesky_names == element]
+    row_elements <- prepared$cholesky_names[prepared$cholesky_i == i_of_row]
+    variance_of <- function(theta_at) {
+      sum(theta_at[row_elements]^2)
+    }
+    final_moves <- moves_check$moves
+    G_check <- nrow(final_moves)
+    moves_by_quantity <- list(element = final_moves[, element],
+                              variance = rep(NA_real_, G_check))
+    for (g in seq_len(G_check)) {
+      moves_by_quantity$variance[g] <- variance_of(theta + final_moves[g, ]) -
+        variance_of(theta)
+    }
+    information_inverse <- fits[[THIN_CHECK$fit]]$inverse_hessian[names(theta), names(theta)]
+    draw_sets <- list(new = seq_len(N_DRAWS_REDRAW),
+                      first_half = seq_len(N_DRAWS_REDRAW / 2),
+                      second_half = N_DRAWS_REDRAW / 2 + seq_len(N_DRAWS_REDRAW / 2))
+    expected_14c_4 <- tibble()
+    expected_change <- character(0)
+    same_as_part_3 <- TRUE
+    for (k in seq_along(left_out)) {
+      n <- rows_left[k]
+      row_of_moves <- match(left_out[k], moves_check$experts)
+      # The expert's moves of every coefficient; [[ ]] takes one without its name
+      move_k <- final_moves[row_of_moves, ]
+      at_fit <- expert_by_hand(n, draws_of_fit[[k]])
+      same_as_part_3 <- same_as_part_3 &&
+        abs(at_fit$log_likelihood - (largest_here[n] + log(mean(exp(log_p[n, ] -
+                                                                      largest_here[n]))))) < 1e-8
+      new_moves <- list()
+      for (set_name in names(draw_sets)) {
+        at_set <- expert_by_hand(n, new_by_hand[draw_sets[[set_name]], , drop = FALSE])
+        if (set_name == "new") {
+          expected_change[k] <- small_text(at_set$log_likelihood - at_fit$log_likelihood, 3)
+        }
+        delta <- as.vector(information_inverse %*% (at_set$score - at_fit$score))
+        names(delta) <- names(theta)
+        new_moves[[set_name]] <- c(
+          element = move_k[[element]] - delta[[element]],
+          variance = variance_of(theta + move_k) - variance_of(theta + delta)
+        )
+      }
+      for (quantity in c("element", "variance")) {
+        m_all <- moves_by_quantity[[quantity]]
+        se_quantity <- sqrt((G_check - 1) / G_check * sum(m_all^2))
+        m_fit <- m_all[[row_of_moves]]
+        m_new <- new_moves$new[[quantity]]
+        expected_14c_4 <- bind_rows(expected_14c_4, tibble(
+          expert = as.character(k), quantity = quantity,
+          move_fit = small_text(m_fit / se_quantity, 3),
+          move_new = small_text(m_new / se_quantity, 3),
+          first_half = small_text(new_moves$first_half[[quantity]] / se_quantity, 3),
+          second_half = small_text(new_moves$second_half[[quantity]] / se_quantity, 3),
+          share_fit = one_decimal(100 * m_fit^2 / sum(m_all^2)),
+          share_new = one_decimal(100 * m_new^2 / (sum(m_all^2) - m_fit^2 + m_new^2))
+        ))
+      }
+    }
+    rows_14c_4 <- matched_rows(section_14c, paste0(
+      "^ *([0-9]+) +(element|variance) +(\\S+) +(\\S+) +(\\S+) +(\\S+) +([0-9.]+) +",
+      "([0-9.]+)$"))
+    printed_14c_4 <- tibble(expert = rows_14c_4[, 2], quantity = rows_14c_4[, 3],
+                            move_fit = rows_14c_4[, 4], move_new = rows_14c_4[, 5],
+                            first_half = rows_14c_4[, 6], second_half = rows_14c_4[, 7],
+                            share_fit = rows_14c_4[, 8], share_new = rows_14c_4[, 9])
+    change_lines <- matched_rows(section_14c, paste0(
+      "^   Expert ([0-9]+): the log-likelihood at the estimate with the new draws less ",
+      "that with the fit's: (\\S+)$"))
+    head_4 <- matched_rows(section_14c, paste0(
+      "^   4\\. The likelihood of each expert left out, simulated again on ([0-9,]+) ",
+      "draws of their own, the other experts keeping the fit's ([0-9,]+) \\(moves in the ",
+      "jackknife standard errors of ", THIN_CHECK$fit, ", those the tables use; shares ",
+      "in %\\):$"))
+    outcomes <- c(outcomes, check(
+      paste0("14c, ", arm_name, ": part 4, the moves and shares of the ", length(left_out),
+             " experts left out with their likelihood simulated again, and its change, ",
+             "computed here by hand from the model's data and Halton draws written out"),
+      is.na(halton_of_fit) && max(abs(draws_of_fit[[1]] - stored_first)) < 1e-10 &&
+        same_as_part_3 && nrow(head_4) == 1 &&
+        as.numeric(str_remove_all(head_4[1, 2], ",")) == N_DRAWS_REDRAW &&
+        as.numeric(str_remove_all(head_4[1, 3], ",")) == R_fit &&
+        nrow(expected_14c_4) == 2 * length(left_out) &&
+        isTRUE(all.equal(printed_14c_4, expected_14c_4)) &&
+        identical(change_lines[, 2], as.character(seq_along(left_out))) &&
+        identical(change_lines[, 3], expected_change)
+    ))
+    rm(draws_of_fit, new_by_hand, stored_first)
 
     # A median over fewer than MIN_N experts may not print: with the 20 made
     # MIN_N - 3, the function behind the section stops; with MIN_N, it gives
@@ -1550,12 +1728,18 @@ for (arm_name in ARMS) {
     results_moved <- readRDS(results_file)
     results_moved$coefficients[1] <- results_moved$coefficients[1] + 0.1
     saveRDS(results_moved, results_file)
+    # Part 4 splits its draws in two halves
+    stops_odd <- tryCatch({
+      thin_element_diagnostic(forced_dir, names(fits), thin, answers_arm, n_new = 3)
+      FALSE
+    }, error = function(e) grepl("must be an even number", conditionMessage(e), fixed = TRUE))
     outcomes <- c(outcomes, check(
       paste0("14c, ", arm_name, ": it stops on the moves of another check, on a check that ",
-             "is not the jackknife's, and where the draws do not give the log-likelihood"),
+             "is not the jackknife's, where the draws do not give the log-likelihood, and ",
+             "on an odd number of new draws"),
       stops_with(thin_stale, "is not of the check in thin_check.rds") &&
         stops_with(thin_other, "is not the check whose maxima the jackknife") &&
-        stops_with(thin, "do not give the log-likelihood")
+        stops_with(thin, "do not give the log-likelihood") && stops_odd
     ))
     rm(prepared, log_p, weights_here)
   } else {

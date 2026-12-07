@@ -5,8 +5,9 @@
 #          08 and 09), after 06_estimate_models.R in both arms: in arm
 #          nofw the fits house and main with their jackknife,
 #          jackknife_moves.rds and model.rds; cells.rds; in both arms the
-#          jackknives and the checks' true moves; reference_values.rds,
-#          sample.rds, answers.rds; REPORT_DIR/price_rule.rds
+#          jackknives and the checks' true moves; in arm fw model.rds of
+#          main and its check of 15.7; reference_values.rds, sample.rds,
+#          answers.rds; REPORT_DIR/price_rule.rds
 # Outputs: one line per check in the log; a small fit of its own in
 #          <synthetic folder>/test_model_measures/. Stops at the end if a check
 #          failed.
@@ -66,10 +67,14 @@
 #          (thin_taste_sentence()) quotes the check the jackknife holds, the
 #          moves without the experts left out in the standard errors the
 #          tables use, with their direction in each combination of signs (21.4
-#          (d)), a maximum that did not converge and one expert; and that
+#          (d)), a maximum that did not converge and one expert; that
 #          the run's tables of every pair (tab_pairs, tab_correlations,
 #          tab_explained_pairs) fill a pair's cells exactly where the arm has
-#          both options, whichever order the measures hold it in
+#          both options, whichever order the measures hold it in; and that
+#          part 4 of section 14c of the check file (22.3 (iv)), one Newton
+#          step, gives the moves with an expert's likelihood simulated again
+#          to within 0.05 jackknife standard errors of full refits, on arm
+#          fw's Model 2, for every expert the check of 15.7 left out
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/09_explained.R:
@@ -1914,7 +1919,167 @@ outcomes <- c(outcomes, check(
     all(pair_rows$blank == !pair_rows$in_arm)
 ))
 
-# 16. The verdict --------------------------------------------------------------
+# 16. The direct test of the draws (22.3 (iv)) ---------------------------------
+# Part 4 of section 14c of the check file simulates the likelihood of each
+# expert the check of 15.7 left out again, on N_DRAWS_REDRAW draws of their
+# own, and takes how far that changes the expert's move from one Newton step
+# with the information of all experts (thin_element_diagnostic()). Here, on
+# arm fw's Model 2, the check's fit, the step against full refits, for every
+# expert the check left out: the maximum of the log-likelihood of all experts
+# on the fit's draws (Q), and with the expert's likelihood on the new draws in
+# place of theirs (Q'), each by BFGS from the estimate in the coordinates of
+# maximum_without_expert(). The estimate without the expert does not involve
+# that likelihood, so with the new draws the move of the element is the move
+# with the fit's draws less the change Q' - Q, and that of the variance of the
+# taste of its row the variance without the expert less that at the estimate
+# plus Q' - Q. Checked: every refit converged; the moves part 4 gives lie
+# within 0.05 jackknife standard errors of those of the refits; and the
+# refits change some move by more than that, so that no step at all would
+# fail. It prints each expert's moves. On the synthetic run of 2026-12-07 the
+# largest gap was 0.034 and the largest change 0.12, both of the variance of
+# one expert, whose move the step changed by 0.081: one step catches most of a
+# change of up to about a tenth of a standard error, not all of it. A second
+# step with the same H, not built, came within 0.015 (a scratch run of
+# 2026-12-07, not kept). The synthetic experts carry little of the element's
+# variance (3.6% at most), so this section does not reach a move of the size
+# of an expert who carries most of it.
+cat("\nThe direct test of the draws (22.3 (iv)):\n")
+redraw_dir <- file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit)
+thin_redraw <- readRDS(file.path(redraw_dir, "thin_check.rds"))
+answers_redraw <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds")) %>%
+  filter(arm == THIN_CHECK$arm)
+redraw <- thin_element_diagnostic(file.path(MODELS_DIR, THIN_CHECK$arm), THIN_CHECK$fit,
+                                  thin_redraw, answers_redraw)$redraws
+model_redraw <- readRDS(file.path(redraw_dir, "model.rds"))
+results_redraw <- readRDS(file.path(redraw_dir, "results.rds"))
+moves_redraw <- readRDS(file.path(redraw_dir, "jackknife_moves.rds"))
+left_redraw <- readRDS(file.path(redraw_dir, "thin_check_moves.rds"))$experts
+prepared_redraw <- prepare_likelihood(model_redraw)
+halton_redraw <- eval(model_redraw$call$halton)
+rm(model_redraw)
+theta_redraw <- results_redraw$coefficients
+# The new draws as part 4 takes them: the points of the estimation's Halton
+# sequences after those of its last expert (test_check_results.R writes them
+# out by hand)
+n_fit_draws <- prepared_redraw$n_experts * prepared_redraw$n_draws
+z_continued <- mlogit:::make.random.nb(n_fit_draws + N_DRAWS_REDRAW, prepared_redraw$K_r,
+                                       halton_redraw)
+z_new <- z_continued[n_fit_draws + seq_len(N_DRAWS_REDRAW), , drop = FALSE]
+rm(z_continued)
+
+#' The prepared likelihood of the expert in row n alone, on the draws z (draws
+#' x random coefficients); the rows of X_long are ordered decision by decision,
+#' each with its alternatives
+alone_on_draws <- function(n, z) {
+  decisions <- which(prepared_redraw$expert_idx == n)
+  J <- prepared_redraw$n_alternatives
+  copy <- prepared_redraw
+  copy$X_long <- prepared_redraw$X_long[as.vector(outer(seq_len(J), (decisions - 1) * J,
+                                                        "+")), , drop = FALSE]
+  copy$x_chosen <- prepared_redraw$x_chosen[decisions, , drop = FALSE]
+  copy$chosen <- prepared_redraw$chosen[decisions]
+  copy$expert_idx <- rep(1L, length(decisions))
+  copy$experts <- prepared_redraw$experts[n]
+  copy$n_decisions <- length(decisions)
+  copy$n_experts <- 1L
+  copy$n_draws <- nrow(z)
+  copy$random_value <- prepared_redraw$random_value[n, , drop = FALSE]
+  for (k in seq_len(prepared_redraw$K_r)) {
+    copy$Z[[k]] <- matrix(z[, k], nrow = 1)
+  }
+  copy
+}
+
+# R'R the information of all experts, as in maximum_without_expert()
+information_root <- chol(solve(results_redraw$inverse_hessian[names(theta_redraw),
+                                                              names(theta_redraw)]))
+#' The maximum of the log-likelihood of all experts on the fit's draws, or with
+#' the likelihood of the expert in row n on the copy `alone` in place of
+#' theirs: BFGS from the estimate, theta = estimate + R^{-1} z, converged as in
+#' maximum_without_expert()
+refit_redraw <- function(n = NULL, alone = NULL) {
+  objective <- function(z) {
+    theta <- theta_redraw + backsolve(information_root, z)
+    full <- simulated_likelihood(theta, prepared_redraw, want_scores = FALSE)
+    value <- full$log_likelihood
+    if (!is.null(alone)) {
+      value <- value - full$log_likelihood_expert[n] +
+        simulated_likelihood(theta, alone, want_scores = FALSE)$log_likelihood
+    }
+    -value
+  }
+  gradient <- function(z) {
+    theta <- theta_redraw + backsolve(information_root, z)
+    full <- simulated_likelihood(theta, prepared_redraw)
+    value <- colSums(full$scores)
+    if (!is.null(alone)) {
+      value <- value - full$scores[n, ] + simulated_likelihood(theta, alone)$scores[1, ]
+    }
+    -forwardsolve(t(information_root), value)
+  }
+  fit <- optim(rep(0, length(theta_redraw)), objective, gradient, method = "BFGS",
+               control = list(maxit = 2000, reltol = 1e-15))
+  list(theta = theta_redraw + backsolve(information_root, fit$par),
+       converged = fit$convergence == 0 && sum(gradient(fit$par)^2) < 1e-6)
+}
+
+# The moves of the element and of the variance of the taste of its row, and
+# their jackknife standard errors, as part 4 takes them
+element_redraw <- thin_redraw$element
+i_row <- prepared_redraw$cholesky_i[prepared_redraw$cholesky_names == element_redraw]
+row_elements_redraw <- prepared_redraw$cholesky_names[prepared_redraw$cholesky_i == i_row]
+variance_at <- function(theta) {
+  sum(theta[row_elements_redraw]^2)
+}
+G_redraw <- nrow(moves_redraw$moves)
+element_moves_all <- moves_redraw$moves[, element_redraw]
+variance_moves_all <- rep(NA_real_, G_redraw)
+for (g in seq_len(G_redraw)) {
+  variance_moves_all[g] <- variance_at(theta_redraw + moves_redraw$moves[g, ]) -
+    variance_at(theta_redraw)
+}
+se_redraw <- c(element = sqrt((G_redraw - 1) / G_redraw * sum(element_moves_all^2)),
+               variance = sqrt((G_redraw - 1) / G_redraw * sum(variance_moves_all^2)))
+
+at_fit_draws <- refit_redraw()
+converged_all <- at_fit_draws$converged
+refit_rows <- tibble()
+for (k in seq_along(left_redraw)) {
+  n <- match(left_redraw[k], prepared_redraw$experts)
+  at_new_draws <- refit_redraw(n, alone_on_draws(n, z_new))
+  converged_all <- converged_all && at_new_draws$converged
+  change <- at_new_draws$theta - at_fit_draws$theta
+  move_k <- moves_redraw$moves[match(left_redraw[k], moves_redraw$experts), ]
+  of_k <- redraw %>%
+    filter(expert == k)
+  refit_rows <- bind_rows(refit_rows, tibble(
+    expert = k,
+    quantity = c("element", "variance"),
+    move_fit = c(of_k$move_fit[of_k$quantity == "element"],
+                 of_k$move_fit[of_k$quantity == "variance"]),
+    step = c(of_k$move_new[of_k$quantity == "element"],
+             of_k$move_new[of_k$quantity == "variance"]),
+    refit = c((move_k[[element_redraw]] - change[[element_redraw]]) / se_redraw[["element"]],
+              (variance_at(theta_redraw + move_k) - variance_at(theta_redraw + change)) /
+                se_redraw[["variance"]])
+  ))
+}
+cat("Each expert's moves in jackknife standard errors: with the fit's draws, by",
+    "part 4's step with the new draws, and by the refits with the new draws:
+")
+print(as.data.frame(refit_rows), digits = 3, row.names = FALSE)
+largest_gap <- max(abs(refit_rows$step - refit_rows$refit))
+largest_change <- max(abs(refit_rows$refit - refit_rows$move_fit))
+outcomes <- c(outcomes, check(
+  paste0("part 4's moves with the new draws lie within 0.05 jackknife SE of full refits, ",
+         length(left_redraw), " experts (largest gap ", signif(largest_gap, 2),
+         ", largest change ", signif(largest_change, 2), ")"),
+  converged_all && nrow(refit_rows) == 2 * length(left_redraw) && largest_gap < 0.05 &&
+    largest_change > 0.05
+))
+rm(prepared_redraw, z_new)
+
+# 17. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

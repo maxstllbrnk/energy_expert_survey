@@ -130,8 +130,8 @@ if (USE_SYNTHETIC_DATA) {
 #   exhibits/    tables/, figures/, maps/, numbers.tex, exhibits.csv: what goes
 #                into the slides and the paper
 #   deck/        the deck of every exhibit
-#   logs/        one log per script; no script writes its log yet (run_all.R,
-#                still to come, will)
+#   logs/        one log per script, written by run_all.R: what the scripts
+#                print, estimates and small counts included   stays on the drive
 #   check_results.txt   the summary that may leave the secure drive
 # A quick run keeps data/ and cleaning/ and writes everything else to
 # paper/quick/.
@@ -213,6 +213,13 @@ if (USE_SYNTHETIC_DATA || QUICK_RUN) {
   N_DRAWS_PREDICTION <- 5000
   N_DRAWS_KR <- 5000
 }
+# The draws of the direct test of the draws, part 4 of section 14c of the check
+# file (Max, 2026-12-07, decisions of 3 December, 22.3 (iv)): the likelihood of
+# each expert the check of the thin element left out, simulated again on draws
+# of its own, 20 times the full run's draws per expert; in every run, as one
+# expert's likelihood takes a moment. An even number, as each half gives the
+# change on its own too.
+N_DRAWS_REDRAW <- 20000
 # The coverage check of the intervals of share (a), its noise part and (a) less
 # it in 09 (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): the simulated
 # estimates per arm and comparison, each with as many draws as N_DRAWS_KR. With

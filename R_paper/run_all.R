@@ -1,0 +1,156 @@
+################################################################################
+# run_all.R — runs the scripts of the paper in their order, from a given one on
+# Inputs : what each script reads (README.md, "The scripts, in their order")
+# Outputs: what each script writes; in LOGS_DIR one log per script with
+#          everything it printed, its warnings and messages included
+#          (<script>.log, and 06_estimate_models_<arm>.log per arm), and
+#          run_all.log, what the window shows, added run after run
+# Checks : stops at the first script that fails and names its log; 06 runs
+#          in both arms before it stops
+################################################################################
+# Run from the project root, in PowerShell:
+#   $env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
+#   Rscript R_paper/run_all.R        # everything, from the cleaning on
+#   Rscript R_paper/run_all.R 02     # from 02_define_sample.R on
+#   Rscript R_paper/run_all.R 09     # 09, 10 and the check file
+# The argument is the start of a script's name: "02", "09", "check".
+#
+# Each script runs in an R session of its own, as Rscript would run it by hand,
+# so that no script depends on what an earlier one left in memory. 06 runs in
+# both arms side by side, each on 4 R sessions, as in the night of refits (Max,
+# 2026-12-06, decisions of 3 December, 19.6), and the scripts after it wait for
+# both arms. Every other script takes 4 R sessions too, the number of Max's
+# runs; EES_N_WORKERS, set before the run, changes it for all. The window
+# prints when each script starts, what it takes on the real data, and the
+# minutes it took. While the run goes on, no file of R_paper/ is edited: each
+# script, and every function file it sources, is read only when that script
+# starts, which can be hours into the run.
+
+source(file.path("R_paper", "setup.R"))
+
+# 1. The scripts in their order, and what each takes on the real data -----------
+# On Max's computer with 4 R sessions per script. Only the 5 hours of 09's
+# effects were measured, in his run of 6 December 2026 (decisions of 3
+# December, 20.1); the other times are rough. run_all.log keeps the minutes
+# each script took, so the next full run gives them all.
+steps <- tribble(
+  ~script,              ~both_arms, ~expected,
+  "01_clean_data",      FALSE,      "minutes",
+  "02_define_sample",   FALSE,      "minutes",
+  "03_describe_sample", FALSE,      "some minutes",
+  "04_validate_survey", FALSE,      "some minutes, most of them for its permutations",
+  "05_model_free",      FALSE,      "some minutes, most of them for its bootstrap",
+  "06_estimate_models", TRUE,       paste("minutes where every fit loads; hours where fits",
+                                          "are estimated again, arm fw the longer"),
+  "07_house_effects",   FALSE,      "minutes",
+  "08_heterogeneity",   FALSE,      "minutes",
+  "09_explained",       FALSE,      paste("about 10 minutes where its effects load; about 5 hours",
+                                          "where Model 2 or its jackknife changed, as its",
+                                          "effects are then computed again (its log is silent",
+                                          "for hours after \"now the effects\")"),
+  "10_build_deck",      FALSE,      "about a minute",
+  "check_results",      FALSE,      "about three minutes"
+)
+
+# 2. Where to start ---------------------------------------------------------------
+# commandArgs(trailingOnly = TRUE): what follows the script's name on the
+# command line
+arguments <- commandArgs(trailingOnly = TRUE)
+first <- 1
+if (length(arguments) > 0) {
+  # startsWith(): whether each name starts with the text given
+  first <- which(startsWith(steps$script, arguments[1]))
+  if (length(first) != 1) {
+    stop("\"", arguments[1], "\" is the start of ", length(first), " scripts' names; give ",
+         "the start of one of: ", paste(steps$script, collapse = ", "))
+  }
+}
+steps <- steps[first:nrow(steps), ]
+
+# 3. Running a script ---------------------------------------------------------------
+# Rscript of the R that runs this script; R.home("bin"): its folder
+rscript <- file.path(R.home("bin"), "Rscript")
+if (Sys.getenv("EES_N_WORKERS") == "") {
+  Sys.setenv(EES_N_WORKERS = as.character(min(4, parallel::detectCores())))
+}
+# Two R sessions that start at the same moment, as the two arms of 06 do, can
+# wait on each other at renv's lock without end unless renv's sandbox is off
+# (README, "How to run"); the scripts inherit the setting
+if (Sys.getenv("RENV_CONFIG_SANDBOX_ENABLED") == "") {
+  Sys.setenv(RENV_CONFIG_SANDBOX_ENABLED = "FALSE")
+}
+dir.create(LOGS_DIR, recursive = TRUE, showWarnings = FALSE)
+
+#' Runs one script of R_paper/ in a new R session, from the project root, with
+#' everything it prints in its log
+#'
+#' @param script    the script's name without ".R"
+#' @param arguments what follows it on the command line ("fw" for 06)
+#' @param log_file  the log
+#' @return the exit status: 0 where the script ran to its end
+run_script <- function(script, arguments, log_file) {
+  # system2(): runs a program and waits for it; with stdout and stderr the same
+  # file, both go into it
+  system2(rscript, c(file.path("R_paper", paste0(script, ".R")), arguments),
+          stdout = log_file, stderr = log_file)
+}
+
+#' 06 in one arm, for the R sessions that run the arms side by side
+#'
+#' @param arm "fw" or "nofw"
+#' @return the exit status
+run_arm <- function(arm) {
+  run_script("06_estimate_models", arm,
+             file.path(LOGS_DIR, paste0("06_estimate_models_", arm, ".log")))
+}
+
+# 4. The run ----------------------------------------------------------------------
+# sink(split = TRUE): what this script prints goes to the window and, added at
+# the end of the file, to run_all.log; setup.R has printed where the data and
+# the output are
+sink(file.path(LOGS_DIR, "run_all.log"), append = TRUE, split = TRUE)
+cat("\n", format(Sys.time(), "%Y-%m-%d %H:%M"), " run_all.R from ", steps$script[1],
+    "\nLogs: ", LOGS_DIR, "\nR sessions per script: ", Sys.getenv("EES_N_WORKERS"), "\n\n",
+    sep = "")
+start_all <- Sys.time()
+for (k in seq_len(nrow(steps))) {
+  script <- steps$script[k]
+  cat(format(Sys.time(), "%H:%M"), " ", script, " (on the real data: ", steps$expected[k],
+      ")\n", sep = "")
+  start_step <- Sys.time()
+  failure <- ""
+  if (steps$both_arms[k]) {
+    # The two arms side by side, each in an R session that starts the script
+    # and waits for it; parLapply() returns once both are done
+    cluster <- parallel::makeCluster(length(ARMS), rscript_args = "--vanilla")
+    parallel::clusterExport(cluster, c("rscript", "run_script", "LOGS_DIR"))
+    status <- unlist(parallel::parLapply(cluster, ARMS, run_arm))
+    parallel::stopCluster(cluster)
+    failed <- ARMS[status != 0]
+    if (length(failed) > 0) {
+      failure <- paste0(script, " failed in ", paste("arm", failed, collapse = " and "), ": see ",
+                        paste(file.path(LOGS_DIR, paste0(script, "_", failed, ".log")),
+                              collapse = " and "))
+    }
+  } else {
+    log_file <- file.path(LOGS_DIR, paste0(script, ".log"))
+    if (run_script(script, character(0), log_file) != 0) {
+      failure <- paste0(script, " failed: see ", log_file)
+    }
+  }
+  # The failure is printed first, so that run_all.log keeps it too
+  if (failure != "") {
+    cat(format(Sys.time(), "%H:%M"), " ", failure, "\n", sep = "")
+    stop(failure)
+  }
+  # difftime(): the time between two moments, in the units asked
+  cat("      done in ", round(as.numeric(difftime(Sys.time(), start_step, units = "mins")), 1),
+      " minutes\n", sep = "")
+}
+minutes_all <- as.numeric(difftime(Sys.time(), start_all, units = "mins"))
+took <- paste(round(minutes_all), "minutes")
+if (minutes_all >= 60) {
+  took <- paste(round(minutes_all / 60, 1), "hours")
+}
+cat(format(Sys.time(), "%H:%M"), " all done, in ", took, "\n", sep = "")
+sink()
