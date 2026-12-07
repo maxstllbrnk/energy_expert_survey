@@ -59,6 +59,14 @@ count_shown <- function(n) {
   format(n, big.mark = ",")
 }
 
+#' A count of experts with its noun: "1 expert", "1,887 experts"
+experts_shown <- function(n) {
+  if (isTRUE(n == 1)) {
+    return("1 expert")
+  }
+  paste(count_shown(n), "experts")
+}
+
 #' A coefficient as "estimate (z)"
 estimate_with_z <- function(estimate, z, digits) {
   # formatC(format = "f"): the number with exactly `digits` decimals
@@ -409,7 +417,7 @@ tryCatch({
             if (is.na(thin_cells$term[i])) {
               side <- " (the base)"
             } else if (thin_cells$term[i] != thin_cells$characteristic[i]) {
-              side <- paste0(" (", thin_cells$term[i], ")")
+              side <- paste0(" (", thin_cells$term[i], " = 1)")
             }
             cat("      ", thin_cells$characteristic[i], " = ", thin_cells$value[i],
                 side, " x ", thin_cells$option[i], ": ",
@@ -796,7 +804,7 @@ tryCatch({
           cat("   ", model_name, ": ", nrow(of_fit), " coefficients; on fewer than ",
               MIN_N, " experts: ", nrow(thin), "; held up by one expert alone: ",
               sum(of_fit$alone), "\n", sep = "")
-          if (nrow(thin) > 0 && model_name %in% c("house", "main")) {
+          if (nrow(thin) > 0) {
             print_table(thin)
           }
         }
@@ -805,12 +813,16 @@ tryCatch({
           "(section 6: the experts with a value who ever chose the option, or the",
           "heat pump; the two sides of a 0/1 term with one coefficient), December's",
           "count (the experts with the term in the option's rows, and those of them",
-          "who chose it), and for an element of L the mixers of its options. alone:",
-          "fewest is 1, so the coefficient has no estimate without that expert; the",
-          "tables show no jackknife standard error for it, and the jackknife's Wald",
-          "test leaves out the direction the cell leaves without an estimate.",
-          "main_band is not counted here: 06 counts the cells on Model 2's data, on",
-          "which its dummies for a blank price are 1 for fewer experts."
+          "who chose it), and for an element of L the mixers of its options. cells:",
+          "how many cells of section 6 the coefficient compares: 4 for a value of a",
+          "characteristic with a few values (the value and the base, each at the",
+          "option and at the heat pump), 2 for a 0/1 term with one coefficient for",
+          "all options, 0 where December's count or the mixers are all there is.",
+          "alone: fewest is 1, so the coefficient has no estimate without that",
+          "expert; the tables show no jackknife standard error for it, and the",
+          "jackknife's Wald test leaves out the direction the cell leaves without",
+          "an estimate. main_band is not counted here: 06 counts the cells on Model",
+          "2's data, on which its dummies for a blank price are 1 for fewer experts."
         )
       })
 
@@ -841,8 +853,9 @@ tryCatch({
                                 levels = c("thin cell", "largest move", "drawn at random")))
           cat("   ", model_name, ", computed ", as.character(check$date), " in ",
               formatC(check$minutes, format = "f", digits = 1), " minutes, ",
-              check_state_text(check$code_state), ": ", kinds[["thin cell"]],
-              " experts of the thin cells, ", kinds[["largest move"]], " with the ",
+              check_state_text(check$code_state), ": ",
+              experts_shown(kinds[["thin cell"]]), " of the thin cells, ",
+              kinds[["largest move"]], " with the ",
               "largest moves, ", kinds[["drawn at random"]], " drawn at random, of ",
               count_shown(check$n_experts), "; not converged: ",
               sum(!check$checks$converged), "\n", sep = "")
@@ -937,7 +950,7 @@ tryCatch({
                 format_small(thin$effective_variance[["maxima"]], 3),
                 " (the notes of 09 quote the numbers with the maxima, 17.6 (iii))\n",
                 sep = "")
-            cat("   Left out one at a time: ", count_shown(thin$n_chosen), " experts, who ",
+            cat("   Left out one at a time: ", experts_shown(thin$n_chosen), ", who ",
                 "carry ", formatC(100 * thin$carried_steps, format = "f", digits = 1),
                 "% of its jackknife variance with their steps and ",
                 formatC(100 * thin$carried_maxima, format = "f", digits = 1),
@@ -987,8 +1000,8 @@ tryCatch({
             print_table(ses)
             cat("   What the experts left out stated for the prices of ",
                 paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "), " (",
-                count_shown(thin$n_chosen), " experts), and the arm (",
-                count_shown(thin$n_experts), " experts):\n", sep = "")
+                experts_shown(thin$n_chosen), "), and the arm (",
+                experts_shown(thin$n_experts), "):\n", sep = "")
             print_table(thin$counts %>%
                           mutate(fuel = FUEL_LABELS[fuel],
                                  arm_pct = formatC(100 * arm_share, format = "f", digits = 1)) %>%
@@ -1040,8 +1053,8 @@ tryCatch({
             verdict <- paste("ABOVE 10%: Max sees the numbers before anything that rests",
                              "on these standard errors is quoted")
           }
-          cat("\n   ", model_name, ": the true maxima of ", jackknife$replaced,
-              " experts replace their steps in the jackknife of 07 to 09 (",
+          cat("\n   ", model_name, ": the true maxima of ", experts_shown(jackknife$replaced),
+              " replace their steps in the jackknife of 07 to 09 (",
               value_or_na(jackknife$not_converged), " not converged keep theirs); the ",
               "standard errors of the coefficients without the elements of L change by ",
               "at most ", round(100 * change$largest_change_coefficients, 1), "%, those ",

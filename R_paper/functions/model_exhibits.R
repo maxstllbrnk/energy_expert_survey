@@ -273,13 +273,19 @@ MARK_ONE_SIDED <- "$^{d}$"
 #' gas or oil heating in arm fw (Max, 2026-12-06, decisions of 3 December, 17.6
 #' (iii)): its variance rests in effect on few experts, with their number, from
 #' the check of 06 (thin_check.rds, thin_element_check()), with the true
-#' maxima in place of the steps, as in the jackknife the tables draw from
+#' maxima in place of the steps, as in the jackknife the tables draw from. Since
+#' 2026-12-07 (Max, 20.3.1 (c)) it says how far the variance and the element
+#' move without the experts who carry the largest shares of the element's
+#' jackknife variance, in place of the claim that the intervals are less
+#' certain than their level says.
 #'
 #' @param jackknife the jackknife of that fit, as 09 loads it (load_fit())
+#' @param thin_file the saved check; a test may give a copy
 #' @return plain text; stops if the check is missing, older than its numbers,
 #'   or not the check whose maxima the jackknife holds (r-reviewer, 2026-12-06)
-thin_taste_sentence <- function(jackknife) {
-  thin_file <- file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit, "thin_check.rds")
+thin_taste_sentence <- function(jackknife,
+                                thin_file = file.path(MODELS_DIR, THIN_CHECK$arm,
+                                                      THIN_CHECK$fit, "thin_check.rds")) {
   if (!file.exists(thin_file)) {
     stop("No check of the element of L that few experts carry: run ",
          "06_estimate_models.R ", THIN_CHECK$arm, " (", thin_file, ")")
@@ -297,8 +303,37 @@ thin_taste_sentence <- function(jackknife) {
     stop("thin_check.rds is not the check whose maxima the jackknife of ",
          THIN_CHECK$fit, " holds: run 06_estimate_models.R ", THIN_CHECK$arm, " again")
   }
+  # Without the experts the check left out: the maximum without all of them
+  # together, and their share of the element's jackknife variance. Every
+  # number of the sentence is in the jackknife the tables use, with the true
+  # maxima in place of the steps: the check saves the moves in the standard
+  # errors with the steps, as section 14 of the check file prints them, so
+  # they are rescaled here (r-reviewer, 2026-12-07). A maximum that did not
+  # converge is no maximum, so the sentence then says so. Plain text: 09
+  # passes its notes through latex_text(), which escapes the %.
+  variance_move <- thin$together$variance_move *
+    thin$se_variance[["steps"]] / thin$se_variance[["maxima"]]
+  element_move <- thin$together$element_move *
+    thin$se_element[["steps"]] / thin$se_element[["maxima"]]
+  who <- paste0("the ", fmt_int(thin$n_chosen), " experts who carry ")
+  if (thin$n_chosen == 1) {
+    who <- "the one expert who carries "
+  }
+  carried <- paste0(who, formatC(100 * thin$carried_maxima, format = "f", digits = 0),
+                    "% of the element's jackknife variance")
+  if (isTRUE(thin$together$converged)) {
+    without <- paste0(
+      "Without ", carried, ", the variance moves by ",
+      fmt_num(abs(variance_move), 2), " and the element by ",
+      fmt_num(abs(element_move), 2), " of their jackknife standard errors."
+    )
+  } else {
+    without <- paste0("The maximum of the likelihood without ", carried,
+                      " did not converge.")
+  }
   paste0(
-    "In ", ARM_LABELS[[THIN_CHECK$arm]], ", Model 2's variance of the taste for the ",
+    "In the arm ", str_to_lower(ARM_LABELS[[THIN_CHECK$arm]]),
+    ", Model 2's variance of the taste for the ",
     str_to_lower(OUTCOME_LABELS[[thin$row_option]]), " against the heat pump ",
     "rests in effect on few experts: its jackknife variance on ",
     fmt_num(thin$effective_variance[["maxima"]], 1), " of ", fmt_int(thin$n_experts),
@@ -306,8 +341,7 @@ thin_taste_sentence <- function(jackknife) {
     str_to_lower(OUTCOME_LABELS[[thin$column_option]]), " on ",
     fmt_num(thin$effective_element[["maxima"]], 1), " (the effective number of ",
     "experts, (sum of the squared moves)² over the sum of the moves to the fourth ",
-    "power). Its intervals, and those of every pair with it, are less certain ",
-    "than their level says."
+    "power). ", without
   )
 }
 MARKS_NOTE <- paste(

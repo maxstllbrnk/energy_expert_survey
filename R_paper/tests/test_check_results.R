@@ -23,7 +23,9 @@
 #          a cell planted with
 #          one expert in arm nofw is counted in section 6 and holds up one
 #          coefficient alone in section 13, where main_band is left out with
-#          its note (the tests of section 15 are those
+#          its note, and the table under each fit lists its coefficients on
+#          fewer than 10 experts as coefficient_cells() gives them, with their
+#          counts and cells (the tests of section 15 are those
 #          09 saved before the plant; test_alone_cell.R runs 09 on such a
 #          cell). Section 12 prints per jackknife the experts whose true maxima
 #          replace their steps and the maxima not converged, as 06 saved them.
@@ -111,7 +113,8 @@ check <- function(label, passed) {
 #' @param planted_n the experts behind each planted mean or quantile
 #' @return list: printed (the lines of the check file), check_file, copy_dir,
 #'   answers (the copy's), n_options (of arm nofw), planted_19 (the rows of
-#'   share (a) made unbounded, one per arm)
+#'   share (a) made unbounded, one per arm), experts_shown (the check script's
+#'   count of experts with its noun, for a count the run never prints)
 check_file_with_plants <- function(copy_dir, planted_n) {
   # 1. The copy: every file at the same place below the copy's folder as below
   # the synthetic folder. No model.rds and no scores.rds: the check script
@@ -330,8 +333,9 @@ check_file_with_plants <- function(copy_dir, planted_n) {
   # again afterwards gives back the folders of the synthetic run. Sys.setenv():
   # sets an environment variable for this R session.
   Sys.setenv(EES_SYNTHETIC_DIR = copy_dir)
+  check_env <- new.env()
   source(file.path("R_paper", "check_results.R"), encoding = "UTF-8",
-         local = new.env())
+         local = check_env)
   check_file <- CHECK_FILE
   Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
   source(file.path("R_paper", "setup.R"))
@@ -339,7 +343,7 @@ check_file_with_plants <- function(copy_dir, planted_n) {
 
   list(printed = readLines(check_file, encoding = "UTF-8"), check_file = check_file,
        copy_dir = copy_dir, answers = answers, n_options = length(sweeps),
-       planted_19 = planted_19)
+       planted_19 = planted_19, experts_shown = check_env$experts_shown)
 }
 
 #' The lines of section `number` of a check file, of arm `arm_name` or, NA, of
@@ -634,14 +638,15 @@ for (arm_name in ARMS) {
                        " experts choosing: ", nrow(thin_cells), "; with one: ",
                        sum(cells_arm$experts_choosing == 1), "; empty: ",
                        sum(cells_arm$experts_choosing == 0))
-  # Each thin cell names the term that is 1 at its value, or the base, but a
-  # 0/1 term with one coefficient, whose term is its name
+  # Each thin cell names the term that is 1 at its value, as "(term = 1)" since
+  # 2026-12-07, or the base, but a 0/1 term with one coefficient, whose term is
+  # its name
   for (i in seq_len(nrow(thin_cells))) {
     side <- ""
     if (is.na(thin_cells$term[i])) {
       side <- " (the base)"
     } else if (thin_cells$term[i] != thin_cells$characteristic[i]) {
-      side <- paste0(" (", thin_cells$term[i], ")")
+      side <- paste0(" (", thin_cells$term[i], " = 1)")
     }
     expected_6 <- c(expected_6, paste0(
       "      ", thin_cells$characteristic[i], " = ", thin_cells$value[i], side,
@@ -751,6 +756,39 @@ for (arm_name in ARMS) {
       all(as.numeric(rows_13[, 5]) == expected_13$alone) &&
       all(expected_13$alone == expected_13$planted)
   ))
+  # The table under each fit's line: its coefficients on fewer than MIN_N
+  # experts as coefficient_cells() gives them, in the order printed, with the
+  # cells each compares, 4, 2 or 0 as the note says (r-reviewer, 2026-12-07)
+  section_13 <- section_text(printed, "13", arm_name)
+  fit_lines_13 <- which(str_detect(section_13, paste0(
+    "^   \\S+: [0-9]+ coefficients; on fewer than ", MIN_N, " experts: ")))
+  note_line_13 <- which(str_detect(section_13, "^   fewest: the smallest count"))[1]
+  tables_13 <- length(fit_lines_13) == nrow(rows_13) && !is.na(note_line_13)
+  table_rows_seen <- 0
+  for (k in seq_along(fit_lines_13)) {
+    fit_name <- rows_13[k, 2]
+    end <- c(fit_lines_13[-1], note_line_13)[k]
+    table_lines <- section_13[fit_lines_13[k] + seq_len(max(0, end - fit_lines_13[k] - 1))]
+    # str_match(): the parts of a row; the parameter may hold spaces
+    table_rows <- str_match(table_lines, "^\\s*(.+?)\\s+([0-9]+)\\s+([0-9]+)\\s+(TRUE|FALSE)$")
+    table_rows <- table_rows[!is.na(table_rows[, 1]), , drop = FALSE]
+    table_rows_seen <- table_rows_seen + nrow(table_rows)
+    expected_rows <- coefficient_cells(fits[[fit_name]], cells_arm, mixers_arm) %>%
+      filter(fewest < MIN_N) %>%
+      arrange(fewest, parameter)
+    tables_13 <- tables_13 &&
+      nrow(table_rows) == nrow(expected_rows) &&
+      all(table_rows[, 2] == expected_rows$parameter) &&
+      all(as.numeric(table_rows[, 3]) == expected_rows$fewest) &&
+      all(as.numeric(table_rows[, 4]) == expected_rows$cells) &&
+      all(as.logical(table_rows[, 5]) == expected_rows$alone) &&
+      all(expected_rows$cells %in% c(0, 2, 4))
+  }
+  outcomes <- c(outcomes, check(
+    paste0("13, ", arm_name, ": under each fit, its coefficients on fewer than ", MIN_N,
+           " experts, their counts and cells (", table_rows_seen, " rows)"),
+    tables_13 && (arm_name != "nofw" || table_rows_seen > 0)
+  ))
 
   # Section 14, the check of the Newton step (15.3 (c)), in arm nofw: per fit,
   # the head line's counts of each kind of expert and of the maxima that did
@@ -772,7 +810,7 @@ for (arm_name in ARMS) {
       saved_check <- readRDS(in_copy(file.path(est_dir, fit_name, "newton_check.rds")))
       saved <- saved_check$checks
       head_parts <- str_match(section_14[fit_lines[k]], paste0(
-        "^   [a-z_]+, computed \\S+ in [0-9.]+ minutes, (.+?): ([0-9]+) experts of the ",
+        "^   [a-z_]+, computed \\S+ in [0-9.]+ minutes, (.+?): ([0-9]+) experts? of the ",
         "thin cells, ([0-9]+) with the largest moves, ([0-9]+) drawn at random, of ",
         "([0-9,]+); not converged: ([0-9]+)$"))
       head_14 <- head_14 && !is.na(head_parts[1, 1]) &&
@@ -865,7 +903,7 @@ for (arm_name in ARMS) {
     jackknife_copy <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))
     change <- jackknife_copy$change
     verdict <- str_match(section_14[verdict_lines[k]], paste0(
-      "^   [a-z_]+: the true maxima of ([0-9]+) experts replace their steps in the ",
+      "^   [a-z_]+: the true maxima of ([0-9,]+) experts? replace their steps in the ",
       "jackknife of 07 to 09 \\(([0-9]+) not converged keep theirs\\); the standard ",
       "errors of the coefficients without the elements of L change by at most ",
       "([0-9.]+)%, those of the standard deviations and correlations of the tastes by ",
@@ -938,14 +976,14 @@ for (arm_name in ARMS) {
       "one at a time: (\\S+) with the steps, (\\S+) with the maxima\\); the variance by ",
       "(\\S+) \\((\\S+), (\\S+)\\)$"))
     left_line <- matched_rows(section_14, paste0(
-      "^   Left out one at a time: ([0-9,]+) experts, who carry [0-9.]+% of its ",
+      "^   Left out one at a time: ([0-9,]+) experts?, who carry [0-9.]+% of its ",
       "jackknife variance with their steps and [0-9.]+% with their maxima \\(as many ",
       "as carry ([0-9]+)%, at most ([0-9,]+)\\)$"))
     # The fuels by their labels, as the check file names them
     prices_line <- matched_rows(section_14, paste0(
       "^   What the experts left out stated for the prices of ",
       paste(tolower(FUEL_LABELS[thin$fuels]), collapse = " and "),
-      " \\(([0-9,]+) experts\\), and the arm \\(([0-9,]+) experts\\):$"))
+      " \\(([0-9,]+) experts?\\), and the arm \\(([0-9,]+) experts?\\):$"))
     rows_thin <- matched_rows(section_14,
                               "^ *([0-9]+) +([0-9.]+) +(TRUE|FALSE) +([0-9]+) +")
     rows_prices <- matched_rows(section_14, paste0(
@@ -1042,6 +1080,14 @@ for (arm_name in ARMS) {
              state_words(thin$code_state), ")"),
       nrow(state_line) == 1 && state_line[1, 2] == state_words(thin$code_state) &&
         state_words(thin$code_state) == "code at git abc1234, as committed"
+    ))
+    # One expert left out prints as "1 expert", a case the synthetic run does
+    # not reach, as it leaves out eight (20.4)
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": a count of one expert prints as \"1 expert\", others ",
+             "as \"experts\""),
+      run$experts_shown(1) == "1 expert" && run$experts_shown(8) == "8 experts" &&
+        run$experts_shown(1887) == "1,887 experts"
     ))
   } else {
     outcomes <- c(outcomes, check(

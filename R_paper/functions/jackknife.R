@@ -492,7 +492,10 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
 #' taste for its row's option against the heat pump; one more maximum without
 #' all of them together, which shows whether the coefficient rests on them
 #' together more than one at a time shows; the jackknife's standard errors of
-#' both with the maxima in place of these experts' steps; how many experts
+#' both with the maxima in place of these experts' steps, where the maxima
+#' converged, as in jackknife_with_maxima() (every summary "with the maxima"
+#' below; an expert's own row shows the true move either way; r-reviewer,
+#' 2026-12-07); how many experts
 #' effectively carry each; and, among these experts and in the arm, counts of
 #' the prices they stated for the fuels of the coefficient's two options and
 #' of the expected changes they left blank. Aggregates only: no expert is
@@ -599,7 +602,8 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
     "BFGS from the step, side by side; moves from the true maximum; counts of prices",
     "the moves of the variance in its standard errors; effective experts",
     "the maximum without all of them together; the true moves saved",
-    "the jackknife's fingerprint saved"
+    "the jackknife's fingerprint saved",
+    "only a converged maximum replaces the step in the summaries with the maxima"
   ))
   if (!force && file.exists(check_file) && file.exists(true_moves_file)) {
     saved <- readRDS(check_file)
@@ -693,8 +697,15 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
     g <- chosen[position]
     maximum <- maxima[[position]]
     true_moves[position, ] <- maximum$theta - theta_hat - centre
-    element_moves_maxima[g] <- true_moves[position, element]
-    variance_moves_maxima[g] <- variance_at(true_moves[position, ])
+    element_maximum <- unname(true_moves[position, element])
+    variance_maximum <- variance_at(true_moves[position, ])
+    # As in jackknife_with_maxima(): only a converged maximum replaces the
+    # step in the summaries with the maxima (Max, 2026-12-07, 19.3 (a)); the
+    # row of the expert shows the true move either way
+    if (maximum$converged) {
+      element_moves_maxima[g] <- element_maximum
+      variance_moves_maxima[g] <- variance_maximum
+    }
     checks <- bind_rows(checks, tibble(
       rank = position,
       share_of_variance = shares[g],
@@ -702,9 +713,9 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
       iterations = maximum$iterations,
       scaled_gradient = maximum$scaled_gradient,
       element_step = element_moves[g] / se_element_steps,
-      element_maximum = element_moves_maxima[g] / se_element_steps,
+      element_maximum = element_maximum / se_element_steps,
       variance_step = variance_moves[g] / se_variance_steps,
-      variance_maximum = variance_moves_maxima[g] / se_variance_steps,
+      variance_maximum = variance_maximum / se_variance_steps,
       log_likelihood_gain = maximum$log_likelihood_gain
     ))
   }

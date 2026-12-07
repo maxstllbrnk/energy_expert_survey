@@ -319,7 +319,8 @@ all_technologies <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
                                             unlist(technologies)]
 interval_sentence <- draws_sentence(n_draws_kr)
 # The taste for the gas or oil heating in arm fw's Model 2 rests in effect on
-# few experts (17.6 (iii)), in the notes of the tables that show it
+# few experts (17.6 (iii)), and how far it moves without those who carry the
+# element of L (20.3.1 (c)), in the notes of the tables that show it
 thin_sentence <- thin_taste_sentence(fits[[THIN_CHECK$arm]][[THIN_CHECK$fit]]$jackknife)
 # Which interval (a), its noise part and (a) less it show, why, and which rows
 # are marked (Max, 2026-12-06, decisions of 3 December, 15.4 (b), 17.3 (b) to

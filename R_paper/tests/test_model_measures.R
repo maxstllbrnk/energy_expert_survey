@@ -1046,8 +1046,9 @@ cat("    nearly linear, percentile:",
 # maximum against one found by hand with nlminb() from the estimate; the moves
 # with the steps and the standard errors with the maxima against the saved
 # moves; the counts against counts by hand; a second call loads the check; an
-# excluded expert is never left out; and an element of no recommendation counts
-# the prices of its other option's fuel only.
+# excluded expert is never left out; an element of no recommendation counts
+# the prices of its other option's fuel only; and a maximum forced not to
+# converge keeps its expert's step in the summaries with the maxima.
 cat("\nThe check of an element of L that few experts carry (15.7 (b)):\n")
 main_model <- readRDS(file.path(MODELS_DIR, "nofw", "main", "model.rds"))
 thin_dir <- file.path(SECURE_DIR, "test_model_measures", "thin")
@@ -1322,6 +1323,61 @@ outcomes <- c(outcomes, check(
          ": the prices of its fuel only"),
   identical(with_none$fuels, FUEL_OF_OPTION[[none_element$column_option[1]]]) &&
     nrow(with_none$counts) == 4 && all(with_none$counts$fuel == with_none$fuels)
+))
+
+# A maximum that did not converge is no maximum: the summaries with the maxima
+# keep that expert's step, as jackknife_with_maxima() does, and the expert's
+# row still shows the true move (r-reviewer, 2026-12-07). The synthetic data
+# never reach it, so a copy of maximum_without_expert() marks the maximum
+# without the first expert as not converged. local() keeps the original
+# inside the copy, so that the R sessions, which take maximum_without_expert
+# from the global environment (clusterExport()), find it; in a folder of its
+# own.
+original_maximum_without_expert <- maximum_without_expert
+maximum_without_expert <- local({
+  original <- original_maximum_without_expert
+  forced_expert <- as.integer(top[1])
+  function(g, start, prepared, R) {
+    maximum <- original(g, start, prepared, R)
+    if (identical(as.integer(g), forced_expert)) {
+      maximum$converged <- FALSE
+    }
+    maximum
+  }
+})
+forced_dir <- file.path(SECURE_DIR, "test_model_measures", "thin_not_converged")
+unlink(forced_dir, recursive = TRUE)
+dir.create(forced_dir, recursive = TRUE, showWarnings = FALSE)
+invisible(file.copy(file.path(MODELS_DIR, "nofw", "main", "jackknife_moves.rds"), forced_dir))
+forced_results <- thin_results
+forced_results$folder <- forced_dir
+forced <- thin_element_check(main_model, forced_results, main$jackknife, thin_element,
+                             planted, price_rule, share = 0.5, max_experts = 3,
+                             n_workers = 2)
+maximum_without_expert <- original_maximum_without_expert
+# The moves with the maxima: the true moves of the second and third experts,
+# the step of the first
+forced_element <- unname(element_moves)
+forced_element[top[2:3]] <- forced$checks$element_maximum[2:3] * se_element
+forced_variance <- variance_moves
+forced_variance[top[2:3]] <- forced$checks$variance_maximum[2:3] * se_variance
+forced_saved <- readRDS(file.path(forced_dir, forced$moves_file))
+outcomes <- c(outcomes, check(
+  paste0("a maximum that did not converge (forced on the first expert) keeps the step in ",
+         "the summaries with the maxima, and the expert's row shows the true move"),
+  identical(forced$checks$converged, c(FALSE, TRUE, TRUE)) &&
+    identical(forced_saved$converged, c(FALSE, TRUE, TRUE)) &&
+    isTRUE(all.equal(forced$checks$element_maximum, thin$checks$element_maximum)) &&
+    isTRUE(all.equal(forced$se_element[["maxima"]],
+                     sqrt((G - 1) / G * sum(forced_element^2)))) &&
+    isTRUE(all.equal(forced$se_variance[["maxima"]],
+                     sqrt((G - 1) / G * sum(forced_variance^2)))) &&
+    isTRUE(all.equal(forced$carried_maxima,
+                     sum(forced_element[top]^2) / sum(forced_element^2))) &&
+    isTRUE(all.equal(forced$effective_element[["maxima"]], effective(forced_element))) &&
+    isTRUE(all.equal(forced$together$element_sum_maxima,
+                     sum(forced_element[top]) / se_element)) &&
+    !isTRUE(all.equal(forced$se_element[["maxima"]], thin$se_element[["maxima"]]))
 ))
 rm(main_model, prepared)
 
@@ -1702,6 +1758,48 @@ outcomes <- c(outcomes, check(
   "the note of 09 quotes the check in the jackknife, and stops on other steps or another check",
   is.character(thin_taste_sentence(thin_jackknife)) && stops_on(other_steps) &&
     stops_on(other_check)
+))
+# Since 2026-12-07 (20.3.1 (c)) the note says how far the variance and the
+# element move without the experts the check left out, from the maximum
+# without all of them, in the jackknife standard errors with the maxima, which
+# the tables use (the check saves them in those with the steps); where that
+# maximum did not converge, it says so; and it names one expert as one. The
+# last two are branches the synthetic data do not reach, forced on copies.
+thin_saved <- readRDS(file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
+                                "thin_check.rds"))
+note_now <- thin_taste_sentence(thin_jackknife)
+variance_move_maxima <- thin_saved$together$variance_move *
+  thin_saved$se_variance[["steps"]] / thin_saved$se_variance[["maxima"]]
+element_move_maxima <- thin_saved$together$element_move *
+  thin_saved$se_element[["steps"]] / thin_saved$se_element[["maxima"]]
+expected_moves <- paste0("moves by ", fmt_num(abs(variance_move_maxima), 2),
+                         " and the element by ", fmt_num(abs(element_move_maxima), 2))
+expected_share <- paste0(formatC(100 * thin_saved$carried_maxima, format = "f", digits = 0),
+                         "% of the element's jackknife variance")
+not_converged <- thin_saved
+not_converged$together$converged <- FALSE
+not_converged$checks$converged <- FALSE
+not_converged_file <- file.path(tempdir(), "thin_check_not_converged.rds")
+saveRDS(not_converged, not_converged_file)
+note_not_converged <- thin_taste_sentence(thin_jackknife, thin_file = not_converged_file)
+one_expert <- thin_saved
+one_expert$n_chosen <- 1
+one_expert_file <- file.path(tempdir(), "thin_check_one_expert.rds")
+saveRDS(one_expert, one_expert_file)
+note_one_expert <- thin_taste_sentence(thin_jackknife, thin_file = one_expert_file)
+cat("   The note: ", note_now, "\n", sep = "")
+outcomes <- c(outcomes, check(
+  paste0("the note of 09 gives the moves without the experts left out in the standard ",
+         "errors with the maxima (", expected_moves, "), their share of the element's ",
+         "variance, and no claim on the intervals; a maximum that did not converge is ",
+         "named, without moves; one expert is named as one"),
+  grepl(expected_moves, note_now, fixed = TRUE) &&
+    grepl(expected_share, note_now, fixed = TRUE) &&
+    !grepl("level says", note_now, fixed = TRUE) &&
+    grepl("did not converge", note_not_converged, fixed = TRUE) &&
+    !grepl("moves by", note_not_converged, fixed = TRUE) &&
+    grepl("Without the one expert who carries ", note_one_expert, fixed = TRUE) &&
+    !grepl("experts who carry", note_one_expert, fixed = TRUE)
 ))
 
 # 15. The tables of every pair of options --------------------------------------
