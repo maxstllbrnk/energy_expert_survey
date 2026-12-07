@@ -3,9 +3,13 @@
 # Inputs : a fitted mixed logit (mlogit), whose constants are the only random
 #          coefficients
 # Outputs: none
-# Checks : tests/test_simulated_likelihood.R compares it with mlogit;
-#          post_estimation() does so for every model
+# Checks : R_paper/tests/test_likelihood_chunks.R compares it with mlogit, with
+#          the draws in chunks; post_estimation() compares it with mlogit for
+#          every model
 ################################################################################
+# A changed copy of R/functions/simulated_likelihood.R since 2026-12-07: it adds
+# up the draws in chunks, so that 5,000 draws fit in memory (decisions of
+# 3 December, 26.5). Everything else is as in December.
 # The model (Train 2009, chapters 6 and 10). Expert n, technology j, vignette t:
 #
 #   U_njt = x_njt' beta + (L z_n)_j + e_njt
@@ -142,10 +146,22 @@ prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
 #' @param theta       named vector, as coef(model)
 #' @param prepared    prepare_likelihood()
 #' @param want_scores FALSE: only the log-likelihood, about half the time
+#' @param chunk_draws the draws taken at a time. The memory grows with the decisions
+#'   times chunk_draws, not times all draws: with all 5,000 draws at once, one
+#'   evaluation of arm fw would need about 6 GB in each R session (a scratch
+#'   measurement of 2026-12-07 on the synthetic Model 2 of arm fw, scaled to the
+#'   decisions of the real arm; not kept). R_paper/tests/test_likelihood_chunks.R
+#'   measures the peak in chunks against one chunk on its own data. 500 since
+#'   the night of the final run (2026-12-07): on the synthetic Model 2 of arm fw
+#'   at 5,000 draws, one evaluation with scores peaked at 675 MB in chunks of
+#'   1,000 and at 467 MB in chunks of 500, in the same time (a scratch
+#'   measurement, not kept). A number here, not a setting of config.R, as the R
+#'   sessions of parLapply() see only this function.
 #' @return list: log_likelihood; log_likelihood_expert (one per expert, in the order
 #'   prepared$experts); scores (experts x coefficients, the derivatives of the
 #'   log-likelihood; mlogit's model$gradient is minus its rows)
-simulated_likelihood <- function(theta, prepared, want_scores = TRUE) {
+simulated_likelihood <- function(theta, prepared, want_scores = TRUE,
+                                 chunk_draws = 500) {
   n_decisions <- prepared$n_decisions
   n_alternatives <- prepared$n_alternatives
   n_experts <- prepared$n_experts
@@ -159,71 +175,93 @@ simulated_likelihood <- function(theta, prepared, want_scores = TRUE) {
   L <- matrix(0, K_r, K_r)
   L[cbind(prepared$cholesky_i, prepared$cholesky_j)] <- theta[prepared$cholesky_names]
 
-  # (a) exp(utility) of each alternative: decisions x draws. exp(mean + deviation) =
-  # exp(mean) * exp(deviation), and the deviation is per expert, so there are far
-  # fewer exp() to take.
-  exp_utility <- vector("list", n_alternatives)
-  denominator <- matrix(0, n_decisions, n_draws)
-  for (j in seq_len(n_alternatives)) {
-    exp_mean <- exp(mean_long[seq(j, by = n_alternatives, length.out = n_decisions)])
-    constants_of_j <- which(prepared$random_alternative == j)
-    if (length(constants_of_j) == 0) {
-      exp_utility[[j]] <- matrix(exp_mean, n_decisions, n_draws)
-    } else {
-      deviation <- matrix(0, n_experts, n_draws)
-      for (k in constants_of_j) {
-        for (m in seq_len(k)) {
-          if (L[k, m] != 0) {
-            deviation <- deviation + (L[k, m] * prepared$random_value[, k]) * prepared$Z[[m]]
+  # The sums over the draws, added up chunk by chunk (2026-12-07). The weight of
+  # draw r is w_nr = P_nr / sum_s P_ns, with P_nr = prod_t p_nrt, so each sum is
+  # taken with P_nr and divided by sum_s P_ns once all draws are in: the same
+  # numbers as with all draws at once, up to rounding.
+  sum_over_draws <- numeric(n_experts)                   # sum_r P_nr
+  p_bar_sum <- matrix(0, n_decisions, n_alternatives)    # sum_r P_nr p_nrjt
+  scores_cholesky_sum <- matrix(0, n_experts, length(prepared$cholesky_names))
+  for (chunk_start in seq(1, n_draws, by = chunk_draws)) {
+    draws <- chunk_start:min(chunk_start + chunk_draws - 1, n_draws)
+    n_chunk <- length(draws)
+    Z <- vector("list", K_r)
+    for (k in seq_len(K_r)) {
+      Z[[k]] <- prepared$Z[[k]][, draws, drop = FALSE]
+    }
+
+    # (a) exp(utility) of each alternative: decisions x draws of the chunk.
+    # exp(mean + deviation) = exp(mean) * exp(deviation), and the deviation is per
+    # expert, so there are far fewer exp() to take.
+    exp_utility <- vector("list", n_alternatives)
+    denominator <- matrix(0, n_decisions, n_chunk)
+    for (j in seq_len(n_alternatives)) {
+      exp_mean <- exp(mean_long[seq(j, by = n_alternatives, length.out = n_decisions)])
+      constants_of_j <- which(prepared$random_alternative == j)
+      if (length(constants_of_j) == 0) {
+        exp_utility[[j]] <- matrix(exp_mean, n_decisions, n_chunk)
+      } else {
+        deviation <- matrix(0, n_experts, n_chunk)
+        for (k in constants_of_j) {
+          for (m in seq_len(k)) {
+            if (L[k, m] != 0) {
+              deviation <- deviation + (L[k, m] * prepared$random_value[, k]) * Z[[m]]
+            }
+          }
+        }
+        exp_utility[[j]] <- exp_mean * exp(deviation)[expert_idx, , drop = FALSE]
+      }
+      denominator <- denominator + exp_utility[[j]]
+    }
+
+    # (b) P_n^r: experts x draws of the chunk. rowsum(): the sum of the rows of
+    # each expert.
+    log_probability <- matrix(0, n_decisions, n_chunk)
+    for (j in seq_len(n_alternatives)) {
+      rows <- which(chosen == j)
+      log_probability[rows, ] <- log(exp_utility[[j]][rows, , drop = FALSE] /
+                                       denominator[rows, , drop = FALSE])
+    }
+    expert_probability <- exp(rowsum(log_probability, expert_idx, reorder = FALSE))
+    rm(log_probability)
+    sum_over_draws <- sum_over_draws + rowSums(expert_probability)
+
+    # (c) The sums of the scores over the draws of the chunk, each draw with its
+    # P_nr
+    if (want_scores) {
+      probability_of_decision <- expert_probability[expert_idx, , drop = FALSE]
+      residual_by_expert <- vector("list", K_r)
+      for (j in seq_len(n_alternatives)) {
+        p_j <- exp_utility[[j]] / denominator
+        exp_utility[[j]] <- NA
+        p_bar_sum[, j] <- p_bar_sum[, j] + rowSums(p_j * probability_of_decision)
+        constants_of_j <- which(prepared$random_alternative == j)
+        if (length(constants_of_j) > 0) {
+          # experts x draws: sum_t (1(y_t = j) - p_tj^r)
+          residual_j <- rowsum((chosen == j) - p_j, expert_idx, reorder = FALSE)
+          for (k in constants_of_j) {
+            residual_by_expert[[k]] <- residual_j * prepared$random_value[, k]
           }
         }
       }
-      exp_utility[[j]] <- exp_mean * exp(deviation)[expert_idx, , drop = FALSE]
+      for (m in seq_along(prepared$cholesky_names)) {
+        i <- prepared$cholesky_i[m]
+        j <- prepared$cholesky_j[m]
+        scores_cholesky_sum[, m] <- scores_cholesky_sum[, m] +
+          rowSums(residual_by_expert[[i]] * Z[[j]] * expert_probability)
+      }
     }
-    denominator <- denominator + exp_utility[[j]]
   }
-
-  # (b) log P_n^r: experts x draws. rowsum(): the sum of the rows of each expert.
-  log_probability <- matrix(0, n_decisions, n_draws)
-  for (j in seq_len(n_alternatives)) {
-    rows <- which(chosen == j)
-    log_probability[rows, ] <- log(exp_utility[[j]][rows, , drop = FALSE] /
-                                     denominator[rows, , drop = FALSE])
-  }
-  expert_probability <- exp(rowsum(log_probability, expert_idx, reorder = FALSE))
-  rm(log_probability)
-  sum_over_draws <- rowSums(expert_probability)
   log_likelihood_expert <- log(sum_over_draws / n_draws)
   if (!want_scores) {
     return(list(log_likelihood = sum(log_likelihood_expert),
                 log_likelihood_expert = as.vector(log_likelihood_expert)))
   }
 
-  # (c) The scores. w: the weight of each draw, experts x draws, summing to 1 for
-  # each expert.
-  w <- expert_probability / sum_over_draws
-  w_of_decision <- w[expert_idx, , drop = FALSE]
-  p_bar <- matrix(0, n_decisions, n_alternatives)
-  residual_by_expert <- vector("list", K_r)
-  for (j in seq_len(n_alternatives)) {
-    p_j <- exp_utility[[j]] / denominator
-    exp_utility[[j]] <- NA
-    p_bar[, j] <- rowSums(p_j * w_of_decision)
-    constants_of_j <- which(prepared$random_alternative == j)
-    if (length(constants_of_j) > 0) {
-      # experts x draws: sum_t (1(y_t = j) - p_tj^r)
-      residual_j <- rowsum((chosen == j) - p_j, expert_idx, reorder = FALSE)
-      for (k in constants_of_j) {
-        residual_by_expert[[k]] <- residual_j * prepared$random_value[, k]
-      }
-    }
-  }
-  scores_cholesky <- matrix(0, n_experts, length(prepared$cholesky_names))
-  for (m in seq_along(prepared$cholesky_names)) {
-    i <- prepared$cholesky_i[m]
-    j <- prepared$cholesky_j[m]
-    scores_cholesky[, m] <- rowSums(residual_by_expert[[i]] * prepared$Z[[j]] * w)
-  }
+  # (d) The scores: each sum divided by sum_r P_nr, which makes the weights w_nr.
+  # p_bar: Pbar_ntj, decisions x alternatives.
+  p_bar <- p_bar_sum / sum_over_draws[expert_idx]
+  scores_cholesky <- scores_cholesky_sum / sum_over_draws
   decision_of_row <- rep(seq_len(n_decisions), each = n_alternatives)
   x_expected <- rowsum(prepared$X_long * as.vector(t(p_bar)), decision_of_row,
                        reorder = FALSE)

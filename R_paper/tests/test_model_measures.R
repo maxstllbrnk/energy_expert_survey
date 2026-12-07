@@ -2220,7 +2220,96 @@ cat("    the house's variance, sandwich less jackknife:",
                       sandwich_shift$technology_2 == REFERENCE_OPTION], 2),
           collapse = ", "), "\n")
 
-# 18. The verdict --------------------------------------------------------------
+# 18. The shares of the options with the median taste (Max, 2026-12-07) --------
+# spread_measures() takes two products of matrices for the share averaged over
+# the tastes; here a slow loop by hand over the houses and the Halton draws, at
+# the estimate of Model 1 in arm nofw. Then: the shares add up to 1, at the
+# estimate and in every draw; with L at 0, the share averaged over the tastes is
+# the share with the median taste.
+cat("\nThe shares of the options with the median taste:\n")
+spread_shares <- spread_measures(house$copy, houses, "house")
+theta <- house$copy$coefficients
+all_options <- c(REFERENCE_OPTION, technologies)
+random <- house$copy$random
+K_r <- nrow(random)
+L_hand <- matrix(0, K_r, K_r)
+for (i in seq_len(K_r)) {
+  for (j in seq_len(i)) {
+    parameter <- paste0("chol.", random$name[j], ":", random$name[i])
+    if (parameter %in% names(theta)) {
+      L_hand[i, j] <- theta[[parameter]]
+    }
+  }
+}
+z_hand <- matrix(NA_real_, N_DRAWS_PREDICTION, K_r)
+for (k in seq_len(K_r)) {
+  z_hand[, k] <- qnorm(mlogit:::halton(HALTON_PRIMES[k], N_DRAWS_PREDICTION, 100))
+}
+median_hand <- setNames(numeric(length(all_options)), all_options)
+average_hand <- setNames(numeric(length(all_options)), all_options)
+for (h in seq_len(nrow(houses_of_model))) {
+  # The utility of each option at house h, the heat pump's 0
+  utility <- c(0, setNames(numeric(length(technologies)), technologies))
+  for (technology in technologies) {
+    parameters <- paste0(colnames(houses_of_model), ":", technology)
+    utility[technology] <- sum(houses_of_model[h, ] * theta[parameters]) +
+      theta[[paste0("(Intercept):", technology)]]
+  }
+  median_hand <- median_hand + exp(utility) / sum(exp(utility))
+  for (r in seq_len(N_DRAWS_PREDICTION)) {
+    taste <- as.numeric(L_hand %*% z_hand[r, ])
+    with_taste <- utility
+    with_taste[random$technology] <- with_taste[random$technology] + taste
+    average_hand <- average_hand + exp(with_taste) / sum(exp(with_taste))
+  }
+}
+median_hand <- median_hand / nrow(houses_of_model)
+average_hand <- average_hand / (nrow(houses_of_model) * N_DRAWS_PREDICTION)
+share_of <- function(measures, measure_name) {
+  rows <- measures %>%
+    filter(measure == measure_name, technology_2 == REFERENCE_OPTION)
+  rows$estimate[match(all_options, rows$technology_1)]
+}
+outcomes <- c(outcomes, check(
+  "the share with the median taste, every option, against a loop by hand",
+  max(abs(share_of(spread_shares$measures, "share_median") - median_hand)) < 1e-12
+))
+outcomes <- c(outcomes, check(
+  "the share averaged over the tastes, every option, against a loop by hand",
+  max(abs(share_of(spread_shares$measures, "share_average") - average_hand)) < 1e-12
+))
+outcomes <- c(outcomes, check(
+  "the difference is the share with the median taste less the average",
+  max(abs(share_of(spread_shares$measures, "share_difference") -
+            (median_hand - average_hand))) < 1e-12
+))
+share_keys <- function(measure_name) {
+  paste0(measure_name, "|", all_options, "|", REFERENCE_OPTION)
+}
+outcomes <- c(outcomes, check(
+  "the shares add up to 1, at the estimate and in every draw",
+  abs(sum(median_hand) - 1) < 1e-12 && abs(sum(average_hand) - 1) < 1e-12 &&
+    max(abs(rowSums(spread_shares$draws[, share_keys("share_median")]) - 1)) < 1e-12 &&
+    max(abs(rowSums(spread_shares$draws[, share_keys("share_average")]) - 1)) < 1e-12
+))
+# L at 0, at the estimate and in every draw: no spread of the tastes
+without_spread <- house$copy
+elements_of_L <- l_elements(without_spread)
+without_spread$coefficients[elements_of_L] <- 0
+without_spread$theta_draws[, match(elements_of_L, names(without_spread$coefficients))] <- 0
+spread_none <- spread_measures(without_spread, houses, "house")
+outcomes <- c(outcomes, check(
+  "with L at 0, the share averaged over the tastes is that with the median taste",
+  max(abs(share_of(spread_none$measures, "share_average") -
+            share_of(spread_none$measures, "share_median"))) < 1e-12 &&
+    max(abs(spread_none$draws[, share_keys("share_average")] -
+              spread_none$draws[, share_keys("share_median")])) < 1e-12
+))
+cat("   The heat pump's share in arm nofw, averaged over the tastes and with the",
+    "median taste:", signif(average_hand[[REFERENCE_OPTION]], 3),
+    signif(median_hand[[REFERENCE_OPTION]], 3), "\n")
+
+# 19. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_model_measures.R failed")

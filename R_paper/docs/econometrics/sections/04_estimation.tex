@@ -101,9 +101,12 @@ use the estimation's data and draws. The project's
 \texttt{tests/test\_simulated\_likelihood.R} compares the two at random values
 of $\theta$, on simulated answers of 300 experts to six vignettes with five
 options: the log-likelihood in total and per expert and every score must agree
-to $10^{-8}$. Part~E of \texttt{tests/\allowbreak test\_paper\_\allowbreak
-equivalence.R} checks that the copy in \texttt{R\_paper/functions/} is
-unchanged.
+to $10^{-8}$. Since 7 December 2026 the copy in \texttt{R\_paper/functions/}
+adds up the draws in chunks of 500, so that 5,000 draws fit in memory
+(\cref{sec:final-draws}); \texttt{R\_paper/\allowbreak tests/\allowbreak
+test\_likelihood\_\allowbreak chunks.R} compares it with mlogit in the same
+way, and part~E of \texttt{tests/\allowbreak test\_paper\_\allowbreak
+equivalence.R} names it as changed on purpose.
 
 \subsection{Maximization and Convergence}
 
@@ -176,6 +179,55 @@ and the gain of every nested pair, also of the pairs that no start connects
 negative gain. The project's \texttt{tests/\allowbreak
 test\_estimation\_core.R} checks that a nesting model starts at the
 log-likelihood of the model it nests and ends above it.
+
+\subsection{The Final Run on 5,000 Draws}\label{sec:final-draws}
+
+The drafts estimate every fit on 1,000 Halton draws per expert. The simulated
+log-likelihood is biased with finitely many draws, as the log of an average is
+not the average of the logs, and the bias shrinks as the draws grow
+\citep[ch.~10]{trainDiscreteChoiceMethods2009}. In arm fw, the element of $L$ of
+Model~2 that links the tastes for the gas or oil heating and for district
+heating rests on few experts in effect, and the likelihood of the expert who
+carries half of its jackknife variance rests on about one of the 1,000 draws
+(\cref{sec:thin}). So the final run estimates every fit of both arms on 5,000
+draws, and those are the paper's results (Max, 7 December 2026; decisions of
+3 December, 26).
+
+mlogit cannot do that on Max's computer: it holds every draw of every decision
+in memory at once, about 21~GB in arm fw at 5,000 draws. The final run therefore
+has two stages. mlogit finds the maximum on 1,000 draws, as in the drafts, and
+\texttt{post\_estimation()} computes the Hessian $H_{1000}$ there. Then
+\texttt{refine\_draws()} (\texttt{functions/refine\_draws.R}) maximizes the fast
+likelihood on 5,000 draws, which adds up the draws in chunks of 500, by BFGS
+in the coordinates $z = R(\theta - \theta_0)$, with $R^\top R = H_{1000}$. In
+these coordinates the log-likelihood is nearly round, so BFGS, which starts
+from the identity, first takes a Newton step. It stops where the gradient on
+the new draws, weighted by $H_{1000}^{-1}$, is below $10^{-6}$, mlogit's own
+bar, and starts again from there at most twice. It starts from the better of
+two points: mlogit's maximum on 1,000 draws, and the maximum on 5,000 draws of
+the fit it nests, with the added parameters at 0. So no fit ends below the fit
+it nests, as on 1,000 draws. The likelihood on 5,000 draws is mlogit's own, its
+draws made as mlogit makes them for $R = 5{,}000$, so the result is the maximum
+that mlogit would find there. \texttt{R\_paper/\allowbreak tests/\allowbreak
+test\_refine\_\allowbreak draws.R} checks this against mlogit on 90 draws,
+starting from 30: the log-likelihoods agree to $10^{-4}$ and the coefficients to
+1\% of a standard error. Every later step takes the fits on 5,000 draws: the
+standard errors, the jackknife and its checks, and the scripts 07 to 09.
+
+The run writes to \texttt{paper/draws\_5000/}, so that the drafts on 1,000
+draws stay for the comparison. What counts as stable was fixed before the run:
+the standard deviations and correlations of the tastes and share~(a) move by
+less than 0.1 jackknife standard errors. The comparison goes into the appendix.
+If the variance of the taste for the gas or oil heating in arm fw moves by
+more, more draws only for the experts whose likelihood rests on few draws,
+chosen by that number and never by their moves, will be decided then.
+
+\begin{example}[Stable or not]\label{ex:stable}
+Say the standard deviation of a taste is 1.20 on 1,000 draws and 1.23 on 5,000,
+with a jackknife standard error of 0.25. It moves by $0.03 / 0.25 = 0.12$
+standard errors, above the bar of 0.1: for this number the draws matter, and
+the text says so. A move of 0.02 would be 0.08 standard errors, within the bar.
+\end{example}
 
 \subsection{A Cell Where Nobody Chose an Option}
 

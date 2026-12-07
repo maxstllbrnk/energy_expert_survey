@@ -54,6 +54,27 @@ if (Sys.getenv("EES_QUICK_RUN") == "1") {
   QUICK_RUN <- TRUE
 }
 
+# The final run (Max, 2026-12-07, decisions of 3 December, 26 and 26.5 (a)):
+# every fit on N_DRAWS_FINAL Halton draws per expert instead of N_DRAWS_MODEL.
+# mlogit cannot hold that many draws in memory, so it estimates on
+# N_DRAWS_MODEL draws as in the drafts, and refine_draws() moves each maximum to
+# the maximum on N_DRAWS_FINAL draws, which every later step takes. The run
+# writes to paper/draws_<N>/ (section 3), so that the drafts' run in paper/
+# stays for the comparison (decisions 26). Set only by the environment variable
+# EES_FINAL_DRAWS, e.g. $env:EES_FINAL_DRAWS = "5000" in PowerShell before
+# Rscript, so that no file is edited for it. NA: the drafts' run.
+N_DRAWS_FINAL <- NA
+if (Sys.getenv("EES_FINAL_DRAWS") != "") {
+  # strtoi(): the text as a whole number in base 10, NA where it is none
+  N_DRAWS_FINAL <- strtoi(Sys.getenv("EES_FINAL_DRAWS"), base = 10L)
+  if (is.na(N_DRAWS_FINAL)) {
+    stop("EES_FINAL_DRAWS must be a whole number: ", Sys.getenv("EES_FINAL_DRAWS"))
+  }
+  if (QUICK_RUN) {
+    stop("A quick run and the final run's draws (EES_FINAL_DRAWS) do not go together")
+  }
+}
+
 # 2. Secure inputs (read only) -------------------------------------------------
 # A session of Claude Code (CLAUDECODE=1) may not touch the real data (project
 # profile). It reads and writes synthetic data in a temporary folder instead, set
@@ -134,14 +155,23 @@ if (USE_SYNTHETIC_DATA) {
 #                print, estimates and small counts included   stays on the drive
 #   check_results.txt   the summary that may leave the secure drive
 # A quick run keeps data/ and cleaning/ and writes everything else to
-# paper/quick/.
+# paper/quick/. The final run on N_DRAWS_FINAL draws (section 1) keeps data/
+# and cleaning/ and writes everything else to paper/draws_<N>/, with mlogit's
+# fits on N_DRAWS_MODEL draws in its models/<arm>/mlogit/. 06 copies the
+# drafts' fits there first, from DRAFTS_MODELS_DIR, which it only reads, so
+# that mlogit's fits and their results load where nothing changed (their
+# fingerprints decide).
 PAPER_DIR <- file.path(SECURE_DIR, "paper")
 CLEAN_DATA_DIR <- file.path(PAPER_DIR, "data")
 REPORT_DIR <- file.path(PAPER_DIR, "cleaning")
 CODEBOOK_FILE <- file.path(REPORT_DIR, "codebook.csv")
+DRAFTS_MODELS_DIR <- file.path(PAPER_DIR, "models")
 RUN_DIR <- PAPER_DIR
 if (QUICK_RUN) {
   RUN_DIR <- file.path(PAPER_DIR, "quick")
+}
+if (!is.na(N_DRAWS_FINAL)) {
+  RUN_DIR <- file.path(PAPER_DIR, paste0("draws_", N_DRAWS_FINAL))
 }
 MODELS_DIR <- file.path(RUN_DIR, "models")
 RESULTS_DIR <- file.path(RUN_DIR, "results")
@@ -212,6 +242,12 @@ if (USE_SYNTHETIC_DATA || QUICK_RUN) {
   N_DRAWS_MODEL <- 1000
   N_DRAWS_PREDICTION <- 5000
   N_DRAWS_KR <- 5000
+}
+# The final run's draws (section 1) start from mlogit's maximum on
+# N_DRAWS_MODEL draws, so they must be more
+if (!is.na(N_DRAWS_FINAL) && N_DRAWS_FINAL <= N_DRAWS_MODEL) {
+  stop("EES_FINAL_DRAWS must be more than the ", N_DRAWS_MODEL,
+       " draws mlogit estimates on: ", N_DRAWS_FINAL)
 }
 # The draws of the direct test of the draws, part 4 of section 14c of the check
 # file (Max, 2026-12-07, decisions of 3 December, 22.3 (iv)): the likelihood of
@@ -285,4 +321,7 @@ if (length(missing_inputs) > 0) {
 }
 message("Data: ", if (USE_SYNTHETIC_DATA) "SYNTHETIC, " else "", CLEAN_DATA_DIR,
         "\nOutput: ", RUN_DIR,
-        if (QUICK_RUN) "\nQUICK RUN: few draws" else "")
+        if (QUICK_RUN) "\nQUICK RUN: few draws" else "",
+        if (!is.na(N_DRAWS_FINAL)) paste0("\nFINAL RUN: every fit on ", N_DRAWS_FINAL,
+                                          " draws per expert, from mlogit's on ",
+                                          N_DRAWS_MODEL) else "")

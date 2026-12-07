@@ -23,7 +23,12 @@
 #          main_band's fit or jackknife stopped, as the run goes on without
 #          it;
 #          MODELS_DIR/<arm>/likelihood_noise.rds: the log-likelihoods of
-#          main_without_yd and main on 12 sets of fresh draws (aggregates)
+#          main_without_yd and main on 12 sets of fresh draws (aggregates);
+#          in the final run (N_DRAWS_FINAL, config.R), MODELS_DIR/<arm>/mlogit/
+#          <model>/: mlogit's fit on N_DRAWS_MODEL draws with its results and
+#          scores, copied from the drafts' models/ where missing, while
+#          MODELS_DIR/<arm>/<model>/ holds the fit on N_DRAWS_FINAL draws
+#          (refine_draws()) and everything computed from it
 # Checks : one row per expert x answered vignette; the answers are those of the
 #          sample that the reference values were computed on; no empty cell of a
 #          characteristic x option or of a 0/1 term with one coefficient; the
@@ -33,7 +38,9 @@
 #          Hessian of post_estimation(); the experts found behind a coefficient
 #          on fewer than MIN_N experts are as many as its count
 #          (thin_coefficient_experts()); main_band has the same decisions and
-#          answers as main
+#          answers as main; in the final run, the stops of refine_draws() (a
+#          maximum on the new draws, no lower than its start, after at most
+#          two restarts; a nested fit on the same draws)
 ################################################################################
 # One arm per run, so that both arms can run at once, each with about half the
 # cores of the computer. In a terminal (PowerShell), from the project folder:
@@ -418,15 +425,52 @@ if (!isTRUE(code_state$git_clean)) {
           "git could not be asked: each fit estimated now records it")
 }
 
+# The final run (N_DRAWS_FINAL in config.R; Max, 2026-12-07, decisions of 3
+# December, 26.5 (a)): mlogit estimates each fit on N_DRAWS_MODEL draws, as in
+# the drafts, in models/<arm>/mlogit/, each from mlogit's fit it nests, and
+# post_estimation() there gives the Hessian at that maximum. refine_draws()
+# (functions/refine_draws.R) then moves the maximum to that on N_DRAWS_FINAL
+# draws, from the better of mlogit's maximum and the nested fit's maximum on
+# the new draws, and every later step takes the fits on the new draws. The
+# drafts' fits and their results are copied into mlogit/ first, where it lacks
+# them, so that they load where nothing changed: their fingerprints decide, a
+# fit that changed is estimated again in mlogit/, and the drafts' folder is
+# only read. In the drafts' run, mlogit's fits are the fits.
+final_run <- !is.na(N_DRAWS_FINAL)
+mlogit_dir <- est_dir
+if (final_run) {
+  mlogit_dir <- file.path(est_dir, "mlogit")
+  for (fit_name in fits) {
+    for (file_name in c("model.rds", "results.rds", "scores.rds", "code_state.rds")) {
+      from <- file.path(DRAFTS_MODELS_DIR, arm_name, fit_name, file_name)
+      to <- file.path(mlogit_dir, fit_name, file_name)
+      if (file.exists(from) && !file.exists(to)) {
+        dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
+        # file.copy(): FALSE where the copy failed; mlogit then estimates the
+        # fit again in mlogit/, which costs time, not the result
+        if (!file.copy(from, to)) {
+          message("Could not copy ", from, ": mlogit estimates ", fit_name, " again")
+        }
+      }
+    }
+  }
+}
+
 models <- list()
+models_mlogit <- list()
 results_of_fit <- list()
 fit_table <- tibble()
 for (fit_name in fits) {
   plan <- fit_plan %>%
     filter(name == fit_name)
+  # mlogit starts from mlogit's fit, on the same draws, as fit_mixed_logit()
+  # checks the log-likelihood at the start on its own draws; refine_draws()
+  # also tries the nested fit's maximum on the new draws (nested_model)
   start_model <- NULL
+  nested_model <- NULL
   if (!is.na(plan$start_from)) {
-    start_model <- models[[plan$start_from]]
+    start_model <- models_mlogit[[plan$start_from]]
+    nested_model <- models[[plan$start_from]]
     if (is.null(start_model)) {
       stop("The fit ", fit_name, " starts from ", plan$start_from,
            ", which has to come before it in `fits`")
@@ -434,7 +478,7 @@ for (fit_name in fits) {
   }
   values_model <- NULL
   if (!is.na(plan$values_from)) {
-    values_model <- models[[plan$values_from]]
+    values_model <- models_mlogit[[plan$values_from]]
     if (is.null(values_model)) {
       stop("The fit ", fit_name, " starts from the estimates of ", plan$values_from,
            ", which has to come before it in `fits`")
@@ -443,8 +487,14 @@ for (fit_name in fits) {
   model_dir <- file.path(est_dir, fit_name)
   if (fit_name != "main_band") {
     model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data,
-                             REFERENCE_OPTION, est_dir, start_from = start_model,
+                             REFERENCE_OPTION, mlogit_dir, start_from = start_model,
                              start_values_from = values_model)
+    models_mlogit[[fit_name]] <- model
+    if (final_run) {
+      results_mlogit <- post_estimation(model, mlogit_dir, label = plan$label)
+      model <- refine_draws(model, results_mlogit, est_dir, N_DRAWS_FINAL,
+                            nested = nested_model)
+    }
     results <- post_estimation(model, est_dir, label = plan$label)
   } else {
     # main_band is the robustness check of the band, which no later script
@@ -454,10 +504,18 @@ for (fit_name in fits) {
     # tryCatch(): runs the lines between the braces, and on an error returns
     # what `error =` gives, the error's message; the lines assign `model` and
     # `results` as they would outside it.
+    # In the final run, its maximum on the new draws starts from mlogit's
+    # only, as it nests no fit (values_from gives Model 2's estimates on other
+    # data).
     band_error <- tryCatch({
       model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data_band,
-                               REFERENCE_OPTION, est_dir, start_from = start_model,
+                               REFERENCE_OPTION, mlogit_dir, start_from = start_model,
                                start_values_from = values_model)
+      models_mlogit[[fit_name]] <- model
+      if (final_run) {
+        results_mlogit <- post_estimation(model, mlogit_dir, label = plan$label)
+        model <- refine_draws(model, results_mlogit, est_dir, N_DRAWS_FINAL)
+      }
       results <- post_estimation(model, est_dir, label = plan$label)
       NA_character_
     }, error = function(e) conditionMessage(e))
@@ -509,6 +567,21 @@ for (fit_name in fits) {
 }
 # as.data.frame(): printed with every digit of the log-likelihood
 print(as.data.frame(fit_table), row.names = FALSE)
+# In the final run, mlogit's fits served only as starts. Beside each that this
+# run estimated in mlogit/, the state of the code, as beside the fits above
+# (a fit copied from the drafts brings its own); then they are let go, as the
+# R sessions of the jackknife and of the fresh draws below need the memory
+# (r-reviewer, 2026-12-07)
+if (final_run) {
+  for (fit_name in names(models_mlogit)) {
+    mlogit_model_file <- file.path(mlogit_dir, fit_name, "model.rds")
+    if (isTRUE(file.mtime(mlogit_model_file) >= run_started)) {
+      saveRDS(code_state, file.path(mlogit_dir, fit_name, "code_state.rds"))
+    }
+  }
+}
+rm(models_mlogit)
+invisible(gc())
 
 # 8. The jackknife, its checks, and the noise of the test of year x demand ----
 # (a) The jackknife over experts (CV3) of every fit, next to the sandwich (Max,
@@ -628,7 +701,17 @@ if (all(c("main_without_yd", "main") %in% fits)) {
   ))
   if (!file.exists(noise_file) ||
       !identical(readRDS(noise_file)$fingerprint, noise_fingerprint)) {
-    values <- likelihood_noise(models[noise_fits], results_of_fit[noise_fits])
+    # In the final run, each R session holds the fit's draws, the Halton
+    # sequences and one set of shifted draws: about 2.5 GB in arm fw on 5,000
+    # draws (scaled from a scratch measurement on the synthetic data, not
+    # kept). So two sessions there, a few minutes longer (r-reviewer,
+    # 2026-12-07); the values do not depend on the number of sessions.
+    noise_workers <- N_WORKERS
+    if (final_run) {
+      noise_workers <- min(2, N_WORKERS)
+    }
+    values <- likelihood_noise(models[noise_fits], results_of_fit[noise_fits],
+                               n_workers = noise_workers)
     lr_fresh <- 2 * (values[, "main"] - values[, "main_without_yd"])
     saveRDS(list(log_likelihoods = values, lr = lr_fresh, sd = sd(lr_fresh),
                  fingerprint = noise_fingerprint),

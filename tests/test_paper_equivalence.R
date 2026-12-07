@@ -458,9 +458,12 @@ for (arm_name in names(old_scripts)) {
 # comes from the two folders, so that a file copied later is compared without
 # anyone adding it; the files that R_paper/ changed on purpose are named here
 # exactly, and the check fails if one of them is no longer in both folders.
+# simulated_likelihood.R adds up the draws in chunks since 2026-12-07 (decisions
+# of 3 December, 26.5); R_paper/tests/test_likelihood_chunks.R compares it with
+# mlogit.
 # list.files(pattern): the files of a folder whose names match the pattern.
 cat("\nE. The function files that R_paper/ copies without a change\n")
-CHANGED_ON_PURPOSE <- c("exhibits.R", "frame.R", "labels.R")
+CHANGED_ON_PURPOSE <- c("exhibits.R", "frame.R", "labels.R", "simulated_likelihood.R")
 original_files <- list.files(file.path("R", "functions"), pattern = "\\.R$")
 paper_files <- list.files(file.path("R_paper", "functions"), pattern = "\\.R$")
 files_in_both <- intersect(original_files, paper_files)

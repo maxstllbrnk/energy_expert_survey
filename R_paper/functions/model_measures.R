@@ -28,6 +28,12 @@
 #   pairs      the standard deviation and MOR of every pair of options j, k from
 #              Var(eta_j - eta_k), which does not depend on the reference, and
 #              the correlations of the tastes
+#   shares     the share of each option, the heat pump's among them, over the
+#              128 houses of the design: with every taste at its median, which
+#              is 0 as the tastes are normal, and averaged over the tastes, and
+#              the difference (Max, 2026-12-07: the heat pump's share if every
+#              expert had the median taste; the definition is Claude's
+#              proposal, open, decisions of 3 December, 26.6)
 # Gone (8.4): P90/P10, the house MOR, the probability of superiority, share (b),
 # the sums over the pairs.
 #
@@ -303,8 +309,10 @@ added_blocks <- function(added, outcomes, arm_name) {
 #' @param vcov_check the sandwich's covariance matrix of the same fit
 #'                   (results.rds), for the check of 14.5; NULL: no check
 #' @return list: measures (tibble: model, measure, technology_1, technology_2 (the
-#'   reference for a technology against it), estimate, ci_low, ci_high, and
-#'   draw_mean and draw_sd, the mean and the standard deviation of the draws),
+#'   reference for a technology against it; for the shares of the options,
+#'   share_median, share_average and share_difference, the option and the
+#'   reference, also for the heat pump's own share), estimate, ci_low, ci_high,
+#'   and draw_mean and draw_sd, the mean and the standard deviation of the draws),
 #'   draws (draws x measures, for the tests), sandwich_check (tibble: model,
 #'   technology_1, technology_2, var_house_jackknife and var_house_sandwich,
 #'   the house's variance at the estimate with its correction from each
@@ -351,6 +359,38 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
         S_houses %*% vcov_check[parameters, parameters, drop = FALSE]
       ))
     }
+  }
+  # The shares of the options over the houses of the design (Max, 2026-12-07):
+  # with every taste at its median, 0, and averaged over the tastes a = L z, z
+  # standard normal, the same draws at the estimate and in every Krinsky-Robb
+  # draw, so that the interval holds the uncertainty of the coefficients only.
+  # The elements of L as constants_covariance() places them.
+  constant_names <- paste0("(Intercept):", technologies)
+  if (!all(constant_names %in% names(results$coefficients))) {
+    stop("Model ", model_name, " lacks the constant of a technology: the shares of ",
+         "the options need one set of constants")
+  }
+  random_column <- match(technologies, results$random$technology)
+  K_r <- nrow(results$random)
+  l_rows <- c()
+  l_columns <- c()
+  l_parameters <- c()
+  for (i in seq_len(K_r)) {
+    for (j in seq_len(i)) {
+      parameter <- paste0("chol.", results$random$name[j], ":", results$random$name[i])
+      if (parameter %in% names(results$coefficients)) {
+        l_rows <- c(l_rows, i)
+        l_columns <- c(l_columns, j)
+        l_parameters <- c(l_parameters, parameter)
+      }
+    }
+  }
+  # The draws z: Halton draws as compute_ames() makes them for the effects, one
+  # prime per random constant. mlogit:::halton(): a Halton sequence, here
+  # without its first 100 elements; qnorm(): from uniform to standard normal.
+  taste_draws <- matrix(NA_real_, N_DRAWS_PREDICTION, K_r)
+  for (k in seq_len(K_r)) {
+    taste_draws[, k] <- qnorm(mlogit:::halton(HALTON_PRIMES[k], N_DRAWS_PREDICTION, 100))
   }
   # The estimation error in the variance of each pair of tastes, to first order:
   # with Sigma = L L' that variance is the sum over the columns k of L of
@@ -417,6 +457,37 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       if (outcomes[b] != reference) {
         values[paste0("correlation", key)] <- Sigma[a, b] / sqrt(Sigma[a, a] * Sigma[b, b])
       }
+    }
+    # The shares of the options over the houses. exp_house: houses x
+    # technologies, exp of the house's part and the constant, the heat pump's
+    # utility being 0.
+    exp_house <- matrix(NA_real_, nrow(houses), length(technologies))
+    for (position in seq_along(technologies)) {
+      technology <- technologies[position]
+      exp_house[, position] <- exp(as.numeric(houses %*% theta[house_parameters[[technology]]]) +
+                                     theta[[constant_names[position]]])
+    }
+    # (i) Every taste at its median, 0: the logit's shares at each house,
+    # averaged over the houses
+    denominator <- 1 + rowSums(exp_house)
+    share_median <- c(mean(1 / denominator), colMeans(exp_house / denominator))
+    # (ii) Averaged over the tastes. exp_taste: draws x technologies, exp(a).
+    # The share of technology j is the mean over draws r and houses h of
+    # exp(a_rj) exp_house[h, j] / (1 + sum_k exp(a_rk) exp_house[h, k]), which
+    # takes two products of matrices. tcrossprod(A, B): A %*% t(B).
+    L <- matrix(0, K_r, K_r)
+    L[cbind(l_rows, l_columns)] <- theta[l_parameters]
+    exp_taste <- exp(taste_draws %*% t(L))[, random_column, drop = FALSE]
+    inverse_denominator <- 1 / (1 + tcrossprod(exp_taste, exp_house))
+    share_average <- c(mean(inverse_denominator),
+                       colMeans(exp_taste * (inverse_denominator %*% exp_house)) /
+                         nrow(houses))
+    all_options <- c(reference, technologies)
+    for (k in seq_along(all_options)) {
+      key <- paste0("|", all_options[k], "|", reference)
+      values[paste0("share_median", key)] <- share_median[k]
+      values[paste0("share_average", key)] <- share_average[k]
+      values[paste0("share_difference", key)] <- share_median[k] - share_average[k]
     }
     values
   }

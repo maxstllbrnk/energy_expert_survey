@@ -12,11 +12,18 @@ Each test prints one line per check and stops at the end if a check failed.
 The tables name, for each test file, the part of it, the method it checks, what
 it plants or compares, and the section of this report that describes the
 method. The estimation core (\texttt{fit\_mixed\_logit.R},
-\texttt{post\_estimation.R}, \texttt{simulated\_likelihood.R},
-\texttt{compute\_ames.R}) is an unchanged copy of \texttt{R/functions/}, so its
-tests are still those in the project's \texttt{tests/} folder
-(\cref{tab:tests-other}); they will move to \texttt{R\_paper/tests/}, as
-``Still to come'' in \texttt{R\_paper/README.md} lists.
+\texttt{post\_estimation.R}, \texttt{compute\_ames.R}) is an unchanged copy of
+\texttt{R/functions/}, so its tests are still those in the project's
+\texttt{tests/} folder (\cref{tab:tests-other}); they will move to
+\texttt{R\_paper/tests/}, as ``Still to come'' in \texttt{R\_paper/README.md}
+lists. \texttt{simulated\_likelihood.R} has added up the draws in chunks
+since 7 December 2026, 500 at a time, so that 5,000 draws fit in memory;
+everything else in it is as in December. \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_likelihood\_chunks.R}
+compares it with \texttt{mlogit} on 50 draws in chunks of 7, and on 5,000
+draws in chunks of 500 with one chunk, and checks that the chunks halve
+the memory at least. \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_refine\_draws.R}
+checks \texttt{refine\_draws()} against mlogit's own maximum on the same draws
+(\cref{sec:final-draws}).
 
 \begin{table}[htbp]
 \centering
@@ -146,6 +153,9 @@ Part & Method & What the test plants or compares & Report \\
 17 & The sandwich as a check & The corrections of 08 and 09 with the
   sandwich's variance by hand; the check changes no measure &
   \cref{sec:inference} \\
+18 & The shares with the median taste & Both shares against a loop by hand
+  over the houses and the draws; they add up to 1 in every draw; with $L = 0$
+  the two are equal & \cref{sec:q2-median} \\
 \bottomrule
 \end{tabular}
 \end{table}

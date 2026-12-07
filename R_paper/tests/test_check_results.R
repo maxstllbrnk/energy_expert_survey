@@ -125,6 +125,9 @@ PLANTED_SECTION_17 <- c("77.7 (3.3)", "65.4 (1.1)")
 # An effect without a count of its experts, which must print masked in both
 # copies, as the mask fails closed (project profile)
 PLANTED_NO_COUNT <- "54.3 (2.2)"
+# A difference of the shares with the median taste at the smallest size the
+# real data could reach, which must print in scientific notation (section 18)
+PLANTED_SHARE_DIFFERENCE <- 1.23e-7
 
 #' One line of the log, and whether the check passed
 check <- function(label, passed) {
@@ -336,6 +339,17 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
     saveRDS(spread_copy, spread_file)
   }
   saveRDS(explained_copy, explained_file)
+  # Section 18: a difference of the shares with the median taste of 1.23e-7 in
+  # arm fw, the size it takes for an option whose taste's variance is near 0,
+  # which must print in scientific notation (rule of 2026-12-06; r-reviewer of
+  # 2026-12-07)
+  spread_plant_file <- copies[[file.path(RESULTS_DIR, "spread.rds")]]
+  spread_plant <- readRDS(spread_plant_file)
+  row <- which(spread_plant$measures$arm == "fw" & spread_plant$measures$model == "house" &
+                 spread_plant$measures$measure == "share_difference")[1]
+  stopifnot(!is.na(row))
+  spread_plant$measures$estimate[row] <- PLANTED_SHARE_DIFFERENCE
+  saveRDS(spread_plant, spread_plant_file)
   # Section 14: in the check of the element of L that few experts carry, a move
   # of 1.23456e-12 standard errors and a gain of the likelihood of 1e-100, the
   # smallest sizes the real data could reach: both must print in scientific
@@ -2157,6 +2171,14 @@ for (arm_name in ARMS) {
       all(expected_18$row %in% rows_18) &&
       !any(str_detect(rows_18, fixed("not computed")))
   ))
+  if (arm_name == "fw") {
+    planted_18 <- formatC(PLANTED_SHARE_DIFFERENCE, format = "g", digits = 3)
+    outcomes <- c(outcomes, check(
+      paste0("18, fw: the planted difference of the shares with the median taste ",
+             "prints in scientific notation, as ", planted_18),
+      any(str_detect(rows_18, fixed(paste0(" ", planted_18, " ["))))
+    ))
+  }
   expected_19_145 <- explained_saved_145$sandwich_check %>%
     filter(arm == arm_name, technology_2 == REFERENCE_OPTION) %>%
     mutate(row = str_squish(paste(technology_1, small_text(noise_part_jackknife, 3),

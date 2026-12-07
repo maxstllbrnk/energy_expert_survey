@@ -2,12 +2,13 @@
 # 08_heterogeneity.R — question 2: how much the experts differ, from Model 1
 #                      (`house`): the spread of their tastes against that of the
 #                      houses, every pair of options, the correlations of the
-#                      tastes, and the split of the latent variance
+#                      tastes, the split of the latent variance, and the share
+#                      of each option if every expert had the median taste
 # Inputs : MODELS_DIR/<arm>/house/ and house_without_yd/: results.rds and
 #          jackknife.rds (06_estimate_models.R); CLEAN_DATA_DIR/sample.rds and
 #          reference_values.rds
 # Outputs: EXHIBITS_DIR/tables/tab_spread.tex, tab_pairs.tex,
-#          tab_correlations.tex, tab_variance_shares.tex;
+#          tab_correlations.tex, tab_variance_shares.tex, tab_median_taste.tex;
 #          figures/fig_spread_yardstick.pdf; numbers.tex; the list of exhibits;
 #          RESULTS_DIR/spread.rds (the measures of both fits in both arms,
 #          and the check of 14.5, aggregates, which 09_explained.R and
@@ -24,6 +25,9 @@
 # the house, the yardstick of 3.10; the pairs of options and the correlations;
 # the shares of the house, the expert and the noise in the latent variance.
 # Gone (8.4): P90/P10, the house MOR, the probability of superiority.
+# New (Max, 2026-12-07): the share of each option over the 128 houses if every
+# expert had the median taste, next to the share averaged over the tastes; the
+# definition is Claude's proposal, open (decisions of 3 December, 26.6).
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -99,7 +103,8 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
 #' interval, or two empty cells where the arm does not have it (district
 #' heating in arm nofw). kind: "sd" a standard deviation in log-odds; "ratio"
 #' an odds ratio; "house_sd" the root of the house's corrected variance (the
-#' rule above); "pct" a share, in percent; "cor" a correlation.
+#' rule above); "pct" a share, in percent; "points" a difference of two shares,
+#' in percentage points; "cor" a correlation.
 spread_cells <- function(arm_code, measure_name, option_1, option_2, kind) {
   # The measures hold a pair in the order of the model's options, the tables in
   # that of OUTCOME_LABELS; a measure of a pair does not depend on its order, so
@@ -125,6 +130,10 @@ spread_cells <- function(arm_code, measure_name, option_1, option_2, kind) {
   }
   if (kind == "pct") {
     return(c(fmt_pct(row$estimate), interval_text(100 * row$ci_low, 100 * row$ci_high, 1)))
+  }
+  if (kind == "points") {
+    return(c(fmt_num(100 * row$estimate, 1),
+             interval_text(100 * row$ci_low, 100 * row$ci_high, 1)))
   }
   c(fmt_num(row$estimate, 2), interval_text(row$ci_low, row$ci_high, 2))
 }
@@ -424,7 +433,79 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "appendix"
 ))
 
-# 8. The list of exhibits and the numbers --------------------------------------
+# 8. The shares of the options with the median taste ---------------------------
+# Max, 2026-12-07: the heat pump's share if every expert had the median taste,
+# with its caveats; the definition, Model 1 over the houses of the design, is
+# Claude's proposal, open (decisions of 3 December, 26.6)
+taste_columns <- tribble(
+  ~column,      ~measure,           ~kind,    ~macro,
+  "average",    "share_average",    "pct",    "ShareAverage",
+  "median",     "share_median",     "pct",    "ShareMedian",
+  "difference", "share_difference", "points", "ShareDifference"
+)
+cells <- tibble()
+panels <- c()
+for (arm_code in ARMS) {
+  options_of_arm <- c(REFERENCE_OPTION, technologies[[arm_code]])
+  for (option in options_of_arm) {
+    row_estimate <- tibble(label = latex_text(OUTCOME_LABELS[[option]]))
+    row_interval <- tibble(label = "")
+    for (k in seq_len(nrow(taste_columns))) {
+      values <- spread_cells(arm_code, taste_columns$measure[k], option,
+                             REFERENCE_OPTION, taste_columns$kind[k])
+      row_estimate[[taste_columns$column[k]]] <- values[1]
+      row_interval[[taste_columns$column[k]]] <- values[2]
+    }
+    cells <- bind_rows(cells, row_estimate, row_interval)
+  }
+  panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(options_of_arm)
+}
+id <- "tab_median_taste"
+table_custom(
+  cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    sample_sentence, model_sentence, "Per option: its share of the",
+    "recommendations over the 128 houses of the design, each with equal weight,",
+    "as Model 1 predicts it. Averaged over the tastes: over the distribution of",
+    "the experts' tastes that the model estimates, normal with the estimated",
+    "covariance matrix, over", fmt_int(N_DRAWS_PREDICTION), "Halton draws of the",
+    "tastes, the same in every draw of the coefficients. With the median taste: every expert",
+    "has the median of each taste, which is its mean, as the tastes are normal.",
+    "Each answer keeps the noise of the logit, so that experts with the same",
+    "taste still differ at the same house. Difference: the share with the median",
+    "taste less the share averaged over the tastes, in percentage points. A",
+    "thought experiment of the model, not a forecast: the median is that of the",
+    "normal distribution the model assumes; the taste holds everything about an",
+    "expert that moves the advice, the characteristics included; and the houses",
+    "are those of the design, not the building stock.", interval_sentence,
+    ARMS_NOT_RANDOM_SENTENCE
+  )),
+  col_names = c("", "Averaged over the tastes", "With the median taste",
+                "Difference (points)") %>%
+    multiline_header(width = 14),
+  header = c(" " = 1, "Share of the recommendations" = 2, " " = 1),
+  panels = panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "table",
+  "Which share would each option have if every expert had the median taste?",
+  "main"
+))
+for (arm_code in ARMS) {
+  arm_macro <- str_to_title(arm_code)
+  for (option in c(REFERENCE_OPTION, technologies[[arm_code]])) {
+    option_macro <- OUTCOME_MACRO_NAMES[[option]]
+    for (k in seq_len(nrow(taste_columns))) {
+      values <- spread_cells(arm_code, taste_columns$measure[k], option,
+                             REFERENCE_OPTION, taste_columns$kind[k])
+      name <- paste0("spread", taste_columns$macro[k], option_macro, arm_macro)
+      numbers[name] <- values[1]
+      numbers[paste0(name, "Interval")] <- values[2]
+    }
+  }
+}
+
+# 9. The list of exhibits and the numbers --------------------------------------
 register_exhibits(exhibits, SCRIPT_NAME)
 register_numbers(numbers, SCRIPT_NAME)
 message(SCRIPT_NAME, ": done; the measures in ", file.path(RESULTS_DIR, "spread.rds"))

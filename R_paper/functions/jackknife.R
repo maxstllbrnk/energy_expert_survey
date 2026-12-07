@@ -876,11 +876,12 @@ share_within_ends <- function(count, n_experts) {
 #'      simulated_likelihood.R), and the fewest draws whose weights add up to
 #'      half. A proxy, not a measure, of the simulation error: with a handful,
 #'      the error of the expert's likelihood and score is large, and so may be
-#'      the error of their move; the refit with 5,000 draws (pass 2) would show
-#'      it. It cannot tell an artefact of the draws from an expert whose answers
+#'      the error of their move; the final run, every fit on 5,000 draws
+#'      (decisions 26), shows it against the drafts on 1,000. It cannot tell
+#'      an artefact of the draws from an expert whose answers
 #'      are unusual, as any expert with a large pull rests on few draws
 #'      (decisions 22.2). The likelihood is evaluated one draw at a time by
-#'      simulated_likelihood(), an unchanged copy of December's, on the draws of
+#'      simulated_likelihood(), December's but for its chunks of draws, on the draws of
 #'      the estimation: the log of their mean must give the fit's
 #'      log-likelihood, or it stops.
 #'   4. The direct test of the draws (Max, 2026-12-07, decisions 22.3 (iv)):

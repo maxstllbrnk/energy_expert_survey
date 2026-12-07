@@ -55,13 +55,13 @@ efficient as maximum likelihood only if they grow faster than its square root
 \citep[ch.~10]{trainDiscreteChoiceMethods2009}. Halton draws cover the normal
 more evenly than pseudo-random draws, so fewer of them reach the same precision
 \citep{trainHaltonSequencesMixed2001}, but they do not remove the error. The
-estimates, their standard errors and the jackknife's moves all carry it. A
-refit of the main model with 5,000 draws, listed under ``Still to come'' in
-\texttt{R\_paper/README.md} as a check of pass 2, will show how far the
-estimates move with more draws. Until then, the
-direct test of the draws in section 14c of the check file measures the part of
-one expert's move that comes from that expert's own draws, for the experts that
-the check of the thin taste left out (\cref{sec:thin}).
+estimates, their standard errors and the jackknife's moves all carry it. The
+final run estimates every fit on 5,000 draws, and its comparison with the drafts
+on 1,000 shows how far the estimates move with more draws
+(\cref{sec:final-draws}). The direct test of the draws in section 14c of the
+check file measures the part of one expert's move that comes from that
+expert's own draws, for the experts that the check of the thin taste left out
+(\cref{sec:thin}).
 
 \paragraph{Stated advice, not given advice.} The vignettes measure what experts
 say they would recommend for a described house: in a survey, without a

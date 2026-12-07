@@ -11,10 +11,10 @@ and \texttt{house\_without\_yd} in both arms, and saves them in
 \texttt{spread.rds}. Each measure has a 95\% interval: the 2.5th and 97.5th
 percentiles of the measure over 5,000 Krinsky--Robb draws
 $\tilde\theta \sim N(\hat\theta, V_J)$ (\cref{sec:inference-draws}). The main
-text shows \texttt{tab\_spread} and \texttt{fig\_spread\_yardstick}; the
-appendix shows \texttt{tab\_pairs}, \texttt{tab\_correlations} and
-\texttt{tab\_variance\_shares}. Section~18 of \texttt{check\_results.txt}
-prints the measures of both fits.
+text shows \texttt{tab\_spread}, \texttt{fig\_spread\_yardstick} and
+\texttt{tab\_median\_\allowbreak{}taste}, the appendix \texttt{tab\_pairs},
+\texttt{tab\_correlations} and \texttt{tab\_variance\_\allowbreak{}shares}.
+Section~18 of \texttt{check\_results.txt} prints the measures of both fits.
 
 \subsection{The Spread of the Tastes}\label{sec:q2-sd}
 
@@ -275,6 +275,80 @@ model, not a finding of its own. A larger share of the expert says that the
 model puts more of the latent variance on who answers than on which house
 is shown. The analysis without a model splits the answers themselves, on
 the scale of probabilities (\cref{sec:modelfree}); its shares are not these.
+
+\subsection{The Shares with the Median Taste}\label{sec:q2-median}
+
+Max asked on 7 December 2026 for the heat pump's share if every expert had
+the median taste. The definition here, with Model~1 over the houses of the
+design, is Claude's proposal, open. For each option $j$, the heat pump's
+among them, \texttt{tab\_median\_taste} shows two shares over the 128 houses
+$h$ of the design, each with equal weight, and their difference in
+percentage points:
+\begin{align*}
+  \bar s_j &= \frac{1}{128} \sum_h \bar P_j(h),
+  &
+  s^{\mathrm{med}}_j &= \frac{1}{128} \sum_h
+    \frac{\exp(u_{hj})}{\sum_{l=0}^{J} \exp(u_{hl})},
+\end{align*}
+with $\bar P_j(h)$ the probability of \cref{eq:probability} at house $h$ and
+$u_{hj} = \alpha_j + x_h^\top\beta_j$, $u_{h0} = 0$. The first share averages
+over the tastes that the model estimates: it is what the model predicts for
+the experts as they are. The second gives every expert the median of each
+taste. With normal tastes the median of $\eta_{gj}$ is its mean, 0, so
+$\eta = 0$ puts an expert at the median of every taste at once.
+\texttt{spread\_measures()} computes $\bar P_j(h)$ over the 5,000 Halton
+draws of the effects (\cref{sec:q1-ames}), the same in every Krinsky--Robb
+draw, so that the interval holds the uncertainty of the coefficients only.
+Section~18 of \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_model\_measures.R}
+checks both shares against a loop by hand, that the shares add up to 1, and
+that the two are equal when $L = 0$.
+
+\begin{example}[The median taste and the average]\label{ex:median}
+Take one house and one option $j$ besides the heat pump. The median expert's
+log-odds of $j$ against the heat pump are $-1$, and $\sigma_j = 2$. At the
+median taste, $P_j = 1/(1 + e) = 0.269$: the heat pump's share is 73.1\%.
+Over the tastes, the experts with $-1 + 2Z > 0$, 31\% of them, name $j$
+more often than not, and the mean of $P_j$ is 0.352. So the heat pump's
+share averaged over the tastes is 64.8\%, 8.3 points below its share at the
+median taste.
+\end{example}
+
+\paragraph{How to read it.} The difference is the part of the mix of the
+advice that comes from the spread of the tastes, as a logit's probability is
+not linear in the log-odds. With one option besides the heat pump, as in
+\cref{ex:median}, the spread pulls the share at one house toward one half:
+where the median expert names $j$ with a probability below one half, the
+experts who favor $j$ add more to its share than those who favor the heat
+pump take away, and above one half it is the other way round. The table
+averages over 128 houses, some on each side of one half, so the sign of its
+difference does not follow from whether its share lies below or above one
+half. With more options the correlations of the tastes matter too, and the
+table shows the direction. With $\sigma_j = 0$ for every option the two
+shares are equal. At the median taste each answer keeps the noise of the
+logit, so experts with the same taste still differ at the same house.
+
+\paragraph{What it depends on.} It is a thought experiment of the model, not
+a forecast. The median is that of the normal distribution the model assumes:
+where the true tastes are skewed, their median is not the mean constant
+(\cref{sec:shape}). In Model~1 the taste holds everything about an expert
+that moves the advice, the characteristics included. The houses are those of
+the design, not the building stock. And the arms differ in their options and
+their experts, so their shares are not comparable.
+
+Both columns move with $L$, the second through the constants. At given
+constants, the share with the median taste does not involve $L$; but the
+model estimates the constants together with $L$. The scores of the constants
+add up to 0 at the maximum, so the share averaged over the tastes stays
+close to the share of each option among the answers of the arm. It is close,
+not equal, as those scores weigh each expert's draws by the expert's
+answers, and the answers' houses are a draw from the 128. To keep that
+share where the answers are, the constants lie further from 0 the more the
+tastes spread: in the binary case, the share over the tastes is about that
+of the constant divided by $\sqrt{1 + \pi\sigma^2/8}$. So the difference is
+in effect the share with the median taste less the share among the answers.
+A variance that rests on few experts (\cref{sec:thin}) moves the share with
+the median taste, through the constants, more than the share averaged over
+the tastes.
 
 \subsection{What the Measures Depend On}\label{sec:q2-depends}
 

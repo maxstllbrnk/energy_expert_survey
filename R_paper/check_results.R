@@ -1291,8 +1291,10 @@ tryCatch({
             "experts, or the section stops. The effective draws are a proxy of the",
             "simulation error, not a measure of it: with a handful, the error of an",
             "expert's likelihood and score is large, and so may be the error of their",
-            "move. The maxima of section 14 use the same draws; the refit with 5,000",
-            "draws (pass 2) would show it. A small number is also what any expert with",
+            "move. The maxima of section 14 use the same draws; the final run, every",
+            "fit on 5,000 draws (decisions 26), shows it against the drafts on 1,000",
+            "in section 21 of its check file.",
+            "A small number is also what any expert with",
             "a large pull shows, so it cannot tell an artefact of the draws from an",
             "expert whose answers are unusual (decisions 22.2); part 4 measures the",
             "part that comes from the expert's own draws."
@@ -1340,8 +1342,10 @@ tryCatch({
             "larger an expert's part of the information; part 4 does not compute that",
             "(24.2 (d)). How to read it: a move_new",
             "close to move_fit says that the expert's own draws do not make the",
-            "expert's weight; one far from it says that they do, and the refit with",
-            "5,000 draws (pass 2) decides. The other experts keep the fit's draws, so",
+            "expert's weight; one far from it says that they do, and the final run",
+            "on 5,000 draws (decisions 26) decides (section 21 of its check file).",
+            "The other experts keep the fit's",
+            "draws, so",
             "part 4 cannot show what their draws do. A",
             "log-likelihood with the new draws below that with the fit's says that the",
             "fit's draws overstated the probability of the expert's answers, one",
@@ -1475,8 +1479,9 @@ tryCatch({
       })
 
       section(paste0("18. The spread of the tastes (08): Model 1, per option against ",
-                     "the heat pump, estimate [95% interval over the Krinsky-Robb ",
-                     "draws of the jackknife]"), {
+                     "the heat pump, and the share of each option with the median ",
+                     "taste, estimate [95% interval over the Krinsky-Robb draws of ",
+                     "the jackknife]"), {
         if (is.null(aggregates$spread)) {
           stop("08 has not run")
         }
@@ -1538,6 +1543,27 @@ tryCatch({
           select(technology_1, technology_2, measure, value) %>%
           pivot_wider(names_from = measure, values_from = value, values_fill = ".")
         print_table(pairs)
+        # The shares of the options (Max, 2026-12-07): a file of 08 from before
+        # them has none, which reads as missing (project profile)
+        shares <- measures %>%
+          filter(model == "house",
+                 measure %in% c("share_average", "share_median", "share_difference"))
+        if (nrow(shares) == 0) {
+          cat("   Model 1, the share of each option with the median taste: not ",
+              "computed, as 08 ran before it was built\n", sep = "")
+        } else {
+          cat("   Model 1, the share of each option over the 128 houses, averaged ",
+              "over the tastes, with every taste at its median, and the difference ",
+              "(tab_median_taste):\n", sep = "")
+          print_table(shares %>%
+                        mutate(measure = factor(measure, levels = c("share_average",
+                                                                    "share_median",
+                                                                    "share_difference")),
+                               value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+                        arrange(measure) %>%
+                        select(technology_1, measure, value) %>%
+                        pivot_wider(names_from = measure, values_from = value))
+        }
         print_note(
           "var_house: the variance of the house's part of the log-odds over the",
           "128 houses less the noise of the coefficients, once at the estimate and",
@@ -1548,7 +1574,12 @@ tryCatch({
           "standard deviation of a negative variance prints as 0.",
           "variance_error_share: the part of each pair's variance that the",
           "estimation error of L adds, to first order, reported and not taken off",
-          "(2026-12-02)."
+          "(2026-12-02).",
+          "share_average, share_median: the share of each option over the 128",
+          "houses with equal weight, averaged over the tastes the model estimates",
+          "(the same Halton draws of the tastes in every draw) and with every taste at its",
+          "median, 0; share_difference the second less the first; as shares, not",
+          "in percent (Max, 2026-12-07)."
         )
       })
 
@@ -1828,6 +1859,171 @@ tryCatch({
       "the LR lies within two noise SDs of the critical value."
     )
   })
+
+  # 5. The final run against the drafts --------------------------------------------
+  # Only in the final run on N_DRAWS_FINAL draws (config.R). What counts as
+  # stable was fixed before the run (Max, 2026-12-07, decisions of 3 December,
+  # 26): the standard deviations and correlations of the tastes (08) and share
+  # (a) (09) move by less than 0.1 jackknife standard errors from the drafts on
+  # N_DRAWS_MODEL draws, whose results the run left in PAPER_DIR/results. The
+  # standard error is that of the final run, the standard deviation of its
+  # Krinsky-Robb draws with the jackknife's variance (draw_sd), as the paper
+  # reports the final run (Claude's reading, open); the drafts' is printed
+  # beside it.
+  if (!is.na(N_DRAWS_FINAL)) {
+    section(paste0("21. The final run on ", N_DRAWS_FINAL, " draws against the drafts on ",
+                   N_DRAWS_MODEL, " (decisions 26): the moves of the tastes' standard ",
+                   "deviations and correlations and of share (a), in jackknife standard ",
+                   "errors of the final run"), {
+      drafts <- list()
+      for (file_name in c("spread", "explained")) {
+        drafts_file <- file.path(PAPER_DIR, "results", paste0(file_name, ".rds"))
+        if (!file.exists(drafts_file)) {
+          stop("the drafts have no ", file_name, ".rds in ", dirname(drafts_file))
+        }
+        drafts[[file_name]] <- readRDS(drafts_file)
+      }
+      if (is.null(aggregates$spread) || is.null(aggregates$explained)) {
+        stop("08 or 09 has not run in the final run")
+      }
+      # Whether the drafts' 08 and 09 are of the fits this run started from
+      # (the rule of 2026-12-01; r-reviewer, 2026-12-07): each records the copy
+      # of every fit it read (copy_fingerprint()), which must be that of the
+      # drafts' results and jackknife, and those results must be the ones
+      # mlogit's fits of this run (models/<arm>/mlogit/) gave. Where one is
+      # not, the comparison is left out.
+      not_same <- c()
+      for (arm_name in ARMS) {
+        for (file_name in names(drafts)) {
+          recorded <- drafts[[file_name]]$fingerprints[[arm_name]]
+          for (fit_name in names(recorded)) {
+            drafts_dir <- file.path(DRAFTS_MODELS_DIR, arm_name, fit_name)
+            mlogit_file <- file.path(MODELS_DIR, arm_name, "mlogit", fit_name, "results.rds")
+            same <- FALSE
+            if (file.exists(file.path(drafts_dir, "results.rds")) &&
+                file.exists(file.path(drafts_dir, "jackknife.rds")) &&
+                file.exists(mlogit_file)) {
+              drafts_results <- readRDS(file.path(drafts_dir, "results.rds"))
+              drafts_jackknife <- readRDS(file.path(drafts_dir, "jackknife.rds"))
+              same <- identical(recorded[[fit_name]],
+                                copy_fingerprint(drafts_results, drafts_jackknife)) &&
+                identical(readRDS(mlogit_file)$fingerprint, drafts_results$fingerprint)
+            }
+            if (!same) {
+              not_same <- c(not_same, paste(arm_name, file_name, fit_name))
+            }
+          }
+        }
+      }
+      if (length(not_same) > 0) {
+        stop("the drafts' aggregates are not of the fits this run started from: ",
+             paste(not_same, collapse = ", "))
+      }
+      cat("   The drafts' 08 and 09 are of the fits on ", N_DRAWS_MODEL, " draws that ",
+          "this run started from (their recorded fingerprints), in both arms\n", sep = "")
+      # One row per number compared, the same way from each run: the standard
+      # deviations and correlations of Model 1 and of Model 1 without year x
+      # demand (08), and share (a) of each comparison per option against the
+      # heat pump (09)
+      final_rows <- bind_rows(
+        aggregates$spread$measures %>%
+          filter(measure %in% c("sd", "correlation")) %>%
+          transmute(arm, fit = model, measure, technology_1, technology_2,
+                    estimate, se = draw_sd),
+        aggregates$explained$explained %>%
+          filter(measure == "share_residual", technology_2 == REFERENCE_OPTION) %>%
+          transmute(arm, fit = comparison, measure = "share (a)", technology_1,
+                    technology_2, estimate, se = draw_sd)
+      )
+      draft_rows <- bind_rows(
+        drafts$spread$measures %>%
+          filter(measure %in% c("sd", "correlation")) %>%
+          transmute(arm, fit = model, measure, technology_1, technology_2,
+                    estimate, se = draw_sd),
+        drafts$explained$explained %>%
+          filter(measure == "share_residual", technology_2 == REFERENCE_OPTION) %>%
+          transmute(arm, fit = comparison, measure = "share (a)", technology_1,
+                    technology_2, estimate, se = draw_sd)
+      )
+      compared <- final_rows %>%
+        inner_join(draft_rows,
+                   by = c("arm", "fit", "measure", "technology_1", "technology_2"),
+                   suffix = c("_final", "_drafts")) %>%
+        mutate(move_se = (estimate_final - estimate_drafts) / se_final,
+               stable = abs(move_se) < 0.1)
+      cat("   The drafts: ", file.path(PAPER_DIR, "results"), ", 08 written ",
+          format(file.mtime(file.path(PAPER_DIR, "results", "spread.rds")), "%Y-%m-%d %H:%M"),
+          ", 09 written ",
+          format(file.mtime(file.path(PAPER_DIR, "results", "explained.rds")), "%Y-%m-%d %H:%M"),
+          ". Rows compared: ", nrow(compared), " (", nrow(final_rows), " in the final run, ",
+          nrow(draft_rows), " in the drafts)\n", sep = "")
+      for (arm_name in ARMS) {
+        cat("   ", arm_name, ":\n", sep = "")
+        print_table(compared %>%
+                      filter(arm == arm_name) %>%
+                      transmute(fit, measure, technology_1, technology_2,
+                                drafts = format_small(estimate_drafts, 3),
+                                final = format_small(estimate_final, 3),
+                                move_se = formatC(move_se, format = "f", digits = 2),
+                                se_drafts = format_small(se_drafts, 3),
+                                se_final = format_small(se_final, 3),
+                                bar = if_else(stable, "", "*")))
+      }
+      not_stable <- compared %>%
+        filter(!stable)
+      cat("   Stable (|move_se| below 0.1): ", sum(compared$stable), " of ", nrow(compared),
+          " rows", sep = "")
+      if (nrow(not_stable) > 0) {
+        largest <- not_stable %>%
+          arrange(desc(abs(move_se))) %>%
+          slice(1)
+        cat("; the largest move: ", largest$arm, ", ", largest$fit, ", ", largest$measure,
+            " ", largest$technology_1, " / ", largest$technology_2, ", ",
+            formatC(largest$move_se, format = "f", digits = 2), " standard errors", sep = "")
+      }
+      cat("\n")
+      # The variance that decisions 26.2 names: that of the taste for the gas or
+      # oil heating against the heat pump in arm fw, Model 2, where the element
+      # of L that few experts carry sits. 09 holds it as var_larger of the
+      # comparison of Models 1 and 2 (house_main); Model 1's standard deviation
+      # of the same taste is a row of the table above
+      gas_oil <- list()
+      for (run_name in c("final", "drafts")) {
+        explained_run <- if (run_name == "final") aggregates$explained else drafts$explained
+        gas_oil[[run_name]] <- explained_run$explained %>%
+          filter(arm == THIN_CHECK$arm, comparison == "house_main", measure == "var_larger",
+                 technology_1 == "Gas- oder Ölheizung", technology_2 == REFERENCE_OPTION)
+      }
+      if (nrow(gas_oil$final) != 1 || nrow(gas_oil$drafts) != 1) {
+        stop("09 has no single row of Model 2's variance of the taste for the gas or oil ",
+             "heating in arm ", THIN_CHECK$arm)
+      }
+      variance_move <- (gas_oil$final$estimate - gas_oil$drafts$estimate) /
+        gas_oil$final$draw_sd
+      cat("   The variance of the taste for the gas or oil heating in arm ", THIN_CHECK$arm,
+          ", Model 2 (decisions 26.2): ", format_small(gas_oil$drafts$estimate, 3),
+          " in the drafts, ", format_small(gas_oil$final$estimate, 3), " in the final run; ",
+          "it moves by ", formatC(variance_move, format = "f", digits = 2),
+          " standard errors (", format_small(gas_oil$final$draw_sd, 3), ")",
+          if (abs(variance_move) < 0.1) ", within the bar" else ", above the bar of 0.1",
+          "\n", sep = "")
+      print_note(
+        "fit: Models 1 (house) and 1 without year x demand (house_without_yd) for the",
+        "standard deviations and correlations of the tastes (08); for share (a), the",
+        "comparison of 09 (house_main: Models 1 and 2; house_facts: Model 1 and the",
+        "fit without the stated prices and the expected changes; without_yd: Models",
+        "1 and 2 without year x demand). move_se: the final run less",
+        "the drafts, over se_final, the standard deviation of the final run's",
+        "Krinsky-Robb draws with the jackknife's variance (draw_sd of 08 and 09);",
+        "se_drafts is the drafts' for comparison. * marks a row that moves by 0.1",
+        "standard errors or more, the bar fixed before the run (Max, 2026-12-07,",
+        "decisions 26). If the variance of the taste for the gas or oil heating in arm",
+        "fw moves by more, more draws only for the experts whose likelihood rests on",
+        "few draws, chosen by that number and never by their moves, is decided then",
+        "(decisions 26)."
+      )
+    })
+  }
 }, finally = {
   sink()
   options(old_options)

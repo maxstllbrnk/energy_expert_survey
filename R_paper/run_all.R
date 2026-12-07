@@ -14,6 +14,10 @@
 #   Rscript R_paper/run_all.R 02     # from 02_define_sample.R on
 #   Rscript R_paper/run_all.R 09     # 09, 10 and the check file
 # The argument is the start of a script's name: "02", "09", "check".
+# The final run on 5,000 draws (README, "The final run on 5,000 draws";
+# config.R, section 1) sets EES_FINAL_DRAWS in the same window first and
+# writes everything from 03 on to paper/draws_5000/:
+#   $env:EES_FINAL_DRAWS = "5000"; Rscript R_paper/run_all.R 03
 #
 # Each script runs in an R session of its own, as Rscript would run it by hand,
 # so that no script depends on what an earlier one left in memory. 06 runs in
@@ -32,7 +36,17 @@ source(file.path("R_paper", "setup.R"))
 # On Max's computer with 4 R sessions per script. Only the 5 hours of 09's
 # effects were measured, in his run of 6 December 2026 (decisions of 3
 # December, 20.1); the other times are rough. run_all.log keeps the minutes
-# each script took, so the next full run gives them all.
+# each script took, so the next full run gives them all. 06 in the final run:
+# mlogit's fits on 1,000 draws load from the drafts, and each fit's maximum on
+# 5,000 draws, its Hessian, its jackknife and the checks take about 3.4 times
+# as long per evaluation as on 1,000 draws (decisions of 3 December, 26.4),
+# scaled from the minutes of the drafts' run: a rough estimate.
+expected_06 <- paste("minutes where every fit loads; hours where fits",
+                     "are estimated again, arm fw the longer")
+if (!is.na(N_DRAWS_FINAL)) {
+  expected_06 <- paste("about 5 hours in arm fw, arm nofw beside it, where the fits",
+                       "are taken to", N_DRAWS_FINAL, "draws; minutes where every fit loads")
+}
 steps <- tribble(
   ~script,              ~both_arms, ~expected,
   "01_clean_data",      FALSE,      "minutes",
@@ -40,8 +54,7 @@ steps <- tribble(
   "03_describe_sample", FALSE,      "some minutes",
   "04_validate_survey", FALSE,      "some minutes, most of them for its permutations",
   "05_model_free",      FALSE,      "some minutes, most of them for its bootstrap",
-  "06_estimate_models", TRUE,       paste("minutes where every fit loads; hours where fits",
-                                          "are estimated again, arm fw the longer"),
+  "06_estimate_models", TRUE,       expected_06,
   "07_house_effects",   FALSE,      "minutes",
   "08_heterogeneity",   FALSE,      "minutes",
   "09_explained",       FALSE,      paste("about 10 minutes where its effects load; about 5 hours",
