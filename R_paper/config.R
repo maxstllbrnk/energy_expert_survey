@@ -256,6 +256,17 @@ if (!is.na(N_DRAWS_FINAL) && N_DRAWS_FINAL <= N_DRAWS_MODEL) {
 # expert's likelihood takes a moment. An even number, as each half gives the
 # change on its own too.
 N_DRAWS_REDRAW <- 20000
+# The check of the draws (Max, 2026-12-08, decisions of 3 December, 27.5.2),
+# fixed before anything ran on it: each fit behind the measures of section 21
+# of the check file estimated again on N_REPLICATES sets of randomly shifted
+# draws (11_replicate_draws.R). A measure is stable where the standard
+# deviation of its N_REPLICATES + 1 estimates, the reported one and the
+# replicates', is below REPLICATE_BAR of its jackknife standard error, and the
+# run where every measure is (check_results.R, section 22). With five
+# estimates, a standard deviation is known to within about a third of itself
+# (decisions 27.5.2).
+N_REPLICATES <- 4
+REPLICATE_BAR <- 0.1
 # The coverage check of the intervals of share (a), its noise part and (a) less
 # it in 09 (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): the simulated
 # estimates per arm and comparison, each with as many draws as N_DRAWS_KR. With

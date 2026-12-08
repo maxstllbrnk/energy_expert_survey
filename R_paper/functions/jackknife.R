@@ -273,10 +273,12 @@ jackknife_experts <- function(model, results, h = 1e-4, n_workers = N_WORKERS,
 #'                 (several: the sum of their steps)
 #' @param prepared prepare_likelihood() of the model
 #' @param R        the Cholesky factor of the Hessian of the full likelihood
+#' @param max_iterations the iterations of BFGS (a test of the replicates of
+#'                 replicate_draws() sets 1, to make it start again)
 #' @return list: theta (the maximum), converged, iterations (the evaluations of
 #'   the gradient), scaled_gradient, log_likelihood_gain (how much higher the
 #'   maximum lies than the start)
-maximum_without_expert <- function(g, start, prepared, R) {
+maximum_without_expert <- function(g, start, prepared, R, max_iterations = 500) {
   # minus the log-likelihood without g, and its gradient in z
   objective <- function(z) {
     theta <- start + backsolve(R, z)
@@ -292,7 +294,7 @@ maximum_without_expert <- function(g, start, prepared, R) {
   # optim(method = "BFGS"): base R's quasi-Newton minimiser, here of minus the
   # log-likelihood without g
   fit <- optim(rep(0, length(start)), objective, gradient, method = "BFGS",
-               control = list(maxit = 500, reltol = 1e-14))
+               control = list(maxit = max_iterations, reltol = 1e-14))
   scaled_gradient <- sum(gradient(fit$par)^2)
   list(theta = start + backsolve(R, fit$par),
        converged = fit$convergence == 0 && scaled_gradient < 1e-6,

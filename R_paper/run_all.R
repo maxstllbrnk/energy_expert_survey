@@ -3,16 +3,19 @@
 # Inputs : what each script reads (README.md, "The scripts, in their order")
 # Outputs: what each script writes; in LOGS_DIR one log per script with
 #          everything it printed, its warnings and messages included
-#          (<script>.log, and 06_estimate_models_<arm>.log per arm), and
+#          (<script>.log, and <script>_<arm>.log per arm for 06), and
 #          run_all.log, what the window shows, added run after run
 # Checks : stops at the first script that fails and names its log; 06 runs
-#          in both arms before it stops
+#          in both arms before it stops. Where 11, the check of the draws,
+#          fails, the check file is still written, and the run stops after it,
+#          naming 11's log.
 ################################################################################
 # Run from the project root, in PowerShell:
 #   $env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
 #   Rscript R_paper/run_all.R        # everything, from the cleaning on
 #   Rscript R_paper/run_all.R 02     # from 02_define_sample.R on
-#   Rscript R_paper/run_all.R 09     # 09, 10 and the check file
+#   Rscript R_paper/run_all.R 09     # 09, 10, 11 and the check file
+#   Rscript R_paper/run_all.R 11     # the check of the draws and the check file
 # The argument is the start of a script's name: "02", "09", "check".
 # The final run on 5,000 draws (README, "The final run on 5,000 draws";
 # config.R, section 1) sets EES_FINAL_DRAWS in the same window first and
@@ -23,12 +26,18 @@
 # so that no script depends on what an earlier one left in memory. 06 runs in
 # both arms side by side, each on 4 R sessions, as in the night of refits (Max,
 # 2026-12-06, decisions of 3 December, 19.6), and the scripts after it wait for
-# both arms. Every other script takes 4 R sessions too, the number of Max's
-# runs; EES_N_WORKERS, set before the run, changes it for all. The window
-# prints when each script starts, what it takes on the real data, and the
-# minutes it took. While the run goes on, no file of R_paper/ is edited: each
-# script, and every function file it sources, is read only when that script
-# starts, which can be hours into the run.
+# both arms. 11, the check of the draws, runs the arms one after the other, for
+# memory. Every other script takes 4 R sessions too, the number of Max's runs;
+# EES_N_WORKERS, set before the run, changes it for all. The window prints
+# when each script starts, what it takes on the real data, and the minutes it
+# took. While the run goes on, no file of R_paper/ is edited: each script, and
+# every function file it sources, is read only when that script starts, which
+# can be hours into the run.
+#
+# 11 is read by no script but the check file. Where it fails, the run goes on
+# to the check file, which says which arm has no replicates, and stops after
+# it, naming 11's log: an error in a check that no result rests on stops none
+# of them (as for main_band, decisions of 3 December, 19.5).
 
 source(file.path("R_paper", "setup.R"))
 
@@ -47,6 +56,17 @@ if (!is.na(N_DRAWS_FINAL)) {
   expected_06 <- paste("about 5 hours in arm fw, arm nofw beside it, where the fits",
                        "are taken to", N_DRAWS_FINAL, "draws; minutes where every fit loads")
 }
+# 11, the check of the draws (decisions of 3 December, 27.5.2): five fits on
+# four sets of shifted draws per arm, each from its reported maximum, one set
+# per R session, arm fw first, then arm nofw. Not yet measured on the real
+# data: scaled from the minutes of the synthetic run by experts times draws, a
+# rough estimate (the review of 8 December).
+expected_11 <- paste("about 20 minutes in arm fw on", N_DRAWS_MODEL, "draws, then arm nofw;",
+                     "seconds where the replicates load")
+if (!is.na(N_DRAWS_FINAL)) {
+  expected_11 <- paste("about 1.5 hours in arm fw on", N_DRAWS_FINAL, "draws, then about an",
+                       "hour in arm nofw; seconds where the replicates load")
+}
 steps <- tribble(
   ~script,              ~both_arms, ~expected,
   "01_clean_data",      FALSE,      "minutes",
@@ -62,6 +82,7 @@ steps <- tribble(
                                           "effects are then computed again (its log is silent",
                                           "for hours after \"now the effects\")"),
   "10_build_deck",      FALSE,      "about a minute",
+  "11_replicate_draws", FALSE,      expected_11,
   "check_results",      FALSE,      "about three minutes"
 )
 
@@ -108,13 +129,13 @@ run_script <- function(script, arguments, log_file) {
           stdout = log_file, stderr = log_file)
 }
 
-#' 06 in one arm, for the R sessions that run the arms side by side
+#' A script in one arm (06), for the R sessions that run the arms side by side
 #'
-#' @param arm "fw" or "nofw"
+#' @param arm    "fw" or "nofw"
+#' @param script the script's name without ".R"
 #' @return the exit status
-run_arm <- function(arm) {
-  run_script("06_estimate_models", arm,
-             file.path(LOGS_DIR, paste0("06_estimate_models_", arm, ".log")))
+run_arm <- function(arm, script) {
+  run_script(script, arm, file.path(LOGS_DIR, paste0(script, "_", arm, ".log")))
 }
 
 # 4. The run ----------------------------------------------------------------------
@@ -126,6 +147,7 @@ cat("\n", format(Sys.time(), "%Y-%m-%d %H:%M"), " run_all.R from ", steps$script
     "\nLogs: ", LOGS_DIR, "\nR sessions per script: ", Sys.getenv("EES_N_WORKERS"), "\n\n",
     sep = "")
 start_all <- Sys.time()
+failure_11 <- ""
 for (k in seq_len(nrow(steps))) {
   script <- steps$script[k]
   cat(format(Sys.time(), "%H:%M"), " ", script, " (on the real data: ", steps$expected[k],
@@ -137,7 +159,7 @@ for (k in seq_len(nrow(steps))) {
     # and waits for it; parLapply() returns once both are done
     cluster <- parallel::makeCluster(length(ARMS), rscript_args = "--vanilla")
     parallel::clusterExport(cluster, c("rscript", "run_script", "LOGS_DIR"))
-    status <- unlist(parallel::parLapply(cluster, ARMS, run_arm))
+    status <- unlist(parallel::parLapply(cluster, ARMS, run_arm, script = script))
     parallel::stopCluster(cluster)
     failed <- ARMS[status != 0]
     if (length(failed) > 0) {
@@ -151,10 +173,16 @@ for (k in seq_len(nrow(steps))) {
       failure <- paste0(script, " failed: see ", log_file)
     }
   }
-  # The failure is printed first, so that run_all.log keeps it too
+  # The failure is printed first, so that run_all.log keeps it too. Where 11
+  # failed, the run goes on to the check file (the header).
   if (failure != "") {
     cat(format(Sys.time(), "%H:%M"), " ", failure, "\n", sep = "")
-    stop(failure)
+    if (script != "11_replicate_draws") {
+      stop(failure)
+    }
+    failure_11 <- failure
+    cat("      the run goes on to the check file, and stops after it\n")
+    next
   }
   # difftime(): the time between two moments, in the units asked
   cat("      done in ", round(as.numeric(difftime(Sys.time(), start_step, units = "mins")), 1),
@@ -164,6 +192,11 @@ minutes_all <- as.numeric(difftime(Sys.time(), start_all, units = "mins"))
 took <- paste(round(minutes_all), "minutes")
 if (minutes_all >= 60) {
   took <- paste(round(minutes_all / 60, 1), "hours")
+}
+if (failure_11 != "") {
+  cat(format(Sys.time(), "%H:%M"), " the check file is written; the run stops, as ",
+      failure_11, "\n", sep = "")
+  stop(failure_11)
 }
 cat(format(Sys.time(), "%H:%M"), " all done, in ", took, "\n", sep = "")
 sink()

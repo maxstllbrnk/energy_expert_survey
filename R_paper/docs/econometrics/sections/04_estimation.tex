@@ -217,17 +217,115 @@ standard errors, the jackknife and its checks, and the scripts 07 to 09.
 The run writes to \texttt{paper/draws\_5000/}, so that the drafts on 1,000
 draws stay for the comparison. What counts as stable was fixed before the run:
 the standard deviations and correlations of the tastes and share~(a) move by
-less than 0.1 jackknife standard errors. The comparison goes into the appendix.
-If the variance of the taste for the gas or oil heating in arm fw moves by
-more, more draws only for the experts whose likelihood rests on few draws,
-chosen by that number and never by their moves, will be decided then.
+less than 0.1 jackknife standard errors from the drafts (Max, 7 December 2026;
+decisions of 3 December, 26). The run on 5,000 draws did not meet that bar.
+But the bar could not have confirmed it either: a move from 1,000 to 5,000
+draws measures mostly the error of the run on 1,000, so even a run on 5,000
+draws without any error of its own fails it wherever the drafts were off
+(\cref{ex:stable}). Since 8 December the verdict is that of a check that
+measures, for the run that is reported, the part of the error that differs
+from one set of draws to the next (\cref{sec:replicates}); the comparison with
+the drafts stays, for the appendix (Max, 8 December 2026; decisions of 3
+December, 27.5.2).
 
-\begin{example}[Stable or not]\label{ex:stable}
-Say the standard deviation of a taste is 1.20 on 1,000 draws and 1.23 on 5,000,
-with a jackknife standard error of 0.25. It moves by $0.03 / 0.25 = 0.12$
-standard errors, above the bar of 0.1: for this number the draws matter, and
-the text says so. A move of 0.02 would be 0.08 standard errors, within the bar.
+\begin{example}[Why the comparison cannot confirm the better run]\label{ex:stable}
+Say a standard deviation of a taste has a jackknife standard error of 0.25,
+and the draws add an error with a standard deviation of 0.05 on 1,000 draws
+and of 0.02 on 5,000, independent of each other. The move from one run to the
+other then has a standard deviation of $\sqrt{0.05^2 + 0.02^2} = 0.054$, or
+0.22 standard errors, and exceeds the bar of 0.1 with a probability of about
+two thirds, although the run on 5,000 draws is off by only
+$0.02 / 0.25 = 0.08$ standard errors in a typical case. Were it exact, the move
+would still have a standard deviation of $0.05 / 0.25 = 0.2$ standard errors.
 \end{example}
+
+\subsection{The Check of the Draws}\label{sec:replicates}
+
+The check asks how far the reported estimates would move on other draws of
+the same kind and number. \texttt{11\_replicate\_draws.R} maximizes each of
+the five fits again on four sets of draws, each made of the estimation's
+Halton sequences shifted at random: every point $u$ of the sequence of the
+prime $p$ becomes $(u + c_{pk}) \bmod 1$, with one uniform shift $c_{pk}$ per
+prime and set $k$, the same for every fit of an arm. A shifted sequence covers
+the unit interval as evenly as the original, and the shifts make the four sets
+random and independent of each other: randomized Halton draws
+\citep[sec.~9.3.4]{trainDiscreteChoiceMethods2009}. Each maximum starts from
+the reported one, by BFGS in the coordinates of the Hessian, as the true
+maxima of the jackknife (\cref{sec:inference}), and stops where the scaled
+gradient is below $10^{-6}$; it takes some minutes. The script first checks
+that the log-likelihood at the reported maximum on the estimation's own draws
+is the fit's.
+
+At each maximum the script computes the numbers whose stability the check
+judges, as 08 and 09 compute them: the standard deviations and correlations of
+the tastes in Model~1, with and without year $\times$ demand, and share~(a) of
+the three comparisons of 09. For each such number $m$ in both arms, with the
+reported estimate $\hat m_0$ and the replicates $\hat m_1, \dots, \hat m_4$,
+the check computes the standard deviation of the five, $s_m$, and divides it
+by the jackknife standard error of $m$, $\mathrm{se}_m$, the standard
+deviation of its Krinsky--Robb draws. The run counts as stable if
+\[
+  s_m / \mathrm{se}_m < 0.1 \quad \text{for every } m ,
+\]
+and every replicate converged. A number whose true ratio is below 0.1 takes
+less than $0.1^2 = 1\%$ of its variance from the draws, so its standard error,
+which leaves out the error of the draws, understates the total by less than
+half a percent. If the check fails, the draws are raised by the factor
+$(\max_m s_m / \mathrm{se}_m)^2 / 0.1^2$, and the check is repeated; nothing
+else changes (Max, 8 December 2026; decisions of 3 December, 27.5.2). The
+factor assumes that the error falls with the square root of the number of
+draws. With randomized Halton draws it usually falls faster, and the largest
+of many ratios is pushed up by its own noise, so the factor errs on the side of
+more draws. The check was fixed before it ran.
+
+\begin{example}[Five estimates of one number]\label{ex:replicates}
+Say a correlation of two tastes is 0.30 at the reported maximum and 0.33,
+0.26, 0.31 and 0.28 on the four shifted sets, with a jackknife standard error
+of 0.12. The five have the mean 0.296 and the standard deviation 0.027, so
+$s_m / \mathrm{se}_m = 0.23$: above the bar. For this number to pass, the draws
+would have to grow by a factor of about $(0.23 / 0.1)^2 \approx 5$. Had the
+replicates been 0.305, 0.295, 0.302 and 0.298, the standard deviation would be
+0.0038 and the ratio 0.03, well below it.
+\end{example}
+
+Beside the verdict, section~22 of the check file prints each number's
+standard deviation over the replicates; Model~2's variance of each taste and
+the element of $L$ of Model~2 in arm fw that links the tastes for the gas or
+oil heating and for district heating (\cref{sec:thin}); for each fit, how far
+the replicates move its coefficients, in their jackknife standard errors; and
+how each maximum went. It checks by fingerprint that the replicates and the
+numbers of 08 and 09 are of the fits on the drive, and leaves an arm out where
+they are not. The script runs after the deck, so that an error in it cannot
+stop the exhibits, and in the drafts as in the final run.
+
+\paragraph{What the check sees, and how often it errs.} The replicates differ
+only in their draws, so $s_m$ measures the part of the simulation error that
+differs from one set of draws to the next. The simulated log-likelihood also
+has a bias: the log of an average of draws lies, in expectation, below the log
+of the average's expectation, more so where few draws carry an expert's
+likelihood. The bias
+shrinks as the draws grow, but every set of the same number shares it, so the
+replicates cannot show it (\cref{sec:limits}). The check treats the reported
+estimate as one more estimate of the same kind, as the unshifted sequence is
+one of the shifts. Five estimates give a rough standard deviation: if they are
+normal, $4 s_m^2 / \sigma_m^2$ follows a $\chi^2$ distribution with 4 degrees
+of freedom, where $\sigma_m$ is the true standard deviation, so $s_m$ is known
+to within about a third of itself, and a number whose true ratio lies near 0.1
+can fall on either side of the bar. As the verdict needs all 77 numbers of the
+two arms below the bar, it errs towards a fail: a number whose true ratio is
+0.07 shows 0.1 or more with a probability of about 9\%, one at 0.05 with about
+0.3\%, so the run passes reliably only if every number lies well below 0.1.
+Conversely, a number whose true ratio is 0.13 passes with a probability of
+about a third. These properties were computed before the check ran. The check
+measures the error of the draws; it says nothing about whether the model is
+right (\cref{sec:shape}).
+
+The draws themselves will change: each expert's draws will be placed where
+that expert's answers are likely, and weighted so that the simulated
+likelihood estimates the same likelihood (importance sampling; Max, 8 December
+2026; decisions of 3 December, 27.5.1 (b)). This report will explain it in a
+subsection of its own when it is built, as ``Still to come'' in
+\texttt{R\_paper/README.md} lists.
 
 \subsection{A Cell Where Nobody Chose an Option}
 

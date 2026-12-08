@@ -14,7 +14,7 @@ it plants or compares, and the section of this report that describes the
 method. The estimation core (\texttt{fit\_mixed\_logit.R},
 \texttt{post\_estimation.R}, \texttt{compute\_ames.R}) is an unchanged copy of
 \texttt{R/functions/}, so its tests are still those in the project's
-\texttt{tests/} folder (\cref{tab:tests-other}); they will move to
+\texttt{tests/} folder (\cref{tab:tests-core}); they will move to
 \texttt{R\_paper/tests/}, as ``Still to come'' in \texttt{R\_paper/README.md}
 lists. \texttt{simulated\_likelihood.R} has added up the draws in chunks
 since 7 December 2026, 500 at a time, so that 5,000 draws fit in memory;
@@ -162,8 +162,7 @@ Part & Method & What the test plants or compares & Report \\
 
 \begin{table}[htbp]
 \centering
-\caption{The tests of the check file, of rare branches and of the estimation
-core}
+\caption{The tests of the check file and of rare branches}
 \label{tab:tests-other}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -199,6 +198,37 @@ All & An error in \texttt{main\_band} & An error planted in its fit, then in its
   jackknife: 06 ends without an error and saves it in \texttt{band.rds}, and
   section 14b of the check file prints it & \cref{sec:thin,sec:missing} \\
 \addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_replicate\_draws.R}} \\
+1 & The maxima on shifted draws & Without a shift, the fit's log-likelihood
+  and its maximum; one iteration per run of BFGS gives two restarts; an error
+  in one fit is returned while the other converges & \cref{sec:replicates} \\
+2 & \texttt{replicates.rds} & The shifts of the seed and the fingerprints of
+  the fits; each maximum's log-likelihood and gradient on draws built a second
+  way; every measure computed a second way, and at the reported maximum
+  08's and 09's & \cref{sec:replicates} \\
+3 & Section 22 of the check file & Rows planted at 0.15 and 0.05 of their
+  standard error, and one at $1.23 \times 10^{-7}$; a replicate that did not
+  converge; replicates of other fits; every replicate near the estimate: the
+  verdicts NOT STABLE, NOT TAKEN, none and STABLE; section 21 by hand &
+  \cref{sec:final-draws,sec:replicates} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the estimation core and of the comparison with December's
+scripts}
+\label{tab:tests-core}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.21\textwidth}
+                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
 \multicolumn{4}{@{}l}{\texttt{tests/test\_estimation\_core.R}} \\
 All & \texttt{fit\_mixed\_logit()}, \texttt{post\_estimation()} & A nesting fit
   starts at the log-likelihood of the fit it nests and ends above it; each
@@ -218,7 +248,7 @@ All & \texttt{compute\_ames()} & Probabilities sum to 1; equal levels give 0;
 A--E & \texttt{R\_paper/} against December's scripts & The same cleaned data,
   regressors and inputs to mlogit, apart from changes named exactly; the
   likelihood at December's estimates; every copied function file unchanged but
-  the three changed on purpose & \cref{sec:estimation,sec:deviations} \\
+  the four changed on purpose & \cref{sec:estimation,sec:deviations} \\
 \bottomrule
 \end{tabular}
 \end{table}

@@ -70,10 +70,10 @@ the paper's sample before the paper is submitted.
 
 \subsection{The Changes to the Protocol}
 
-The README records seven changes since the protocol, all decided by Max. Each
+The README records nine changes since the protocol, all decided by Max. Each
 came after the results of the run of December 2026 had been read. Those of 2 to
-4 December came before any model of the paper was estimated; those of
-6 December came after the paper's models had been estimated and their check file
+4 December came before any model of the paper was estimated; those of 6 to
+8 December came after the paper's models had been estimated and their check file
 read.
 
 \begin{description}[style=unboxed, leftmargin=0pt, itemsep=3pt]
@@ -136,6 +136,25 @@ read.
   robustness check (\cref{sec:missing}). Reason: the accuracy of the one-step
   approximation where few experts carry a coefficient, and the spread of the
   stated prices.
+\item[7 December 2026: the final run on 5,000 draws.] Decided before that run.
+  Every fit of both arms is estimated on 5,000 Halton draws per expert instead
+  of 1,000, and those are the paper's results (\cref{sec:final-draws}). The run
+  was to count as stable if the standard deviations and correlations of the
+  tastes and share~(a) moved by less than 0.1 jackknife standard errors from
+  the run on 1,000 draws. Reason: the likelihood of some experts rests on very
+  few of the 1,000 draws.
+\item[8 December 2026: the check of the draws.] On Claude's proposal, decided
+  after the run on 5,000 draws had been read and before any check of the new
+  kind ran. That run did not meet the bar of 7 December, which could not have
+  confirmed it either, as a move from 1,000 to 5,000 draws measures mostly the
+  error of the run on 1,000 (\cref{ex:stable}). The verdict is now that of four
+  replicates of each fit on randomly shifted draws: every number's standard
+  deviation over the five estimates below 0.1 of its jackknife standard error
+  (\cref{sec:replicates}). The comparison with the drafts stays, for the
+  appendix. The draws will be placed by importance sampling, a change of the
+  simulator, not of the model, the sample, or the estimator. Reason: the
+  accuracy of the simulation, not the size or the significance of any
+  coefficient.
 \end{description}
 
 \subsection{The First Rule}

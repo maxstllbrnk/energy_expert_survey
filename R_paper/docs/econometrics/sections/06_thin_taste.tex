@@ -54,7 +54,8 @@ Do the simulation's draws, rather than their answers, give them their weight? &
   How many draws carry each one's likelihood, and their moves with the
   likelihood simulated again on new draws (\cref{sec:thin-diagnostic}) &
   section 14c, parts 3 and 4 &
-  Nothing; the final run on 5,000 draws settles it \\
+  Nothing; the check of the draws measures their error
+  (\cref{sec:replicates}) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -347,9 +348,10 @@ And the full maximum on the new draws was not built, as a more exact step does
 not settle a large change. The step with $H$ tends to understate the change, as
 few draws carrying the expert's likelihood make the expert's part of $H$ large
 and the step short (\cref{app:proofs-inference}); and where the halves differ,
-an exact maximum would be exact about a number that is itself not settled. What
-settles it is the final run, every fit on 5,000 draws for every expert
-(\cref{sec:final-draws}).
+an exact maximum would be exact about a number that is itself not settled. The
+check of the draws goes further: it finds every maximum again on other draws of
+the same kind and number, and so measures how far the draws move the estimates
+(\cref{sec:replicates}), though not the bias that all draws of one number share.
 
 \paragraph{The check against refits.} Section 16 of
 \texttt{R\_paper/tests/test\_model\_measures.R} compares part 4's step with full

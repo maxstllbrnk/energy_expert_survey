@@ -522,6 +522,15 @@ outcomes <- c(outcomes, check(
   sum(str_detect(printed, "^-- 14b\\. ")) == length(ARMS) &&
     sum(str_detect(printed, "^-- 14c\\. ")) == length(ARMS)
 ))
+# Section 22, the check of the draws: the copy holds no replicates of
+# 11_replicate_draws.R, so it gives no verdict, which is no failure;
+# tests/test_replicate_draws.R checks what it prints with them
+outcomes <- c(outcomes, check(
+  "and 22 once, without a verdict, as the copy holds no replicates",
+  sum(str_detect(printed, "^-- 22\\. ")) == 1 &&
+    paste0("   No verdict (decisions 27.5.2): no arm has replicates of the fits on the ",
+           "drive") %in% printed
+))
 # What guarded() and section() print when a part fails, a warning or a message
 # (R_paper/functions/text_summary.R); "could not be read:" followed by a number
 # is section 2's count of unread values, not a failure

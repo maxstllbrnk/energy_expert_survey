@@ -54,10 +54,11 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 - **`price_rule.rds`**: per fuel, the median of the stated prices and the bounds of the rule that marks a price as not usable (01). The band of `main_band` is set around this median.
 - **`sample_flow.rds`**: from the started questionnaires to the sample, step by step; the sample by arm and profession; the answered vignettes per expert; how many states the NUTS 3 code changed (02).
 
-## `models/<arm>/`: one folder per arm, `fw` and `nofw` (06)
+## `models/<arm>/`: one folder per arm, `fw` and `nofw` (06, and 11)
 
 - **`cells.rds`** and `cells.csv`: counts of the experts behind each value of a characteristic × option, and behind each side of a 0/1 term with one coefficient for all options, each named by the model's term.
 - **`likelihood_noise.rds`**: the log-likelihoods of `main_without_yd` and `main` on 12 sets of fresh draws.
+- **`replicates.rds`** (11, the check of the draws; aggregates): the five fits of the two models maximised again on `N_REPLICATES` sets of draws, the Halton points shifted at random. It holds the shifts (one row per set, one column per prime), the parameters of each fit at the reported maximum and at each replicate (`thetas`), one row per fit × replicate on how the maximum went (`maxima`: converged, restarts, gradients, the scaled gradient, the log-likelihood at the start and at the maximum, the minutes, an error), one row per measure × replicate (`measures`: the standard deviations and correlations of the tastes of `house` and `house_without_yd`, share (a) of the three comparisons of 09, and Model 2's variance of each taste; replicate 0 is the reported maximum, and a replicate that did not converge has no value), the most memory R used in the session of 11 and in each replicate's session, in GB (`peak_gb_main`, `peak_gb_sessions`), the fingerprints of the fits' results, the state of the code, and its own fingerprint.
 - **`<fit>/`**, one folder per fit: `house_without_yd`, `house` (Model 1), `main_without_yd`, `main` (Model 2), `facts`, `main_band`:
   - `model.rds`: the fitted model; it holds the data of the experts;
   - `scores.rds`: each expert's scores; data of the experts;
