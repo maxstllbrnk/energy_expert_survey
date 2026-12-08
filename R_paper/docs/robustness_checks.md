@@ -19,6 +19,8 @@ Apart from these, no item is part of the first pass, which shows the main result
 - **Fits behind the two models**, built since block 1 (above): 1.2 (decision 8.2) and 1.4 (decision 8.13).
 - **Proposed for the second pass of the main pipeline**, because they are cheap and protect a headline (decision 8.11): 1.7 with the second half of 4.9, 2.6, 2.8 (the figure) and 5.3; 4.8 (the screen) is in `09_explained.R` already.
 
+**How their mixed logits are estimated** (Max, 2026-12-08, decisions 31.3). Every mixed logit of a robustness check is estimated as the final run is: with importance sampling, on the number of draws that the pilot settles. Its numbers then stand next to the main model's on one method, and each fit takes about as long as a fit of the final run. Check 1.5 (more draws, other starting values) is in part done by the check of the draws (sections 21, 22 and 22b of the check file) and by the second start of Model 2 in arm fw (decisions 28.3.2 (b)); what is left of it will be said when pass 2 starts (decisions 31.3).
+
 How to read the columns:
 
 - **Why**: the objection a referee would raise, which the check answers.
