@@ -11,7 +11,7 @@ Written on 2 and 3 December 2026 with the plan of the paper (`ToDos/paper_plan.m
 - 4.10: the jackknife over experts (CV3) for every fit in both arms (`06_estimate_models.R`), the standard errors of the text and of the research blocks' tests (README, "Changes to the protocol", 2026-12-04).
 - 6.3: the fit `main_band` in both arms, a robustness check of the appendix (Max, 2026-12-06 and 2026-12-07); the main model keeps the prices as stated.
 - 5.1, 5.2, 5.5 and 5.6: `fig_position`, `tab_draw` ("do experts stop at particular houses?"), `tab_completers`, and `tab_response` with `map_response` (`03_describe_sample.R`, `04_validate_survey.R`). 5.1 shows the recommendations by position, not the attributes' effects.
-- Pass 2 of the plan takes 1.7 with the second half of 4.9, 2.6, 2.8 (the figure), 5.3, and the joint test that Models 1 and 2 agree on the attributes (Max, 2026-12-07, decisions 14.14).
+- Pass 2 of the plan takes 1.7 with the second half of 4.9, 2.6, 2.8 (the figure), 5.3, and the joint test that Models 1 and 2 agree on the attributes (Max, 2026-12-07, decisions 14.14), and the Monte Carlo study of coverage, 9.1 (Max, 2026-12-08).
 
 Apart from these, no item is part of the first pass, which shows the main results only. Three groups stand out:
 
@@ -132,3 +132,11 @@ From Max's answers of 6 December (`ToDos/paper_decisions_261203.md`, section 18,
 | # | Check | Why | Cost | Priority |
 |---|---|---|---|---|
 | 8.1 | Model 2 with the registered coding of the heating at home, four groups: "other or not stated" a group of its own, with its own dummy, as one column of the appendix | Max, 6 December: the group joined the reference after the paper's models had been estimated, as it mixes the answer "other" with blanks and two of its cells held fewer than 10 experts in arm nofw. The column shows what the change does; the README promises it | run | A, promised |
+
+## 9. Added on 8 December 2026
+
+From Max's answers of 8 December to the review of the econometrics report (`ToDos/report_review_261208.md`, Q5, outside git).
+
+| # | Check | Why | Cost | Priority |
+|---|---|---|---|---|
+| 9.1 | A Monte Carlo study of coverage: data sets simulated from Model 1's estimates at the size of arm nofw (its experts, their numbers of answered vignettes, houses drawn as in the survey), each estimated as the final run is, counting how often the 95% intervals from the sandwich and from the jackknife over experts cover the true coefficients, the standard deviations and correlations of the tastes, and share (a). Run on the synthetic data, with fewer draws; Claude can run it | Max, 8 December: is the jackknife valid for a mixed logit, and not only for linear regression? Its form is the one-step jackknife over clusters of the GEE literature (Lipsitz, Laird and Harrington 1990), numerically close to Mancl and DeRouen's (2001) small-sample correction, and with many experts it equals the sandwich; simulations with clustered binary outcomes show the plain sandwich too small with few clusters and the correction at or above 95%. No study covers a mixed logit on simulated draws, or our thin cells; this one does. The report says what is and is not tested until then | about half a day of code and some hours of computing | A |
