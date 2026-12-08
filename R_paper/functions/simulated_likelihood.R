@@ -14,8 +14,10 @@
 # carries proposals (model$importance), prepare_likelihood() moves each
 # expert's draws to them and keeps each draw's weight, and
 # simulated_likelihood() multiplies each draw's probability by its weight;
-# and it returns each expert's effective number of draws. Everything else is
-# as in December.
+# and it returns each expert's effective number of draws. And since then it
+# makes mlogit's Halton draws itself, the same numbers in less memory
+# (mlogit_draws(), halton_points(); decisions 33). Everything else is as in
+# December.
 # The model (Train 2009, chapters 6 and 10). Expert n, technology j, vignette t:
 #
 #   U_njt = x_njt' beta + (L z_n)_j + e_njt
@@ -107,9 +109,10 @@ prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
     random_value[expert_idx, k] <- values
   }
 
-  # (d) The draws: for each random coefficient, one matrix experts x draws
+  # (d) The draws: for each random coefficient, one matrix experts x draws.
+  # mlogit_draws(): those of mlogit:::make.random.nb(), in less memory
   if (is.null(z_all)) {
-    z_all <- mlogit:::make.random.nb(n_draws * length(experts), K_r, eval(model$call$halton))
+    z_all <- mlogit_draws(n_draws * length(experts), K_r, eval(model$call$halton))
   }
   Z <- vector("list", K_r)
   for (k in seq_len(K_r)) {
@@ -172,6 +175,116 @@ prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
     cholesky_i = cholesky_i,
     cholesky_j = cholesky_j
   )
+}
+
+#' The draws that mlogit:::make.random.nb() makes, the same numbers, in less
+#' memory. mlogit:::halton() builds the Halton sequence of a prime up to the
+#' next power of the prime and keeps the points it needs. In arm fw on 12,000
+#' draws per expert, 1,887 x 12,000 + 100 points of the prime 11 take its
+#' sequence from 11^7, about 19.5 million, to 11^8, about 214 million: about
+#' 3.5 GB of memory for a moment for that prime alone, in every R session that
+#' makes the draws, against about 0.6 GB for halton_points() (decisions of 3
+#' December, 32). halton_points() computes only the points it needs, the same
+#' numbers bit for bit, and the matrix is made once, where make.random.nb()
+#' adds one column at a time. R_paper/tests/test_likelihood_chunks.R, section
+#' 5, compares the numbers with identical() and measures the memory.
+#'
+#' @param R      draws per random coefficient: experts x draws per expert
+#' @param K_r    random coefficients
+#' @param halton as the fit's call gives it: NA for mlogit's primes, each
+#'               sequence without its first 100 points; list(prime = ), one
+#'               prime per random coefficient, for primes of its own, as
+#'               fit_mixed_logit() gives them for constants by group; NULL for
+#'               pseudo-random draws, rnorm() as mlogit takes them. A list that
+#'               also gives the points to drop stops make.random.nb() in R 4.6
+#'               (its && on a list of two), so no fit carries one.
+#' @param skip   the points of each sequence passed over before the R taken:
+#'               mlogit_draws(R, K_r, halton, skip = n) gives the rows n + 1 to
+#'               n + R of make.random.nb(n + R, K_r, halton)
+#' @return matrix, R x K_r, one column per random coefficient
+mlogit_draws <- function(R, K_r, halton, skip = 0) {
+  # Pseudo-random draws: drawn as make.random.nb() draws them, all from the
+  # start, as rnorm() cannot pass over draws without drawing them
+  if (is.null(halton)) {
+    all_draws <- matrix(rnorm((skip + R) * K_r), ncol = K_r, nrow = skip + R)
+    return(all_draws[skip + seq_len(R), , drop = FALSE])
+  }
+  # The primes, as make.random.nb() reads them; HALTON_PRIMES (config.R) are
+  # the first of mlogit's primes. Each sequence without its first 100 points.
+  primes <- HALTON_PRIMES[seq_len(K_r)]
+  if (!identical(halton, NA)) {
+    if (!is.list(halton) || !identical(names(halton), "prime") ||
+        length(halton$prime) != K_r) {
+      stop("halton must be NA, NULL or list(prime = ), one prime per random coefficient")
+    }
+    primes <- halton$prime
+  }
+  if (anyNA(primes)) {
+    stop("More random coefficients (", K_r, ") than HALTON_PRIMES has primes")
+  }
+  draws <- matrix(0, R, K_r)
+  for (k in seq_len(K_r)) {
+    draws[, k] <- qnorm(halton_points(primes[k], R, 100 + skip))
+  }
+  draws
+}
+
+#' The points of the Halton sequence of a prime that mlogit:::halton(prime,
+#' length, drop) returns: those at the places drop to drop + length - 1,
+#' counted from 0. The point at place i adds up the digits of i in base prime:
+#' the last digit divided by the prime, the one before it by the prime
+#' squared, and so on, in that order, as mlogit adds them; a digit 0 adds
+#' nothing. The places come in blocks of prime^k, k chosen so that a block
+#' holds at most 2^18 places: within a block, every place has the same first
+#' digits, and the last k digits take every value. So the sums of the last k
+#' digits are computed once, as a table, and each block adds its first digits
+#' to the table, in the same order as mlogit: the same numbers bit for bit,
+#' in a few seconds and little memory.
+#'
+#' @param prime  the prime
+#' @param length how many points
+#' @param drop   the places passed over first
+#' @return vector of the points, each in [0, 1)
+halton_points <- function(prime, length, drop) {
+  # 1. The table: the points of the places 0 to prime^k - 1. %%: the
+  # remainder, the last digit; %/%: the division without it, which drops that
+  # digit. log(x, base): the power of base that gives x.
+  k <- max(1, floor(log(2^18, base = prime)))
+  block_size <- prime^k
+  table <- numeric(block_size)
+  place <- 0:(block_size - 1)
+  for (power in seq_len(k)) {
+    table <- table + (place %% prime) / prime^power
+    place <- place %/% prime
+  }
+
+  # 2. Each block that holds wanted places: the table, and each first digit of
+  # the block, from the last of them on, divided by the prime to the power of
+  # its position. The block's number is its first digits. A place below 2^53
+  # has at most 53 digits in base 2, so 64 positions always suffice.
+  last_place <- drop + length - 1
+  points <- numeric(length)
+  for (block in (drop %/% block_size):(last_place %/% block_size)) {
+    point <- table
+    first_digits <- block
+    for (power in (k + 1):64) {
+      if (first_digits == 0) {
+        break
+      }
+      digit <- first_digits %% prime
+      if (digit > 0) {
+        point <- point + digit / prime^power
+      }
+      first_digits <- first_digits %/% prime
+    }
+    # The block's places that are wanted, from and to, and where they go
+    block_start <- block * block_size
+    from <- max(drop, block_start)
+    to <- min(last_place, block_start + block_size - 1)
+    wanted <- (from - block_start + 1):(to - block_start + 1)
+    points[(from - drop + 1):(to - drop + 1)] <- point[wanted]
+  }
+  points
 }
 
 #' The simulated log-likelihood at theta, and optionally the scores per expert

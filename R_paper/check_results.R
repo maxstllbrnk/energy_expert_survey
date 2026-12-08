@@ -190,6 +190,49 @@ value_or_na <- function(x) {
   if (is.null(x) || length(x) == 0) NA else x
 }
 
+#' The line of section 22 on the second start of the final run with importance
+#' sampling (Max, 2026-12-08, decisions 28.3.2 (b)), from the second start that
+#' replicate_draws() saved for arm THIN_CHECK$arm (NULL where it saved none):
+#' where Model 2 ended from its start along the element of L that few experts
+#' carry, and whether it returned to the reported maximum. It returned where it
+#' converged with a log-likelihood within 0.001 of the reported one and every
+#' coefficient within 0.01 jackknife standard errors (Claude's reading, open,
+#' decisions 33); otherwise it ended above the reported log-likelihood, below
+#' it, or at it but elsewhere, where the likelihood is about flat between the
+#' two. A function, so that the test can give it every case
+#' (R_paper/tests/test_final_check.R).
+second_start_line <- function(second) {
+  head <- "   The second start (decisions 28.3.2 (b)): "
+  if (is.null(second)) {
+    return(paste0(head, "not recorded"))
+  }
+  if (!is.na(second$error)) {
+    return(paste0(head, "stopped with an error, which 11's log names"))
+  }
+  log_likelihood_gap <- second$log_likelihood - second$log_likelihood_reported
+  verdict <- "it did not converge"
+  if (second$converged) {
+    if (abs(log_likelihood_gap) < 1e-3 && second$largest_gap < 0.01) {
+      verdict <- "it returns to the reported maximum"
+    } else if (log_likelihood_gap >= 1e-3) {
+      verdict <- "ANOTHER MAXIMUM, ABOVE THE REPORTED ONE"
+    } else if (log_likelihood_gap <= -1e-3) {
+      verdict <- "another maximum, below the reported one"
+    } else {
+      verdict <- paste("it ends at the reported log-likelihood but away from the reported",
+                       "maximum: the likelihood is about flat between the two")
+    }
+  }
+  paste0(head, "Model 2 of arm ", THIN_CHECK$arm, " on the run's draws, from ",
+         second$element, " moved ", SECOND_START_SE, " jackknife standard errors towards 0 (",
+         format_small(second$estimate, 3), " to ", format_small(second$start_value, 3),
+         "): it ends at ", format_small(second$maximum_value, 3), ", its log-likelihood ",
+         formatC(log_likelihood_gap, format = "e", digits = 1),
+         " from the reported, the largest gap of a coefficient ",
+         format_small(second$largest_gap, 2), " jackknife standard errors (",
+         second$largest_gap_coefficient, "); ", verdict)
+}
+
 #' A table in full, without row numbers
 print_table <- function(x) {
   print(as.data.frame(x), row.names = FALSE, right = TRUE)
@@ -575,6 +618,54 @@ tryCatch({
                    "one coefficient, in model-based standard errors: ",
                    paste0(names(root_gradient), " ", root_gradient,
                           collapse = ", "))
+        # The final run with importance sampling (decisions 27.5.1 (b), 31 and
+        # 32): per fit, the fit whose plain maximum its proposals were built
+        # at, the last diagonal element of L there in jackknife standard errors
+        # and whether the proposals took the mirror, the experts whose modes
+        # have a gradient above IMPORTANCE_MODE_TOLERANCE, the median of the
+        # experts' Newton steps, and the experts' effective draws at the
+        # maximum: their median and 10th percentile, and how many rest on
+        # fewer than 100 and 500, as section 22 summarises them for the
+        # replicates. From model.rds (refine_draws()), as the results of
+        # post_estimation(), an unchanged copy, do not carry them; a fit
+        # without proposals says so.
+        if (IMPORTANCE_FINAL) {
+          importance_table <- tibble()
+          for (model_name in model_names) {
+            model_file <- file.path(est_dir, model_name, "model.rds")
+            info <- NULL
+            if (file.exists(model_file)) {
+              info <- readRDS(model_file)$fit_info$importance
+            }
+            if (is.null(info)) {
+              importance_table <- bind_rows(importance_table,
+                                            tibble(fit = model_name, built_at = "no proposals"))
+              next
+            }
+            # A median or a 10th percentile over the experts needs MIN_N of
+            # them (project profile, "Confidential data"; r-reviewer,
+            # 2026-12-08), as in section 22b
+            if (results[[model_name]]$fit$n_experts < MIN_N) {
+              stop("fit ", model_name, ": a median or a 10th percentile of the effective ",
+                   "draws would rest on fewer than ", MIN_N, " experts")
+            }
+            importance_table <- bind_rows(importance_table, tibble(
+              fit = model_name,
+              built_at = info$built_at,
+              last_ratio = format_small(info$last_ratio, 2),
+              mirror = info$mirror_last,
+              modes_off = info$modes_off,
+              newton_steps = info$median_newton_steps,
+              effective_median = round(info$effective[["median"]]),
+              effective_p10 = round(info$effective[["p10"]]),
+              below_100 = info$effective[["below_100"]],
+              below_500 = info$effective[["below_500"]]
+            ))
+          }
+          cat("   Importance sampling on ", N_DRAWS_FINAL, " draws per expert, the proposals ",
+              "built at the maxima on ", N_DRAWS_PLAIN, " plain draws:\n", sep = "")
+          print_table(importance_table)
+        }
       })
 
       section("8. Recommendations in the estimation sample: answers and % of the answers", {
@@ -869,6 +960,13 @@ tryCatch({
           # table(): how many experts of each kind
           kinds <- table(factor(check$checks$kind,
                                 levels = c("thin cell", "largest move", "drawn at random")))
+          # The maxima whose columns of L were turned back to the estimate's
+          # signs (Max, 2026-12-08, Q7 (a)); a check saved before reads as not
+          # recorded, never as 0 (project profile)
+          turned_text <- "not recorded (the check predates 8 December)"
+          if ("columns_turned" %in% names(check$checks)) {
+            turned_text <- as.character(sum(check$checks$columns_turned > 0))
+          }
           cat("   ", model_name, ", computed ", as.character(check$date), " in ",
               formatC(check$minutes, format = "f", digits = 1), " minutes, ",
               check_state_text(check$code_state), ": ",
@@ -876,7 +974,8 @@ tryCatch({
               kinds[["largest move"]], " with the ",
               "largest moves, ", kinds[["drawn at random"]], " drawn at random, of ",
               count_shown(check$n_experts), "; not converged: ",
-              sum(!check$checks$converged), "\n", sep = "")
+              sum(!check$checks$converged), "; with a column of L turned back: ",
+              turned_text, "\n", sep = "")
           # Whether these are the maxima in the jackknife of 07 to 09: a run of
           # 06 that stopped between the check and the jackknife leaves them
           # apart (r-reviewer, 2026-12-06)
@@ -928,7 +1027,11 @@ tryCatch({
             "coefficient (section 13), whose experts are all left out one at a time,",
             "but an expert who alone fills a cell. The experts drawn at random show",
             "whether the step errs outside the thin cells too; if it does widely, the",
-            "next step would be the true jackknife for every expert of the arm (15.3)."
+            "next step would be the true jackknife for every expert of the arm (15.3).",
+            "With a column of L turned back: the maxima that landed on the mirrored L,",
+            "as the likelihood is about the same when every element of a column of L",
+            "changes sign; since 8 December such a column is turned back to the",
+            "estimate's signs before the move is taken (Q7 (a))."
           )
         } else if (arm_name == NEWTON_CHECK$arm) {
           cat("   No check of the step: run 06 ", arm_name, " again\n", sep = "")
@@ -1006,6 +1109,20 @@ tryCatch({
                 "the variance by ", format_small(together$variance_move, 3), " (",
                 format_small(together$variance_sum_steps, 3), ", ",
                 format_small(together$variance_sum_maxima, 3), ")\n", sep = "")
+            # The maxima whose columns of L were turned back to the estimate's
+            # signs (Max, 2026-12-08, Q7 (a)); a check saved before reads as
+            # not recorded, never as 0 (project profile)
+            if ("columns_turned" %in% names(thin$checks) &&
+                "columns_turned" %in% names(together)) {
+              cat("   Maxima with a column of L turned back to the estimate's signs: ",
+                  sum(thin$checks$columns_turned > 0), " of the ", nrow(thin$checks),
+                  " one at a time; without all at once: ",
+                  if_else(together$columns_turned > 0, "turned", "not turned"), "\n",
+                  sep = "")
+            } else {
+              cat("   Maxima with a column of L turned back to the estimate's signs: not ",
+                  "recorded (the check predates 8 December)\n", sep = "")
+            }
             ses <- tibble(
               quantity = c("the element",
                            paste0("the variance of the taste for ", thin$row_option,
@@ -1047,9 +1164,12 @@ tryCatch({
               "maximum lies than the step. The experts are chosen by their steps, so",
               "the check cannot find an expert whose step understates the true move.",
               "The likelihood is about the same when every element of a column of L",
-              "changes sign: an element that moves to about minus its estimate while",
-              "the variance barely moves may be the mirrored L, not a change of the",
-              "tastes. The prices: left blank; not usable by the cleaning's rule of the",
+              "changes sign, so a maximum may land on the mirrored L; since 8 December",
+              "such a column is turned back to the estimate's signs before the move is",
+              "taken, and counted above (Q7 (a)). In a check saved before, an element",
+              "that moves to about minus its estimate while the variance barely moves",
+              "may be the mirrored L, not a change of the tastes.",
+              "The prices: left blank; not usable by the cleaning's rule of the",
               "prices",
               paste0("(more than a factor of ", format_small(price_settings$valid_factor, 3),
                      " above or below the median), which the models"),
@@ -1873,16 +1993,30 @@ tryCatch({
   # run's verdict is that of section 22 (decisions 27.5.2); this comparison
   # stays for the appendix, with the element of L and Model 2's variances
   # beside it (26.8 (a) (ii)).
+  # In the final run with importance sampling, what it is compared with is the
+  # run on the plain draws it started from (START_RUN_DIR, config.R), in the
+  # same way (Claude's reading, open, decisions 33); the tables name it
+  # "plain" where they name the drafts otherwise.
+  start_name <- "drafts"
+  start_text <- "the drafts"
+  start_title <- paste0("21. The final run on ", N_DRAWS_FINAL, " draws against the drafts on ",
+                        N_DRAWS_MODEL, " (decisions 26)")
+  if (IMPORTANCE_FINAL) {
+    start_name <- "plain"
+    start_text <- paste0("the run on ", N_DRAWS_PLAIN, " plain draws")
+    start_title <- paste0("21. The final run with importance sampling on ", N_DRAWS_FINAL,
+                          " draws against the run on ", N_DRAWS_PLAIN, " plain draws it ",
+                          "started from (decisions 26, 31 and 32)")
+  }
   if (!is.na(N_DRAWS_FINAL)) {
-    section(paste0("21. The final run on ", N_DRAWS_FINAL, " draws against the drafts on ",
-                   N_DRAWS_MODEL, " (decisions 26): the moves of the tastes' standard ",
+    section(paste0(start_title, ": the moves of the tastes' standard ",
                    "deviations and correlations and of share (a), in jackknife standard ",
                    "errors of the final run"), {
       drafts <- list()
       for (file_name in c("spread", "explained")) {
-        drafts_file <- file.path(PAPER_DIR, "results", paste0(file_name, ".rds"))
+        drafts_file <- file.path(START_RUN_DIR, "results", paste0(file_name, ".rds"))
         if (!file.exists(drafts_file)) {
-          stop("the drafts have no ", file_name, ".rds in ", dirname(drafts_file))
+          stop(start_text, " has no ", file_name, ".rds in ", dirname(drafts_file))
         }
         drafts[[file_name]] <- readRDS(drafts_file)
       }
@@ -1894,14 +2028,17 @@ tryCatch({
       # of every fit it read (copy_fingerprint()), which must be that of the
       # drafts' results and jackknife, and those results must be the ones
       # mlogit's fits of this run (models/<arm>/mlogit/) gave. Where one is
-      # not, the comparison is left out.
+      # not, the comparison is left out. In the final run with importance
+      # sampling, the same with the run on the plain draws and its fits in
+      # models/<arm>/plain/ (START_FITS_FOLDER).
       not_same <- c()
       for (arm_name in ARMS) {
         for (file_name in names(drafts)) {
           recorded <- drafts[[file_name]]$fingerprints[[arm_name]]
           for (fit_name in names(recorded)) {
-            drafts_dir <- file.path(DRAFTS_MODELS_DIR, arm_name, fit_name)
-            mlogit_file <- file.path(MODELS_DIR, arm_name, "mlogit", fit_name, "results.rds")
+            drafts_dir <- file.path(START_MODELS_DIR, arm_name, fit_name)
+            mlogit_file <- file.path(MODELS_DIR, arm_name, START_FITS_FOLDER, fit_name,
+                                     "results.rds")
             same <- FALSE
             if (file.exists(file.path(drafts_dir, "results.rds")) &&
                 file.exists(file.path(drafts_dir, "jackknife.rds")) &&
@@ -1919,11 +2056,16 @@ tryCatch({
         }
       }
       if (length(not_same) > 0) {
-        stop("the drafts' aggregates are not of the fits this run started from: ",
+        stop("the aggregates of ", start_text, " are not of the fits this run started from: ",
              paste(not_same, collapse = ", "))
       }
-      cat("   The drafts' 08 and 09 are of the fits on ", N_DRAWS_MODEL, " draws that ",
-          "this run started from (their recorded fingerprints), in both arms\n", sep = "")
+      if (IMPORTANCE_FINAL) {
+        cat("   The 08 and 09 of ", start_text, " are of the fits on the plain draws that ",
+            "this run started from (their recorded fingerprints), in both arms\n", sep = "")
+      } else {
+        cat("   The drafts' 08 and 09 are of the fits on ", N_DRAWS_MODEL, " draws that ",
+            "this run started from (their recorded fingerprints), in both arms\n", sep = "")
+      }
       # One row per number compared, the same way from each run: the standard
       # deviations and correlations of Model 1 and of Model 1 without year x
       # demand (08), and share (a) of each comparison per option against the
@@ -1954,23 +2096,31 @@ tryCatch({
                    suffix = c("_final", "_drafts")) %>%
         mutate(move_se = (estimate_final - estimate_drafts) / se_final,
                stable = abs(move_se) < 0.1)
-      cat("   The drafts: ", file.path(PAPER_DIR, "results"), ", 08 written ",
-          format(file.mtime(file.path(PAPER_DIR, "results", "spread.rds")), "%Y-%m-%d %H:%M"),
+      cat("   ", str_to_sentence(start_text), ": ", file.path(START_RUN_DIR, "results"),
+          ", 08 written ",
+          format(file.mtime(file.path(START_RUN_DIR, "results", "spread.rds")),
+                 "%Y-%m-%d %H:%M"),
           ", 09 written ",
-          format(file.mtime(file.path(PAPER_DIR, "results", "explained.rds")), "%Y-%m-%d %H:%M"),
+          format(file.mtime(file.path(START_RUN_DIR, "results", "explained.rds")),
+                 "%Y-%m-%d %H:%M"),
           ". Rows compared: ", nrow(compared), " (", nrow(final_rows), " in the final run, ",
-          nrow(draft_rows), " in the drafts)\n", sep = "")
+          nrow(draft_rows), " in ", start_text, ")\n", sep = "")
       for (arm_name in ARMS) {
         cat("   ", arm_name, ":\n", sep = "")
-        print_table(compared %>%
-                      filter(arm == arm_name) %>%
-                      transmute(fit, measure, technology_1, technology_2,
-                                drafts = format_small(estimate_drafts, 3),
-                                final = format_small(estimate_final, 3),
-                                move_se = formatC(move_se, format = "f", digits = 2),
-                                se_drafts = format_small(se_drafts, 3),
-                                se_final = format_small(se_final, 3),
-                                bar = if_else(stable, "", "*")))
+        compared_arm <- compared %>%
+          filter(arm == arm_name) %>%
+          transmute(fit, measure, technology_1, technology_2,
+                    drafts = format_small(estimate_drafts, 3),
+                    final = format_small(estimate_final, 3),
+                    move_se = formatC(move_se, format = "f", digits = 2),
+                    se_drafts = format_small(se_drafts, 3),
+                    se_final = format_small(se_final, 3),
+                    bar = if_else(stable, "", "*"))
+        # The columns of the run compared with take its name ("drafts" or
+        # "plain"), each named exactly (r-reviewer, 2026-12-08)
+        names(compared_arm)[names(compared_arm) == "drafts"] <- start_name
+        names(compared_arm)[names(compared_arm) == "se_drafts"] <- paste0("se_", start_name)
+        print_table(compared_arm)
       }
       not_stable <- compared %>%
         filter(!stable)
@@ -1994,7 +2144,7 @@ tryCatch({
       # fw as the trigger of more draws
       element_runs <- list()
       for (run_name in c("final", "drafts")) {
-        fit_dir <- file.path(if (run_name == "final") MODELS_DIR else DRAFTS_MODELS_DIR,
+        fit_dir <- file.path(if (run_name == "final") MODELS_DIR else START_MODELS_DIR,
                              THIN_CHECK$arm, THIN_CHECK$fit)
         element_results <- readRDS(file.path(fit_dir, "results.rds"))
         element_se <- readRDS(file.path(fit_dir, "jackknife.rds"))$se
@@ -2015,10 +2165,10 @@ tryCatch({
           "standard errors:\n", sep = "")
       cat("   The element of L of Model 2 in arm ", THIN_CHECK$arm, " in the row of the gas or ",
           "oil heating and the column of district heating: ",
-          format_small(element_runs$drafts$estimate, 3), " in the drafts, ",
+          format_small(element_runs$drafts$estimate, 3), " in ", start_text, ", ",
           format_small(element_runs$final$estimate, 3), " in the final run; it moves by ",
           formatC(element_move, format = "f", digits = 2), " standard errors (se_final ",
-          format_small(element_runs$final$se, 3), ", se_drafts ",
+          format_small(element_runs$final$se, 3), ", se_", start_name, " ",
           format_small(element_runs$drafts$se, 3), ")\n", sep = "")
       variance_rows <- list()
       for (run_name in c("final", "drafts")) {
@@ -2041,14 +2191,17 @@ tryCatch({
              "of the gas or oil heating in arm ", THIN_CHECK$arm)
       }
       cat("   Model 2's variance of each taste against the heat pump (var_larger of 09):\n")
-      print_table(variances %>%
-                    transmute(arm, option = technology_1,
-                              drafts = format_small(estimate_drafts, 3),
-                              final = format_small(estimate_final, 3),
-                              move_se = formatC(move_se, format = "f", digits = 2),
-                              se_drafts = format_small(se_drafts, 3),
-                              se_final = format_small(se_final, 3),
-                              bar = if_else(stable, "", "*")))
+      variances_shown <- variances %>%
+        transmute(arm, option = technology_1,
+                  drafts = format_small(estimate_drafts, 3),
+                  final = format_small(estimate_final, 3),
+                  move_se = formatC(move_se, format = "f", digits = 2),
+                  se_drafts = format_small(se_drafts, 3),
+                  se_final = format_small(se_final, 3),
+                  bar = if_else(stable, "", "*"))
+      names(variances_shown)[names(variances_shown) == "drafts"] <- start_name
+      names(variances_shown)[names(variances_shown) == "se_drafts"] <- paste0("se_", start_name)
+      print_table(variances_shown)
       cat("   The trigger of decisions 26.2, the variance of the taste for the gas or oil ",
           "heating in arm ", THIN_CHECK$arm, ", moves by ",
           formatC(trigger$move_se, format = "f", digits = 2), " standard errors",
@@ -2126,6 +2279,16 @@ tryCatch({
         next
       }
       replicates <- readRDS(replicates_file)
+      # The final run with importance sampling repeats the whole procedure of
+      # 06 on each set (decisions 29.6 (a) (ii)); replicates of another
+      # procedure are not its check, nor these of a run on the plain draws
+      # (replicates$final_importance; a file written before it existed reads
+      # as a run on the plain draws, as its fits carry no proposals)
+      if (!identical(isTRUE(replicates$final_importance), IMPORTANCE_FINAL)) {
+        cat("   Arm ", arm_name, ": left out, as its replicates.rds is of another procedure ",
+            "than this run's: run 11 again\n", sep = "")
+        next
+      }
       # (a) Of the fits on the drive, which 08 and 09 read: the fingerprint of
       # each fit's results that the replicates record, and each fit's copy
       # that 08 and 09 record (copy_fingerprint()), as in section 14. Where
@@ -2178,11 +2341,23 @@ tryCatch({
                                                replicates$peak_gb_sessions), 2),
                               " GB of memory in an R session")
       }
+      # In the final run with importance sampling, the draws per expert of the
+      # replicates' plain maxima too (decisions 32.4); a file written before
+      # they were recorded says so
+      plain_text <- ""
+      if (IMPORTANCE_FINAL) {
+        plain_text <- paste0(" with importance sampling, each repeating 06's procedure from ",
+                             "the plain maxima of its draws, ",
+                             if (is.null(replicates$n_draws_plain)) "their draws not recorded"
+                             else paste(count_shown(replicates$n_draws_plain),
+                                        "plain draws per expert, shifted alike"))
+      }
       cat("   Arm ", arm_name, ": replicates.rds written ",
           format(replicates$date, "%Y-%m-%d %H:%M"), ", ", replicates$n_replicates,
-          " replicates on ", count_shown(replicates$n_draws), " draws per expert in ",
-          formatC(replicates$minutes, format = "f", digits = 0), " minutes, ", memory_text,
-          " (", code_text, "), of the fits on the drive, which 08 and 09 read\n", sep = "")
+          " replicates on ", count_shown(replicates$n_draws), " draws per expert", plain_text,
+          " in ", formatC(replicates$minutes, format = "f", digits = 0), " minutes, ",
+          memory_text, " (", code_text, "), of the fits on the drive, which 08 and 09 ",
+          "read\n", sep = "")
 
       # (b) The rows are 08's and 09's, and at the reported maximum (replicate
       # 0) their values are 08's and 09's estimates. anti_join(): the rows of
@@ -2220,13 +2395,20 @@ tryCatch({
                                  below = ratio < REPLICATE_BAR))
 
       # (d) Per fit: how its maxima went, and every coefficient's standard
-      # deviation over its estimates, in its jackknife standard error
+      # deviation over its estimates, in its jackknife standard error. The
+      # last diagonal element of L by its absolute value, as the likelihood
+      # does not change with its sign (the rule of decisions 29.7)
       for (fit_name in replicates$fits) {
         fit_maxima <- replicates$maxima %>%
           filter(fit == fit_name) %>%
           arrange(replicate)
         theta_rows <- replicates$thetas[[fit_name]][c(TRUE, fit_maxima$converged), ,
                                                     drop = FALSE]
+        last_random <- tail(results_arm[[fit_name]]$random$name, 1)
+        last_diagonal <- paste0("chol.", last_random, ":", last_random)
+        if (last_diagonal %in% colnames(theta_rows)) {
+          theta_rows[, last_diagonal] <- abs(theta_rows[, last_diagonal])
+        }
         # apply(m, 2, sd): the standard deviation of each column, over the
         # estimates
         sd_coefficients <- apply(theta_rows, 2, sd)
@@ -2271,11 +2453,13 @@ tryCatch({
     # (e) The rows of the verdict, per arm, and the verdict. Where no arm has
     # replicates of the fits on the drive (11 has not run in this run, or its
     # replicates are of other fits), there is no verdict, which is no error.
+    rows_in_verdict <- NA_integer_
     if (length(arms_measured) == 0) {
       cat("   No verdict (decisions 27.5.2): no arm has replicates of the fits on the drive\n")
     } else {
       verdict_rows <- rows %>%
         filter(measure != "variance")
+      rows_in_verdict <- nrow(verdict_rows)
       for (arm_name in arms_measured) {
         cat("   ", arm_name, ":\n", sep = "")
         print_table(verdict_rows %>%
@@ -2353,7 +2537,13 @@ tryCatch({
                               median_ratio = format_small(median_ratio, 2),
                               largest_ratio = format_small(largest_ratio, 2),
                               largest_coefficient))
-      cat("   The maxima on the shifted draws, each from the reported maximum:\n")
+      if (IMPORTANCE_FINAL) {
+        cat("   The maxima with importance sampling on the shifted draws, each from its ",
+            "maximum on the plain draws of the set, or from the maximum of the fit it nests ",
+            "where higher, as 06 starts them:\n", sep = "")
+      } else {
+        cat("   The maxima on the shifted draws, each from the reported maximum:\n")
+      }
       print_table(maxima_rows %>%
                     transmute(arm, fit, converged, restarts, gradients,
                               largest_scaled_gradient = formatC(largest_scaled_gradient,
@@ -2363,13 +2553,153 @@ tryCatch({
                                                        digits = 2),
                               sd_log_likelihood = format_small(sd_log_likelihood, 2),
                               errors))
+      # The final run with importance sampling: the maxima on the plain draws
+      # of each set, from which the proposals and the starts come; the
+      # proposals of each fit; the experts' effective draws at its maxima; and
+      # the second start (decisions 28.3.2 (b)), beside the verdict
+      if (IMPORTANCE_FINAL) {
+        final_plain <- tibble()
+        final_proposals <- tibble()
+        final_effective <- tibble()
+        second_line <- paste0("   The second start (decisions 28.3.2 (b)): not run, as arm ",
+                              THIN_CHECK$arm, " has no replicates of the fits on the drive")
+        for (arm_name in arms_measured) {
+          replicates <- readRDS(file.path(MODELS_DIR, arm_name, "replicates.rds"))
+          for (fit_name in replicates$fits) {
+            plain_fit <- replicates$plain_maxima %>%
+              filter(fit == fit_name)
+            plain_converged <- plain_fit %>%
+              filter(converged)
+            final_plain <- bind_rows(final_plain, tibble(
+              arm = arm_name, fit = fit_name,
+              converged = paste(nrow(plain_converged), "of", nrow(plain_fit)),
+              restarts = sum(plain_converged$restarts),
+              gradients = median(plain_converged$iterations),
+              minutes = sum(plain_fit$minutes),
+              errors = sum(!is.na(plain_fit$error))
+            ))
+            proposals_fit <- replicates$proposals %>%
+              filter(fit == fit_name)
+            final_proposals <- bind_rows(final_proposals, tibble(
+              arm = arm_name, fit = fit_name,
+              built_at = paste(unique(proposals_fit$built_at), collapse = ", "),
+              sets = nrow(proposals_fit),
+              mirror = sum(proposals_fit$mirror),
+              median_last_ratio = median(proposals_fit$last_ratio),
+              largest_modes_off = if (nrow(proposals_fit) > 0)
+                max(proposals_fit$modes_off) else NA_real_
+            ))
+            effective_fit <- replicates$effective %>%
+              filter(fit == fit_name)
+            # A median or a 10th percentile over the experts needs MIN_N of
+            # them (project profile, "Confidential data"; r-reviewer,
+            # 2026-12-08), as in section 22b
+            if (any(effective_fit$experts < MIN_N)) {
+              stop("arm ", arm_name, ", fit ", fit_name, ": a median or a 10th percentile of ",
+                   "the effective draws would rest on fewer than ", MIN_N, " experts")
+            }
+            reported_effective <- effective_fit %>%
+              filter(replicate == -1)
+            replicate_effective <- effective_fit %>%
+              filter(replicate >= 1)
+            final_effective <- bind_rows(final_effective, tibble(
+              arm = arm_name, fit = fit_name,
+              reported_median = reported_effective$median,
+              reported_p10 = reported_effective$p10,
+              reported_below_100 = reported_effective$below_100,
+              replicates_median = median(replicate_effective$median),
+              replicates_lowest_p10 = if (nrow(replicate_effective) > 0)
+                min(replicate_effective$p10) else NA_real_,
+              replicates_most_below_100 = if (nrow(replicate_effective) > 0)
+                max(replicate_effective$below_100) else NA_real_
+            ))
+          }
+          if (arm_name == THIN_CHECK$arm) {
+            second_line <- second_start_line(replicates$second_start)
+          }
+        }
+        cat("   The maxima on the plain draws of each set, each from the run's maximum on ",
+            "the plain draws:\n", sep = "")
+        print_table(final_plain %>%
+                      transmute(arm, fit, converged, restarts, gradients,
+                                minutes = formatC(minutes, format = "f", digits = 1), errors))
+        cat("   The proposals of each set: built at the plain maximum of the fit named, the ",
+            "sets with the mirror, the median distance of the last diagonal element of L ",
+            "from 0 in jackknife standard errors, and the most experts whose mode was not ",
+            "found well in a set:\n", sep = "")
+        print_table(final_proposals %>%
+                      transmute(arm, fit, built_at, sets, mirror,
+                                median_last_ratio = format_small(median_last_ratio, 2),
+                                largest_modes_off))
+        cat("   The experts' effective draws, at the reported maximum and over the ",
+            "replicates' maxima (median of their medians, the lowest 10th percentile, the ",
+            "most experts below 100 draws):\n", sep = "")
+        print_table(final_effective %>%
+                      transmute(arm, fit,
+                                reported_median = formatC(reported_median, format = "f",
+                                                          digits = 0),
+                                reported_p10 = formatC(reported_p10, format = "f", digits = 0),
+                                reported_below_100,
+                                replicates_median = formatC(replicates_median, format = "f",
+                                                            digits = 0),
+                                replicates_lowest_p10 = formatC(replicates_lowest_p10,
+                                                                format = "f", digits = 0),
+                                replicates_most_below_100))
+        cat(second_line, "\n", sep = "")
+      }
+    }
+    # The chances of the note, for N_REPLICATES + 1 estimates per row: the
+    # square of a row's standard deviation times N_REPLICATES over the square
+    # of its true value is chi-squared with N_REPLICATES degrees of freedom.
+    # pchisq(): its distribution function; formatC(format = "fg"): two
+    # significant digits, without scientific notation.
+    chance_above <- function(true_ratio) {
+      pchisq(N_REPLICATES * (REPLICATE_BAR / true_ratio)^2, N_REPLICATES, lower.tail = FALSE)
+    }
+    percent_text <- function(p) {
+      paste0(formatC(100 * p, format = "fg", digits = 2), "%")
+    }
+    # With all rows of the verdict at a true 0.05, the chance that the
+    # verdict still fails, if the rows were independent
+    all_rows_text <- ""
+    if (!is.na(rows_in_verdict)) {
+      all_rows_text <- paste0(
+        "So with all ", rows_in_verdict, " rows at a true 0.05, the verdict still fails ",
+        "with a chance of about ",
+        percent_text(1 - (1 - chance_above(0.05))^rows_in_verdict),
+        ", if the rows were independent."
+      )
+    }
+    procedure_text <- paste(
+      "shifted at random, one shift per prime and set (randomised quasi-Monte Carlo;",
+      "Train 2009, section 9.3.4), the same shifts for every fit of an arm, each from the",
+      "reported maximum to a scaled gradient below 1e-6."
+    )
+    if (IMPORTANCE_FINAL) {
+      procedure_text <- paste(
+        "shifted at random, one shift per prime and set (randomised quasi-Monte Carlo;",
+        "Train 2009, section 9.3.4), the same shifts for every fit of an arm. Each",
+        "replicate repeats 06's procedure of the final run with importance sampling on",
+        "its draws (Max, 2026-12-08, decisions 29.6 (a) (ii)): each fit's maximum on",
+        "the plain draws of the set, from the run's plain maximum; the proposals at that",
+        "maximum of the fit whose proposals the reported fit carries (the fits without",
+        "year x demand those of the same model with it), the mirror decided by that",
+        "fit's jackknife on the plain draws; and the fit with importance sampling from",
+        "its plain maximum, or from the maximum of the fit it nests where that is",
+        "higher, each to a scaled gradient below 1e-6. The plain maxima start from the",
+        "run's plain maximum, where 06 starts them from mlogit's or the nested fit's,",
+        "which changes where BFGS ends only if the likelihood has two maxima; the",
+        "second start, beside the verdict, looks for one along the element of L that",
+        "few experts carry (decisions 28.3.2 (b)): it returns where it ends with a",
+        "log-likelihood within 0.001 of the reported one and every coefficient within",
+        "0.01 jackknife standard errors (Claude's reading, open, decisions 33)."
+      )
     }
     print_note(
       "Each fit of 11_replicate_draws.R, the five behind section 21, estimated again on",
       "sets of draws of the same number and kind: the Halton sequences of the estimation",
-      "shifted at random, one shift per prime and set (randomised quasi-Monte Carlo;",
-      "Train 2009, section 9.3.4), the same shifts for every fit of an arm, each from the",
-      "reported maximum to a scaled gradient below 1e-6. estimates: the reported",
+      procedure_text,
+      "estimates: the reported",
       "estimate and the replicates' that converged; sd_replicates: their standard",
       "deviation; se: the row's jackknife standard error (draw_sd of 08 and 09, as in",
       "section 21); ratio: sd_replicates over se. * marks a row at or above the bar of",
@@ -2379,12 +2709,18 @@ tryCatch({
       "adds less than 1% to the variance of its number. sd_replicates measures the part",
       "of the simulation error that differs from one set of draws to the next, not the",
       "bias of the simulated log-likelihood that every set of the same number shares.",
-      "With five estimates, a ratio is known to within about a third of itself, so a",
+      paste0("With ", N_REPLICATES + 1, " estimates, a ratio is known to within about ",
+             formatC(100 / sqrt(2 * N_REPLICATES), format = "fg", digits = 2),
+             "% of itself, so a"),
       "row near the bar can fall on either side, and the verdict errs towards NOT",
       "STABLE: a row whose true ratio is 0.07 shows 0.1 or more with a chance of about",
-      "9%, one at 0.05 with about 0.3%, while a row at 0.13 passes with a chance of",
-      "about a third. So with all 77 rows at a true 0.05, the verdict still fails with",
-      "a chance of about one in five, if the rows were independent (1 - 0.997^77).",
+      paste0(percent_text(chance_above(0.07)), ", one at 0.05 with about ",
+             percent_text(chance_above(0.05)), ", while a row at 0.13 passes with a chance of"),
+      paste0("about ", percent_text(1 - chance_above(0.13)), " (a chi-squared with ",
+             N_REPLICATES, " degrees of freedom)."),
+      all_rows_text,
+      "The last diagonal element of L enters the coefficients' ratios by its absolute",
+      "value, as the likelihood does not change with its sign (decisions 29.7).",
       "Outside the verdict: the element of L of arm fw's Model 2 that links the tastes",
       "for the gas or oil heating and for district heating (se: se_jackknife of its",
       "fit) and Model 2's variances (var_larger of 09); per fit, the median and the",
@@ -2410,384 +2746,394 @@ tryCatch({
   # draws, and how far set 0, the estimate the final run would report, lies
   # from the reported one. Outside the verdict as in section 22, with the
   # experts' effective draws and the proposals.
-  section(paste0("22b. The pilot of importance sampling (11_replicate_draws.R with ",
-                 "EES_IMPORTANCE_PILOT = 1; decisions 29): the fits behind the rows of ",
-                 "section 21 with importance sampling on the estimation's draws (set 0) and ",
-                 "on the shifted draws of section 22, each set from its plain maximum; per ",
-                 "row, the standard deviation over the sets, in jackknife standard errors"), {
-    if (is.null(aggregates$spread) || is.null(aggregates$explained)) {
-      stop("08 or 09 has not run in this run")
-    }
-    rows_08_09 <- bind_rows(
-      aggregates$spread$measures %>%
-        filter(measure %in% c("sd", "correlation")) %>%
-        transmute(arm, fit = model, measure, technology_1, technology_2, estimate,
-                  se = draw_sd),
-      aggregates$explained$explained %>%
-        filter(measure == "share_residual", technology_2 == REFERENCE_OPTION) %>%
-        transmute(arm, fit = comparison, measure = "share (a)", technology_1,
-                  technology_2, estimate, se = draw_sd),
-      aggregates$explained$explained %>%
-        filter(comparison == "house_main", measure == "var_larger",
-               technology_2 == REFERENCE_OPTION) %>%
-        transmute(arm, fit = "main", measure = "variance", technology_1, technology_2,
-                  estimate, se = draw_sd)
-    )
-    keys <- c("arm", "fit", "measure", "technology_1", "technology_2")
-    rows <- tibble()
-    element_row <- tibble()
-    coefficient_rows <- tibble()
-    maxima_rows <- tibble()
-    effective_rows <- tibble()
-    proposal_rows <- tibble()
-    arms_measured <- c()
-    for (arm_name in ARMS) {
-      pilot_file <- file.path(MODELS_DIR, arm_name, "replicates_importance.rds")
-      if (!file.exists(pilot_file)) {
-        cat("   Arm ", arm_name, ": no replicates_importance.rds, as the pilot has not run ",
-            "in this run\n", sep = "")
-        next
+  # The pilot runs on the fits on the plain draws; in the final run with
+  # importance sampling, section 22 is the check of its draws
+  if (IMPORTANCE_FINAL) {
+    section("22b. The pilot of importance sampling (decisions 29)", {
+      cat("   Not in the final run with importance sampling: the pilot ran on the run on ",
+          "the plain draws (its check file), and section 22 checks this run's draws\n",
+          sep = "")
+    })
+  } else {
+    section(paste0("22b. The pilot of importance sampling (11_replicate_draws.R with ",
+                   "EES_IMPORTANCE_PILOT = 1; decisions 29): the fits behind the rows of ",
+                   "section 21 with importance sampling on the estimation's draws (set 0) and ",
+                   "on the shifted draws of section 22, each set from its plain maximum; per ",
+                   "row, the standard deviation over the sets, in jackknife standard errors"), {
+      if (is.null(aggregates$spread) || is.null(aggregates$explained)) {
+        stop("08 or 09 has not run in this run")
       }
-      pilot <- readRDS(pilot_file)
-      # Of this version of the pilot's procedure (PILOT_VERSION of
-      # functions/replicate_draws.R), so that the replicates of an earlier
-      # procedure are never read as this one's (the review of 8 December)
-      if (!identical(pilot$pilot_version, PILOT_VERSION)) {
-        cat("   Arm ", arm_name, ": left out, as its replicates_importance.rds is of another ",
-            "version of the pilot's procedure: run 11 with EES_IMPORTANCE_PILOT = 1 again\n",
-            sep = "")
-        next
-      }
-      plain_file <- file.path(MODELS_DIR, arm_name, "replicates.rds")
-      plain <- NULL
-      if (file.exists(plain_file)) {
-        plain <- readRDS(plain_file)
-      }
-      # (a) Of the fits on the drive, which 08 and 09 read, as in section 22,
-      # and started from the replicates on the plain draws of section 22
-      results_arm <- list()
-      jackknives_arm <- list()
-      not_same <- c()
-      for (fit_name in pilot$fits) {
-        fit_dir <- file.path(MODELS_DIR, arm_name, fit_name)
-        results_arm[[fit_name]] <- readRDS(file.path(fit_dir, "results.rds"))
-        jackknives_arm[[fit_name]] <- readRDS(file.path(fit_dir, "jackknife.rds"))
-        if (!identical(pilot$fingerprints[[fit_name]], results_arm[[fit_name]]$fingerprint)) {
-          not_same <- c(not_same, paste("the pilot's", fit_name))
+      rows_08_09 <- bind_rows(
+        aggregates$spread$measures %>%
+          filter(measure %in% c("sd", "correlation")) %>%
+          transmute(arm, fit = model, measure, technology_1, technology_2, estimate,
+                    se = draw_sd),
+        aggregates$explained$explained %>%
+          filter(measure == "share_residual", technology_2 == REFERENCE_OPTION) %>%
+          transmute(arm, fit = comparison, measure = "share (a)", technology_1,
+                    technology_2, estimate, se = draw_sd),
+        aggregates$explained$explained %>%
+          filter(comparison == "house_main", measure == "var_larger",
+                 technology_2 == REFERENCE_OPTION) %>%
+          transmute(arm, fit = "main", measure = "variance", technology_1, technology_2,
+                    estimate, se = draw_sd)
+      )
+      keys <- c("arm", "fit", "measure", "technology_1", "technology_2")
+      rows <- tibble()
+      element_row <- tibble()
+      coefficient_rows <- tibble()
+      maxima_rows <- tibble()
+      effective_rows <- tibble()
+      proposal_rows <- tibble()
+      arms_measured <- c()
+      for (arm_name in ARMS) {
+        pilot_file <- file.path(MODELS_DIR, arm_name, "replicates_importance.rds")
+        if (!file.exists(pilot_file)) {
+          cat("   Arm ", arm_name, ": no replicates_importance.rds, as the pilot has not run ",
+              "in this run\n", sep = "")
+          next
         }
-      }
-      if (is.null(plain) || !identical(pilot$plain_fingerprint, plain$fingerprint)) {
-        not_same <- c(not_same, "the replicates on the plain draws it started from")
-      }
-      for (file_name in c("spread", "explained")) {
-        recorded <- aggregates[[file_name]]$fingerprints[[arm_name]]
-        if (length(recorded) == 0) {
-          not_same <- c(not_same, paste0(file_name, ".rds, which records no fit"))
+        pilot <- readRDS(pilot_file)
+        # Of this version of the pilot's procedure (PILOT_VERSION of
+        # functions/replicate_draws.R), so that the replicates of an earlier
+        # procedure are never read as this one's (the review of 8 December)
+        if (!identical(pilot$pilot_version, PILOT_VERSION)) {
+          cat("   Arm ", arm_name, ": left out, as its replicates_importance.rds is of another ",
+              "version of the pilot's procedure: run 11 with EES_IMPORTANCE_PILOT = 1 again\n",
+              sep = "")
+          next
         }
-        for (fit_name in names(recorded)) {
-          if (!fit_name %in% pilot$fits ||
-              !identical(recorded[[fit_name]],
-                         copy_fingerprint(results_arm[[fit_name]],
-                                          jackknives_arm[[fit_name]]))) {
-            not_same <- c(not_same, paste0(file_name, ".rds's ", fit_name))
+        plain_file <- file.path(MODELS_DIR, arm_name, "replicates.rds")
+        plain <- NULL
+        if (file.exists(plain_file)) {
+          plain <- readRDS(plain_file)
+        }
+        # (a) Of the fits on the drive, which 08 and 09 read, as in section 22,
+        # and started from the replicates on the plain draws of section 22
+        results_arm <- list()
+        jackknives_arm <- list()
+        not_same <- c()
+        for (fit_name in pilot$fits) {
+          fit_dir <- file.path(MODELS_DIR, arm_name, fit_name)
+          results_arm[[fit_name]] <- readRDS(file.path(fit_dir, "results.rds"))
+          jackknives_arm[[fit_name]] <- readRDS(file.path(fit_dir, "jackknife.rds"))
+          if (!identical(pilot$fingerprints[[fit_name]], results_arm[[fit_name]]$fingerprint)) {
+            not_same <- c(not_same, paste("the pilot's", fit_name))
           }
         }
-      }
-      if (length(not_same) > 0) {
-        cat("   Arm ", arm_name, ": left out, as these are not of the fits on the drive: ",
-            paste(not_same, collapse = ", "), "\n", sep = "")
-        next
-      }
-      code_text <- "code not recorded"
-      if (!is.null(pilot$code_state)) {
-        code_text <- paste0("code at git ", pilot$code_state$git_commit,
-                            if (isTRUE(pilot$code_state$git_clean)) ", as committed"
-                            else ", not all as committed")
-      }
-      cat("   Arm ", arm_name, ": replicates_importance.rds written ",
-          format(pilot$date, "%Y-%m-%d %H:%M"), ", set 0 and ", pilot$n_replicates,
-          " sets of section 22 on ", count_shown(pilot$n_draws), " draws per expert in ",
-          formatC(pilot$minutes, format = "f", digits = 0), " minutes, at most ",
-          format_small(max(pilot$peak_gb_main, pilot$peak_gb_sessions), 2),
-          " GB of memory in an R session (", code_text, "), of the fits on the drive and ",
-          "the replicates of section 22\n", sep = "")
-
-      # (b) The rows are 08's and 09's, and at the reported maximum the pilot's
-      # values are 08's and 09's estimates
-      at_reported <- pilot$measures_start %>%
-        mutate(arm = arm_name)
-      in_08_09 <- rows_08_09 %>%
-        filter(arm == arm_name)
-      if (nrow(anti_join(in_08_09, at_reported, by = keys)) > 0 ||
-          nrow(anti_join(at_reported, in_08_09, by = keys)) > 0) {
-        stop("arm ", arm_name, ": the pilot's rows are not those of 08 and 09")
-      }
-      reported_gap <- at_reported %>%
-        inner_join(in_08_09, by = keys) %>%
-        mutate(gap = abs(value - estimate) / pmax(abs(estimate), 1))
-      if (max(reported_gap$gap) > 1e-8) {
-        stop("arm ", arm_name, ": at the reported maximum, the pilot's measures are not ",
-             "08's and 09's (largest relative gap ", format_small(max(reported_gap$gap), 2), ")")
-      }
-
-      # (c) Per row: set 0's value, the standard deviation over the sets, and
-      # that over the plain estimates of section 22 on the same draws
-      per_row <- pilot$measures %>%
-        mutate(arm = arm_name) %>%
-        group_by(arm, fit, measure, technology_1, technology_2) %>%
-        summarise(set_0 = value[replicate == 0], estimates = sum(!is.na(value)),
-                  sd_sets = sd(value, na.rm = TRUE), .groups = "drop")
-      per_row_plain <- plain$measures %>%
-        mutate(arm = arm_name) %>%
-        group_by(arm, fit, measure, technology_1, technology_2) %>%
-        summarise(sd_plain = sd(value, na.rm = TRUE), .groups = "drop")
-      rows <- bind_rows(rows, in_08_09 %>%
-                          inner_join(per_row, by = keys) %>%
-                          left_join(per_row_plain, by = keys) %>%
-                          mutate(expected = pilot$n_replicates + 1,
-                                 n_draws = pilot$n_draws,
-                                 move = (set_0 - estimate) / se,
-                                 ratio = sd_sets / se,
-                                 ratio_plain = sd_plain / se,
-                                 below = ratio < REPLICATE_BAR))
-
-      # (d) Per fit: the maxima, the experts' effective draws, the proposals,
-      # and every coefficient's standard deviation over the sets. Row s + 1 of
-      # a fit's thetas is set s.
-      for (fit_name in pilot$fits) {
-        fit_maxima <- pilot$maxima %>%
-          filter(fit == fit_name) %>%
-          arrange(replicate)
-        converged_values <- fit_maxima %>%
-          filter(converged)
-        maxima_rows <- bind_rows(maxima_rows, tibble(
-          arm = arm_name, fit = fit_name,
-          converged = paste(nrow(converged_values), "of", nrow(fit_maxima)),
-          restarts = sum(converged_values$restarts),
-          gradients = median(converged_values$iterations),
-          largest_scaled_gradient = if (nrow(converged_values) > 0)
-            max(converged_values$scaled_gradient) else NA_real_,
-          minutes = sum(fit_maxima$minutes),
-          median_gain = median(converged_values$log_likelihood -
-                                 converged_values$log_likelihood_start),
-          errors = sum(!is.na(fit_maxima$error))
-        ))
-        fit_effective <- pilot$effective %>%
-          filter(fit == fit_name)
-        at_plain <- fit_effective %>%
-          filter(replicate == -1)
-        at_sets <- fit_effective %>%
-          filter(replicate >= 0)
-        # A median or a 10th percentile over the experts needs MIN_N of them
-        # (project profile, "Confidential data")
-        if (any(fit_effective$experts < MIN_N)) {
-          stop("arm ", arm_name, ", fit ", fit_name, ": a median or a 10th percentile of the ",
-               "effective draws would rest on fewer than ", MIN_N, " experts")
+        if (is.null(plain) || !identical(pilot$plain_fingerprint, plain$fingerprint)) {
+          not_same <- c(not_same, "the replicates on the plain draws it started from")
         }
-        effective_rows <- bind_rows(effective_rows, tibble(
-          arm = arm_name, fit = fit_name, experts = at_plain$experts,
-          plain_median = at_plain$median, plain_p10 = at_plain$p10,
-          plain_below_100 = at_plain$below_100,
-          sets = nrow(at_sets),
-          lowest_median = if (nrow(at_sets) > 0) min(at_sets$median) else NA_real_,
-          lowest_p10 = if (nrow(at_sets) > 0) min(at_sets$p10) else NA_real_,
-          most_below_100 = if (nrow(at_sets) > 0) max(at_sets$below_100) else NA_real_
-        ))
-        fit_proposals <- pilot$proposals %>%
-          filter(fit == fit_name)
-        # Counts and medians over the experts, no expert's own value (project
-        # profile, "Confidential data"; the review of 8 December)
-        proposal_rows <- bind_rows(proposal_rows, tibble(
-          arm = arm_name, fit = fit_name,
-          mirrored = paste(sum(fit_proposals$mirror), "of", nrow(fit_proposals)),
-          last_ratio_lowest = min(fit_proposals$last_ratio),
-          last_ratio_highest = max(fit_proposals$last_ratio),
-          modes_off = max(fit_proposals$modes_off),
-          median_newton_steps = max(fit_proposals$median_newton_steps)
-        ))
-        theta_rows <- pilot$thetas[[fit_name]][fit_maxima$converged, , drop = FALSE]
-        # The last diagonal element of L by its absolute value: the likelihood
-        # does not identify its sign, which can differ between the sets where
-        # the proposals took the mirror (functions/importance_sampling.R)
-        last_element <- unique(fit_proposals$last_element)
-        if (length(last_element) == 1 && !is.na(last_element) &&
-            last_element %in% colnames(theta_rows)) {
-          theta_rows[, last_element] <- abs(theta_rows[, last_element])
+        for (file_name in c("spread", "explained")) {
+          recorded <- aggregates[[file_name]]$fingerprints[[arm_name]]
+          if (length(recorded) == 0) {
+            not_same <- c(not_same, paste0(file_name, ".rds, which records no fit"))
+          }
+          for (fit_name in names(recorded)) {
+            if (!fit_name %in% pilot$fits ||
+                !identical(recorded[[fit_name]],
+                           copy_fingerprint(results_arm[[fit_name]],
+                                            jackknives_arm[[fit_name]]))) {
+              not_same <- c(not_same, paste0(file_name, ".rds's ", fit_name))
+            }
+          }
         }
-        se_fit <- jackknives_arm[[fit_name]]$se
-        if (nrow(theta_rows) >= 2) {
-          sd_coefficients <- apply(theta_rows, 2, sd)
-          coefficient_ratio <- sd_coefficients /
-            se_fit$se_jackknife[match(names(sd_coefficients), se_fit$parameter)]
-          coefficient_rows <- bind_rows(coefficient_rows, tibble(
-            arm = arm_name, fit = fit_name, coefficients = length(coefficient_ratio),
-            median_ratio = median(coefficient_ratio),
-            largest_ratio = max(coefficient_ratio),
-            largest_coefficient = names(coefficient_ratio)[which.max(coefficient_ratio)]
+        if (length(not_same) > 0) {
+          cat("   Arm ", arm_name, ": left out, as these are not of the fits on the drive: ",
+              paste(not_same, collapse = ", "), "\n", sep = "")
+          next
+        }
+        code_text <- "code not recorded"
+        if (!is.null(pilot$code_state)) {
+          code_text <- paste0("code at git ", pilot$code_state$git_commit,
+                              if (isTRUE(pilot$code_state$git_clean)) ", as committed"
+                              else ", not all as committed")
+        }
+        cat("   Arm ", arm_name, ": replicates_importance.rds written ",
+            format(pilot$date, "%Y-%m-%d %H:%M"), ", set 0 and ", pilot$n_replicates,
+            " sets of section 22 on ", count_shown(pilot$n_draws), " draws per expert in ",
+            formatC(pilot$minutes, format = "f", digits = 0), " minutes, at most ",
+            format_small(max(pilot$peak_gb_main, pilot$peak_gb_sessions), 2),
+            " GB of memory in an R session (", code_text, "), of the fits on the drive and ",
+            "the replicates of section 22\n", sep = "")
+
+        # (b) The rows are 08's and 09's, and at the reported maximum the pilot's
+        # values are 08's and 09's estimates
+        at_reported <- pilot$measures_start %>%
+          mutate(arm = arm_name)
+        in_08_09 <- rows_08_09 %>%
+          filter(arm == arm_name)
+        if (nrow(anti_join(in_08_09, at_reported, by = keys)) > 0 ||
+            nrow(anti_join(at_reported, in_08_09, by = keys)) > 0) {
+          stop("arm ", arm_name, ": the pilot's rows are not those of 08 and 09")
+        }
+        reported_gap <- at_reported %>%
+          inner_join(in_08_09, by = keys) %>%
+          mutate(gap = abs(value - estimate) / pmax(abs(estimate), 1))
+        if (max(reported_gap$gap) > 1e-8) {
+          stop("arm ", arm_name, ": at the reported maximum, the pilot's measures are not ",
+               "08's and 09's (largest relative gap ", format_small(max(reported_gap$gap), 2), ")")
+        }
+
+        # (c) Per row: set 0's value, the standard deviation over the sets, and
+        # that over the plain estimates of section 22 on the same draws
+        per_row <- pilot$measures %>%
+          mutate(arm = arm_name) %>%
+          group_by(arm, fit, measure, technology_1, technology_2) %>%
+          summarise(set_0 = value[replicate == 0], estimates = sum(!is.na(value)),
+                    sd_sets = sd(value, na.rm = TRUE), .groups = "drop")
+        per_row_plain <- plain$measures %>%
+          mutate(arm = arm_name) %>%
+          group_by(arm, fit, measure, technology_1, technology_2) %>%
+          summarise(sd_plain = sd(value, na.rm = TRUE), .groups = "drop")
+        rows <- bind_rows(rows, in_08_09 %>%
+                            inner_join(per_row, by = keys) %>%
+                            left_join(per_row_plain, by = keys) %>%
+                            mutate(expected = pilot$n_replicates + 1,
+                                   n_draws = pilot$n_draws,
+                                   move = (set_0 - estimate) / se,
+                                   ratio = sd_sets / se,
+                                   ratio_plain = sd_plain / se,
+                                   below = ratio < REPLICATE_BAR))
+
+        # (d) Per fit: the maxima, the experts' effective draws, the proposals,
+        # and every coefficient's standard deviation over the sets. Row s + 1 of
+        # a fit's thetas is set s.
+        for (fit_name in pilot$fits) {
+          fit_maxima <- pilot$maxima %>%
+            filter(fit == fit_name) %>%
+            arrange(replicate)
+          converged_values <- fit_maxima %>%
+            filter(converged)
+          maxima_rows <- bind_rows(maxima_rows, tibble(
+            arm = arm_name, fit = fit_name,
+            converged = paste(nrow(converged_values), "of", nrow(fit_maxima)),
+            restarts = sum(converged_values$restarts),
+            gradients = median(converged_values$iterations),
+            largest_scaled_gradient = if (nrow(converged_values) > 0)
+              max(converged_values$scaled_gradient) else NA_real_,
+            minutes = sum(fit_maxima$minutes),
+            median_gain = median(converged_values$log_likelihood -
+                                   converged_values$log_likelihood_start),
+            errors = sum(!is.na(fit_maxima$error))
           ))
+          fit_effective <- pilot$effective %>%
+            filter(fit == fit_name)
+          at_plain <- fit_effective %>%
+            filter(replicate == -1)
+          at_sets <- fit_effective %>%
+            filter(replicate >= 0)
+          # A median or a 10th percentile over the experts needs MIN_N of them
+          # (project profile, "Confidential data")
+          if (any(fit_effective$experts < MIN_N)) {
+            stop("arm ", arm_name, ", fit ", fit_name, ": a median or a 10th percentile of the ",
+                 "effective draws would rest on fewer than ", MIN_N, " experts")
+          }
+          effective_rows <- bind_rows(effective_rows, tibble(
+            arm = arm_name, fit = fit_name, experts = at_plain$experts,
+            plain_median = at_plain$median, plain_p10 = at_plain$p10,
+            plain_below_100 = at_plain$below_100,
+            sets = nrow(at_sets),
+            lowest_median = if (nrow(at_sets) > 0) min(at_sets$median) else NA_real_,
+            lowest_p10 = if (nrow(at_sets) > 0) min(at_sets$p10) else NA_real_,
+            most_below_100 = if (nrow(at_sets) > 0) max(at_sets$below_100) else NA_real_
+          ))
+          fit_proposals <- pilot$proposals %>%
+            filter(fit == fit_name)
+          # Counts and medians over the experts, no expert's own value (project
+          # profile, "Confidential data"; the review of 8 December)
+          proposal_rows <- bind_rows(proposal_rows, tibble(
+            arm = arm_name, fit = fit_name,
+            mirrored = paste(sum(fit_proposals$mirror), "of", nrow(fit_proposals)),
+            last_ratio_lowest = min(fit_proposals$last_ratio),
+            last_ratio_highest = max(fit_proposals$last_ratio),
+            modes_off = max(fit_proposals$modes_off),
+            median_newton_steps = max(fit_proposals$median_newton_steps)
+          ))
+          theta_rows <- pilot$thetas[[fit_name]][fit_maxima$converged, , drop = FALSE]
+          # The last diagonal element of L by its absolute value: the likelihood
+          # does not identify its sign, which can differ between the sets where
+          # the proposals took the mirror (functions/importance_sampling.R)
+          last_element <- unique(fit_proposals$last_element)
+          if (length(last_element) == 1 && !is.na(last_element) &&
+              last_element %in% colnames(theta_rows)) {
+            theta_rows[, last_element] <- abs(theta_rows[, last_element])
+          }
+          se_fit <- jackknives_arm[[fit_name]]$se
+          if (nrow(theta_rows) >= 2) {
+            sd_coefficients <- apply(theta_rows, 2, sd)
+            coefficient_ratio <- sd_coefficients /
+              se_fit$se_jackknife[match(names(sd_coefficients), se_fit$parameter)]
+            coefficient_rows <- bind_rows(coefficient_rows, tibble(
+              arm = arm_name, fit = fit_name, coefficients = length(coefficient_ratio),
+              median_ratio = median(coefficient_ratio),
+              largest_ratio = max(coefficient_ratio),
+              largest_coefficient = names(coefficient_ratio)[which.max(coefficient_ratio)]
+            ))
+          }
+          if (arm_name == THIN_CHECK$arm && fit_name == THIN_CHECK$fit &&
+              THIN_CHECK$element %in% colnames(theta_rows) && nrow(theta_rows) >= 2) {
+            se_element <- se_fit$se_jackknife[se_fit$parameter == THIN_CHECK$element]
+            element_row <- tibble(
+              reported = results_arm[[fit_name]]$coefficients[[THIN_CHECK$element]],
+              set_0 = pilot$thetas[[fit_name]][1, THIN_CHECK$element],
+              estimates = nrow(theta_rows),
+              sd_sets = sd(theta_rows[, THIN_CHECK$element]),
+              se = se_element
+            )
+          }
         }
-        if (arm_name == THIN_CHECK$arm && fit_name == THIN_CHECK$fit &&
-            THIN_CHECK$element %in% colnames(theta_rows) && nrow(theta_rows) >= 2) {
-          se_element <- se_fit$se_jackknife[se_fit$parameter == THIN_CHECK$element]
-          element_row <- tibble(
-            reported = results_arm[[fit_name]]$coefficients[[THIN_CHECK$element]],
-            set_0 = pilot$thetas[[fit_name]][1, THIN_CHECK$element],
-            estimates = nrow(theta_rows),
-            sd_sets = sd(theta_rows[, THIN_CHECK$element]),
-            se = se_element
-          )
-        }
+        arms_measured <- c(arms_measured, arm_name)
       }
-      arms_measured <- c(arms_measured, arm_name)
-    }
 
-    # (e) The rows of the verdict, per arm, and the verdict, as in section 22
-    if (length(arms_measured) == 0) {
-      cat("   No verdict (decisions 29): no arm has a pilot of the fits on the drive\n")
-    } else {
-      verdict_rows <- rows %>%
-        filter(measure != "variance")
-      for (arm_name in arms_measured) {
-        cat("   ", arm_name, ":\n", sep = "")
-        print_table(verdict_rows %>%
-                      filter(arm == arm_name) %>%
-                      transmute(fit, measure, technology_1, technology_2,
+      # (e) The rows of the verdict, per arm, and the verdict, as in section 22
+      if (length(arms_measured) == 0) {
+        cat("   No verdict (decisions 29): no arm has a pilot of the fits on the drive\n")
+      } else {
+        verdict_rows <- rows %>%
+          filter(measure != "variance")
+        for (arm_name in arms_measured) {
+          cat("   ", arm_name, ":\n", sep = "")
+          print_table(verdict_rows %>%
+                        filter(arm == arm_name) %>%
+                        transmute(fit, measure, technology_1, technology_2,
+                                  estimate = format_small(estimate, 3),
+                                  set_0 = format_small(set_0, 3), move = format_small(move, 2),
+                                  estimates, sd_sets = format_small(sd_sets, 2),
+                                  se = format_small(se, 3), ratio = format_small(ratio, 2),
+                                  ratio_plain = format_small(ratio_plain, 2),
+                                  bar = if_else(below, "", "*")))
+        }
+        below <- verdict_rows$below
+        complete <- length(arms_measured) == length(ARMS) &&
+          all(verdict_rows$estimates == verdict_rows$expected)
+        verdict <- "NOT STABLE"
+        if (!complete) {
+          verdict <- paste("NOT TAKEN: an arm without a pilot of the fits on the drive, or a",
+                           "set whose maximum did not converge")
+        } else if (all(below)) {
+          verdict <- "STABLE"
+        }
+        cat("   The verdict of the pilot (decisions 29, by the rule of 27.5.2): ", sum(below),
+            " of ", nrow(verdict_rows), " rows below ", REPLICATE_BAR, " in ",
+            paste("arm", arms_measured, collapse = " and "), "; ", verdict, "\n", sep = "")
+        largest <- verdict_rows %>%
+          arrange(desc(ratio)) %>%
+          slice(1)
+        draws_factor <- (largest$ratio / REPLICATE_BAR)^2
+        cat("   The largest: ", largest$arm, ", ", largest$fit, ", ", largest$measure, " ",
+            largest$technology_1, " / ", largest$technology_2, ", ",
+            format_small(largest$ratio, 2), " standard errors", sep = "")
+        if (draws_factor > 1) {
+          cat("; below ", REPLICATE_BAR, " with about ",
+              format(signif(draws_factor, 2), big.mark = ",", scientific = FALSE),
+              " times the draws, about ",
+              format(signif(draws_factor * largest$n_draws, 2), big.mark = ",",
+                     scientific = FALSE),
+              " per expert, if the standard deviation falls with the square root of the ",
+              "draws", sep = "")
+        }
+        cat("\n")
+        cat("   Over the rows of the verdict, the median ratio with importance sampling ",
+            format_small(median(verdict_rows$ratio), 2), ", on the plain draws ",
+            format_small(median(verdict_rows$ratio_plain), 2), "; set 0 lies at most ",
+            format_small(max(abs(verdict_rows$move)), 2), " standard errors from the reported ",
+            "estimate\n", sep = "")
+
+        # (f) Outside the verdict
+        cat("   Outside the verdict, in jackknife standard errors:\n")
+        if (nrow(element_row) == 1) {
+          cat("   The element of L of Model 2 in arm ", THIN_CHECK$arm, " in the row of the gas ",
+              "or oil heating and the column of district heating: reported ",
+              format_small(element_row$reported, 3), ", set 0 ",
+              format_small(element_row$set_0, 3), "; standard deviation over its ",
+              element_row$estimates, " estimates ", format_small(element_row$sd_sets, 2),
+              ", se ", format_small(element_row$se, 3), ", ratio ",
+              format_small(element_row$sd_sets / element_row$se, 2), "\n", sep = "")
+        } else {
+          cat("   The element of L of Model 2 in arm ", THIN_CHECK$arm, ": not measured, as ",
+              "that arm has no pilot of the fits on the drive, or its Model 2 not the ",
+              "element\n", sep = "")
+        }
+        cat("   Model 2's variance of each taste against the heat pump:\n")
+        print_table(rows %>%
+                      filter(measure == "variance") %>%
+                      transmute(arm, option = technology_1,
                                 estimate = format_small(estimate, 3),
                                 set_0 = format_small(set_0, 3), move = format_small(move, 2),
                                 estimates, sd_sets = format_small(sd_sets, 2),
                                 se = format_small(se, 3), ratio = format_small(ratio, 2),
                                 ratio_plain = format_small(ratio_plain, 2),
                                 bar = if_else(below, "", "*")))
+        cat("   Per fit, every coefficient's standard deviation over the sets, in its ",
+            "jackknife standard error:\n", sep = "")
+        print_table(coefficient_rows %>%
+                      transmute(arm, fit, coefficients,
+                                median_ratio = format_small(median_ratio, 2),
+                                largest_ratio = format_small(largest_ratio, 2),
+                                largest_coefficient))
+        cat("   The experts' effective draws: at the reported maximum on the plain draws, and ",
+            "the lowest over the sets at their maxima with importance sampling:\n", sep = "")
+        print_table(effective_rows %>%
+                      transmute(arm, fit, experts,
+                                plain_median = formatC(plain_median, format = "f", digits = 0),
+                                plain_p10 = formatC(plain_p10, format = "f", digits = 0),
+                                plain_below_100, sets,
+                                lowest_median = formatC(lowest_median, format = "f", digits = 0),
+                                lowest_p10 = formatC(lowest_p10, format = "f", digits = 0),
+                                most_below_100))
+        cat("   The proposals, per fit over the sets:\n")
+        print_table(proposal_rows %>%
+                      transmute(arm, fit, mirrored,
+                                last_ratio_lowest = format_small(last_ratio_lowest, 2),
+                                last_ratio_highest = format_small(last_ratio_highest, 2),
+                                modes_off, median_newton_steps))
+        cat("   The maxima with importance sampling, each set from its plain maximum:\n")
+        print_table(maxima_rows %>%
+                      transmute(arm, fit, converged, restarts, gradients,
+                                largest_scaled_gradient = formatC(largest_scaled_gradient,
+                                                                  format = "e", digits = 1),
+                                minutes = formatC(minutes, format = "f", digits = 1),
+                                median_gain = format_small(median_gain, 2), errors))
       }
-      below <- verdict_rows$below
-      complete <- length(arms_measured) == length(ARMS) &&
-        all(verdict_rows$estimates == verdict_rows$expected)
-      verdict <- "NOT STABLE"
-      if (!complete) {
-        verdict <- paste("NOT TAKEN: an arm without a pilot of the fits on the drive, or a",
-                         "set whose maximum did not converge")
-      } else if (all(below)) {
-        verdict <- "STABLE"
-      }
-      cat("   The verdict of the pilot (decisions 29, by the rule of 27.5.2): ", sum(below),
-          " of ", nrow(verdict_rows), " rows below ", REPLICATE_BAR, " in ",
-          paste("arm", arms_measured, collapse = " and "), "; ", verdict, "\n", sep = "")
-      largest <- verdict_rows %>%
-        arrange(desc(ratio)) %>%
-        slice(1)
-      draws_factor <- (largest$ratio / REPLICATE_BAR)^2
-      cat("   The largest: ", largest$arm, ", ", largest$fit, ", ", largest$measure, " ",
-          largest$technology_1, " / ", largest$technology_2, ", ",
-          format_small(largest$ratio, 2), " standard errors", sep = "")
-      if (draws_factor > 1) {
-        cat("; below ", REPLICATE_BAR, " with about ",
-            format(signif(draws_factor, 2), big.mark = ",", scientific = FALSE),
-            " times the draws, about ",
-            format(signif(draws_factor * largest$n_draws, 2), big.mark = ",",
-                   scientific = FALSE),
-            " per expert, if the standard deviation falls with the square root of the ",
-            "draws", sep = "")
-      }
-      cat("\n")
-      cat("   Over the rows of the verdict, the median ratio with importance sampling ",
-          format_small(median(verdict_rows$ratio), 2), ", on the plain draws ",
-          format_small(median(verdict_rows$ratio_plain), 2), "; set 0 lies at most ",
-          format_small(max(abs(verdict_rows$move)), 2), " standard errors from the reported ",
-          "estimate\n", sep = "")
-
-      # (f) Outside the verdict
-      cat("   Outside the verdict, in jackknife standard errors:\n")
-      if (nrow(element_row) == 1) {
-        cat("   The element of L of Model 2 in arm ", THIN_CHECK$arm, " in the row of the gas ",
-            "or oil heating and the column of district heating: reported ",
-            format_small(element_row$reported, 3), ", set 0 ",
-            format_small(element_row$set_0, 3), "; standard deviation over its ",
-            element_row$estimates, " estimates ", format_small(element_row$sd_sets, 2),
-            ", se ", format_small(element_row$se, 3), ", ratio ",
-            format_small(element_row$sd_sets / element_row$se, 2), "\n", sep = "")
-      } else {
-        cat("   The element of L of Model 2 in arm ", THIN_CHECK$arm, ": not measured, as ",
-            "that arm has no pilot of the fits on the drive, or its Model 2 not the ",
-            "element\n", sep = "")
-      }
-      cat("   Model 2's variance of each taste against the heat pump:\n")
-      print_table(rows %>%
-                    filter(measure == "variance") %>%
-                    transmute(arm, option = technology_1,
-                              estimate = format_small(estimate, 3),
-                              set_0 = format_small(set_0, 3), move = format_small(move, 2),
-                              estimates, sd_sets = format_small(sd_sets, 2),
-                              se = format_small(se, 3), ratio = format_small(ratio, 2),
-                              ratio_plain = format_small(ratio_plain, 2),
-                              bar = if_else(below, "", "*")))
-      cat("   Per fit, every coefficient's standard deviation over the sets, in its ",
-          "jackknife standard error:\n", sep = "")
-      print_table(coefficient_rows %>%
-                    transmute(arm, fit, coefficients,
-                              median_ratio = format_small(median_ratio, 2),
-                              largest_ratio = format_small(largest_ratio, 2),
-                              largest_coefficient))
-      cat("   The experts' effective draws: at the reported maximum on the plain draws, and ",
-          "the lowest over the sets at their maxima with importance sampling:\n", sep = "")
-      print_table(effective_rows %>%
-                    transmute(arm, fit, experts,
-                              plain_median = formatC(plain_median, format = "f", digits = 0),
-                              plain_p10 = formatC(plain_p10, format = "f", digits = 0),
-                              plain_below_100, sets,
-                              lowest_median = formatC(lowest_median, format = "f", digits = 0),
-                              lowest_p10 = formatC(lowest_p10, format = "f", digits = 0),
-                              most_below_100))
-      cat("   The proposals, per fit over the sets:\n")
-      print_table(proposal_rows %>%
-                    transmute(arm, fit, mirrored,
-                              last_ratio_lowest = format_small(last_ratio_lowest, 2),
-                              last_ratio_highest = format_small(last_ratio_highest, 2),
-                              modes_off, median_newton_steps))
-      cat("   The maxima with importance sampling, each set from its plain maximum:\n")
-      print_table(maxima_rows %>%
-                    transmute(arm, fit, converged, restarts, gradients,
-                              largest_scaled_gradient = formatC(largest_scaled_gradient,
-                                                                format = "e", digits = 1),
-                              minutes = formatC(minutes, format = "f", digits = 1),
-                              median_gain = format_small(median_gain, 2), errors))
-    }
-    print_note(
-      "The pilot of importance sampling (Max, 2026-12-08, decisions 29): each fit of",
-      "section 22 estimated with importance sampling (functions/importance_sampling.R)",
-      "on the estimation's draws (set 0) and on the shifted draws of each replicate of",
-      "section 22, each set from its maximum on the plain draws (set 0 from the reported",
-      "maximum), with each expert's draws moved to a normal around the mode of the",
-      "expert's posterior at that start and a tenth kept from the model's own",
-      "distribution, to a scaled gradient below 1e-6. So each set repeats what the final",
-      "run would do once. estimate: 08's and 09's, on the plain draws; set_0: the pilot's",
-      "estimate on the estimation's draws, the one the final run would report; move:",
-      "set_0 less estimate; estimates: the sets that converged; sd_sets: the standard",
-      "deviation over them; se: the row's jackknife standard error (draw_sd of 08 and",
-      "09, as in sections 21 and 22); ratio: sd_sets over se; ratio_plain: the ratio of",
-      "section 22, over the plain estimates on the same draws. The verdict is that of",
-      paste0("section 22 (decisions 27.5.2): every row below ", REPLICATE_BAR, " in both arms"),
-      "and every set converged. With five estimates the verdict errs towards NOT STABLE",
-      "as in section 22: a row whose true ratio is 0.07 shows 0.1 or more with a chance",
-      "of about 9%, one at 0.05 with about 0.3%; so with all 77 rows at a true 0.05 the",
-      "verdict still fails with a chance of about one in five, if the rows were",
-      "independent (1 - 0.997^77). sd_sets measures the part of the simulation error",
-      "that differs between sets of draws, not the bias that every set shares. Outside",
-      "the verdict as in section 22, the coefficients with the last diagonal element of",
-      "L by its absolute value, as the likelihood does not identify its sign; effective",
-      "draws: per expert, (sum of w P)^2 / sum of (w P)^2 over the draws, P the",
-      "probability of the expert's answers at a draw and w its weight, the median and",
-      "the 10th percentile over the experts and how many rest on fewer than 100, at the",
-      "reported maximum on the plain draws and the lowest over the sets; mirrored: the",
-      "sets whose proposals took the mirror, where the last diagonal element of L lay",
-      paste0("within ", IMPORTANCE_MIRROR_RATIO, " jackknife standard errors of 0 at the"),
-      "start (last_ratio: its distance from 0 in them, lowest and highest over the",
-      paste0("sets); modes_off: the experts whose gradient at the mode is above ",
-             IMPORTANCE_MODE_TOLERANCE, ","),
-      "the most over the sets (0: every mode found); median_newton_steps: the median of",
-      "the experts' Newton steps, the largest over the sets; median_gain: the rise of",
-      "the log-likelihood from the start, the median over the sets."
-    )
-  })
+      print_note(
+        "The pilot of importance sampling (Max, 2026-12-08, decisions 29): each fit of",
+        "section 22 estimated with importance sampling (functions/importance_sampling.R)",
+        "on the estimation's draws (set 0) and on the shifted draws of each replicate of",
+        "section 22, each set from its maximum on the plain draws (set 0 from the reported",
+        "maximum), with each expert's draws moved to a normal around the mode of the",
+        "expert's posterior at that start and a tenth kept from the model's own",
+        "distribution, to a scaled gradient below 1e-6. So each set repeats what the final",
+        "run would do once. estimate: 08's and 09's, on the plain draws; set_0: the pilot's",
+        "estimate on the estimation's draws, the one the final run would report; move:",
+        "set_0 less estimate; estimates: the sets that converged; sd_sets: the standard",
+        "deviation over them; se: the row's jackknife standard error (draw_sd of 08 and",
+        "09, as in sections 21 and 22); ratio: sd_sets over se; ratio_plain: the ratio of",
+        "section 22, over the plain estimates on the same draws. The verdict is that of",
+        paste0("section 22 (decisions 27.5.2): every row below ", REPLICATE_BAR, " in both arms"),
+        "and every set converged. With five estimates the verdict errs towards NOT STABLE",
+        "as in section 22: a row whose true ratio is 0.07 shows 0.1 or more with a chance",
+        "of about 9%, one at 0.05 with about 0.3%; so with all 77 rows at a true 0.05 the",
+        "verdict still fails with a chance of about one in five, if the rows were",
+        "independent (1 - 0.997^77). sd_sets measures the part of the simulation error",
+        "that differs between sets of draws, not the bias that every set shares. Outside",
+        "the verdict as in section 22, the coefficients with the last diagonal element of",
+        "L by its absolute value, as the likelihood does not identify its sign; effective",
+        "draws: per expert, (sum of w P)^2 / sum of (w P)^2 over the draws, P the",
+        "probability of the expert's answers at a draw and w its weight, the median and",
+        "the 10th percentile over the experts and how many rest on fewer than 100, at the",
+        "reported maximum on the plain draws and the lowest over the sets; mirrored: the",
+        "sets whose proposals took the mirror, where the last diagonal element of L lay",
+        paste0("within ", IMPORTANCE_MIRROR_RATIO, " jackknife standard errors of 0 at the"),
+        "start (last_ratio: its distance from 0 in them, lowest and highest over the",
+        paste0("sets); modes_off: the experts whose gradient at the mode is above ",
+               IMPORTANCE_MODE_TOLERANCE, ","),
+        "the most over the sets (0: every mode found); median_newton_steps: the median of",
+        "the experts' Newton steps, the largest over the sets; median_gain: the rise of",
+        "the log-likelihood from the start, the median over the sets."
+      )
+    })
+  }
 }, finally = {
   sink()
   options(old_options)

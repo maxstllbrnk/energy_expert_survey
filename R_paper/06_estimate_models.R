@@ -28,7 +28,13 @@
 #          <model>/: mlogit's fit on N_DRAWS_MODEL draws with its results and
 #          scores, copied from the drafts' models/ where missing, while
 #          MODELS_DIR/<arm>/<model>/ holds the fit on N_DRAWS_FINAL draws
-#          (refine_draws()) and everything computed from it
+#          (refine_draws()) and everything computed from it; in the final run
+#          with importance sampling (IMPORTANCE_FINAL), MODELS_DIR/<arm>/plain/
+#          <model>/: the fit on N_DRAWS_PLAIN plain draws with its results,
+#          scores and jackknife, copied from the run on the plain draws where
+#          missing, while MODELS_DIR/<arm>/<model>/ holds the fit with
+#          importance sampling on N_DRAWS_FINAL draws and everything computed
+#          from it
 # Checks : one row per expert x answered vignette; the answers are those of the
 #          sample that the reference values were computed on; no empty cell of a
 #          characteristic x option or of a 0/1 term with one coefficient; the
@@ -40,7 +46,9 @@
 #          (thin_coefficient_experts()); main_band has the same decisions and
 #          answers as main; in the final run, the stops of refine_draws() (a
 #          maximum on the new draws, no lower than its start, after at most
-#          two restarts; a nested fit on the same draws)
+#          two restarts; a nested fit on the same draws, with importance
+#          sampling where it carries the same proposals); in the final run with
+#          importance sampling, a run on the plain draws to start from
 ################################################################################
 # One arm per run, so that both arms can run at once, each with about half the
 # cores of the computer. In a terminal (PowerShell), from the project folder:
@@ -112,14 +120,20 @@ fits <- c("house_without_yd", "house", "main_without_yd", "main", "facts",
 # estimates (values_from), without the check that the start gives the
 # likelihood of the fit it starts from, which holds only on the same data
 # (start_values_from of fit_mixed_logit()).
+# In the final run with importance sampling (IMPORTANCE_FINAL), each fit's
+# draws are placed by the proposals built at the maximum on the plain draws of
+# the fit in proposals_from: its own, except that Models 1 and 2 without year x
+# demand take those of the same model with it, so that the test of year x
+# demand compares two likelihoods on the same draws and weights (Max,
+# 2026-12-08, decisions 29.6 (b) (iii)).
 fit_plan <- tribble(
-  ~name,              ~start_from,        ~values_from, ~label,
-  "house_without_yd", NA,                 NA,           "The house, without a house built in 2000 at 70 kWh",
-  "house",            "house_without_yd", NA,           "Model 1: the house",
-  "main_without_yd",  "house_without_yd", NA,           "The house and the expert, without a house built in 2000 at 70 kWh",
-  "main",             "main_without_yd",  NA,           "Model 2: the house and the expert",
-  "facts",            "house",            NA,           "The house and the expert, without the prices",
-  "main_band",        NA,                 "main",       "Model 2, a stated price outside half to twice the median not stated"
+  ~name,              ~start_from,        ~values_from, ~proposals_from, ~label,
+  "house_without_yd", NA,                 NA,           "house",         "The house, without a house built in 2000 at 70 kWh",
+  "house",            "house_without_yd", NA,           "house",         "Model 1: the house",
+  "main_without_yd",  "house_without_yd", NA,           "main",          "The house and the expert, without a house built in 2000 at 70 kWh",
+  "main",             "main_without_yd",  NA,           "main",          "Model 2: the house and the expert",
+  "facts",            "house",            NA,           "facts",         "The house and the expert, without the prices",
+  "main_band",        NA,                 "main",       "main_band",     "Model 2, a stated price outside half to twice the median not stated"
 )
 unknown_fits <- setdiff(fits, fit_plan$name)
 if (length(unknown_fits) > 0) {
@@ -438,109 +452,220 @@ if (!isTRUE(code_state$git_clean)) {
 # only read. In the drafts' run, mlogit's fits are the fits.
 final_run <- !is.na(N_DRAWS_FINAL)
 mlogit_dir <- est_dir
+plain_dir <- est_dir
+# The final run with importance sampling (IMPORTANCE_FINAL; Max, 2026-12-08,
+# decisions 29.6 and 31) starts from the final run on the plain draws, whose
+# fits it copies, as that run copies the drafts': mlogit's fits into
+# models/<arm>/mlogit/, and the fits on N_DRAWS_PLAIN plain draws, with their
+# results and jackknives, into models/<arm>/plain/ (plain_dir). They load where
+# nothing changed; a fit that changed is estimated again there, and the run on
+# the plain draws is only read. Every fit it reports is then estimated with
+# importance sampling on N_DRAWS_FINAL draws (step (c) below), which may be
+# more than the plain maxima's, as they only place the draws (decisions 32.4).
+copy_plan <- tibble()
 if (final_run) {
   mlogit_dir <- file.path(est_dir, "mlogit")
+  mlogit_source <- file.path(DRAFTS_MODELS_DIR, arm_name)
+  if (IMPORTANCE_FINAL) {
+    mlogit_source <- file.path(START_MODELS_DIR, arm_name, "mlogit")
+  }
+  copy_plan <- bind_rows(copy_plan, tibble(
+    from = mlogit_source, to = mlogit_dir,
+    files = list(c("model.rds", "results.rds", "scores.rds", "code_state.rds"))
+  ))
+}
+if (IMPORTANCE_FINAL) {
+  plain_dir <- file.path(est_dir, START_FITS_FOLDER)
+  if (!dir.exists(file.path(START_MODELS_DIR, arm_name))) {
+    stop("The final run with importance sampling starts from the final run on ",
+         N_DRAWS_PLAIN, " plain draws (EES_PLAIN_DRAWS), and there is none in ",
+         file.path(START_MODELS_DIR, arm_name), ": run it first, without EES_IMPORTANCE")
+  }
+  copy_plan <- bind_rows(copy_plan, tibble(
+    from = file.path(START_MODELS_DIR, arm_name), to = plain_dir,
+    files = list(c("model.rds", "results.rds", "scores.rds", "code_state.rds",
+                   "jackknife.rds", "jackknife_moves.rds"))
+  ))
+}
+for (k in seq_len(nrow(copy_plan))) {
   for (fit_name in fits) {
-    for (file_name in c("model.rds", "results.rds", "scores.rds", "code_state.rds")) {
-      from <- file.path(DRAFTS_MODELS_DIR, arm_name, fit_name, file_name)
-      to <- file.path(mlogit_dir, fit_name, file_name)
+    for (file_name in copy_plan$files[[k]]) {
+      from <- file.path(copy_plan$from[k], fit_name, file_name)
+      to <- file.path(copy_plan$to[k], fit_name, file_name)
       if (file.exists(from) && !file.exists(to)) {
         dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
-        # file.copy(): FALSE where the copy failed; mlogit then estimates the
-        # fit again in mlogit/, which costs time, not the result
-        if (!file.copy(from, to)) {
-          message("Could not copy ", from, ": mlogit estimates ", fit_name, " again")
+        # file.copy(): FALSE where the copy failed; the fit is then estimated
+        # again, which costs time, not the result. copy.date = TRUE: the copy
+        # keeps the date of its source, so that step (e) does not take a copied
+        # fit for one this run estimated and give it this run's state of the
+        # code (r-reviewer, 2026-12-08)
+        if (!file.copy(from, to, copy.date = TRUE)) {
+          message("Could not copy ", from, ": ", fit_name, " is estimated again")
         }
       }
     }
   }
 }
 
-models <- list()
+# (a) The fits on the plain draws: mlogit's, and in the final runs each moved
+# to its maximum on N_DRAWS_PLAIN draws (refine_draws()), in plain_dir. In the
+# drafts' run and the final run on the plain draws these are the fits; in the
+# final run with importance sampling they are the starts of step (c). Each
+# starts from the fit it nests (fit_plan), mlogit from mlogit's fit, on the
+# same draws, as fit_mixed_logit() checks the log-likelihood at the start on
+# its own draws; refine_draws() also tries the nested fit's maximum on the new
+# draws (nested_model). main_band comes after all of them (step (d)).
+fits_main <- setdiff(fits, "main_band")
 models_mlogit <- list()
-results_of_fit <- list()
-fit_table <- tibble()
-for (fit_name in fits) {
+models_plain <- list()
+results_plain <- list()
+for (fit_name in fits_main) {
   plan <- fit_plan %>%
     filter(name == fit_name)
-  # mlogit starts from mlogit's fit, on the same draws, as fit_mixed_logit()
-  # checks the log-likelihood at the start on its own draws; refine_draws()
-  # also tries the nested fit's maximum on the new draws (nested_model)
   start_model <- NULL
   nested_model <- NULL
   if (!is.na(plan$start_from)) {
     start_model <- models_mlogit[[plan$start_from]]
-    nested_model <- models[[plan$start_from]]
+    nested_model <- models_plain[[plan$start_from]]
     if (is.null(start_model)) {
       stop("The fit ", fit_name, " starts from ", plan$start_from,
            ", which has to come before it in `fits`")
     }
   }
-  values_model <- NULL
-  if (!is.na(plan$values_from)) {
-    values_model <- models_mlogit[[plan$values_from]]
-    if (is.null(values_model)) {
-      stop("The fit ", fit_name, " starts from the estimates of ", plan$values_from,
-           ", which has to come before it in `fits`")
-    }
+  model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data,
+                           REFERENCE_OPTION, mlogit_dir, start_from = start_model)
+  models_mlogit[[fit_name]] <- model
+  if (final_run) {
+    results_mlogit <- post_estimation(model, mlogit_dir, label = plan$label)
+    model <- refine_draws(model, results_mlogit, plain_dir, N_DRAWS_PLAIN,
+                          nested = nested_model)
   }
-  model_dir <- file.path(est_dir, fit_name)
-  if (fit_name != "main_band") {
-    model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data,
-                             REFERENCE_OPTION, mlogit_dir, start_from = start_model,
-                             start_values_from = values_model)
-    models_mlogit[[fit_name]] <- model
+  models_plain[[fit_name]] <- model
+  results_plain[[fit_name]] <- post_estimation(model, plain_dir, label = plan$label)
+}
+models <- models_plain
+results_of_fit <- results_plain
+
+# (b) The proposals of importance sampling, in the final run with it: each
+# expert's proposal at the maximum on the plain draws of the fit in
+# proposals_from (importance_proposals(), functions/importance_sampling.R),
+# with the mirror decided by that fit's jackknife standard errors on the
+# plain draws, as the pilot decided it (decisions 29). The jackknife loads
+# where it was copied with its fit (with the true maxima of the run on the
+# plain draws); a fit on the plain draws estimated again here gets the
+# jackknife of its steps. The proposals read the data of the likelihood, not
+# its draws, so they are built on one draw per expert (call$R), which saves
+# the memory of the draws.
+proposals_of <- list()
+build_proposals <- function(source_fit) {
+  jackknife_plain <- jackknife_experts(models_plain[[source_fit]], results_plain[[source_fit]])
+  model_small <- models_plain[[source_fit]]
+  model_small$call$R <- 1
+  proposals <- importance_proposals(coef(model_small), prepare_likelihood(model_small),
+                                    se = sqrt(diag(jackknife_plain$vcov)))
+  proposals$built_at <- source_fit
+  message("Proposals of ", source_fit, ": the last diagonal element of L ",
+          round(proposals$last_ratio, 2), " jackknife standard errors from 0, ",
+          if (proposals$mirror_last) "with" else "without", " the mirror; ",
+          sum(proposals$gradient_at_mode > IMPORTANCE_MODE_TOLERANCE),
+          " experts' modes not found well")
+  proposals
+}
+
+# (c) The fits with importance sampling, in the final run with it: each from
+# its maximum on the plain draws, or from the maximum of the fit it nests with
+# importance sampling where that is higher on this fit's likelihood
+# (refine_draws() with proposals), in est_dir. These are the fits the run
+# reports, and every later step takes them (Max, 2026-12-08, decisions 31).
+if (IMPORTANCE_FINAL) {
+  models <- list()
+  results_of_fit <- list()
+  for (fit_name in fits_main) {
+    plan <- fit_plan %>%
+      filter(name == fit_name)
+    if (is.null(proposals_of[[plan$proposals_from]])) {
+      proposals_of[[plan$proposals_from]] <- build_proposals(plan$proposals_from)
+    }
+    nested_model <- NULL
+    if (!is.na(plan$start_from)) {
+      nested_model <- models[[plan$start_from]]
+    }
+    models[[fit_name]] <- refine_draws(models_plain[[fit_name]], results_plain[[fit_name]],
+                                       est_dir, N_DRAWS_FINAL, nested = nested_model,
+                                       proposals = proposals_of[[plan$proposals_from]])
+    results_of_fit[[fit_name]] <- post_estimation(models[[fit_name]], est_dir,
+                                                  label = plan$label)
+  }
+}
+
+# (d) main_band, the robustness check of the band, which no later script
+# reads: where its fit or its results stop with an error, the error is
+# reported and saved in band.rds, and the run goes on without it, so that it
+# cannot cost the night's other results (r-reviewer, 2026-12-06). It starts
+# from Model 2's estimates on other data (values_from), and in the final runs
+# its maximum on the new draws starts from mlogit's only, as it nests no fit.
+# In the final run with importance sampling, its fit on the plain draws and
+# its fit with importance sampling are both inside. tryCatch(): runs the lines
+# between the braces, and on an error returns what `error =` gives, the
+# error's message; the lines assign as they would outside it.
+if ("main_band" %in% fits) {
+  plan <- fit_plan %>%
+    filter(name == "main_band")
+  if (is.null(models_mlogit[[plan$values_from]])) {
+    stop("The fit main_band starts from the estimates of ", plan$values_from,
+         ", which has to come before it in `fits`")
+  }
+  band_error <- tryCatch({
+    model <- fit_mixed_logit("main_band", formulas$main_band, choice_data_band,
+                             REFERENCE_OPTION, mlogit_dir,
+                             start_values_from = models_mlogit[[plan$values_from]])
+    models_mlogit$main_band <- model
     if (final_run) {
       results_mlogit <- post_estimation(model, mlogit_dir, label = plan$label)
-      model <- refine_draws(model, results_mlogit, est_dir, N_DRAWS_FINAL,
-                            nested = nested_model)
+      model <- refine_draws(model, results_mlogit, plain_dir, N_DRAWS_PLAIN)
     }
-    results <- post_estimation(model, est_dir, label = plan$label)
+    models_plain$main_band <- model
+    results_plain$main_band <- post_estimation(model, plain_dir, label = plan$label)
+    models$main_band <- models_plain$main_band
+    results_of_fit$main_band <- results_plain$main_band
+    if (IMPORTANCE_FINAL) {
+      proposals_of$main_band <- build_proposals("main_band")
+      models$main_band <- refine_draws(models_plain$main_band, results_plain$main_band,
+                                       est_dir, N_DRAWS_FINAL,
+                                       proposals = proposals_of$main_band)
+      results_of_fit$main_band <- post_estimation(models$main_band, est_dir,
+                                                  label = plan$label)
+    }
+    NA_character_
+  }, error = function(e) conditionMessage(e))
+  # Beside main_band, how many prices the band counts as not stated (counts),
+  # the error if there was one, and the fingerprints of the results it is
+  # shown next to, so that check_results.R can tell a band.rds of an earlier
+  # run (section 8 adds the error of the jackknife, if any)
+  band_info <- list(factor = band$factor, counts = band_counts,
+                    n_experts = nrow(experts_arm), error = band_error,
+                    jackknife_error = NA_character_,
+                    fingerprint_main = results_of_fit$main$fingerprint,
+                    fingerprint = NA_character_)
+  dir.create(file.path(est_dir, "main_band"), recursive = TRUE, showWarnings = FALSE)
+  if (is.na(band_error)) {
+    band_info$fingerprint <- results_of_fit$main_band$fingerprint
   } else {
-    # main_band is the robustness check of the band, which no later script
-    # reads: where its fit or its results stop with an error, the error is
-    # reported and saved in band.rds, and the run goes on without it, so that
-    # it cannot cost the night's other results (r-reviewer, 2026-12-06).
-    # tryCatch(): runs the lines between the braces, and on an error returns
-    # what `error =` gives, the error's message; the lines assign `model` and
-    # `results` as they would outside it.
-    # In the final run, its maximum on the new draws starts from mlogit's
-    # only, as it nests no fit (values_from gives Model 2's estimates on other
-    # data).
-    band_error <- tryCatch({
-      model <- fit_mixed_logit(fit_name, formulas[[fit_name]], choice_data_band,
-                               REFERENCE_OPTION, mlogit_dir, start_from = start_model,
-                               start_values_from = values_model)
-      models_mlogit[[fit_name]] <- model
-      if (final_run) {
-        results_mlogit <- post_estimation(model, mlogit_dir, label = plan$label)
-        model <- refine_draws(model, results_mlogit, est_dir, N_DRAWS_FINAL)
-      }
-      results <- post_estimation(model, est_dir, label = plan$label)
-      NA_character_
-    }, error = function(e) conditionMessage(e))
-    # Beside main_band, how many prices the band counts as not stated (counts),
-    # the error if there was one, and the fingerprints of the results it is
-    # shown next to, so that check_results.R can tell a band.rds of an earlier
-    # run (section 8 adds the error of the jackknife, if any)
-    band_info <- list(factor = band$factor, counts = band_counts,
-                      n_experts = nrow(experts_arm), error = band_error,
-                      jackknife_error = NA_character_,
-                      fingerprint_main = results_of_fit$main$fingerprint,
-                      fingerprint = NA_character_)
-    if (!is.na(band_error)) {
-      dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
-      saveRDS(band_info, file.path(model_dir, "band.rds"))
-      message("main_band stopped with an error, and the run goes on without it ",
-              "(band.rds says so): ", band_error)
-      fits <- setdiff(fits, "main_band")
-      next
-    }
-    band_info$fingerprint <- results$fingerprint
-    saveRDS(band_info, file.path(model_dir, "band.rds"))
+    message("main_band stopped with an error, and the run goes on without it ",
+            "(band.rds says so): ", band_error)
+    fits <- setdiff(fits, "main_band")
+    models$main_band <- NULL
+    results_of_fit$main_band <- NULL
   }
-  models[[fit_name]] <- model
-  results_of_fit[[fit_name]] <- results
+  saveRDS(band_info, file.path(est_dir, "main_band", "band.rds"))
+}
+
+# (e) Beside each fit the run reports, the state of the code that made it, as
+# above, and a table of the fits
+fit_table <- tibble()
+for (fit_name in fits) {
+  model_dir <- file.path(est_dir, fit_name)
+  results <- results_of_fit[[fit_name]]
   # The state of the code beside the fit, as above. file.mtime(): when a file
   # was last written; a file that this run wrote is not older than the run.
   state_file <- file.path(model_dir, "code_state.rds")
@@ -567,20 +692,28 @@ for (fit_name in fits) {
 }
 # as.data.frame(): printed with every digit of the log-likelihood
 print(as.data.frame(fit_table), row.names = FALSE)
-# In the final run, mlogit's fits served only as starts. Beside each that this
-# run estimated in mlogit/, the state of the code, as beside the fits above
-# (a fit copied from the drafts brings its own); then they are let go, as the
-# R sessions of the jackknife and of the fresh draws below need the memory
-# (r-reviewer, 2026-12-07)
+# In the final run, mlogit's fits served only as starts, and in the final run
+# with importance sampling the fits on the plain draws too. Beside each that
+# this run estimated in mlogit/ (or plain/), the state of the code, as beside
+# the fits above (a fit copied from the drafts, or from the run on the plain
+# draws, brings its own); then they are let go, as the R sessions of the
+# jackknife and of the fresh draws below need the memory (r-reviewer,
+# 2026-12-07)
 if (final_run) {
-  for (fit_name in names(models_mlogit)) {
-    mlogit_model_file <- file.path(mlogit_dir, fit_name, "model.rds")
-    if (isTRUE(file.mtime(mlogit_model_file) >= run_started)) {
-      saveRDS(code_state, file.path(mlogit_dir, fit_name, "code_state.rds"))
+  start_folders <- list(list(dir = mlogit_dir, fits = names(models_mlogit)))
+  if (IMPORTANCE_FINAL) {
+    start_folders[[2]] <- list(dir = plain_dir, fits = names(models_plain))
+  }
+  for (folder in start_folders) {
+    for (fit_name in folder$fits) {
+      start_model_file <- file.path(folder$dir, fit_name, "model.rds")
+      if (isTRUE(file.mtime(start_model_file) >= run_started)) {
+        saveRDS(code_state, file.path(folder$dir, fit_name, "code_state.rds"))
+      }
     }
   }
 }
-rm(models_mlogit)
+rm(models_mlogit, models_plain, results_plain)
 invisible(gc())
 
 # 8. The jackknife, its checks, and the noise of the test of year x demand ----
@@ -701,11 +834,15 @@ if (all(c("main_without_yd", "main") %in% fits)) {
   ))
   if (!file.exists(noise_file) ||
       !identical(readRDS(noise_file)$fingerprint, noise_fingerprint)) {
-    # In the final run, each R session holds the fit's draws, the Halton
+    # In the final run, each R session held the fit's draws, the Halton
     # sequences and one set of shifted draws: about 2.5 GB in arm fw on 5,000
     # draws (scaled from a scratch measurement on the synthetic data, not
     # kept). So two sessions there, a few minutes longer (r-reviewer,
-    # 2026-12-07); the values do not depend on the number of sessions.
+    # 2026-12-07); the values do not depend on the number of sessions. Since
+    # 8 December the sessions get neither the fit's draws nor the sequences:
+    # each makes a set's draws itself and, with importance sampling, lets them
+    # go once they are moved to the proposals (fresh_log_likelihood(), which
+    # gives the memory measured).
     noise_workers <- N_WORKERS
     if (final_run) {
       noise_workers <- min(2, N_WORKERS)

@@ -33,7 +33,9 @@
 #          replace their steps and the maxima not converged, as 06 saved them.
 #          Section 14: in arm nofw, the check of the Newton step (15.3 (c))
 #          prints per fit the experts of each kind, a planted maximum that did
-#          not converge, the state of the code, each expert's row as 06 saved
+#          not converge, a planted maximum whose column of L was turned back
+#          (Model 1; Q7 (a)) and a check saved before that count (Model 2, "not
+#          recorded"), the state of the code, each expert's row as 06 saved
 #          it and the gaps by kind counted here (a median over fewer than
 #          MIN_N experts as "<10", no largest gap), and whether its maxima are
 #          those in the jackknife (Model 1's planted of another jackknife, so
@@ -48,7 +50,9 @@
 #          maximum without all of them, those left out, their maxima and the
 #          counts of their prices as 06 saved them, the counts of the arm
 #          counted here, a planted move of 1.23456e-12 and gain of 1e-100 in
-#          scientific notation, and a planted state of the code; in the other
+#          scientific notation, planted maxima turned back to the estimate's
+#          signs of L (one at a time and together, Q7 (a)), and a planted
+#          state of the code; in the other
 #          arm of each check, the line that says where it runs. Section 14b
 #          prints per fuel the stated prices and those outside the band,
 #          counted here, and each of Model 2's coefficients once next to
@@ -361,6 +365,13 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
   thin_copy$checks$log_likelihood_gain[1] <- 1e-100
   # And a state of the code that no run records, which the head line must show
   thin_copy$code_state <- list(git_commit = "abc1234", git_clean = TRUE)
+  # And maxima whose column of L was turned back to the estimate's signs, one
+  # left out one at a time and the maximum without all at once, which the
+  # check file must count (Max, 2026-12-08, Q7 (a)); the synthetic data turn
+  # none, so a count stuck at 0 would fail
+  thin_copy$checks$columns_turned <- 0
+  thin_copy$checks$columns_turned[1] <- 1
+  thin_copy$together$columns_turned <- 1
   saveRDS(thin_copy, thin_file)
   # In fw's Model 2, a change of the standard errors of the tastes of 12.3%,
   # which must print as above the bar of 10% (14.9; 17.6 (ii) (b)), a branch
@@ -385,7 +396,18 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
   # say that these maxima are not those in the jackknife (r-reviewer,
   # 2026-12-06)
   newton_copy$jackknife_fingerprint <- "a jackknife of another run"
+  # And a maximum whose column of L was turned back to the estimate's signs,
+  # which the head line must count (Max, 2026-12-08, Q7 (a))
+  newton_copy$checks$columns_turned <- 0
+  newton_copy$checks$columns_turned[2] <- 1
   saveRDS(newton_copy, newton_file)
+  # In nofw's Model 2, a check saved before the columns turned were counted:
+  # its head line must say so, never print 0 (project profile)
+  newton_main_file <- copies[[file.path(MODELS_DIR, NEWTON_CHECK$arm, "main",
+                                        "newton_check.rds")]]
+  newton_main <- readRDS(newton_main_file)
+  newton_main$checks$columns_turned <- NULL
+  saveRDS(newton_main, newton_main_file)
 
   # 7. The check script on the copy. It takes its folders from config.R, which
   # reads EES_SYNTHETIC_DIR when the script sources R_paper/setup.R; setup.R
@@ -887,14 +909,21 @@ for (arm_name in ARMS) {
       head_parts <- str_match(section_14[fit_lines[k]], paste0(
         "^   [a-z_]+, computed \\S+ in [0-9.]+ minutes, (.+?): ([0-9]+) experts? of the ",
         "thin cells, ([0-9]+) with the largest moves, ([0-9]+) drawn at random, of ",
-        "([0-9,]+); not converged: ([0-9]+)$"))
+        "([0-9,]+); not converged: ([0-9]+); with a column of L turned back: (.+)$"))
+      # The maxima turned back (Q7 (a)), counted here from the saved rows; a
+      # check saved before reads as not recorded
+      expected_turned <- "not recorded (the check predates 8 December)"
+      if ("columns_turned" %in% names(saved)) {
+        expected_turned <- as.character(sum(saved$columns_turned > 0))
+      }
       head_14 <- head_14 && !is.na(head_parts[1, 1]) &&
         head_parts[1, 2] == state_words(saved_check$code_state) &&
         as.numeric(head_parts[1, 3]) == sum(saved$kind == "thin cell") &&
         as.numeric(head_parts[1, 4]) == sum(saved$kind == "largest move") &&
         as.numeric(head_parts[1, 5]) == sum(saved$kind == "drawn at random") &&
         as.numeric(str_remove_all(head_parts[1, 6], ",")) == experts_of_arm[[arm_name]] &&
-        as.numeric(head_parts[1, 7]) == sum(!saved$converged)
+        as.numeric(head_parts[1, 7]) == sum(!saved$converged) &&
+        head_parts[1, 8] == expected_turned
       rows_14 <- matched_rows(lines_of_fit, paste0(
         "^ *(thin cell|largest move|drawn at random) +([0-9]+) +(TRUE|FALSE) +([0-9]+) +",
         "\\S+ +\\S+ +(.+?) +\\S+$"))
@@ -935,11 +964,19 @@ for (arm_name in ARMS) {
         in_jackknife_line == paste0("   These maxima are those in the jackknife of 07 ",
                                     "to 09: ", expected_word)
     }
+    house_check <- readRDS(in_copy(file.path(est_dir, "house", "newton_check.rds")))$checks
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": per fit the experts of each kind, the planted maximum ",
-             "that did not converge, and the state of the code"),
-      head_14 && length(fit_lines) == 2 &&
-        sum(!readRDS(in_copy(file.path(est_dir, "house", "newton_check.rds")))$checks$converged) == 1
+             "that did not converge, the planted maximum turned back (Model 1) and the ",
+             "check saved before that count (Model 2, not recorded), and the state of ",
+             "the code"),
+      head_14 && length(fit_lines) == 2 && sum(!house_check$converged) == 1 &&
+        sum(house_check$columns_turned > 0) == 1 &&
+        any(str_detect(section_14, paste0(
+          "^   house, computed .+; with a column of L turned back: 1$"))) &&
+        any(str_detect(section_14, paste0(
+          "^   main, computed .+; with a column of L turned back: not recorded \\(the ",
+          "check predates 8 December\\)$")))
     ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": each expert's kind, rank, convergence, iterations and the ",
@@ -1137,6 +1174,19 @@ for (arm_name in ARMS) {
               small_text(c(together$element_move, together$element_sum_steps,
                              together$element_sum_maxima, together$variance_move,
                              together$variance_sum_steps, together$variance_sum_maxima), 3))
+    ))
+    # The maxima turned back to the estimate's signs of L (Q7 (a)), as planted:
+    # one of those left out one at a time, and the maximum without all at once
+    turned_line <- matched_rows(section_14, paste0(
+      "^   Maxima with a column of L turned back to the estimate's signs: ([0-9]+) of ",
+      "the ([0-9]+) one at a time; without all at once: (turned|not turned)$"))
+    outcomes <- c(outcomes, check(
+      paste0("14, ", arm_name, ": the maxima turned back to the estimate's signs of L, ",
+             "as planted (1 of ", nrow(thin$checks), " one at a time; together turned)"),
+      nrow(turned_line) == 1 && sum(thin$checks$columns_turned > 0) == 1 &&
+        as.numeric(turned_line[1, 2]) == 1 &&
+        as.numeric(turned_line[1, 3]) == nrow(thin$checks) &&
+        turned_line[1, 4] == "turned"
     ))
     outcomes <- c(outcomes, check(
       paste0("14, ", arm_name, ": the rank and the iterations of each of the ",

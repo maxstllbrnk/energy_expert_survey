@@ -100,9 +100,9 @@ stopifnot(all(file.exists(band_jackknife_files)))
 # 2. An error in main_band's fit -----------------------------------------------
 cat("\n06 in arm nofw with an error planted in main_band's fit:\n")
 fit_run <- run_06_with(
-  "    band_error <- tryCatch({",
-  c("    band_error <- tryCatch({",
-    paste0("      stop(\"", planted_error, "\")")),
+  "  band_error <- tryCatch({",
+  c("  band_error <- tryCatch({",
+    paste0("    stop(\"", planted_error, "\")")),
   "06_error_in_fit"
 )
 band_after_fit <- readRDS(band_file)

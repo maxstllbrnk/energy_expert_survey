@@ -21,7 +21,18 @@
 #            same maximum;
 #          - a nested fit on other draws stops it;
 #          - BFGS starts again where it ran out of iterations (the counter of
-#            restarts, 2 when it never converges).
+#            restarts, 2 when it never converges);
+#          - with importance sampling (since 2026-12-08; decisions 29.6 and
+#            31), from the maxima on the plain 90 draws to 120 draws, the small
+#            fit sharing the large fit's proposals: both fits carry them and
+#            later steps take the draws moved and weighted; post_estimation()
+#            accepts the fit; at the small fit's maximum the large fit gives
+#            the small fit's log-likelihood exactly, and ends at least as high;
+#            fit_info records the fit it nests, where the proposals were
+#            built, the start on the plain draws and the effective draws; a
+#            second call loads the fit, and the same fit without proposals
+#            does not; a nested fit on other draws stops it where it shares
+#            the proposals, and not where it has proposals of its own.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 (about a minute):
 #   Rscript R_paper/tests/test_refine_draws.R
@@ -177,7 +188,99 @@ message_restarts <- error_of(refine_draws(spoiled, results_large_30,
 check(paste0("BFGS starts again twice, then stops: ", message_restarts),
       !is.na(message_restarts) && grepl("after 2 restarts", message_restarts))
 
-# 9. Verdict ------------------------------------------------------------------------
+# 9. With importance sampling (Max, 2026-12-08, decisions 29.6 and 31) --------------
+# As 06 runs the final run with importance sampling: the proposals built at the
+# large fit's maximum on the plain 90 draws, on one draw per expert, and shared
+# by the small fit, as the fits without year x demand share those of the same
+# model with it (29.6 (b) (iii)); each fit taken from its maximum on the plain
+# draws to its maximum with importance sampling on 120 draws, more than the
+# plain maxima's, as the final run may take (decisions 32.4); the large fit
+# with the small one as its nested fit
+results_small_90 <- post_estimation(small_90, dir_90, label = "small")
+large_90_one_draw <- large_90
+large_90_one_draw$call$R <- 1
+proposals_large <- importance_proposals(coef(large_90), prepare_likelihood(large_90_one_draw))
+proposals_large$built_at <- "large"
+dir_importance <- file.path(folder, "importance_120")
+small_importance <- refine_draws(small_90, results_small_90, dir_importance, 120,
+                                 proposals = proposals_large)
+large_importance <- refine_draws(large_90, results_large_90, dir_importance, 120,
+                                 nested = small_importance, proposals = proposals_large)
+results_large_importance <- post_estimation(large_importance, dir_importance, label = "large")
+prepared_importance <- prepare_likelihood(large_importance)
+check("both fits carry the proposals, on 120 draws per expert, and later steps take the draws moved to them and weighted",
+      identical(small_importance$importance, proposals_large) &&
+        identical(large_importance$importance, proposals_large) &&
+        prepared_importance$n_draws == 120 && !is.null(prepared_importance$weights) &&
+        abs(simulated_likelihood(coef(large_importance), prepared_importance,
+                                 want_scores = FALSE)$log_likelihood -
+              as.numeric(logLik(large_importance))) < 1e-8)
+check("post_estimation() accepts the fit with importance sampling: 120 draws, a scaled gradient below 1e-6",
+      results_large_importance$fit$n_draws_per_expert == 120 &&
+        results_large_importance$diagnostics$scaled_gradient < 1e-6)
+# The small fit's maximum, x2's coefficients at 0, on the large fit's draws and
+# weights: the same proposals, so the small fit's log-likelihood exactly
+theta_nested <- coef(large_importance)
+theta_nested[] <- 0
+theta_nested[names(coef(small_importance))] <- coef(small_importance)
+gap_nested <- simulated_likelihood(theta_nested, prepared_importance,
+                                   want_scores = FALSE)$log_likelihood -
+  as.numeric(logLik(small_importance))
+check(paste0("with the same proposals, the large fit at the small fit's maximum gives the small fit's ",
+             "log-likelihood (gap ", formatC(gap_nested, format = "e", digits = 1),
+             "), and ends at least as high"),
+      abs(gap_nested) < 1e-8 &&
+        as.numeric(logLik(large_importance)) >= as.numeric(logLik(small_importance)) - 1e-8)
+info <- large_importance$fit_info
+check(paste0("fit_info records the fit it nests, where its proposals were built, the start on the ",
+             "plain draws and the experts' effective draws (start: ", info$start_from, ")"),
+      identical(info$nested, "small") && identical(small_importance$fit_info$nested, NA_character_) &&
+        identical(info$importance$built_at, "large") &&
+        identical(info$importance$plain_coefficients, coef(large_90)) &&
+        info$start_from %in% c("the maximum on 90 plain draws", "small, on 120 draws") &&
+        identical(small_importance$fit_info$start_from, "the maximum on 90 plain draws") &&
+        identical(names(info$importance$effective), c("median", "p10", "below_100", "below_500")) &&
+        info$importance$effective[["median"]] <= 120 &&
+        info$importance$effective[["median"]] > info$importance$effective[["p10"]] - 1e-8)
+# A second call loads the fit; one without the proposals, in a copy of the
+# folder, does not, as the proposals enter the fingerprint
+file_importance <- file.path(dir_importance, "large", "model.rds")
+written_importance <- file.mtime(file_importance)
+large_importance_again <- refine_draws(large_90, results_large_90, dir_importance, 120,
+                                       nested = small_importance, proposals = proposals_large)
+check("a second call with the same proposals loads the saved fit",
+      identical(coef(large_importance_again), coef(large_importance)) &&
+        identical(file.mtime(file_importance), written_importance))
+dir_fingerprint <- file.path(folder, "fingerprint")
+dir.create(file.path(dir_fingerprint, "large"), recursive = TRUE)
+file.copy(file_importance, file.path(dir_fingerprint, "large", "model.rds"))
+large_plain_120 <- refine_draws(large_90, results_large_90, dir_fingerprint, 120)
+check("the same fit without the proposals does not load the fit with them, and carries none",
+      is.null(large_plain_120$importance) &&
+        !identical(large_plain_120$fit_info$fingerprint, large_importance$fit_info$fingerprint) &&
+        abs(as.numeric(logLik(large_plain_120)) - as.numeric(logLik(large_importance))) > 1e-6)
+# The nested fit's log-likelihood planted 1 off: with the same proposals the run
+# stops, as the nested fit then is not on these draws; with proposals of its
+# own (built at the small fit's maximum) it is on other draws by design, and
+# its maximum is only tried as a start
+wrong_importance <- small_importance
+wrong_importance$logLik["model"] <- wrong_importance$logLik["model"] + 1
+message_same <- error_of(refine_draws(large_90, results_large_90,
+                                      file.path(folder, "wrong_same"), 120,
+                                      nested = wrong_importance, proposals = proposals_large))
+check(paste0("with the same proposals, a nested fit on other draws stops it: ", message_same),
+      !is.na(message_same) && grepl("other data or draws", message_same))
+small_90_one_draw <- small_90
+small_90_one_draw$call$R <- 1
+wrong_importance$importance <- importance_proposals(coef(small_90),
+                                                    prepare_likelihood(small_90_one_draw))
+message_other <- error_of(refine_draws(large_90, results_large_90,
+                                       file.path(folder, "wrong_other"), 120,
+                                       nested = wrong_importance, proposals = proposals_large))
+check("with proposals of its own, the nested fit's maximum is only tried as a start",
+      is.na(message_other))
+
+# 10. Verdict -----------------------------------------------------------------------
 unlink(folder, recursive = TRUE)
 if (length(failures) > 0) {
   stop(length(failures), " check(s) failed:\n", paste(failures, collapse = "\n"))

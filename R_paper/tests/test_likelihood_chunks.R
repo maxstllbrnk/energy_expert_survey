@@ -19,8 +19,16 @@
 #            the function's default since the night of the final run,
 #            against one chunk: the same numbers, and a peak of the memory below
 #            half of that of one chunk.
+#          Since 8 December prepare_likelihood() makes mlogit's draws itself,
+#          in less memory (mlogit_draws(), halton_points(); decisions 33):
+#          - the same numbers as mlogit:::halton() and make.random.nb(), bit
+#            for bit, where mlogit's sequence grows to the next power of its
+#            prime, with primes of its own, pseudo-random draws and skip;
+#          - in the case of arm fw on 12,000 draws, the prime 11 at 1,887 x
+#            12,000 points: less than half of the memory of mlogit's.
 ################################################################################
-# Run from the project root, in a session with CLAUDECODE=1 (about a minute):
+# Run from the project root, in a session with CLAUDECODE=1 (about a minute; it
+# needs about 4 GB free for mlogit's sequence in section 5):
 #   Rscript R_paper/tests/test_likelihood_chunks.R
 
 source(file.path("R_paper", "setup.R"))
@@ -175,7 +183,82 @@ cat("Peak of the memory of one evaluation: in chunks of 500",
 check("in chunks of 500, the peak of the memory is below half of that of one chunk",
       in_chunks$peak_mb < in_one_chunk$peak_mb / 2)
 
-# 5. Verdict ------------------------------------------------------------------------
+# 5. The draws: mlogit_draws() and halton_points() against mlogit ------------------
+# Since 8 December prepare_likelihood() makes mlogit's draws itself (decisions
+# of 3 December, 32): the same numbers bit for bit, identical(), not only close.
+# (a) halton_points() against mlogit:::halton() for each prime of
+# HALTON_PRIMES: points that end just below, at and just above a power of the
+# prime (where mlogit's sequence grows to the next power), points that span
+# several of halton_points()' blocks, and others, with and without points
+# passed over first
+cases <- 0
+differing <- character(0)
+for (prime in HALTON_PRIMES) {
+  power <- prime^ceiling(log(2e4, base = prime))
+  for (length in c(1, 999, 123457, power - 101, power - 100, power - 99)) {
+    for (drop in c(0, 100, 1234)) {
+      cases <- cases + 1
+      if (!identical(halton_points(prime, length, drop), mlogit:::halton(prime, length, drop))) {
+        differing <- c(differing, paste0("prime ", prime, ", length ", length, ", drop ", drop))
+      }
+    }
+  }
+}
+check(paste0("halton_points() is mlogit:::halton() in ", cases, " cases",
+             if (length(differing) > 0) paste0("; differs: ", paste(differing, collapse = "; "))),
+      length(differing) == 0)
+check("halton_points() is mlogit:::halton() across 12 of its blocks of the prime 2",
+      identical(halton_points(2, 3e6, 777), mlogit:::halton(2, 3e6, 777)))
+# (b) mlogit_draws() against mlogit:::make.random.nb(): mlogit's primes
+# (halton = NA, as every fit of the paper), primes of its own (those of
+# section 3), pseudo-random draws from the same seed, and with skip, the rows
+# after the first ones
+check("mlogit_draws() with halton = NA, 5 random constants",
+      identical(mlogit_draws(30011, 5, NA), mlogit:::make.random.nb(30011, 5, NA)))
+primes_group <- list(prime = rep(c(2, 3, 5, 7), times = 3))
+check("mlogit_draws() with primes of its own, 12 random constants",
+      identical(mlogit_draws(20000, 12, primes_group),
+                mlogit:::make.random.nb(20000, 12, primes_group)))
+set.seed(5)
+pseudo_ours <- mlogit_draws(1000, 3, NULL)
+set.seed(5)
+check("mlogit_draws() with pseudo-random draws",
+      identical(pseudo_ours, mlogit:::make.random.nb(1000, 3, NULL)))
+check("mlogit_draws() with skip: the rows after the first 30,000",
+      identical(mlogit_draws(2000, 5, NA, skip = 30000),
+                mlogit:::make.random.nb(32000, 5, NA)[30000 + seq_len(2000), ]))
+set.seed(9)
+pseudo_ours <- mlogit_draws(200, 2, NULL, skip = 3000)
+set.seed(9)
+check("mlogit_draws() with skip and pseudo-random draws",
+      identical(pseudo_ours, mlogit:::make.random.nb(3200, 2, NULL)[3000 + seq_len(200), ]))
+stopped <- tryCatch({
+  mlogit_draws(200, 3, list(prime = c(5, 7, 11), drop = 10))
+  ""
+}, error = function(e) conditionMessage(e))
+check("mlogit_draws() stops at a list that also gives the points to drop",
+      startsWith(stopped, "halton must be NA, NULL or list(prime = )"))
+# (c) The case that made the change: arm fw on 12,000 draws per expert, the
+# prime 11 at 1,887 x 12,000 points, where mlogit's sequence passes 11^7 and
+# is built up to 11^8. The peak of R's memory of each, in MB, as in section 4
+# (about 4 GB for mlogit's, so the test needs that much free).
+peak_of <- function(make) {
+  before <- gc(reset = TRUE)
+  points <- make()
+  after <- gc()
+  list(points = points, peak_mb = sum(after[, ncol(after)]) - sum(before[, 2]))
+}
+ours <- peak_of(function() halton_points(11, 1887 * 12000, 100))
+theirs <- peak_of(function() mlogit:::halton(11, 1887 * 12000, 100))
+check("the prime 11 at 1,887 x 12,000 points: the same numbers",
+      identical(ours$points, theirs$points))
+cat("Peak of the memory, the prime 11 at 1,887 x 12,000 points: halton_points()",
+    round(ours$peak_mb), "MB | mlogit:::halton()", round(theirs$peak_mb), "MB\n")
+check("the prime 11 at 1,887 x 12,000 points: halton_points() needs less than half the memory",
+      ours$peak_mb < theirs$peak_mb / 2)
+rm(ours, theirs)
+
+# 6. Verdict ------------------------------------------------------------------------
 if (length(failures) > 0) {
   stop(length(failures), " check(s) failed:\n", paste(failures, collapse = "\n"))
 }

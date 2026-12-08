@@ -3,7 +3,9 @@
 #                        again on randomly shifted draws: how far the draws
 #                        move each measure
 # Inputs : MODELS_DIR/<arm>/<fit>/model.rds and results.rds of the fits of
-#          REPLICATE_FITS (06_estimate_models.R)
+#          REPLICATE_FITS (06_estimate_models.R); in the final run with
+#          importance sampling also MODELS_DIR/<arm>/plain/<fit>/results.rds
+#          and jackknife.rds, the fits on the plain draws it started from
 # Outputs: MODELS_DIR/<arm>/replicates.rds per arm (aggregates;
 #          replicate_draws() in functions/replicate_draws.R); with
 #          EES_IMPORTANCE_PILOT=1, replicates_importance.rds instead (the
@@ -33,6 +35,18 @@
 # draws, $env:EES_FINAL_DRAWS = "5000" first. In RStudio: "Source" for both
 # arms, or Sys.setenv(EES_ARM = "fw") in the console first for one. It loads
 # the replicates where the fits have not changed.
+#
+# In the final run with importance sampling ($env:EES_IMPORTANCE = "1" beside
+# EES_FINAL_DRAWS, and EES_PLAIN_DRAWS where the plain maxima take fewer
+# draws; Max, 2026-12-08, decisions 28.3, 29.6 (a) (ii) and 31; 32.4), its
+# fits carry proposals, and each of its N_REPLICATES (8) replicates repeats
+# the whole procedure of 06 on its draws: each fit's maximum on the plain
+# draws, as many per expert as the run's plain maxima, the proposals there,
+# and the fit with importance sampling from there, on as many draws per expert
+# as the reported fits, both sets of draws with the replicate's shift
+# (functions/replicate_draws.R); and in arm fw one more maximum of Model 2 on
+# the run's own draws, from a second start (28.3.2 (b)). The R sessions as
+# run_all.R's header gives them, for memory.
 #
 # The pilot of importance sampling (Max, 2026-12-08, decisions of 3 December,
 # 27.5.1 (b) and 27.5.4; decisions 29): with $env:EES_IMPORTANCE_PILOT = "1",
@@ -81,9 +95,13 @@ for (arm_name in arms_to_run) {
     replicates <- replicate_draws(arm_name)
   }
   cat("\nArm ", arm_name, ": ", replicates$n_replicates, " replicates",
-      if (IMPORTANCE_PILOT) " and set 0, with importance sampling," else "",
-      " on ", replicates$n_draws,
-      " draws per expert, written ", format(replicates$date, "%Y-%m-%d %H:%M"), " in ",
+      if (IMPORTANCE_PILOT) " and set 0, with importance sampling,"
+      else if (IMPORTANCE_FINAL) " with importance sampling, each repeating 06's procedure,"
+      else "",
+      " on ", replicates$n_draws, " draws per expert",
+      if (IMPORTANCE_FINAL) paste0(" (the plain maxima on ", replicates$n_draws_plain, ")")
+      else "",
+      ", written ", format(replicates$date, "%Y-%m-%d %H:%M"), " in ",
       round(replicates$minutes, 1), " minutes; the most memory R used: ",
       round(replicates$peak_gb_main, 2), " GB in the session of 11, per replicate's session ",
       paste(round(replicates$peak_gb_sessions, 2), collapse = ", "), " GB\n", sep = "")
@@ -104,8 +122,36 @@ for (arm_name in arms_to_run) {
                           mutate(median = round(median), p10 = round(p10))),
           row.names = FALSE)
   }
-  if (IMPORTANCE_PILOT) {
+  if (IMPORTANCE_PILOT || IMPORTANCE_FINAL) {
     print(as.data.frame(replicates$proposals), row.names = FALSE)
+  }
+  # The final run with importance sampling: each fit's maximum on the plain
+  # draws of each set, from which its proposals and its start come, and the
+  # second start of Model 2 in arm fw
+  if (IMPORTANCE_FINAL) {
+    cat("The maxima on the plain draws of each set, the starts of those with importance ",
+        "sampling:\n", sep = "")
+    print(as.data.frame(replicates$plain_maxima %>%
+                          mutate(scaled_gradient = formatC(scaled_gradient, format = "e",
+                                                           digits = 1),
+                                 minutes = round(minutes, 1))),
+          row.names = FALSE)
+    if (!is.null(replicates$second_start)) {
+      second <- replicates$second_start
+      if (is.na(second$error)) {
+        cat("The second start of ", THIN_CHECK$fit, " (decisions 28.3.2 (b)): ", second$element,
+            " from ", round(second$estimate, 4), " to ", round(second$start_value, 4),
+            "; ended at ", round(second$maximum_value, 4), ", converged ", second$converged,
+            ", log-likelihood ", round(second$log_likelihood, 4), " against the reported ",
+            round(second$log_likelihood_reported, 4), ", the largest gap of a coefficient ",
+            round(second$largest_gap, 4), " jackknife standard errors (",
+            second$largest_gap_coefficient, "), ", round(second$minutes, 1), " minutes\n",
+            sep = "")
+      } else {
+        cat("The second start of ", THIN_CHECK$fit, " stopped with an error: ", second$error,
+            "\n", sep = "")
+      }
+    }
   }
   # Each measure at replicate 0 (the reported maximum; for the pilot set 0's)
   # and its standard deviation over the sets; for the pilot also the value at

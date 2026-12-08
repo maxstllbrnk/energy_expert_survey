@@ -303,6 +303,38 @@ maximum_without_expert <- function(g, start, prepared, R, max_iterations = 500) 
        log_likelihood_gain = objective(rep(0, length(start))) - fit$value)
 }
 
+#' A maximum with each column of L given the sign of the estimate's column,
+#' before its move is taken (Max, 2026-12-08, Q7 (a) of the review of the
+#' report; the jackknife's counterpart of the rule of decisions 29.7). Turning
+#' the sign of a whole column of L leaves Omega = L L', and so the likelihood,
+#' about the same (up to the draws), so a maximum without an expert may land on
+#' the mirrored L. Its move would then be about twice the column's estimate,
+#' though the tastes have not changed, and would inflate the jackknife's
+#' variance of that column's elements. A column is turned where its inner
+#' product with the estimate's column is negative, which is where turning
+#' brings it nearer. In practice only the last column can turn, the last
+#' diagonal element alone, as the other columns lie far from their mirrors.
+#'
+#' @param theta     named vector: the coefficients of a maximum
+#' @param reference named vector: the coefficients it is turned towards (the
+#'                  estimate)
+#' @param prepared  prepare_likelihood() of the model: which coefficients are
+#'                  the elements of L, and in which column
+#' @return list: theta (with its columns turned where needed), columns_turned
+#'   (how many columns were turned), turned (which: their positions in L, as
+#'   prepared$cholesky_j counts them; turning them again gives the maximum)
+align_l_columns <- function(theta, reference, prepared) {
+  turned <- integer(0)
+  for (j in unique(prepared$cholesky_j)) {
+    column <- prepared$cholesky_names[prepared$cholesky_j == j]
+    if (sum(theta[column] * reference[column]) < 0) {
+      theta[column] <- -theta[column]
+      turned <- c(turned, j)
+    }
+  }
+  list(theta = theta, columns_turned = length(turned), turned = turned)
+}
+
 #' The check of the Newton step (decisions of 3 December, 14.2, and 15.3 (c),
 #' agreed by Max on 2026-12-06): the maximum of the likelihood without an
 #' expert, the other experts' draws kept, against the one step, for
@@ -334,14 +366,17 @@ maximum_without_expert <- function(g, start, prepared, R, max_iterations = 500) 
 #' @param force        TRUE: compute even if nothing changed
 #' @return list (saved as newton_check.rds): name, checks (one row per expert
 #'   checked, without who it is: kind ("thin cell", "largest move" or "drawn
-#'   at random"), rank, converged, iterations, scaled_gradient,
-#'   largest_difference (the largest gap between the step and the true move
+#'   at random"), rank, converged, iterations, scaled_gradient, columns_turned
+#'   (how many columns of L of the maximum were turned back to the estimate's
+#'   signs, align_l_columns()), largest_difference (the largest gap between the
+#'   step and the true move
 #'   over the coefficients, in jackknife standard errors of the steps),
 #'   largest_parameter (the coefficient of that gap), log_likelihood_gain (how
 #'   much higher the maximum lies than the step)), centre_shift (how far the
 #'   true maximum lies from the estimate, the largest over the coefficients in
 #'   jackknife standard errors), n_experts, moves_file (the file of the true
-#'   moves beside model.rds: experts, true_moves, converged, fingerprint),
+#'   moves beside model.rds: experts, true_moves, converged, turned (per
+#'   expert, the columns of L turned), fingerprint),
 #'   fingerprint, jackknife_fingerprint (of the jackknife whose steps it
 #'   compares), date, minutes, code_state (record_code_state())
 newton_check <- function(model, results, jackknife, exclude = character(0),
@@ -358,7 +393,8 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
                                   n_random,
                                   "BFGS from the step, side by side, moves from the true maximum",
                                   "the experts of the thin cells; the true moves saved",
-                                  "the jackknife's fingerprint saved"))
+                                  "the jackknife's fingerprint saved",
+                                  "the columns of L of a maximum turned to the estimate's signs"))
   if (!force && file.exists(check_file) && file.exists(true_moves_file)) {
     saved <- readRDS(check_file)
     if (identical(saved$fingerprint, fingerprint) &&
@@ -433,14 +469,19 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   maxima <- parallel::parLapply(cluster, seq_along(chosen), one_maximum)
 
   # 3. Each expert's true move against the step --------------------------------
-  # which.max(): the position of the largest value
+  # A maximum on the mirrored L is turned back first (align_l_columns(); Max,
+  # 2026-12-08, Q7 (a)), and counted. which.max(): the position of the
+  # largest value
   true_moves <- matrix(NA_real_, length(chosen), length(theta_hat),
                        dimnames = list(NULL, names(theta_hat)))
+  turned <- list()
   checks <- tibble()
   for (position in seq_along(chosen)) {
     g <- chosen[position]
     maximum <- maxima[[position]]
-    true_moves[position, ] <- maximum$theta - theta_hat - centre
+    aligned <- align_l_columns(maximum$theta, theta_hat, prepared)
+    turned[[position]] <- aligned$turned
+    true_moves[position, ] <- aligned$theta - theta_hat - centre
     difference <- abs(true_moves[position, ] - moves[g, ]) / se_steps
     checks <- bind_rows(checks, tibble(
       kind = kinds[position],
@@ -448,6 +489,7 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
       converged = maximum$converged,
       iterations = maximum$iterations,
       scaled_gradient = maximum$scaled_gradient,
+      columns_turned = aligned$columns_turned,
       largest_difference = max(difference),
       largest_parameter = names(theta_hat)[which.max(difference)],
       log_likelihood_gain = maximum$log_likelihood_gain
@@ -455,9 +497,10 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   }
 
   # 4. Save. The true moves are data of the experts and stay next to model.rds,
-  # like the steps; newton_check.rds holds aggregates only.
+  # like the steps, with the columns of L turned per expert (turning them
+  # again gives the maximum); newton_check.rds holds aggregates only.
   saveRDS(list(experts = experts[chosen], true_moves = true_moves,
-               converged = checks$converged, fingerprint = fingerprint),
+               converged = checks$converged, turned = turned, fingerprint = fingerprint),
           true_moves_file)
   minutes <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
   check <- list(
@@ -480,7 +523,8 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
   )
   saveRDS(check, check_file)
   message("Model ", name, ": check of the Newton step, ", nrow(checks), " experts (",
-          sum(!checks$converged), " not converged); the largest gap between a step ",
+          sum(!checks$converged), " not converged, ", sum(checks$columns_turned > 0),
+          " with a column of L turned back); the largest gap between a step ",
           "and its true move: ", round(max(checks$largest_difference), 3),
           " jackknife standard errors (", round(minutes, 1), " minutes)")
   check
@@ -510,8 +554,9 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
 #' check cannot find an expert whose step understates the true move. An
 #' element of L is identified up to the sign of its column (the likelihood is
 #' about the same when every element of a column changes sign), so a maximum
-#' may land on the mirrored L: the element then moves to about minus its
-#' estimate, while the variance of the row, a sum of squares, barely moves.
+#' may land on the mirrored L; its columns are turned back to the estimate's
+#' signs before its move is taken (align_l_columns(); Max, 2026-12-08, Q7
+#' (a)), the maximum without all of them too, and the check counts them.
 #'
 #' @param model       the fitted model
 #' @param results     its results
@@ -537,12 +582,14 @@ newton_check <- function(model, results, jackknife, exclude = character(0),
 #'   carried_steps and carried_maxima (the share of the element's jackknife
 #'   variance that the chosen experts carry, with their steps and with their
 #'   maxima), checks (one row per chosen expert, without who it is: rank,
-#'   share_of_variance, converged, iterations, scaled_gradient, element_step
+#'   share_of_variance, converged, iterations, scaled_gradient, columns_turned
+#'   (as in newton_check()), element_step
 #'   and element_maximum, the expert's move of the element, variance_step and
 #'   variance_maximum, the move of the variance of the row's taste, each in
 #'   its jackknife standard errors with the steps, log_likelihood_gain),
 #'   together (the maximum without all of them: converged, iterations,
-#'   scaled_gradient, element_move and variance_move in the same units, and
+#'   scaled_gradient, columns_turned, element_move and variance_move in the
+#'   same units, and
 #'   element_sum_steps, element_sum_maxima, variance_sum_steps and
 #'   variance_sum_maxima, the sums of their moves one at a time),
 #'   se_element and se_variance (the jackknife's standard errors with the
@@ -606,7 +653,8 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
     "the moves of the variance in its standard errors; effective experts",
     "the maximum without all of them together; the true moves saved",
     "the jackknife's fingerprint saved",
-    "only a converged maximum replaces the step in the summaries with the maxima"
+    "only a converged maximum replaces the step in the summaries with the maxima",
+    "the columns of L of a maximum turned to the estimate's signs"
   ))
   if (!force && file.exists(check_file) && file.exists(true_moves_file)) {
     saved <- readRDS(check_file)
@@ -695,11 +743,16 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
   variance_moves_maxima <- variance_moves
   true_moves <- matrix(NA_real_, n_chosen, length(theta_hat),
                        dimnames = list(NULL, names(theta_hat)))
+  turned <- list()
   checks <- tibble()
   for (position in seq_along(chosen)) {
     g <- chosen[position]
     maximum <- maxima[[position]]
-    true_moves[position, ] <- maximum$theta - theta_hat - centre
+    # A maximum on the mirrored L is turned back first (align_l_columns(); Max,
+    # 2026-12-08, Q7 (a)), and counted
+    aligned <- align_l_columns(maximum$theta, theta_hat, prepared)
+    turned[[position]] <- aligned$turned
+    true_moves[position, ] <- aligned$theta - theta_hat - centre
     element_maximum <- unname(true_moves[position, element])
     variance_maximum <- variance_at(true_moves[position, ])
     # As in jackknife_with_maxima(): only a converged maximum replaces the
@@ -715,6 +768,7 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
       converged = maximum$converged,
       iterations = maximum$iterations,
       scaled_gradient = maximum$scaled_gradient,
+      columns_turned = aligned$columns_turned,
       element_step = element_moves[g] / se_element_steps,
       element_maximum = element_maximum / se_element_steps,
       variance_step = variance_moves[g] / se_variance_steps,
@@ -724,11 +778,13 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
   }
   # Without all of them together, against the sums of their moves one at a time
   maximum_all <- maxima[[n_chosen + 1]]
-  move_all <- maximum_all$theta - theta_hat - centre
+  aligned_all <- align_l_columns(maximum_all$theta, theta_hat, prepared)
+  move_all <- aligned_all$theta - theta_hat - centre
   together <- tibble(
     converged = maximum_all$converged,
     iterations = maximum_all$iterations,
     scaled_gradient = maximum_all$scaled_gradient,
+    columns_turned = aligned_all$columns_turned,
     element_move = move_all[[element]] / se_element_steps,
     element_sum_steps = sum(element_moves[chosen]) / se_element_steps,
     element_sum_maxima = sum(element_moves_maxima[chosen]) / se_element_steps,
@@ -777,9 +833,12 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
   }
 
   # 7. Save. The true moves, one at a time, are data of the experts and stay
-  # next to model.rds; thin_check.rds holds aggregates only.
+  # next to model.rds, with the columns of L turned per expert and without all
+  # at once (turning them again gives the maximum); thin_check.rds holds
+  # aggregates only.
   saveRDS(list(experts = experts[chosen], true_moves = true_moves,
-               converged = checks$converged, fingerprint = fingerprint),
+               converged = checks$converged, turned = turned,
+               turned_all = aligned_all$turned, fingerprint = fingerprint),
           true_moves_file)
   minutes <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
   check <- list(
@@ -817,7 +876,9 @@ thin_element_check <- function(model, results, jackknife, element, sample_arm,
     code_state = record_code_state()
   )
   saveRDS(check, check_file)
-  message("Model ", name, ": check of ", element, ", ", n_chosen, " expert(s); its ",
+  message("Model ", name, ": check of ", element, ", ", n_chosen, " expert(s), ",
+          sum(checks$columns_turned > 0) + (together$columns_turned > 0),
+          " maxima with a column of L turned back; its ",
           "jackknife standard error with their maxima over that with their steps: ",
           round(se_element_maxima / se_element_steps, 3), " (", round(minutes, 1),
           " minutes)")
@@ -875,11 +936,15 @@ share_within_ends <- function(count, n_experts) {
 #'      at the estimate of the check's fit: Kish's effective number of draws,
 #'      1 / sum_r w_r^2, w_r the weight of draw r, the probability of the
 #'      expert's answers at that draw over its sum over the draws (as in
-#'      simulated_likelihood.R), and the fewest draws whose weights add up to
+#'      simulated_likelihood.R; with importance sampling, the draw's weight of
+#'      importance sampling times that probability, over its sum), and the
+#'      fewest draws whose weights add up to
 #'      half. A proxy, not a measure, of the simulation error: with a handful,
 #'      the error of the expert's likelihood and score is large, and so may be
-#'      the error of their move; the final run, every fit on 5,000 draws
-#'      (decisions 26), shows it against the drafts on 1,000. It cannot tell
+#'      the error of their move; the run on 5,000 plain draws (decisions 26)
+#'      showed it against the drafts on 1,000, and section 22 of the check
+#'      file measures the error of the draws directly (decisions 27.5.2). It
+#'      cannot tell
 #'      an artefact of the draws from an expert whose answers
 #'      are unusual, as any expert with a large pull rests on few draws
 #'      (decisions 22.2). The likelihood is evaluated one draw at a time by
@@ -899,7 +964,9 @@ share_within_ends <- function(count, n_experts) {
 #'      Each half of the new draws gives the change on its own: two
 #'      consecutive stretches of the same Halton sequences, so their agreement
 #'      shows that the new draws have settled, not how large the simulation
-#'      error is.
+#'      error is. With importance sampling, the new draws are moved to the
+#'      expert's proposal and weighted, each half on its own, as the
+#'      estimation's draws are.
 #' It reads the moves beside model.rds (jackknife_moves.rds,
 #' thin_check_moves.rds) and model.rds of the check's fit, which hold data of
 #' the experts. It returns aggregates, but for the numbers of the experts the
@@ -1072,16 +1139,17 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   # At the estimate of the check's fit, one draw at a time: a copy of the
   # prepared likelihood with a single draw gives, for every expert, the log of
   # the probability of their answers at that draw
+  # With importance sampling (a fit with proposals, model$importance), each
+  # draw is one moved to the expert's proposal and carries its weight
+  # (functions/importance_sampling.R): the copy with a single draw takes that
+  # draw's weight with it, so that each column holds the log of the weight
+  # times the probability of the answers, and the weights below are those of
+  # simulated_likelihood(), the weight times the probability over its sum.
+  # Part 4 moves the new draws to the expert's proposal in the same way. Both
+  # follow the rule of the review of importance sampling (decisions 29.7).
   model <- readRDS(file.path(check_folder, "model.rds"))
   results <- readRDS(file.path(check_folder, "results.rds"))
   prepared <- prepare_likelihood(model)
-  # With importance sampling, parts 3 and 4 would have to take each draw's
-  # weight with it, and move the new draws of part 4 to the expert's
-  # proposal; they do not do that yet (R_paper/README.md, "Still to come"),
-  # so they stop rather than give wrong numbers (the review of 8 December)
-  if (!is.null(prepared$importance)) {
-    stop("Parts 3 and 4 of section 14c are not yet built for a fit with importance sampling")
-  }
   # How the estimation drew its Halton draws, which part 4 continues
   halton <- eval(model$call$halton)
   rm(model)
@@ -1093,6 +1161,9 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   for (r in seq_len(n_draws)) {
     for (k in seq_len(prepared$K_r)) {
       one_draw$Z[[k]] <- prepared$Z[[k]][, r, drop = FALSE]
+    }
+    if (!is.null(prepared$weights)) {
+      one_draw$weights <- prepared$weights[, r, drop = FALSE]
     }
     log_probability[, r] <- simulated_likelihood(theta_hat, one_draw,
                                                  want_scores = FALSE)$log_likelihood_expert
@@ -1170,19 +1241,18 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   #
   # The new draws are the points of the estimation's Halton sequences that
   # follow those of the last expert: of the same kind as the fit's, and none
-  # of them a draw of the fit. mlogit:::make.random.nb() makes the draws as
-  # prepare_likelihood() does, here n_new more for each random coefficient;
-  # each of its sequences starts the same whatever its length, so its first
-  # rows are the estimation's draws (the test computes the new ones by hand).
+  # of them a draw of the fit. mlogit_draws() makes the draws as
+  # prepare_likelihood() does (those of mlogit:::make.random.nb()); with skip,
+  # it passes over the estimation's n_fit points of each sequence and makes
+  # only the n_new after them (the test computes them by hand).
   n_fit <- prepared$n_experts * n_draws
-  z_all <- mlogit:::make.random.nb(n_fit + n_new, prepared$K_r, halton)
-  z_new <- z_all[n_fit + seq_len(n_new), , drop = FALSE]
-  rm(z_all)
+  z_new <- mlogit_draws(n_new, prepared$K_r, halton, skip = n_fit)
 
   # A copy of the prepared likelihood with one expert alone, on draws z of
-  # their own (draws x random coefficients). The rows of X_long are ordered
+  # their own (draws x random coefficients), each with its weight w (one per
+  # draw; NULL without importance sampling). The rows of X_long are ordered
   # decision by decision, each with its alternatives (prepare_likelihood()).
-  one_expert <- function(row_expert, z) {
+  one_expert <- function(row_expert, z, w = NULL) {
     decisions <- which(prepared$expert_idx == row_expert)
     J <- prepared$n_alternatives
     # outer(a, b, "+"): every a[i] + b[j], here the rows of each decision
@@ -1200,7 +1270,33 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
     for (k in seq_len(prepared$K_r)) {
       copy$Z[[k]] <- matrix(z[, k], nrow = 1)
     }
+    copy$weights <- NULL
+    if (!is.null(w)) {
+      copy$weights <- matrix(w, nrow = 1)
+    }
     copy
+  }
+  # With importance sampling, the new draws of an expert moved to the expert's
+  # proposal and weighted, as prepare_likelihood() moves the estimation's
+  # (importance_draws(), with the proposal's row of that expert). Each half is
+  # moved on its own, so that each holds the shares of the mixture that its
+  # weights assume (the first draws around the mode, the last from the model's
+  # own distribution); the new draws together are both halves, whose shares
+  # are those of each. Without importance sampling, the draws as they are.
+  place_new_draws <- function(row_expert, draw_rows) {
+    z <- z_new[draw_rows, , drop = FALSE]
+    if (is.null(prepared$importance)) {
+      return(list(z = z, w = NULL))
+    }
+    z_list <- list()
+    for (k in seq_len(prepared$K_r)) {
+      z_list[[k]] <- matrix(z[, k], nrow = 1)
+    }
+    moved <- importance_draws(z_list, prepared$importance, rows = row_expert)
+    for (k in seq_len(prepared$K_r)) {
+      z[, k] <- moved$Z[[k]][1, ]
+    }
+    list(z = z, w = as.vector(moved$weights))
   }
 
   # The moves of the check's fit as part 1 shows them, with the maxima, and
@@ -1220,8 +1316,6 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
                                   theta_hat[row_elements], "+")^2) - variance_estimate
   all_moves <- list(element = final_moves[, element], variance = variance_moves)
   information_inverse <- results$inverse_hessian[names(theta_hat), names(theta_hat)]
-  draw_sets <- list(new = seq_len(n_new), first_half = seq_len(n_new / 2),
-                    second_half = n_new / 2 + seq_len(n_new / 2))
   redraws <- tibble()
   for (position in seq_along(left_out)) {
     row_expert <- rows_left[position]
@@ -1230,17 +1324,29 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
     for (k in seq_len(prepared$K_r)) {
       fit_draws[, k] <- prepared$Z[[k]][row_expert, ]
     }
-    at_fit <- simulated_likelihood(theta_hat, one_expert(row_expert, fit_draws))
+    fit_weights <- NULL
+    if (!is.null(prepared$weights)) {
+      fit_weights <- prepared$weights[row_expert, ]
+    }
+    at_fit <- simulated_likelihood(theta_hat, one_expert(row_expert, fit_draws, fit_weights))
     # The copy must give the expert's log-likelihood of part 3
     if (abs(at_fit$log_likelihood - log_likelihood_each[row_expert]) > 1e-8) {
       stop("The copy of one expert does not give that expert's likelihood of part 3")
     }
     move <- final_moves[row_moves, ]
+    # The new draws: each half placed on its own, and both together
+    first_half <- place_new_draws(row_expert, seq_len(n_new / 2))
+    second_half <- place_new_draws(row_expert, n_new / 2 + seq_len(n_new / 2))
+    draw_sets <- list(
+      new = list(z = rbind(first_half$z, second_half$z), w = c(first_half$w, second_half$w)),
+      first_half = first_half,
+      second_half = second_half
+    )
     # Per set of new draws, the move of the element and of the variance
     move_of <- list()
     for (set_name in names(draw_sets)) {
-      new_draws <- z_new[draw_sets[[set_name]], , drop = FALSE]
-      at_new <- simulated_likelihood(theta_hat, one_expert(row_expert, new_draws))
+      at_new <- simulated_likelihood(theta_hat, one_expert(row_expert, draw_sets[[set_name]]$z,
+                                                           draw_sets[[set_name]]$w))
       if (set_name == "new") {
         log_likelihood_change <- at_new$log_likelihood - at_fit$log_likelihood
       }
@@ -1374,8 +1480,10 @@ taste_se_ratio <- function(results, V_steps, V_maxima) {
 #' correlations of the tastes, which stand for L. The elements of L stand
 #' apart: the likelihood is the same when a whole column of L changes sign, so
 #' near a diagonal element of 0 the two signs of its column give about the
-#' same likelihood; it is not quadratic there and one step cannot follow it,
-#' while a standard deviation,
+#' same likelihood; it is not quadratic there and one step cannot follow it
+#' (a true maximum that lands on the mirror comes here turned back to the
+#' estimate's signs, as the checks save it, align_l_columns()), while a
+#' standard deviation,
 #' the root of a sum of squares of a row of L, hardly moves with such an
 #' element. Above 10%, Max sees the numbers before anything that rests on the
 #' changed standard errors is quoted (14.9; 17.6 (ii) (b)).

@@ -334,7 +334,11 @@ in_copy <- function(copy_dir, path) {
 #' here from the copy's files: the rows of the verdict per arm, the verdict,
 #' the largest row, the element of L, Model 2's variances, the coefficients and
 #' the maxima
-expected_section_22 <- function(copy_dir, format_small, print_table) {
+#' Section 22 as computed here from a copy's files. absolute: the last diagonal
+#' element of L enters the coefficient table by its absolute value, as section
+#' 22 takes it, the likelihood not changing with its sign (the rule of
+#' decisions 29.7); FALSE only to show that a planted sign flip moves the table
+expected_section_22 <- function(copy_dir, format_small, print_table, absolute = TRUE) {
   spread_copy <- readRDS(in_copy(copy_dir, file.path(RESULTS_DIR, "spread.rds")))
   explained_copy <- readRDS(in_copy(copy_dir, file.path(RESULTS_DIR, "explained.rds")))
   rows <- tibble()
@@ -374,6 +378,12 @@ expected_section_22 <- function(copy_dir, format_small, print_table) {
         arrange(replicate)
       kept <- c(TRUE, fit_maxima$converged)
       theta_rows <- replicates$thetas[[fit_name]][kept, , drop = FALSE]
+      fit_results <- readRDS(file.path(est_dir, fit_name, "results.rds"))
+      last_random <- tail(fit_results$random$name, 1)
+      last_diagonal <- paste0("chol.", last_random, ":", last_random)
+      if (absolute && last_diagonal %in% colnames(theta_rows)) {
+        theta_rows[, last_diagonal] <- abs(theta_rows[, last_diagonal])
+      }
       se_fit <- readRDS(file.path(est_dir, fit_name, "jackknife.rds"))$se
       ratios <- c()
       for (parameter in colnames(theta_rows)) {
@@ -385,7 +395,6 @@ expected_section_22 <- function(copy_dir, format_small, print_table) {
         median_ratio = format_small(median(ratios), 2),
         largest_ratio = format_small(max(ratios), 2),
         largest_coefficient = names(ratios)[which.max(ratios)]))
-      fit_results <- readRDS(file.path(est_dir, fit_name, "results.rds"))
       converged_rows <- fit_maxima %>%
         filter(converged)
       maxima_rows <- bind_rows(maxima_rows, tibble(
@@ -478,6 +487,35 @@ planted_small <- technologies_fw[3]
 replicates_a <- plant_row(replicates_a, "house", "sd", planted_high, 0.15 * se_of(planted_high))
 replicates_a <- plant_row(replicates_a, "house", "sd", planted_low, 0.05 * se_of(planted_low))
 replicates_a <- plant_row(replicates_a, "house_main", "share (a)", planted_small, 1.23e-7)
+# The sign of the last diagonal element of L flipped in the first replicate
+# that converged, in the fit of arm fw where that element lies farthest from 0
+# in its jackknife standard error: the likelihood does not change with its
+# sign, so section 22 compares it by its absolute value (the rule of decisions
+# 29.7), and the flip must not move the coefficient table
+flip_distance <- c()
+for (fit_name in replicates_a$fits) {
+  fit_dir_a <- in_copy(copy_a, file.path(MODELS_DIR, "fw", fit_name))
+  last_random <- tail(readRDS(file.path(fit_dir_a, "results.rds"))$random$name, 1)
+  last_diagonal <- paste0("chol.", last_random, ":", last_random)
+  se_fit <- readRDS(file.path(fit_dir_a, "jackknife.rds"))$se
+  flip_distance[fit_name] <- abs(replicates_a$thetas[[fit_name]][1, last_diagonal]) /
+    se_fit$se_jackknife[se_fit$parameter == last_diagonal]
+}
+flip_fit <- names(flip_distance)[which.max(flip_distance)]
+if (max(flip_distance) < 3) {
+  stop("No fit of arm fw has its last diagonal element of L 3 jackknife standard errors ",
+       "from 0, so a flipped sign would not show: plant the flip another way")
+}
+flip_random <- tail(readRDS(in_copy(copy_a, file.path(MODELS_DIR, "fw", flip_fit,
+                                                      "results.rds")))$random$name, 1)
+flip_parameter <- paste0("chol.", flip_random, ":", flip_random)
+flip_maxima <- replicates_a$maxima %>%
+  filter(fit == flip_fit) %>%
+  arrange(replicate)
+# The thetas hold the reported estimate in row 1 and replicate r in row r + 1
+flip_row <- 1 + which(flip_maxima$converged)[1]
+replicates_a$thetas[[flip_fit]][flip_row, flip_parameter] <-
+  -replicates_a$thetas[[flip_fit]][flip_row, flip_parameter]
 saveRDS(replicates_a, replicates_file_a)
 run_a <- run_check_file(copy_a)
 format_small <- run_a$env$format_small
@@ -537,6 +575,15 @@ check("22 (a): Model 2's variances as computed here",
       table_found(section_a, expected_a$variances))
 check("22 (a): every coefficient's ratio per fit as computed here",
       table_found(section_a, expected_a$coefficients))
+# The flip moves the table where the sign enters, so the check above shows
+# that section 22 takes the absolute value
+expected_a_signed <- expected_section_22(copy_a, format_small, print_table,
+                                         absolute = FALSE)
+check(paste0("22 (a): the sign flipped in a replicate of ", flip_fit, " (", flip_parameter,
+             ", ", round(max(flip_distance), 1), " se from 0) moves the coefficient table ",
+             "only where the sign enters, and section 22 takes the absolute value"),
+      !identical(expected_a_signed$coefficients, expected_a$coefficients) &&
+        !table_found(section_a, expected_a_signed$coefficients))
 check("22 (a): the maxima as computed here", table_found(section_a, expected_a$maxima))
 
 # Section 21 on the same copy: the element of L and Model 2's variances of both

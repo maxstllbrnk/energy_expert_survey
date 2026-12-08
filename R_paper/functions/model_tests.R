@@ -242,53 +242,52 @@ pooled_test <- function(arm_tests, alpha = 0.05) {
 #' randomly shifted Halton sequences, one shift per prime, (u + shift) mod 1
 #' (Train 2009, section 9.3.4), the same shifts for every model, so that the
 #' difference between two models does not reflect different draws. As December's
-#' compare_models() computed it.
+#' compare_models() computed it. A model with importance sampling
+#' (model$importance) has its fresh draws moved to its proposals and weighted,
+#' as its estimation's draws are (fresh_log_likelihood()); the two fits of the
+#' test of year x demand share their proposals (decisions 29.6 (b) (iii)), so
+#' they share the fresh draws and weights too.
 #'
 #' @param models   named list of fitted models (model.rds)
 #' @param results  named list of their results, the same names
 #' @param n_sets   sets of fresh draws
 #' @param n_workers R sessions
+#' @param shifts   NULL: n_sets sets of random shifts; or a matrix, sets x
+#'                 primes, the columns named by prime (a test passes shifts of
+#'                 0, which give the estimation's draws)
 #' @return matrix, sets x models, of log-likelihoods
-likelihood_noise <- function(models, results, n_sets = 12, n_workers = N_WORKERS) {
+likelihood_noise <- function(models, results, n_sets = 12, n_workers = N_WORKERS,
+                             shifts = NULL) {
   # The prime of each random constant: one per constant, in mlogit's order
   primes_of <- list()
   for (model_name in names(models)) {
     primes_of[[model_name]] <- HALTON_PRIMES[seq_len(nrow(results[[model_name]]$random))]
   }
   all_primes <- sort(unique(unlist(primes_of)))
-  # The seed right here, as in December (project profile)
-  set.seed(20261101)
-  shifts <- matrix(runif(n_sets * length(all_primes)), n_sets, length(all_primes),
-                   dimnames = list(NULL, all_primes))
+  if (is.null(shifts)) {
+    # The seed right here, as in December (project profile)
+    set.seed(20261101)
+    shifts <- matrix(runif(n_sets * length(all_primes)), n_sets, length(all_primes),
+                     dimnames = list(NULL, all_primes))
+  }
+  n_sets <- nrow(shifts)
   cluster <- parallel::makeCluster(n_workers, rscript_args = "--vanilla")
   on.exit(parallel::stopCluster(cluster))
-  parallel::clusterExport(cluster, "simulated_likelihood")
+  parallel::clusterExport(cluster, c("simulated_likelihood", "importance_draws",
+                                     "halton_points"))
   values <- matrix(NA_real_, n_sets, length(models),
                    dimnames = list(NULL, names(models)))
   for (model_name in names(models)) {
     prepared <- prepare_likelihood(models[[model_name]])
-    # With importance sampling, the fresh draws must be moved to the fit's
-    # proposals and carry their weights; fresh_log_likelihood() does not do
-    # that yet (R_paper/README.md, "Still to come"), so it stops rather than
-    # give a wrong log-likelihood (the review of 8 December)
-    if (!is.null(prepared$importance)) {
-      stop("likelihood_noise(): ", model_name, " carries proposals of importance sampling, ",
-           "and its fresh draws are not yet moved to them")
-    }
-    primes <- primes_of[[model_name]]
-    halton_sequences <- list()
-    for (prime in unique(primes)) {
-      # halton(): the sequence of a prime; mlogit drops its first 100 elements
-      halton_sequences[[as.character(prime)]] <- mlogit:::halton(
-        prime, prepared$n_draws * prepared$n_experts, 100
-      )
-    }
+    # The sessions make their own draws, so they get no copy of the fit's
+    prepared$Z <- NULL
+    prepared$weights <- NULL
     # parLapply(): lapply on the sessions; they get the arguments after the
     # function
     set_values <- parallel::parLapply(
       cluster, seq_len(n_sets), fresh_log_likelihood,
       theta = results[[model_name]]$coefficients, prepared = prepared,
-      halton_sequences = halton_sequences, primes = primes, shifts = shifts
+      primes = primes_of[[model_name]], shifts = shifts
     )
     values[, model_name] <- unlist(set_values)
   }
@@ -297,24 +296,48 @@ likelihood_noise <- function(models, results, n_sets = 12, n_workers = N_WORKERS
 
 #' The log-likelihood at the estimates on one set of fresh draws, on an R session
 #' of its own: the matrices of step (d) of prepare_likelihood() from the shifted
-#' sequences. Outside likelihood_noise(), so that the sessions get only its
-#' arguments, not the models.
+#' sequences, and with importance sampling those draws moved to the model's
+#' proposals and weighted, as prepare_likelihood() moves the estimation's
+#' (importance_draws()). Outside likelihood_noise(), so that the sessions get
+#' only its arguments, not the models.
 #'
-#' @param set              which set: a row of shifts
-#' @param theta            the coefficients of the model
-#' @param prepared         prepare_likelihood() of the model
-#' @param halton_sequences named by prime: the sequence, of length experts x draws
-#' @param primes           the prime of each random constant
-#' @param shifts           sets x primes, the columns named by prime
+#' The session makes the sequences itself, one random constant at a time, and
+#' lets the plain draws go once they are moved: until 8 December it got the
+#' sequences and kept the plain draws beside the moved ones, about 5.1 GB per
+#' session in arm fw on 12,000 draws with importance sampling, where a set's
+#' sequences take about 17 seconds to make there (both measured on the
+#' synthetic data and scaled: R_paper/tests/measure_final_memory.R, and a
+#' timing on the size of the real arm, not kept).
+#'
+#' @param set      which set: a row of shifts
+#' @param theta    the coefficients of the model
+#' @param prepared prepare_likelihood() of the model, without its draws
+#' @param primes   the prime of each random constant, one per constant
+#' @param shifts   sets x primes, the columns named by prime
 #' @return the log-likelihood
-fresh_log_likelihood <- function(set, theta, prepared, halton_sequences, primes,
-                                 shifts) {
-  z_of_prime <- list()
-  for (prime in as.character(unique(primes))) {
-    z <- qnorm((halton_sequences[[prime]] + shifts[set, prime]) %% 1)
-    z_of_prime[[prime]] <- t(matrix(z, nrow = prepared$n_draws,
-                                    ncol = prepared$n_experts))
+fresh_log_likelihood <- function(set, theta, prepared, primes, shifts) {
+  # halton_points(): the points of a prime's sequence that mlogit:::halton()
+  # gives, without its first 100, the same numbers in less memory
+  # (functions/simulated_likelihood.R); shifted, (u + shift) mod 1; qnorm():
+  # from uniform to standard normal; experts x draws, the draws of one expert
+  # consecutive in the sequence, as prepare_likelihood() takes them
+  Z <- vector("list", length(primes))
+  for (k in seq_along(primes)) {
+    u <- halton_points(primes[k], prepared$n_draws * prepared$n_experts, 100)
+    u <- (u + shifts[set, as.character(primes[k])]) %% 1
+    Z[[k]] <- t(matrix(qnorm(u), nrow = prepared$n_draws, ncol = prepared$n_experts))
+    rm(u)
   }
-  prepared$Z <- z_of_prime[as.character(primes)]
+  if (is.null(prepared$importance)) {
+    prepared$Z <- Z
+  } else {
+    moved <- importance_draws(Z, prepared$importance)
+    rm(Z)
+    prepared$Z <- moved$Z
+    prepared$weights <- moved$weights
+    rm(moved)
+  }
+  # gc(): gives the memory of the plain draws back before the likelihood
+  invisible(gc())
   simulated_likelihood(theta, prepared, want_scores = FALSE)$log_likelihood
 }

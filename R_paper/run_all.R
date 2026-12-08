@@ -25,14 +25,23 @@
 # after their check of the draws, runs 11 in its mode and the check file:
 #   $env:EES_FINAL_DRAWS = "5000"; $env:EES_IMPORTANCE_PILOT = "1"
 #   $env:EES_N_WORKERS = "3"; Rscript R_paper/run_all.R 11
+# The final run with importance sampling on 12,000 draws (README, "The final
+# run with importance sampling"; decisions 31, 32 and 33), from the run on
+# 5,000 plain draws, writes everything from 03 on to paper/importance_12000_from_5000/;
+# without EES_N_WORKERS, 06 and 11 take the R sessions of SESSIONS_IMPORTANCE
+# (section 1), for memory, and the run takes about a day and a half:
+#   $env:EES_FINAL_DRAWS = "12000"; $env:EES_IMPORTANCE = "1"
+#   $env:EES_PLAIN_DRAWS = "5000"; Rscript R_paper/run_all.R 03
 #
 # Each script runs in an R session of its own, as Rscript would run it by hand,
 # so that no script depends on what an earlier one left in memory. 06 runs in
 # both arms side by side, each on 4 R sessions, as in the night of refits (Max,
 # 2026-12-06, decisions of 3 December, 19.6), and the scripts after it wait for
-# both arms. 11, the check of the draws, runs the arms one after the other, for
-# memory. Every other script takes 4 R sessions too, the number of Max's runs;
-# EES_N_WORKERS, set before the run, changes it for all. The window prints
+# both arms; in the final run with importance sampling, one arm after the
+# other, arm fw on 3 R sessions and arm nofw on 4 (section 1). 11, the check
+# of the draws, runs the arms one after the other, for memory. Every other
+# script takes 4 R sessions too, the number of Max's runs; EES_N_WORKERS, set
+# before the run, changes it for all. The window prints
 # when each script starts, what it takes on the real data, and the minutes it
 # took. While the run goes on, no file of R_paper/ is edited: each script, and
 # every function file it sources, is read only when that script starts, which
@@ -87,6 +96,32 @@ if (IMPORTANCE_PILOT) {
                        "35 minutes in arm nofw, its log silent while the sets run; seconds",
                        "where it loads")
 }
+# The final run with importance sampling on 12,000 draws (decisions 33.4). Its
+# R sessions are set for memory (the rule of 28.4), from
+# R_paper/tests/measure_final_memory.R: the synthetic data at 12,000 draws,
+# scaled to the real arms (8 December). In arm fw an R session of 06's
+# Hessian, jackknife and checks takes at most about 2.4 GB, one of its fresh
+# draws about 3.4, 06's main session about 3.5 at its peak, when it moves the
+# draws, and about 1.3 while the others run; a session of 11 about 2.1; arm
+# nofw, with a third of the experts, less. So 06 runs the arms one after the
+# other, arm fw on 3 R sessions (about 9 GB at most) and arm nofw on 4, and 11
+# on 4 (about 9 GB), within the 13 GB or so that Max's computer has free
+# (decisions of 3 December, 26.5). EES_N_WORKERS, set before the run, takes
+# the place of these numbers. The times are rough: the run on 5,000 plain
+# draws (10 to 11 hours from 03 to the check file, 09 about 5 of them) and
+# the pilot (133 and 24 minutes on 3 R sessions), scaled by the draws, 2.4
+# times as many, a little more for the weights, and by the R sessions; not
+# measured.
+SESSIONS_IMPORTANCE <- list(sessions_06 = c(fw = "3", nofw = "4"), side_by_side_06 = FALSE,
+                            sessions_11 = "4")
+if (IMPORTANCE_FINAL) {
+  expected_06 <- paste("about 13 to 16 hours in arm fw on 3 R sessions, then about 4 in arm",
+                       "nofw on 4, where the fits are estimated with importance sampling;",
+                       "minutes where every fit loads")
+  expected_11 <- paste("about 7 to 9 hours in arm fw on 4 R sessions, 8 replicates and the",
+                       "second start, then about 1.5 in arm nofw; seconds where the",
+                       "replicates load")
+}
 steps <- tribble(
   ~script,              ~both_arms, ~expected,
   "01_clean_data",      FALSE,      "minutes",
@@ -124,8 +159,20 @@ steps <- steps[first:nrow(steps), ]
 # 3. Running a script ---------------------------------------------------------------
 # Rscript of the R that runs this script; R.home("bin"): its folder
 rscript <- file.path(R.home("bin"), "Rscript")
-if (Sys.getenv("EES_N_WORKERS") == "") {
+# R sessions per script: EES_N_WORKERS where it is set before the run, for every
+# script; otherwise 4, or the cores if fewer. In the final run with importance
+# sampling, where EES_N_WORKERS is not set, 06 and 11 take the numbers of
+# SESSIONS_IMPORTANCE (section 1), so that both arms fit in the free memory
+# (the rule of 28.4).
+workers_given <- Sys.getenv("EES_N_WORKERS") != ""
+if (!workers_given) {
   Sys.setenv(EES_N_WORKERS = as.character(min(4, parallel::detectCores())))
+}
+sessions_06 <- c(fw = Sys.getenv("EES_N_WORKERS"), nofw = Sys.getenv("EES_N_WORKERS"))
+sessions_11 <- Sys.getenv("EES_N_WORKERS")
+if (IMPORTANCE_FINAL && !workers_given) {
+  sessions_06 <- SESSIONS_IMPORTANCE$sessions_06
+  sessions_11 <- SESSIONS_IMPORTANCE$sessions_11
 }
 # Two R sessions that start at the same moment, as the two arms of 06 do, can
 # wait on each other at renv's lock without end unless renv's sandbox is off
@@ -149,13 +196,20 @@ run_script <- function(script, arguments, log_file) {
           stdout = log_file, stderr = log_file)
 }
 
-#' A script in one arm (06), for the R sessions that run the arms side by side
+#' A script in one arm (06), with the arm's R sessions; for the R sessions that
+#' run the arms side by side, or one after the other in this session. The
+#' script inherits EES_N_WORKERS from the session that starts it.
 #'
-#' @param arm    "fw" or "nofw"
-#' @param script the script's name without ".R"
+#' @param arm      "fw" or "nofw"
+#' @param script   the script's name without ".R"
+#' @param sessions by arm, the R sessions of the script (EES_N_WORKERS)
 #' @return the exit status
-run_arm <- function(arm, script) {
-  run_script(script, arm, file.path(LOGS_DIR, paste0(script, "_", arm, ".log")))
+run_arm <- function(arm, script, sessions) {
+  workers_before <- Sys.getenv("EES_N_WORKERS")
+  Sys.setenv(EES_N_WORKERS = sessions[[arm]])
+  status <- run_script(script, arm, file.path(LOGS_DIR, paste0(script, "_", arm, ".log")))
+  Sys.setenv(EES_N_WORKERS = workers_before)
+  status
 }
 
 # 4. The run ----------------------------------------------------------------------
@@ -163,9 +217,16 @@ run_arm <- function(arm, script) {
 # the end of the file, to run_all.log; setup.R has printed where the data and
 # the output are
 sink(file.path(LOGS_DIR, "run_all.log"), append = TRUE, split = TRUE)
+sessions_text <- Sys.getenv("EES_N_WORKERS")
+if (IMPORTANCE_FINAL && !workers_given) {
+  sessions_text <- paste0(sessions_text, "; 06 ", paste("in arm", ARMS, "on", sessions_06[ARMS],
+                                                        collapse = " and "),
+                          if (SESSIONS_IMPORTANCE$side_by_side_06) ", side by side"
+                          else ", one arm after the other",
+                          "; 11 on ", sessions_11)
+}
 cat("\n", format(Sys.time(), "%Y-%m-%d %H:%M"), " run_all.R from ", steps$script[1],
-    "\nLogs: ", LOGS_DIR, "\nR sessions per script: ", Sys.getenv("EES_N_WORKERS"), "\n\n",
-    sep = "")
+    "\nLogs: ", LOGS_DIR, "\nR sessions per script: ", sessions_text, "\n\n", sep = "")
 start_all <- Sys.time()
 failure_11 <- ""
 for (k in seq_len(nrow(steps))) {
@@ -176,11 +237,22 @@ for (k in seq_len(nrow(steps))) {
   failure <- ""
   if (steps$both_arms[k]) {
     # The two arms side by side, each in an R session that starts the script
-    # and waits for it; parLapply() returns once both are done
-    cluster <- parallel::makeCluster(length(ARMS), rscript_args = "--vanilla")
-    parallel::clusterExport(cluster, c("rscript", "run_script", "LOGS_DIR"))
-    status <- unlist(parallel::parLapply(cluster, ARMS, run_arm, script = script))
-    parallel::stopCluster(cluster)
+    # and waits for it; parLapply() returns once both are done. In the final
+    # run with importance sampling, where both arms side by side would not fit
+    # in the memory, one after the other, arm fw first, and both run even if
+    # the first fails, as side by side.
+    if (!IMPORTANCE_FINAL || workers_given || SESSIONS_IMPORTANCE$side_by_side_06) {
+      cluster <- parallel::makeCluster(length(ARMS), rscript_args = "--vanilla")
+      parallel::clusterExport(cluster, c("rscript", "run_script", "LOGS_DIR"))
+      status <- unlist(parallel::parLapply(cluster, ARMS, run_arm, script = script,
+                                           sessions = sessions_06))
+      parallel::stopCluster(cluster)
+    } else {
+      status <- c()
+      for (arm in ARMS) {
+        status[arm] <- run_arm(arm, script, sessions_06)
+      }
+    }
     failed <- ARMS[status != 0]
     if (length(failed) > 0) {
       failure <- paste0(script, " failed in ", paste("arm", failed, collapse = " and "), ": see ",
@@ -196,7 +268,15 @@ for (k in seq_len(nrow(steps))) {
       log_name <- paste0(script, "_importance")
     }
     log_file <- file.path(LOGS_DIR, paste0(log_name, ".log"))
-    if (run_script(script, character(0), log_file) != 0) {
+    # 11 with its own R sessions, which the final run with importance sampling
+    # sets for memory; the variable is set back after it
+    workers_before <- Sys.getenv("EES_N_WORKERS")
+    if (script == "11_replicate_draws") {
+      Sys.setenv(EES_N_WORKERS = sessions_11)
+    }
+    status <- run_script(script, character(0), log_file)
+    Sys.setenv(EES_N_WORKERS = workers_before)
+    if (status != 0) {
       failure <- paste0(script, " failed: see ", log_file)
     }
   }

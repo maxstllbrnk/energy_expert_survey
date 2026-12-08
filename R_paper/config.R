@@ -74,6 +74,36 @@ if (Sys.getenv("EES_FINAL_DRAWS") != "") {
     stop("A quick run and the final run's draws (EES_FINAL_DRAWS) do not go together")
   }
 }
+# The final run with importance sampling (Max, 2026-12-08, decisions of 3
+# December, 27.5.1 (b), 29.4, 29.6 and 31): every fit on N_DRAWS_FINAL draws
+# per expert, each expert's draws placed by the expert's proposal
+# (functions/importance_sampling.R), built at the fit's maximum on the plain
+# draws. It starts from the run on N_DRAWS_PLAIN plain draws,
+# paper/draws_<N_DRAWS_PLAIN>/, whose fits it copies and never writes to, and
+# writes everything from 03 on to paper/importance_<N_DRAWS_FINAL>/, or
+# paper/importance_<N_DRAWS_FINAL>_from_<N_DRAWS_PLAIN>/ where the two differ
+# (section 3), so that the run on the plain draws stays for the slides of 14 December
+# and the appendix. Set only by environment variables, in PowerShell before
+# Rscript: $env:EES_IMPORTANCE = "1" together with EES_FINAL_DRAWS, and
+# EES_PLAIN_DRAWS for the draws of the run on the plain draws, N_DRAWS_FINAL if
+# unset (decisions 32.4: whether the plain maxima take the raised draws too,
+# open). In the final run on the plain draws, N_DRAWS_PLAIN is N_DRAWS_FINAL.
+IMPORTANCE_FINAL <- Sys.getenv("EES_IMPORTANCE") == "1"
+if (IMPORTANCE_FINAL && is.na(N_DRAWS_FINAL)) {
+  stop("The final run with importance sampling (EES_IMPORTANCE) needs EES_FINAL_DRAWS, its ",
+       "draws per expert")
+}
+N_DRAWS_PLAIN <- N_DRAWS_FINAL
+if (Sys.getenv("EES_PLAIN_DRAWS") != "") {
+  if (!IMPORTANCE_FINAL) {
+    stop("EES_PLAIN_DRAWS gives the run on the plain draws that the final run with importance ",
+         "sampling starts from, and goes only with EES_IMPORTANCE = 1")
+  }
+  N_DRAWS_PLAIN <- strtoi(Sys.getenv("EES_PLAIN_DRAWS"), base = 10L)
+  if (is.na(N_DRAWS_PLAIN)) {
+    stop("EES_PLAIN_DRAWS must be a whole number: ", Sys.getenv("EES_PLAIN_DRAWS"))
+  }
+}
 
 # 2. Secure inputs (read only) -------------------------------------------------
 # A session of Claude Code (CLAUDECODE=1) may not touch the real data (project
@@ -173,6 +203,30 @@ if (QUICK_RUN) {
 if (!is.na(N_DRAWS_FINAL)) {
   RUN_DIR <- file.path(PAPER_DIR, paste0("draws_", N_DRAWS_FINAL))
 }
+# The run whose fits a run starts from, which section 21 of the check file
+# compares it with: the drafts for the final run on the plain draws, whose
+# mlogit's fits 06 copies into models/<arm>/mlogit/; the final run on the
+# plain draws for the final run with importance sampling, whose fits 06
+# copies into models/<arm>/plain/ (START_FITS_FOLDER), and its mlogit's fits
+# into models/<arm>/mlogit/. Both only read.
+START_RUN_DIR <- PAPER_DIR
+START_FITS_FOLDER <- "mlogit"
+PLAIN_RUN_DIR <- NA
+if (IMPORTANCE_FINAL) {
+  PLAIN_RUN_DIR <- file.path(PAPER_DIR, paste0("draws_", N_DRAWS_PLAIN))
+  START_RUN_DIR <- PLAIN_RUN_DIR
+  START_FITS_FOLDER <- "plain"
+  # The folder names the plain draws too where they differ from the final
+  # ones, as 06 copies the plain fits only where the folder lacks them: two
+  # runs that start from different plain draws (decisions 32.4 (a) and (b))
+  # never share a folder (r-reviewer, 2026-12-08)
+  RUN_DIR <- file.path(PAPER_DIR, paste0("importance_", N_DRAWS_FINAL))
+  if (N_DRAWS_PLAIN != N_DRAWS_FINAL) {
+    RUN_DIR <- file.path(PAPER_DIR, paste0("importance_", N_DRAWS_FINAL, "_from_",
+                                           N_DRAWS_PLAIN))
+  }
+}
+START_MODELS_DIR <- file.path(START_RUN_DIR, "models")
 MODELS_DIR <- file.path(RUN_DIR, "models")
 RESULTS_DIR <- file.path(RUN_DIR, "results")
 EXHIBITS_DIR <- file.path(RUN_DIR, "exhibits")
@@ -249,12 +303,21 @@ if (!is.na(N_DRAWS_FINAL) && N_DRAWS_FINAL <= N_DRAWS_MODEL) {
   stop("EES_FINAL_DRAWS must be more than the ", N_DRAWS_MODEL,
        " draws mlogit estimates on: ", N_DRAWS_FINAL)
 }
+# The plain maxima only place the draws of importance sampling, so they take
+# no more draws than it, and more than mlogit's
+if (IMPORTANCE_FINAL && (N_DRAWS_PLAIN <= N_DRAWS_MODEL || N_DRAWS_PLAIN > N_DRAWS_FINAL)) {
+  stop("EES_PLAIN_DRAWS must be more than the ", N_DRAWS_MODEL, " draws mlogit estimates on ",
+       "and at most EES_FINAL_DRAWS: ", N_DRAWS_PLAIN)
+}
 # The draws of the direct test of the draws, part 4 of section 14c of the check
 # file (Max, 2026-12-07, decisions of 3 December, 22.3 (iv)): the likelihood of
 # each expert the check of the thin element left out, simulated again on draws
-# of its own, 20 times the full run's draws per expert; in every run, as one
-# expert's likelihood takes a moment. An even number, as each half gives the
-# change on its own too.
+# of its own; in every run, as one expert's likelihood takes a moment. An even
+# number, as each half gives the change on its own too. 20,000 is 20 times the
+# drafts' 1,000 draws per expert and 4 times the 5,000 of the run on the plain
+# draws, but only 1.7 times the 12,000 of the final run with importance
+# sampling, whose halves have fewer draws than the fit (r-reviewer,
+# 2026-12-08; whether to scale it with the fit's draws is open, decisions 33)
 N_DRAWS_REDRAW <- 20000
 # The check of the draws (Max, 2026-12-08, decisions of 3 December, 27.5.2),
 # fixed before anything ran on it: each fit behind the measures of section 21
@@ -264,9 +327,16 @@ N_DRAWS_REDRAW <- 20000
 # replicates', is below REPLICATE_BAR of its jackknife standard error, and the
 # run where every measure is (check_results.R, section 22). With five
 # estimates, a standard deviation is known to within about a third of itself
-# (decisions 27.5.2).
+# (decisions 27.5.2); with the nine of the final run with importance sampling,
+# to within about a quarter.
 N_REPLICATES <- 4
 REPLICATE_BAR <- 0.1
+# The final run with importance sampling takes 8 replicates, each repeating
+# the whole procedure (Max, 2026-12-08, decisions 28.3.1 (b) and 29.6 (a)
+# (ii)); the measurement on the fits on 5,000 plain draws keeps 4
+if (IMPORTANCE_FINAL) {
+  N_REPLICATES <- 8
+}
 # The pilot of importance sampling (Max, 2026-12-08, decisions of 3 December,
 # 27.5.1 (b); decisions 29): 11 takes each fit on the plain draws and repeats
 # on each set of draws what the final run would do once, the experts'
@@ -281,6 +351,10 @@ REPLICATE_BAR <- 0.1
 # or 4 of them, so the pilot runs on 3 (EES_N_WORKERS = "3", run_all.R's
 # header): as long, with less memory.
 IMPORTANCE_PILOT <- Sys.getenv("EES_IMPORTANCE_PILOT") == "1"
+if (IMPORTANCE_PILOT && IMPORTANCE_FINAL) {
+  stop("The pilot (EES_IMPORTANCE_PILOT) runs on the fits on the plain draws, not in the final ",
+       "run with importance sampling (EES_IMPORTANCE)")
+}
 # The coverage check of the intervals of share (a), its noise part and (a) less
 # it in 09 (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): the simulated
 # estimates per arm and comparison, each with as many draws as N_DRAWS_KR. With
@@ -349,4 +423,6 @@ message("Data: ", if (USE_SYNTHETIC_DATA) "SYNTHETIC, " else "", CLEAN_DATA_DIR,
         if (QUICK_RUN) "\nQUICK RUN: few draws" else "",
         if (!is.na(N_DRAWS_FINAL)) paste0("\nFINAL RUN: every fit on ", N_DRAWS_FINAL,
                                           " draws per expert, from mlogit's on ",
-                                          N_DRAWS_MODEL) else "")
+                                          N_DRAWS_MODEL) else "",
+        if (IMPORTANCE_FINAL) paste0(", WITH IMPORTANCE SAMPLING, from the fits on ",
+                                     N_DRAWS_PLAIN, " plain draws in ", PLAIN_RUN_DIR) else "")

@@ -53,12 +53,16 @@
 #          nlminb() by hand, its standard errors and effective experts, its
 #          counts of planted prices, the true moves it saves, the state of the
 #          code it records, that it loads, excludes and counts only the fuels
-#          of priced options; thin_coefficient_experts() (15.3 (c)) against
+#          of priced options, and that maxima planted on the mirrored L are
+#          turned back and counted and change no move, no summary and not the
+#          jackknife (Q7 (a)); thin_coefficient_experts() (15.3 (c)) against
 #          coefficient_cells() and one count of each kind by hand, its stop,
 #          and the experts it names alone in a count, planted in a cell and
 #          among the mixers;
 #          newton_check() (15.3 (c)): its choice of experts by hand, each true
-#          move a maximum without its expert, its gaps by hand, that it loads;
+#          move a maximum without its expert (with a column of L turned back
+#          turned again), its gaps by hand, that it loads, and maxima planted
+#          on the mirrored L, as in thin_element_check();
 #          jackknife_with_maxima() (17.6 (ii) (b)): the true moves in place of
 #          the steps, everything that follows from them by hand, a maximum that
 #          did not converge keeping its step, its two stops; that the
@@ -1393,6 +1397,75 @@ outcomes <- c(outcomes, check(
                      sum(forced_element[top]) / se_element)) &&
     !isTRUE(all.equal(forced$se_element[["maxima"]], thin$se_element[["maxima"]]))
 ))
+
+# A maximum on the mirrored L (Max, 2026-12-08, Q7 (a)): turning the sign of a
+# whole column of L leaves the likelihood about the same, so a maximum without
+# an expert may land on the mirror, which the synthetic data do not reach. A
+# copy of maximum_without_expert() turns the last column of L (the last
+# diagonal element alone) of the maxima without the first and the third
+# expert, and the first column, with every option's element in it, of the
+# maximum without all of them. The check must turn them back and count them;
+# its moves must be the true moves of the forced check above (whose maxima are
+# those without the plant), its summaries those of the check without the
+# plant, and the jackknife with its maxima the one from the true moves by
+# hand. In a folder of its own, as above.
+stopifnot(all(thin$checks$columns_turned == 0), thin$together$columns_turned == 0)
+last_column <- prepared$cholesky_names[prepared$cholesky_j == max(prepared$cholesky_j)]
+first_column <- prepared$cholesky_names[prepared$cholesky_j == 1]
+maximum_without_expert <- local({
+  original <- original_maximum_without_expert
+  mirrored_experts <- as.integer(top[c(1, 3)])
+  last_names <- last_column
+  first_names <- first_column
+  function(g, start, prepared, R) {
+    maximum <- original(g, start, prepared, R)
+    if (length(g) == 1 && as.integer(g) %in% mirrored_experts) {
+      maximum$theta[last_names] <- -maximum$theta[last_names]
+    }
+    if (length(g) > 1) {
+      maximum$theta[first_names] <- -maximum$theta[first_names]
+    }
+    maximum
+  }
+})
+mirror_dir <- file.path(SECURE_DIR, "test_model_measures", "thin_mirrored")
+unlink(mirror_dir, recursive = TRUE)
+dir.create(mirror_dir, recursive = TRUE, showWarnings = FALSE)
+invisible(file.copy(file.path(MODELS_DIR, "nofw", "main", "jackknife_moves.rds"), mirror_dir))
+mirror_results <- thin_results
+mirror_results$folder <- mirror_dir
+mirrored <- thin_element_check(main_model, mirror_results, main$jackknife, thin_element,
+                               planted, price_rule, share = 0.5, max_experts = 3,
+                               n_workers = 2)
+maximum_without_expert <- original_maximum_without_expert
+mirrored_saved <- readRDS(file.path(mirror_dir, mirrored$moves_file))
+mirrored_jackknife <- jackknife_with_maxima(mirror_results, main$jackknife,
+                                            list(thin = mirrored))
+# The jackknife by hand: the steps, the three experts' true moves without the
+# plant in their place
+mirror_by_hand <- moves_main$moves_steps
+mirror_by_hand[top, ] <- forced_saved$true_moves
+outcomes <- c(outcomes, check(
+  paste0("maxima on the mirrored L (planted: the last column of two, the first column of ",
+         "the maximum without all) are turned back and counted, and the moves, the ",
+         "summaries and the jackknife with the maxima are those without the plant"),
+  identical(mirrored$checks$columns_turned, c(1L, 0L, 1L)) &&
+    identical(lapply(mirrored_saved$turned, as.integer),
+              list(max(prepared$cholesky_j), integer(0), max(prepared$cholesky_j))) &&
+    mirrored$together$columns_turned == 1 &&
+    identical(as.integer(mirrored_saved$turned_all), 1L) &&
+    isTRUE(all.equal(mirrored_saved$true_moves, forced_saved$true_moves,
+                     tolerance = 1e-10)) &&
+    isTRUE(all.equal(mirrored$checks$element_maximum, thin$checks$element_maximum)) &&
+    isTRUE(all.equal(mirrored$checks$variance_maximum, thin$checks$variance_maximum)) &&
+    isTRUE(all.equal(mirrored$se_element, thin$se_element)) &&
+    isTRUE(all.equal(mirrored$se_variance, thin$se_variance)) &&
+    isTRUE(all.equal(mirrored$together$element_move, thin$together$element_move)) &&
+    isTRUE(all.equal(mirrored$together$variance_move, thin$together$variance_move)) &&
+    mirrored_jackknife$replaced == 3 &&
+    isTRUE(all.equal(unname(mirrored_jackknife$se$se_jackknife),
+                     unname(sqrt((G - 1) / G * colSums(mirror_by_hand^2)))))
+))
 rm(main_model, prepared)
 
 # 14. The check of the Newton step and the jackknife with the true maxima ------
@@ -1607,15 +1680,22 @@ outcomes <- c(outcomes, check(
 ))
 # Each true move against the likelihood without the expert: at theta_hat +
 # centre + the move, the gradient without the expert is near 0, in the metric
-# of the Hessian
+# of the Hessian. A move whose column of L was turned back to the estimate's
+# signs (Q7 (a); on the synthetic data one of these maxima lands on the
+# mirrored L) is a maximum only with that column turned again, as the draws
+# are not quite symmetric
 prepared_house <- prepare_likelihood(house_model)
 centre_house <- drop(house$results$inverse_hessian %*%
                        colSums(simulated_likelihood(theta_house, prepared_house)$scores))
 gradient_by_hand <- c()
 for (position in seq_along(chosen_by_hand)) {
   g <- chosen_by_hand[position]
-  at_maximum <- simulated_likelihood(theta_house + centre_house +
-                                       newton_moves$true_moves[position, ], prepared_house)
+  at_point <- theta_house + centre_house + newton_moves$true_moves[position, ]
+  for (j in newton_moves$turned[[position]]) {
+    column <- prepared_house$cholesky_names[prepared_house$cholesky_j == j]
+    at_point[column] <- -at_point[column]
+  }
+  at_maximum <- simulated_likelihood(at_point, prepared_house)
   gradient <- colSums(at_maximum$scores) - at_maximum$scores[g, ]
   gradient_by_hand[position] <- drop(t(gradient) %*% house$results$inverse_hessian %*% gradient)
 }
@@ -1724,6 +1804,72 @@ other_stops <- tryCatch({
 outcomes <- c(outcomes, check(
   "an expert from two checks stops it, and so does a moves file of another check",
   twice_stops && other_stops
+))
+
+# A maximum on the mirrored L (Max, 2026-12-08, Q7 (a)), as in section 13. On
+# the synthetic data one of these maxima lands on the mirrored L by itself,
+# which the check turns back and counts; it must stay so. A copy of
+# maximum_without_expert() turns the last column of L of the first maximum
+# that did not land there, and the first column of the second. The check must
+# turn them back and count them, and its moves, its gaps and the jackknife with
+# its maxima must be those without the plant. In a folder of its own.
+natural_turns <- newton$checks$columns_turned
+cat("Maxima of the check that land on the mirrored L by themselves:",
+    sum(natural_turns > 0), "of", length(natural_turns), "\n")
+planted_positions <- which(natural_turns == 0)[1:2]
+stopifnot(!anyNA(planted_positions))
+house_last <- prepared_house$cholesky_names[prepared_house$cholesky_j ==
+                                              max(prepared_house$cholesky_j)]
+house_first <- prepared_house$cholesky_names[prepared_house$cholesky_j == 1]
+maximum_without_expert <- local({
+  original <- original_maximum_without_expert
+  last_expert <- as.integer(chosen_by_hand[planted_positions[1]])
+  first_expert <- as.integer(chosen_by_hand[planted_positions[2]])
+  last_names <- house_last
+  first_names <- house_first
+  function(g, start, prepared, R) {
+    maximum <- original(g, start, prepared, R)
+    if (identical(as.integer(g), last_expert)) {
+      maximum$theta[last_names] <- -maximum$theta[last_names]
+    }
+    if (identical(as.integer(g), first_expert)) {
+      maximum$theta[first_names] <- -maximum$theta[first_names]
+    }
+    maximum
+  }
+})
+newton_mirror_dir <- file.path(SECURE_DIR, "test_model_measures", "newton_mirrored")
+unlink(newton_mirror_dir, recursive = TRUE)
+dir.create(newton_mirror_dir, recursive = TRUE, showWarnings = FALSE)
+invisible(file.copy(file.path(MODELS_DIR, "nofw", "house", "jackknife_moves.rds"),
+                    newton_mirror_dir))
+newton_mirror_results <- house$results
+newton_mirror_results$folder <- newton_mirror_dir
+newton_mirrored <- newton_check(house_model, newton_mirror_results, house$jackknife,
+                                exclude = excluded, thin_experts = planted_thin,
+                                n_largest = 1, n_random = 2, n_workers = 2)
+maximum_without_expert <- original_maximum_without_expert
+newton_mirrored_moves <- readRDS(file.path(newton_mirror_dir, newton_mirrored$moves_file))
+newton_mirrored_jackknife <- jackknife_with_maxima(newton_mirror_results, house$jackknife,
+                                                   list(newton = newton_mirrored))
+expected_turns <- natural_turns
+expected_turns[planted_positions] <- 1L
+expected_turned <- newton_moves$turned
+expected_turned[[planted_positions[1]]] <- max(prepared_house$cholesky_j)
+expected_turned[[planted_positions[2]]] <- 1L
+outcomes <- c(outcomes, check(
+  paste0("maxima on the mirrored L (planted: the last column of one, the first column ",
+         "of another; one there by itself) are turned back and counted, and the moves, ",
+         "the gaps and the jackknife with the maxima are those without the plant"),
+  identical(newton_mirrored$checks$columns_turned, expected_turns) &&
+    identical(lapply(newton_mirrored_moves$turned, as.integer),
+              lapply(expected_turned, as.integer)) &&
+    isTRUE(all.equal(newton_mirrored_moves$true_moves, newton_moves$true_moves,
+                     tolerance = 1e-10)) &&
+    isTRUE(all.equal(newton_mirrored$checks$largest_difference,
+                     newton$checks$largest_difference)) &&
+    identical(newton_mirrored$checks$largest_parameter, newton$checks$largest_parameter) &&
+    max(abs(newton_mirrored_jackknife$vcov - V_by_hand)) < 1e-12
 ))
 rm(house_model, prepared_house)
 
