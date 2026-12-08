@@ -3,8 +3,9 @@
 #                      Model 1 (`house`): the effect of each change of the
 #                      house at the reference vignette; the attributes'
 #                      coefficients in Models 1 and 2 side by side; the
-#                      protocol's tests of the attributes in both; the fit of
-#                      the five models
+#                      Wald tests of the attributes in both (Model 1's quoted,
+#                      Model 2's the protocol's, as the check); the fit of the
+#                      five models
 # Inputs : MODELS_DIR/<arm>/<fit>/results.rds and jackknife.rds of the five
 #          fits and MODELS_DIR/<arm>/cells.rds (06_estimate_models.R);
 #          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
@@ -29,12 +30,14 @@
 # without a population). Standard errors from Krinsky-Robb draws of the
 # jackknife's covariance matrix (README, "Changes to the protocol",
 # 2026-12-04).
-# Tests: the protocol's Wald test of each attribute across the options, with
-# Holm over the attributes (README, "How models are compared"), in Model 2 as
-# the protocol has it, and in Model 1 next to it (decisions of 3 December, 14.7
-# and 15.6; Claude's recommendation, agreed by Max on 2026-12-06); with the
-# jackknife's variance, which leaves out a direction that one expert alone
-# holds up (14.4, agreed on 2026-12-06), and the sandwich's as the check.
+# Tests: the Wald test of each attribute across the options, with Holm over the
+# attributes (README, "How models are compared"), in Model 1, whose tests the
+# text quotes for question 1, as its coefficients and effects come from Model 1,
+# and in Model 2, where the protocol makes them, as the check (Max, 2026-12-08:
+# README, "Changes to the protocol"; until then the text quoted Model 2's,
+# decisions of 3 December, 15.6); with the jackknife's variance, which leaves
+# out a direction that one expert alone holds up (14.4, agreed on 2026-12-06),
+# and the sandwich's as the check.
 
 source(file.path("R_paper", "setup.R"))
 SCRIPT_NAME <- "07_house_effects.R"
@@ -89,7 +92,7 @@ for (arm_code in ARMS) {
       coefficient_cells(fits[[arm_code]][[fit_name]]$results, cells, mixers)
   }
 
-  # (b) The protocol's tests of the attributes, in Models 2 and 1, with the
+  # (b) The Wald tests of the attributes, in Models 2 and 1, with the
   # jackknife's variance and with the sandwich's
   for (fit_name in c("main", "house")) {
     fit <- fits[[arm_code]][[fit_name]]
@@ -317,7 +320,7 @@ for (arm_code in ARMS) {
   ))
 }
 
-# 7. The protocol's tests of the attributes ------------------------------------
+# 7. The Wald tests of the attributes ------------------------------------------
 test_columns <- tribble(
   ~fit,    ~variance,   ~column,
   "house", "jackknife", "df",
@@ -365,9 +368,10 @@ table_custom(
   notes = latex_text(paste(
     sample_sentence, fits_sentence(c("house", "main"), n_draws_model),
     "Per attribute, the Wald test that all its coefficients are 0, across the",
-    "options, against chi-squared with df degrees of freedom: the protocol's",
-    "tests (README, \"How models are compared\"), which it makes in Model 2; in",
-    "Model 1 next to them. W and p with the covariance matrix of the jackknife",
+    "options, against chi-squared with df degrees of freedom: in Model 1, whose",
+    "tests the text quotes for question 1, and in Model 2, where the protocol",
+    "makes them, as the check (README, \"How models are compared\" and \"Changes",
+    "to the protocol\", 2026-12-08). W and p with the covariance matrix of the jackknife",
     "over experts (CV3); the columns p, sandwich with the cluster-robust",
     "sandwich, as a check. p after Holm's correction over the attributes of",
     "each model and arm. b: where one expert alone fills a cell, the",
@@ -375,11 +379,11 @@ table_custom(
     "the jackknife's test leaves out, so df counts fewer."
   )),
   col_names = c("", rep(c("df", "W", "p", "p, sandwich"), 2)),
-  header = c(" " = 1, "Model 1" = 4, "Model 2, the protocol's" = 4),
+  header = c(" " = 1, "Model 1, quoted" = 4, "Model 2 (the protocol's), check" = 4),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
-  "house", id, "table", "Does each attribute move the advice? The protocol's tests",
+  "house", id, "table", "Does each attribute move the advice? The Wald tests",
   "appendix"
 ))
 # The numbers of the text: the p of each attribute's test, after Holm, with the
