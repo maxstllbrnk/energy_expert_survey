@@ -62,26 +62,30 @@ if (!is.na(N_DRAWS_FINAL)) {
 }
 # 11, the check of the draws (decisions of 3 December, 27.5.2): five fits on
 # four sets of shifted draws per arm, each from its reported maximum, one set
-# per R session, arm fw first, then arm nofw. Not yet measured on the real
-# data: scaled from the minutes of the synthetic run by experts times draws, a
-# rough estimate (the review of 8 December).
-expected_11 <- paste("about 20 minutes in arm fw on", N_DRAWS_MODEL, "draws, then arm nofw;",
+# per R session, arm fw first, then arm nofw. On the real data on 5,000 draws
+# (8 December): 50 minutes in arm fw and 16 in arm nofw, at most 2.2 GB in an
+# R session (check file of 8 December, 14:52, section 22); on 1,000 draws,
+# scaled from those by the draws.
+expected_11 <- paste("about 10 minutes in arm fw on", N_DRAWS_MODEL, "draws, then arm nofw;",
                      "seconds where the replicates load")
 if (!is.na(N_DRAWS_FINAL)) {
-  expected_11 <- paste("about 1.5 hours in arm fw on", N_DRAWS_FINAL, "draws, then about an",
-                       "hour in arm nofw; seconds where the replicates load")
+  expected_11 <- paste("about 50 minutes in arm fw on", N_DRAWS_FINAL, "draws, then about 15",
+                       "in arm nofw; seconds where the replicates load")
 }
 # The pilot of importance sampling (decisions 29): five sets per arm, set 0 and
 # the four of the check of the draws, so two rounds of R sessions with 3 or 4
-# of them, about twice the check of the draws; also not yet measured. Each R
-# session holds the moved draws and their weights beside the plain ones: on
-# 5,000 draws about 0.8 GB more than a session of the check of the draws in
-# arm fw (measured on the synthetic arm fw at 5,000 draws, scaled by the
-# experts), so 3 sessions (R_paper/README.md, "The pilot of importance
+# of them, where the check of the draws takes one; on the synthetic data a
+# maximum with importance sampling took no more steps than one on the plain
+# draws, so about twice the check of the draws, not yet measured on the real
+# data. Each R session holds the moved draws and their weights beside the
+# plain ones: on 5,000 draws about 0.8 GB more than a session of the check of
+# the draws in arm fw (measured on the synthetic arm fw at 5,000 draws, scaled
+# by the experts), so 3 sessions (R_paper/README.md, "The pilot of importance
 # sampling")
 if (IMPORTANCE_PILOT) {
-  expected_11 <- paste("the pilot of importance sampling: about 3 hours in arm fw, then about",
-                       "2 in arm nofw, its log silent while the sets run; seconds where it loads")
+  expected_11 <- paste("the pilot of importance sampling: about 2 hours in arm fw, then about",
+                       "35 minutes in arm nofw, its log silent while the sets run; seconds",
+                       "where it loads")
 }
 steps <- tribble(
   ~script,              ~both_arms, ~expected,
