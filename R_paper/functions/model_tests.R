@@ -267,6 +267,14 @@ likelihood_noise <- function(models, results, n_sets = 12, n_workers = N_WORKERS
                    dimnames = list(NULL, names(models)))
   for (model_name in names(models)) {
     prepared <- prepare_likelihood(models[[model_name]])
+    # With importance sampling, the fresh draws must be moved to the fit's
+    # proposals and carry their weights; fresh_log_likelihood() does not do
+    # that yet (R_paper/README.md, "Still to come"), so it stops rather than
+    # give a wrong log-likelihood (the review of 8 December)
+    if (!is.null(prepared$importance)) {
+      stop("likelihood_noise(): ", model_name, " carries proposals of importance sampling, ",
+           "and its fresh draws are not yet moved to them")
+    }
     primes <- primes_of[[model_name]]
     halton_sequences <- list()
     for (prime in unique(primes)) {

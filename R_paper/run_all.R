@@ -21,6 +21,10 @@
 # config.R, section 1) sets EES_FINAL_DRAWS in the same window first and
 # writes everything from 03 on to paper/draws_5000/:
 #   $env:EES_FINAL_DRAWS = "5000"; Rscript R_paper/run_all.R 03
+# The pilot of importance sampling (decisions 29) on the fits on 5,000 draws,
+# after their check of the draws, runs 11 in its mode and the check file:
+#   $env:EES_FINAL_DRAWS = "5000"; $env:EES_IMPORTANCE_PILOT = "1"
+#   $env:EES_N_WORKERS = "3"; Rscript R_paper/run_all.R 11
 #
 # Each script runs in an R session of its own, as Rscript would run it by hand,
 # so that no script depends on what an earlier one left in memory. 06 runs in
@@ -66,6 +70,18 @@ expected_11 <- paste("about 20 minutes in arm fw on", N_DRAWS_MODEL, "draws, the
 if (!is.na(N_DRAWS_FINAL)) {
   expected_11 <- paste("about 1.5 hours in arm fw on", N_DRAWS_FINAL, "draws, then about an",
                        "hour in arm nofw; seconds where the replicates load")
+}
+# The pilot of importance sampling (decisions 29): five sets per arm, set 0 and
+# the four of the check of the draws, so two rounds of R sessions with 3 or 4
+# of them, about twice the check of the draws; also not yet measured. Each R
+# session holds the moved draws and their weights beside the plain ones: on
+# 5,000 draws about 0.8 GB more than a session of the check of the draws in
+# arm fw (measured on the synthetic arm fw at 5,000 draws, scaled by the
+# experts), so 3 sessions (R_paper/README.md, "The pilot of importance
+# sampling")
+if (IMPORTANCE_PILOT) {
+  expected_11 <- paste("the pilot of importance sampling: about 3 hours in arm fw, then about",
+                       "2 in arm nofw, its log silent while the sets run; seconds where it loads")
 }
 steps <- tribble(
   ~script,              ~both_arms, ~expected,
@@ -168,7 +184,14 @@ for (k in seq_len(nrow(steps))) {
                               collapse = " and "))
     }
   } else {
-    log_file <- file.path(LOGS_DIR, paste0(script, ".log"))
+    # The pilot of importance sampling writes logs of its own, so that the logs
+    # of the check of the draws on the plain draws, with the peak memory of
+    # each R session, stay (the review of 8 December)
+    log_name <- script
+    if (IMPORTANCE_PILOT && script %in% c("11_replicate_draws", "check_results")) {
+      log_name <- paste0(script, "_importance")
+    }
+    log_file <- file.path(LOGS_DIR, paste0(log_name, ".log"))
     if (run_script(script, character(0), log_file) != 0) {
       failure <- paste0(script, " failed: see ", log_file)
     }

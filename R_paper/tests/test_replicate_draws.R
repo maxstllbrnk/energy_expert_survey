@@ -81,7 +81,7 @@ prepared_light$Z <- NULL
 no_shift <- matrix(0, 1, length(primes), dimnames = list(NULL, primes))
 unshifted_session <- replicate_maxima(1, no_shift, primes, prepared$n_draws,
                                       prepared$n_experts, list(house = prepared_light),
-                                      list(house = theta_hat), list(house = factor_house))
+                                      list(list(house = theta_hat)), list(house = factor_house))
 unshifted <- unshifted_session$maxima$house
 check(paste0("the session's peak memory is recorded (",
              signif(unshifted_session$peak_gb, 2), " GB)"),
@@ -98,7 +98,7 @@ check(paste0("without a shift, the maximum is the reported one (largest move ",
 half_shift <- matrix(0.5, 1, length(primes), dimnames = list(NULL, primes))
 one_iteration <- replicate_maxima(1, half_shift, primes, prepared$n_draws,
                                   prepared$n_experts, list(house = prepared_light),
-                                  list(house = theta_hat), list(house = factor_house),
+                                  list(list(house = theta_hat)), list(house = factor_house),
                                   max_iterations = 1)$maxima$house
 check(paste0("with one iteration per run of BFGS it starts again twice (restarts ",
              one_iteration$restarts, ")"),
@@ -109,7 +109,7 @@ broken <- prepared_light
 broken$X_long[1, 1] <- NA
 with_error <- replicate_maxima(1, half_shift, primes, prepared$n_draws, prepared$n_experts,
                                list(broken = broken, house = prepared_light),
-                               list(broken = theta_hat, house = theta_hat),
+                               list(list(broken = theta_hat, house = theta_hat)),
                                list(broken = factor_house, house = factor_house))$maxima
 check(paste0("an error in one fit is returned as such (", with_error$broken$error,
              ") and the other fit converges"),

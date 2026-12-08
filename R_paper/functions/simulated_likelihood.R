@@ -9,7 +9,13 @@
 ################################################################################
 # A changed copy of R/functions/simulated_likelihood.R since 2026-12-07: it adds
 # up the draws in chunks, so that 5,000 draws fit in memory (decisions of
-# 3 December, 26.5). Everything else is as in December.
+# 3 December, 26.5). Since 2026-12-08 it also takes importance sampling
+# (decisions 27.5.1 (b); functions/importance_sampling.R): where the model
+# carries proposals (model$importance), prepare_likelihood() moves each
+# expert's draws to them and keeps each draw's weight, and
+# simulated_likelihood() multiplies each draw's probability by its weight;
+# and it returns each expert's effective number of draws. Everything else is
+# as in December.
 # The model (Train 2009, chapters 6 and 10). Expert n, technology j, vignette t:
 #
 #   U_njt = x_njt' beta + (L z_n)_j + e_njt
@@ -26,6 +32,12 @@
 #   for a mean:    sum_t (x_n,chosen,t - sum_j Pbar_ntj x_njt), Pbar_ntj = sum_r w_nr p_nrjt
 #   for L[k, m]:   sum_r w_nr z_nrm sum_t (1(y_nt = k) - p_nrkt)
 #
+# With importance sampling, draw r of expert n is z_nr, moved to the expert's
+# proposal, with a weight v_nr fixed while the likelihood is maximised:
+#   P_n = 1/R sum_r v_nr prod_t p_nrt
+# and the same scores with w_nr = v_nr prod_t p_nrt / sum_s v_ns prod_t p_nst,
+# as neither z_nr nor v_nr depends on the coefficients.
+#
 # Why not mlogit itself: one evaluation there re-reads the data, rebuilds the draws
 # and loops over experts: 30.7 seconds against 9 at 1,500 experts, 1,000 draws and 113
 # parameters (benchmark of 2026-11-09), and a Hessian takes 226 evaluations. Here
@@ -40,8 +52,11 @@
 #' @param z_all   optional other draws: one row per expert x draw, one column per
 #'                random coefficient, the draws of one expert in consecutive rows
 #'                (as mlogit:::make.random.nb() returns them); NULL: the draws of
-#'                the estimation
-#' @return list, the argument `prepared` of simulated_likelihood()
+#'                the estimation. Where the model carries proposals
+#'                (model$importance), these draws are moved to them too.
+#' @return list, the argument `prepared` of simulated_likelihood(); with
+#'   importance sampling, Z holds the moved draws, weights (experts x draws)
+#'   each draw's weight and importance the proposals (both NULL without)
 prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
   index <- idx(model)
   decision <- match(index$chid, unique(index$chid))
@@ -100,6 +115,22 @@ prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
   for (k in seq_len(K_r)) {
     Z[[k]] <- t(matrix(z_all[, k], nrow = n_draws, ncol = length(experts)))
   }
+  rm(z_all)
+  # With importance sampling (decisions 27.5.1 (b)): each expert's draws moved
+  # to the expert's proposal, and each draw's weight. The proposals must be of
+  # these experts, in this order.
+  weights <- NULL
+  if (!is.null(model$importance)) {
+    if (!identical(model$importance$experts, experts) ||
+        ncol(model$importance$mode) != K_r) {
+      stop("The model's proposals for importance sampling are not of its experts and ",
+           "random constants")
+    }
+    moved <- importance_draws(Z, model$importance)
+    Z <- moved$Z
+    weights <- moved$weights
+    rm(moved)
+  }
 
   # (e) The elements of L in the coefficients: mlogit names L[i, j], i >= j,
   # "chol.<coefficient j>:<coefficient i>". Those fixed at 0 are not among them.
@@ -132,6 +163,8 @@ prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
     n_draws = n_draws,
     K_r = K_r,
     Z = Z,
+    weights = weights,
+    importance = model$importance,
     random_alternative = random_alternative,
     random_value = random_value,
     beta_names = beta_names,
@@ -158,7 +191,10 @@ prepare_likelihood <- function(model, cluster = "resp_uid", z_all = NULL) {
 #'   measurement, not kept). A number here, not a setting of config.R, as the R
 #'   sessions of parLapply() see only this function.
 #' @return list: log_likelihood; log_likelihood_expert (one per expert, in the order
-#'   prepared$experts); scores (experts x coefficients, the derivatives of the
+#'   prepared$experts); effective_draws (one per expert, Kish's effective
+#'   number of draws, (sum_r P_nr)^2 / sum_r P_nr^2, each P_nr times its weight
+#'   with importance sampling: how many of the draws carry the expert's
+#'   likelihood); scores (experts x coefficients, the derivatives of the
 #'   log-likelihood; mlogit's model$gradient is minus its rows)
 simulated_likelihood <- function(theta, prepared, want_scores = TRUE,
                                  chunk_draws = 500) {
@@ -180,6 +216,7 @@ simulated_likelihood <- function(theta, prepared, want_scores = TRUE,
   # taken with P_nr and divided by sum_s P_ns once all draws are in: the same
   # numbers as with all draws at once, up to rounding.
   sum_over_draws <- numeric(n_experts)                   # sum_r P_nr
+  sum_of_squares <- numeric(n_experts)                   # sum_r P_nr^2
   p_bar_sum <- matrix(0, n_decisions, n_alternatives)    # sum_r P_nr p_nrjt
   scores_cholesky_sum <- matrix(0, n_experts, length(prepared$cholesky_names))
   for (chunk_start in seq(1, n_draws, by = chunk_draws)) {
@@ -224,7 +261,12 @@ simulated_likelihood <- function(theta, prepared, want_scores = TRUE,
     }
     expert_probability <- exp(rowsum(log_probability, expert_idx, reorder = FALSE))
     rm(log_probability)
+    # Importance sampling: each draw's probability times its weight
+    if (!is.null(prepared$weights)) {
+      expert_probability <- expert_probability * prepared$weights[, draws, drop = FALSE]
+    }
     sum_over_draws <- sum_over_draws + rowSums(expert_probability)
+    sum_of_squares <- sum_of_squares + rowSums(expert_probability^2)
 
     # (c) The sums of the scores over the draws of the chunk, each draw with its
     # P_nr
@@ -253,9 +295,11 @@ simulated_likelihood <- function(theta, prepared, want_scores = TRUE,
     }
   }
   log_likelihood_expert <- log(sum_over_draws / n_draws)
+  effective_draws <- sum_over_draws^2 / sum_of_squares
   if (!want_scores) {
     return(list(log_likelihood = sum(log_likelihood_expert),
-                log_likelihood_expert = as.vector(log_likelihood_expert)))
+                log_likelihood_expert = as.vector(log_likelihood_expert),
+                effective_draws = as.vector(effective_draws)))
   }
 
   # (d) The scores: each sum divided by sum_r P_nr, which makes the weights w_nr.
@@ -271,5 +315,6 @@ simulated_likelihood <- function(theta, prepared, want_scores = TRUE,
   colnames(scores) <- c(prepared$beta_names, prepared$cholesky_names)
   list(log_likelihood = sum(log_likelihood_expert),
        log_likelihood_expert = as.vector(log_likelihood_expert),
+       effective_draws = as.vector(effective_draws),
        scores = scores[, names(theta), drop = FALSE])
 }

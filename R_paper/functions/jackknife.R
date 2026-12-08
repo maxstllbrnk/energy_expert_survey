@@ -1075,6 +1075,13 @@ thin_element_diagnostic <- function(est_dir, fit_names, thin, answers_arm, n_top
   model <- readRDS(file.path(check_folder, "model.rds"))
   results <- readRDS(file.path(check_folder, "results.rds"))
   prepared <- prepare_likelihood(model)
+  # With importance sampling, parts 3 and 4 would have to take each draw's
+  # weight with it, and move the new draws of part 4 to the expert's
+  # proposal; they do not do that yet (R_paper/README.md, "Still to come"),
+  # so they stop rather than give wrong numbers (the review of 8 December)
+  if (!is.null(prepared$importance)) {
+    stop("Parts 3 and 4 of section 14c are not yet built for a fit with importance sampling")
+  }
   # How the estimation drew its Halton draws, which part 4 continues
   halton <- eval(model$call$halton)
   rm(model)

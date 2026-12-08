@@ -267,6 +267,20 @@ N_DRAWS_REDRAW <- 20000
 # (decisions 27.5.2).
 N_REPLICATES <- 4
 REPLICATE_BAR <- 0.1
+# The pilot of importance sampling (Max, 2026-12-08, decisions of 3 December,
+# 27.5.1 (b); decisions 29): 11 takes each fit on the plain draws and repeats
+# on each set of draws what the final run would do once, the experts'
+# proposals built at the plain maximum of that set and the fit estimated with
+# importance sampling on the same draws from there: on the estimation's draws
+# (set 0, from the reported maximum) and on the N_REPLICATES sets of the
+# replicates on the plain draws (from their maxima, which replicates.rds
+# holds). check_results.R gives its verdict as for the replicates (section
+# 22b). Set only by the environment variable EES_IMPORTANCE_PILOT,
+# $env:EES_IMPORTANCE_PILOT = "1" in PowerShell before Rscript; then 11 runs
+# the pilot and nothing else. Five sets take two rounds of R sessions with 3
+# or 4 of them, so the pilot runs on 3 (EES_N_WORKERS = "3", run_all.R's
+# header): as long, with less memory.
+IMPORTANCE_PILOT <- Sys.getenv("EES_IMPORTANCE_PILOT") == "1"
 # The coverage check of the intervals of share (a), its noise part and (a) less
 # it in 09 (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): the simulated
 # estimates per arm and comparison, each with as many draws as N_DRAWS_KR. With
