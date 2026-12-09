@@ -78,7 +78,18 @@ much, and (a) is about
 the noise part. The text quotes $(a)_{jl} - n_{jl}$, (a) less its noise part,
 the counterpart of an adjusted $R^2$: in a linear regression on $n$
 observations, $k$ regressors of pure noise have an expected $R^2$ of
-$k/(n - 1)$.
+$k/(n - 1)$. Written out,
+\[
+  (a)_{jl} - n_{jl} = 1 - \frac{v^{(2)}_{jl} + \tr(S_{jl} V_\psi)}{v^{(1)}_{jl}} :
+\]
+the larger model's variance with the noise that its added terms took up put
+back, as an adjusted $R^2$ puts back the degrees of freedom that the regressors
+used. The two noises differ in where they lie. The excess of \cref{sec:q2-sd}
+lies in both $v^{(1)}$ and $v^{(2)}$: with relative excesses $e^{(1)}$ and
+$e^{(2)}$, the ratio becomes about
+$(v^{(2)}/v^{(1)})\,(1 + e^{(2)} - e^{(1)})$, so only their difference moves
+(a). The noise that the added terms fit lies in $v^{(2)}$ alone, and grows with
+the number of added terms.
 
 \begin{example}[Share (a) and its noise part]\label{ex:share}
 Let $v^{(1)} = 2.0$ and $v^{(2)} = 1.5$, so that $(a) = 1 - 1.5/2.0 = 0.25$. The

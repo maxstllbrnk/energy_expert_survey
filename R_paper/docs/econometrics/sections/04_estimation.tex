@@ -101,6 +101,20 @@ standard deviation falls to 0.007 (made-up numbers;
 \texttt{tests/\allowbreak{}report\_examples/\allowbreak{}importance\_sampling\_example.R}).
 \end{example}
 
+\paragraph{Why the precision matters.} Placed and weighted or not, the draws
+estimate the same average over the model's distribution of the tastes;
+importance sampling changes only how precisely each expert's average is
+computed. The precision matters for two reasons. First, the estimate maximises
+the sum of the experts' log probabilities, and the log of a noisy average is
+too low on average, by about half the variance of the log: by about
+$0.088^2/2 \approx 0.004$ for the expert of \cref{ex:plain} with plain draws,
+and by less than $0.0001$ with importance sampling. Second, the noise that is
+left moves the estimates from one set of draws to the next. Both fall hardest
+on the experts whose answers need an extreme taste, and these are the experts
+that tell the model how far the tastes spread, so both fall on the standard
+deviations and correlations of the tastes. The second is what the check of the
+draws measures (\cref{sec:replicates}).
+
 On the data, the paper's models were first estimated on 1,000 plain draws per
 expert, and then every fit on 5,000. In Model 2 of arm fw on 5,000 plain draws,
 the median expert's likelihood rested on \rn{EffDrawsPlainMedianFw} effective
