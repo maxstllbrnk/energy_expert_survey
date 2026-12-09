@@ -66,7 +66,9 @@
 % exhibits/, or a framed note where it is not written yet. A table larger than
 % the page (09's tab_explained, written for the deck) is shrunk to fit;
 % adjustbox's max width and max totalheight leave every smaller table at its
-% natural size (Claude's proposal, 2026-12-09, open: the skill shrinks no table)
+% natural size (Max, 2026-12-09, decisions 34.3 (c), on Claude's
+% recommendation, though the skill shrinks no table; tab_explained is to be
+% split by arm in 09 with the short notes of the exhibits after the final run)
 \usepackage{adjustbox}
 \newcommand{\reportexhibit}[3]{%
   \begin{table}[htbp]
@@ -105,9 +107,10 @@
 \title{Same House, Different Advice:\\The Empirical Strategy\thanks{This
   report documents the scripts in \texttt{R\_paper/} of the project's
   repository, as of December 2026. The main text describes the methods the
-  paper uses, each argued from the data; the appendices hold the checks behind
-  the decisions, the analysis without a model, the code and its tests, and the
-  proofs.}}
+  paper uses, each argued from the data; the appendices hold the decisions in
+  detail and the checks behind them, the deviations from the registration and
+  the protocol, the analysis without a model, the model against the data, the
+  code and its tests, and the proofs.}}
 \author{Max Stellbrink\thanks{University of Mannheim and ZEW Mannheim. Drafted
   with Claude.}}
 \date{\today}
@@ -141,7 +144,6 @@ why the data need it, how it works, and how to read its number.
 \input{sections/08_question2}
 \input{sections/09_question3}
 \input{sections/12_missing}
-\input{sections/13_deviations}
 \input{sections/14_limits}
 
 % 4. References ----------------------------------------------------------------
@@ -153,9 +155,10 @@ why the data need it, how it works, and how to read its number.
 % still refer to it
 \startappendix
 \include{sections/A_checks}
-\include{sections/B_without_model}
-\include{sections/C_model_fit}
-\include{sections/D_code}
-\include{sections/E_proofs}
+\include{sections/B_deviations}
+\include{sections/C_without_model}
+\include{sections/D_model_fit}
+\include{sections/E_code}
+\include{sections/F_proofs}
 
 \end{document}

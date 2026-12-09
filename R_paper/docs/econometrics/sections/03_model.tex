@@ -190,7 +190,7 @@ Fit & Terms & Purpose & Starts from & \makecell{$K$:\\ fw, nofw} \\
   what the characteristics predict without the stated prices and expectations &
   \texttt{house} & 135, 106 \\
 \texttt{main\_band} & \texttt{main}, with a price far from the median counted
-  as not stated & robustness of the prices (\cref{sec:missing}) &
+  as not stated & robustness of the prices (\cref{app:codings}) &
   \texttt{main}'s estimates, on its own data & 147, 116 \\
 \bottomrule
 \end{tabular}
@@ -212,93 +212,19 @@ the data is distorted, so both models are also estimated without the term.
 and 3 with and without it. The fit \texttt{facts} leaves out the stated prices
 and the expected changes, which were asked after the vignettes and are beliefs
 that the same taste may shape; question 3 compares it with Model 1 to show how
-much the other characteristics predict on their own. \Cref{sec:missing} explains
-\texttt{main\_band}, and \cref{sec:estimation} the starting values.
+much the other characteristics predict on their own. \Cref{app:codings} explains
+\texttt{main\_band}, and \cref{app:starting-values} the starting values.
 
-\subsection{The Codings}
-
-Every variable is coded once, and the estimation and every measure computed
-from the models use the same coding. \Cref{tab:codings} lists it.
-
-\begin{table}[htbp]
-\centering
-\caption{The terms of the expert in $z_g$ and $w_{gj}$}
-\label{tab:codings}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
-\toprule
-Characteristic & Terms & Base, and a blank \\
-\midrule
-Profession (Q2) & HVAC installer; chimney sweep & energy adviser; no blank in
-  the sample \\
-Heating degree days of the district, 2025 & thousands, 0 at the sample mean &
-  no blank in the sample \\
-Age (Q21) & decades, 0 at the sample mean & blank: the arm's mean \\
-Years since training (Q23) & decades, 0 at the sample mean &
-  blank: the arm's mean \\
-Degree (Q22) & a university degree & vocational training; blank: the arm's
-  share \\
-Course on heat pumps (Q24) & a course in the last three years & no course; a
-  blank counts as no \\
-Heating at home (Q20) & a heat pump; another renewable heating & gas, oil,
-  another heating, or not stated \\
-Owner or managing director (Q0a) & owner or managing director & blank: the
-  arm's share \\
-Employees (Q3) & $\log(1 + \text{employees})$, 0 at the sample mean &
-  blank: the arm's mean \\
-Service area (Q6) & up to 50 km; up to 100 km or nationwide & up to 20 km;
-  blank: the arm's share of each level \\
-Main customers (Q7) & another group than private households ranked first &
-  private households; blank: the arm's share \\
-Stated price (Q15), per carrier & log of the price, 0 at the sample mean
-  price & a blank counts as the sample mean, with a dummy per carrier \\
-Expected change (Q17), per carrier & a rise; a rise of more than 10\%; a fall &
-  about the same; a blank counts as about the same, with a dummy per carrier \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Centering.} The continuous terms are centered at their means over
-the sample, both arms together. Centering moves only the constants: with a
-center $c$, $\alpha_j + \gamma_j (z - c) = (\alpha_j - \gamma_j c) + \gamma_j
-z$, so no other coefficient, no probability, and no effect changes. The 0/1
-terms are not centered. So $\alpha_j$ is the taste of an expert at the sample
-means and in the base group of every 0/1 term, who states the sample mean price
-of each carrier and expects it to stay about the same.
-
-\paragraph{The own log price.} Each option takes the log of the price the expert
-states for its own energy carrier, 0 at the carrier's mean price in the sample,
-with one coefficient $\delta_p$ for all options. As only the difference to the
-heat pump enters, the taste for the gas or oil heating against the heat pump
-moves with $\delta_p [\log(p_{\text{gas}}/\bar p_{\text{gas}}) -
-\log(p_{\text{el}}/\bar p_{\text{el}})]$, with $p$ the stated prices and
-$\bar p$ the sample means. The model thus compares ratios of prices: a factor
-that scales all of an expert's prices cancels among the options with a price.
-It does not cancel against no recommendation, which has no price. The heat
-pump's cost per kWh of heat is the electricity price divided by its coefficient
-of performance; in logs that is a constant, which the constants take up, so the
-model needs no coefficient of performance.
-
-\begin{example}[Prices]\label{ex:prices}
-Let the sample means be 10 cents per kWh for gas and 30 for electricity (made-up
-numbers), and $\delta_p = -0.5$. Expert A states 8 and 24 cents: both logs are
-$\log(8/10) = \log(24/30) = -0.223$, their difference is 0, and A's taste for
-the gas or oil heating against the heat pump does not move. A's taste for no
-recommendation does: that option has no price, so its difference is
-$0 - (-0.223) = 0.223$, and the taste falls by $0.5 \times 0.223 = 0.11$. Expert B states 8 and 36 cents: $\log(36/30) = 0.182$, and the
-difference for the gas or oil heating is $-0.223 - 0.182 = -0.405 =
-\log(2/3)$. B's taste for the gas or oil heating against the heat pump rises by
-$-0.5 \times (-0.405) = 0.20$. B's taste for no recommendation against the heat
-pump rises too, by $-0.5 \times (-0.182) = 0.09$, as the electricity price
-alone moves that pair.
-\end{example}
-
-\paragraph{The expected change.} Q17 asks how the price of each carrier will
-change in five years against the start of 2026; its two answers of a fall are
-joined. The dummies of a rise, of a rise of more than 10\% on top of it, and of
-a fall enter the rows of the carrier's options with one coefficient each for all
-options, as the price does. The gas or oil heating takes the gas price and its
-expected change; the price of oil enters no model.
+\paragraph{The codings.} Every variable is coded once, and the estimation and
+every measure computed from the models use the same coding; \cref{tab:codings}
+in \cref{app:codings} lists it. The continuous terms are centered at their
+means over the sample, which moves only the constants, so $\alpha_j$ is the
+taste of an expert at the sample means and in the base group of every 0/1
+term. Each option takes the log of the price the expert states for its own
+energy carrier, with one coefficient $\delta_p$ for all options; as only the
+difference to the heat pump enters, the model compares ratios of an expert's
+prices (\cref{ex:prices}). The expected changes enter the rows of the
+carrier's options in the same way.
 
 \subsection{What Identifies What}
 

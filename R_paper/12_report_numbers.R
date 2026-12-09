@@ -259,7 +259,7 @@ draws_check <- function(run_dir, kind) {
 #' compile_deck() of 10_build_deck.R: setwd() is the one way to run it there,
 #' and on.exit() sets the old folder back however the function ends, also after
 #' an error (style.md has no setwd(); the exception of 10 in the project
-#' profile, carried over).
+#' profile, carried over to 12 by Max on 2026-12-09, decisions 34.3 (d)).
 #'
 #' @param build_dir         the folder of the build
 #' @param job_name          the name of the PDF without its extension
@@ -665,7 +665,8 @@ for (arm_code in ARMS) {
   numbers[paste0("GeffMedianMain", arm_suffix)] <- fmt_num(median(main_comparison$effective_experts), 1)
   # The 10% verdict of section 14 of the check file: the largest change of a
   # standard error that the paper reports when the true maxima replace the
-  # steps, over the fits of the arm that hold such maxima
+  # steps, over the fits of the arm that hold such maxima (Claude's reading,
+  # agreed by Max on 2026-12-09, decisions 34.3 (f))
   changes <- c()
   for (fit_name in FITS) {
     change <- fits[[arm_code]][[fit_name]]$jackknife$change
@@ -683,7 +684,9 @@ for (arm_code in ARMS) {
   }
 }
 
-# (b) The cells and sides that one expert alone fills, both arms (06)
+# (b) The cells and sides that one expert alone fills, both arms: the cells of
+# 06 only, those of the rule that removes a direction from the Wald test
+# (Claude's reading, agreed by Max on 2026-12-09, decisions 34.3 (f))
 alone_cells <- 0
 for (arm_code in ARMS) {
   alone_cells <- alone_cells + sum(cells[[arm_code]]$experts_choosing == 1)
@@ -720,7 +723,8 @@ shown_parts <- explained$parts %>%
   filter(comparison == "house_main", kind == "characteristic")
 # The rule of the unbounded interval applies to the ratios of 09 only (the
 # ratios of 08 stay bounded), so the count and its denominator are those of 09;
-# 08's rows are counted for the log only (Claude, 2026-12-09, after the review)
+# 08's rows are counted for the log only (Claude, 2026-12-09, after the review;
+# agreed by Max on 2026-12-09, decisions 34.3 (f))
 shown_intervals <- bind_rows(shown_09 %>%
                                select(ci_low, ci_high) %>%
                                mutate(source = "09, the shares"),
@@ -756,7 +760,8 @@ for (arm_code in ARMS) {
     numbers[paste0(macro, arm_suffix)] <- fmt_int(sum(tests_fit$p_holm < 0.05))
   }
 }
-# The tests whose p-value after Holm lies near 5%, in either model.
+# The tests whose p-value after Holm lies near 5%, in either model: between
+# 2.5% and 10% (Claude's reading, agreed by Max on 2026-12-09, decisions 34.3 (f)).
 # pivot_wider(): one column of p-values per fit, house and main
 both_models <- house$tests %>%
   filter(variance == "jackknife") %>%
@@ -847,7 +852,8 @@ for (arm_code in ARMS) {
 # The tests of the characteristics whose p-value after Holm lies near 5%, as for
 # the attributes between 2.5% and 10%, with the jackknife's variance: the text
 # names them as borderline (Max, 2026-12-07, decisions 20.3.2 (a), for the
-# heating at home in arm nofw)
+# heating at home in arm nofw; the band is Claude's reading, agreed by Max on
+# 2026-12-09, decisions 34.3 (f))
 char_borderline <- explained$tests %>%
   filter(variance == "jackknife", p_holm >= 0.025, p_holm <= 0.10)
 char_borderline_texts <- character(0)

@@ -215,41 +215,14 @@ gradient is at most 0.1, the condition number of $H$ at most $10^8$ (a larger
 one says that the log-likelihood is nearly flat along some combination of the
 parameters), and its log-likelihood at least that of every fit it nests. In the
 final run the largest scaled gradient of the five fits of the questions is
-\rn{ScaledGradientMax}; \texttt{tab\_fit} shows, for each fit, whether it
-reaches the fits it nests, a check that the next paragraph limits.
-
-\paragraph{Starting values.}\label{sec:starting-values} Each fit starts from the
-estimates of the fit it nests, with the parameters it adds at 0:
-\texttt{house\_without\_yd} $\to$ \texttt{house}; \texttt{house\_without\_yd}
-$\to$ \texttt{main\_without\_yd} $\to$ \texttt{main}; and \texttt{house} $\to$
-\texttt{facts}. Where both fits are simulated on the same draws and weights, the
-larger fit then starts at the likelihood of the smaller one, which the code
-checks, and as each iteration only climbs, it cannot end below the fit it
-nests. The chain was built after two models of an earlier run had ended below
-the model they nest although the optimizer reported convergence. With
-importance sampling, two fits share their draws and weights only where they
-share their proposals (\cref{sec:estimation-is}): the two pairs that differ by
-year $\times$ demand, as the test of that term needs. For the other pairs the
-two log-likelihoods come from differently simulated likelihoods. Where the
-larger fit starts from the smaller one, \texttt{house\_without\_yd} $\to$
-\texttt{main\_without\_yd} and \texttt{house} $\to$ \texttt{facts}, it still ends
-at least as high as the smaller fit's maximum on the larger fit's own
-likelihood; but \texttt{tab\_fit} compares it with the smaller fit's
-log-likelihood on the smaller fit's draws. The comparisons of \texttt{main} with
-\texttt{facts} and with \texttt{house} have no such guarantee, as \texttt{main}
-starts from \texttt{main\_without\_yd} only. In all four the larger fit could
-end below the smaller one in \texttt{tab\_fit} by the error of the simulation,
-without having stopped short of its maximum.
-
-\paragraph{A cell where nobody chose an option.} If no expert with a value of a
-characteristic ever chose an option, that coefficient has no finite maximum: the
-log-likelihood keeps rising as it runs to $-\infty$, and the optimizer reports
-convergence at a large negative value with an exploding standard error
-(\cref{ex:emptycell}). So the cells are counted before any fit, for each value
-of each discrete characteristic and option, and for both sides of each 0/1 term
-with one coefficient for all options; an empty cell stops the run. In the
-paper's sample no cell is empty. The counts also mark the coefficients that rest
-on fewer than 10 experts (\cref{sec:inference}).
+\rn{ScaledGradientMax}. Each fit starts from the estimates of the fit it nests,
+and \texttt{tab\_fit} shows whether it ends at least as high
+(\cref{app:starting-values}). Before any fit, the run counts the experts behind
+each value of a characteristic and each option, and stops at a cell where
+nobody chose the option, as its coefficient would have no finite maximum
+(\cref{app:checks-estimation}); in the paper's sample no cell is empty. The
+counts also mark the coefficients that rest on fewer than 10 experts
+(\cref{sec:inference}).
 
 \subsection{The Check of the Draws}\label{sec:replicates}
 

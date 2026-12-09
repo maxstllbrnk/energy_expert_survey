@@ -27,10 +27,33 @@ where the scaled gradient on the new draws is below $10^{-6}$, mlogit's own bar,
 and starts again from there at most twice. It starts from the better of two
 points, the previous maximum and the maximum on the new draws of the fit it
 nests with the added parameters at 0, so that no fit ends below the fit it
-nests. On plain draws the likelihood is mlogit's own, its draws made as mlogit
+nests on its own likelihood (below). On plain draws the likelihood is mlogit's own, its draws made as mlogit
 makes them, so the result is the maximum mlogit would find there; a test
 checks it against mlogit on 90 draws, starting from 30, to $10^{-4}$ in the
 log-likelihood and 1\% of a standard error in the coefficients.
+
+\paragraph{Starting values.}\label{app:starting-values} Each fit starts from the
+estimates of the fit it nests, with the parameters it adds at 0:
+\texttt{house\_without\_yd} $\to$ \texttt{house}; \texttt{house\_without\_yd}
+$\to$ \texttt{main\_without\_yd} $\to$ \texttt{main}; and \texttt{house} $\to$
+\texttt{facts}. Where both fits are simulated on the same draws and weights, the
+larger fit then starts at the likelihood of the smaller one, which the code
+checks, and as each iteration only climbs, it cannot end below the fit it
+nests. The chain was built after two models of an earlier run had ended below
+the model they nest although the optimizer reported convergence. With
+importance sampling, two fits share their draws and weights only where they
+share their proposals (\cref{sec:estimation-is}): the two pairs that differ by
+year $\times$ demand, as the test of that term needs. For the other pairs the
+two log-likelihoods come from differently simulated likelihoods. Where the
+larger fit starts from the smaller one, \texttt{house\_without\_yd} $\to$
+\texttt{main\_without\_yd} and \texttt{house} $\to$ \texttt{facts}, it still ends
+at least as high as the smaller fit's maximum on the larger fit's own
+likelihood; but \texttt{tab\_fit} compares it with the smaller fit's
+log-likelihood on the smaller fit's draws. The comparisons of \texttt{main} with
+\texttt{facts} and with \texttt{house} have no such guarantee, as \texttt{main}
+starts from \texttt{main\_without\_yd} only. In all four the larger fit could
+end below the smaller one in \texttt{tab\_fit} by the error of the simulation,
+without having stopped short of its maximum.
 
 \paragraph{The draws of importance sampling.} Each fit's draws are placed at its
 maximum on plain draws (\cref{sec:estimation-is}). The mode of each expert's
@@ -81,8 +104,11 @@ maximum. The line stands beside the verdict and is not part of it (decisions
 28.3.2 (b)). The start lies toward 0, where the flat part is; that it is one
 start in this direction, not two, is Claude's reading, open (decisions 33.5).
 
-\paragraph{A cell where nobody chose an option.} \Cref{ex:emptycell} shows why
-such a cell has no finite estimate.
+\paragraph{A cell where nobody chose an option.} If no expert with a value of a
+characteristic ever chose an option, that coefficient has no finite maximum: the
+log-likelihood keeps rising as it runs to $-\infty$, and the optimizer reports
+convergence at a large negative value with an exploding standard error
+(\cref{ex:emptycell}).
 
 \begin{example}[An empty cell]\label{ex:emptycell}
 Four experts answer two vignettes each, with the heat pump and the gas or oil

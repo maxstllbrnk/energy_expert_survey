@@ -1,89 +1,32 @@
-\section{Missing Answers and Codings}\label{sec:missing}
+\section{Missing Answers, Codings, and Deviations}\label{sec:missing-short}
 
-\subsection{Which Characteristics Enter: The Rule of 95\%}
+\paragraph{Which characteristics enter, and what fills a blank.} Model 2 holds
+every characteristic of the expert or the firm that was asked of every expert,
+not routed, and answered by at least 95\% of the completers in each arm, the
+rule that the protocol of 28 November 2026 fixed before the run of December
+2026; the profession, the heating at home, the course on heat pumps, the stated
+prices, and the expected changes enter by argument. The barriers, the
+customers' criteria, and the heat pump share of the expert's own practice stay
+out, as they restate the taste that the random constants measure. A blank in a
+characteristic is filled with the arm's mean or share, without a dummy, so that
+both models hold the same experts; a blank stated price counts as the carrier's
+mean in the sample, with a dummy per carrier that reads as ``price not known''.
+The prices stay as stated, and \texttt{main\_band}, with a price outside half
+to twice the median of its carrier counted as not stated, is their robustness
+check. \Cref{app:codings} gives the codings, the reasons, and how the band
+changes the coefficient of the log price.
 
-The registration lets Model 2 hold ``the set of comprehensively available
-characteristics''. The protocol of 28 November 2026 turned this into a rule,
-fixed before the run of December 2026. A question is a candidate if it is a
-characteristic of the expert or the firm, something that distinguishes two
-experts before either looks at a house. A candidate enters if it was asked of
-every expert, was not routed, and was answered by at least 95\% of the
-completers in each arm. The rule is judged on all completers of each arm, not on
-a sample that already requires the answer, on which every question would pass.
-
-Eight candidates pass, in the list of 28 to 30 November 2026: the owner or
-managing director (Q0a), the employees (Q3), the service area (Q6), the main
-customers (Q7), having heard of the carbon price (Q18), the age (Q21), the
-degree (Q22), and the years since training (Q23). Every run computes the rule
-again and stops if a verdict differs from the list, so that no run changes the
-model by itself. Q18 passes but is in no model of the paper
-(\cref{sec:deviations}).
-
-Other questions enter or stay out by argument. The profession enters, as the
-sample requires it, and so do the stated prices, the expected changes, the
-heating at home, and the course on heat pumps, each with a rule of its own for a
-blank (below). The revenue (Q4) stays out as a second measure of the firm's
-size, and the time and risk preferences until their staircases are checked on
-the data. The barriers (Q19), the customers' criteria (Q28), and the heat pump
-share of the expert's own practice stay out, as they restate the taste that the
-random constants measure, or follow from it, so that a model with them would
-explain the taste by itself. The heat pumps that BAFA funded at the expert's
-postcode validate the vignettes. Every routed question stays out, the stated
-level of the carbon price (Q18b) among them.
-
-\subsection{The Fills}
-
-A blank in a characteristic that passed the rule is filled with the arm's mean
-of the answers, a 0/1 term with the arm's share, and each dummy of a category
-with the arm's share of its level, without a dummy for the blank (agreed by Max
-on 28 November 2026). The fill keeps every expert in both models: question 3
-compares the tastes of Model 1 and Model 2, which compares like with like only
-if both models hold the same experts. A dummy for each blank would keep them
-too, but would cost one coefficient per option, resting on the few experts with
-a blank. If the experts with a blank differ in their tastes from those at the
-arm's mean, the fill biases the coefficient; by the rule, at most 5\% of an
-arm's completers left the term blank, and the fit on the complete cases is its
-check, promised as check 3.3 of the robustness list.
-
-Four blanks keep rules of their own. A blank course on heat pumps (Q24) counts
-as no course. A heating at home ``not stated'' (Q20) joins the base. A blank
-price (Q15) means that none of the expert's clients uses the carrier, or that
-the expert does not know its price, which says something about the expert's
-practice: it counts as the carrier's mean price in the sample, with a log term
-of 0, and gets a dummy per carrier, which reads as ``price not known''. A blank
-expected change (Q17) counts as ``about the same'', with a dummy per carrier.
-
-\subsection{The Stated Prices and Their Band}
-
-Q15 asks what households among the expert's clients paid per kWh of each carrier
-in January and February 2026, in cents. The cleaning converts answers in other
-units: an answer below 1 is read as euros, an oil price up to 1.4 as euros per
-liter, an oil price from 40 to 140 as cents per liter (about 10 kWh), and a
-pellet price from 20 to 70 as cents per kilogram (about 5 kWh). A price more
-than 5 times above or below the median answer for its carrier counts as not
-stated. The bounds are wide on purpose, as the survey measures beliefs (Max, 9
-November 2026), and Model 2 keeps the prices as stated, with no editing by hand
-(Max, 4 December 2026).
-
-The coefficient of the log price compares ratios of stated prices
-(\cref{sec:model}). A price far from the median can be a belief or an answer in
-a unit the cleaning did not catch, and a few such prices can carry much of the
-coefficient. The fit \texttt{main\_band} shows how much: it is Model 2 with a
-price outside half to twice the cleaning's median of its carrier counted as not
-stated, with the dummy and the fill of a blank price. It is fitted in both arms
-(Max, 6 December 2026) and is a robustness check: no later script reads it, so
-an error in its fit stops nothing. If the two fits give similar coefficients of
-the log price, the prices far from the median do not drive it. Wherever the
-paper quotes the coefficient of the log price or the effects of the prices, it
-says how the band changes the coefficient in each arm (Max, 7 December 2026):
-in the final run, from \rn{LogPriceMainFw} to \rn{LogPriceBandFw} in arm fw and
-from \rn{LogPriceMainNofw} to \rn{LogPriceBandNofw} in arm nofw, with
-\rn{BandBlanksFw} and \rn{BandBlanksNofw} prices turned into blanks.
-
-\subsection{Two Codings Changed after the Results}
-
-On 6 December 2026, after the models had been estimated, Max changed two
-codings of Model 2: the heating at home ``other or not stated'' joins the base,
-and the main customers enter as a group other than the private households ranked
-first. \Cref{sec:deviations} gives the reasons; the registered coding of the
-heating at home is check 8.1 of the robustness list.
+\paragraph{Deviations from the registration and the protocol.} The paper
+departs from the registration (AsPredicted \#291609) in seven points: two arms
+in place of one choice set, the gas and the oil heating as one option, one
+coefficient of each option's own log price, the heating degree days as a
+control, year $\times$ demand, a list of characteristics by the rule of 95\%,
+and the cut of the fastest and the slowest 5\% of the time on the vignettes.
+The project README records eleven changes to the protocol since 28 November
+2026, each with its date, its reason, and whether it came after results had
+been read. All came after the results of the run of December 2026 had been
+read; those of 6 to 8 December, among them two codings of Model 2, after the
+paper's models had been estimated. \Cref{app:deviations} lists both, says for
+each deviation when it was decided and which check of the robustness list
+restores the registered form where one does, and describes the rule that chose
+the characteristics by tests until 28 November 2026.
