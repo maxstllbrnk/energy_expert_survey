@@ -1,45 +1,54 @@
 \section{Estimation}\label{sec:estimation}
 
+The model is estimated by simulated maximum likelihood. This section explains
+the simulation, why plain draws were not enough for the experts whose answers
+are unusual, how importance sampling places their draws, how a maximum is found
+and checked, and how the check of the draws judges what is left of the
+simulation error. \Cref{app:code} lists the code and the tests behind each step.
+
 \subsection{Simulated Maximum Likelihood}
 
 The probability $P_g(\theta)$ of an expert's answers is an integral over the
 $J$ random constants without a closed form (\cref{sec:model}). The estimation
-replaces it by an average over $R$ draws $\xi_{gr}$ of a standard normal vector,
-each turned into tastes by $\eta = L \xi_{gr}$:
+replaces it by an average over $R$ draws $\xi_{gr}$ in the coordinates of a
+standard normal vector, each turned into tastes by $\eta = L \xi_{gr}$ and
+weighted by $\nu_{gr}$:
 \begin{equation}\label{eq:likelihood}
-\check P_g(\theta) = \frac{1}{R} \sum_{r=1}^{R} \prod_{t=1}^{T_g}
+\check P_g(\theta) = \frac{1}{R} \sum_{r=1}^{R} \nu_{gr} \prod_{t=1}^{T_g}
   \Pr(y_{gt} \mid \eta = L \xi_{gr}, \theta), \qquad
 \ell(\theta) = \sum_{g=1}^{G} \log \check P_g(\theta).
 \end{equation}
-The estimate $\hat\theta$ maximizes $\ell$: simulated maximum likelihood. The
-product over the vignettes sits inside the average, as one draw of the tastes
-holds for all of an expert's answers \citep{reveltMixedLogitRepeated1998}. The
-draws stay fixed while $\theta$ changes, so $\ell$ is smooth in $\theta$.
+With plain draws, taken from the model's own distribution $N(0, I)$, every
+weight is 1. The estimate $\hat\theta$ maximizes $\ell$. The product over the
+vignettes sits inside the average, as one draw of the tastes holds for all of
+an expert's answers \citep{reveltMixedLogitRepeated1998}. The draws and weights
+stay fixed while $\theta$ changes, so $\ell$ is smooth in $\theta$.
 
-With independent random draws, $\check P_g$ is an unbiased estimate of $P_g$,
-but its log is biased downward, as the log is concave. The estimator is then
-consistent if $R$ rises with $G$, and its simulation error vanishes against its
-sampling error if $R$ rises faster than $\sqrt{G}$
-\citep[ch.~10]{trainDiscreteChoiceMethods2009}. The Halton draws below are not
-random, so these results hold for them only as an approximation; they are used
-because they cover the normal distribution more evenly. A full run takes
-$R = 1{,}000$ draws per expert (\texttt{N\_DRAWS\_MODEL} in
-\texttt{R\_paper/config.R}); a quick run and a run on the synthetic data take
-100. The likelihood ratio of year $\times$ demand on 12 sets of fresh draws
-shows the simulation error (\cref{sec:q1}), and the robustness list proposes a
-refit with more draws (check 1.5 of \texttt{docs/robustness\_checks.md}).
+$\check P_g$ is an unbiased estimate of $P_g$, but its log is biased downward,
+as the log is concave. The estimator is consistent if $R$ rises with $G$, and
+its simulation error vanishes against its sampling error if $R$ rises faster
+than $\sqrt{G}$ \citep[ch.~10]{trainDiscreteChoiceMethods2009}. What matters in
+a given sample is how many of an expert's draws carry the simulated
+probability. Draw $r$ has the share
+\[
+q_{gr} = \frac{\nu_{gr} \prod_{t} \Pr(y_{gt} \mid L \xi_{gr}, \theta)}
+  {\sum_{r'} \nu_{gr'} \prod_{t} \Pr(y_{gt} \mid L \xi_{gr'}, \theta)}
+\]
+of it, and $R^{\mathrm{eff}}_g = 1 / \sum_r q_{gr}^2$ is the effective number
+of draws: $R$ if every draw carries the same share, 1 if one draw carries all
+(\missingcite{Kish 1965}). The error of $\log \check P_g$ falls roughly
+with $1/\sqrt{R^{\mathrm{eff}}_g}$, not with $1/\sqrt{R}$.
 
 \subsection{Halton Draws}
 
-The draws are Halton points, as mlogit makes them with \texttt{halton = NA}. A
-Halton sequence in base $p$ writes the integer $n$ in base $p$ and mirrors its
-digits at the point: in base 2, $n = 1, 2, 3, 4$ gives $0.5, 0.25, 0.75,
-0.125$. mlogit takes one sequence per random constant, in the bases 2, 3, 5, 7,
-and, in arm fw, 11, for the rows of $L$ in their order. It drops the first 100
-points of each and turns each point $u$ into a standard normal draw
-$\Phi^{-1}(u)$. Expert $g$ takes the $R$ points that follow those of expert
-$g - 1$. The experts come in the order of their identifiers, as
-\texttt{06\_estimate\_models.R} sorts the decisions by expert and vignette.
+The draws are Halton points, as mlogit makes them. A Halton sequence in base $p$
+writes the integer $n$ in base $p$ and mirrors its digits at the point: in
+base 2, $n = 1, 2, 3, 4$ gives $0.5, 0.25, 0.75, 0.125$. There is one sequence
+per random constant, in the bases 2, 3, 5, 7, and, in arm fw, 11, for the rows
+of $L$ in their order. The first 100 points of each are dropped, and each point
+$u$ becomes a standard normal draw $\Phi^{-1}(u)$. Expert $g$ takes the $R$
+points that follow those of expert $g - 1$, the experts in the order of their
+identifiers.
 
 \begin{example}[Halton points]\label{ex:halton}
 Take one random constant (base 2), $R = 4$, two experts, and no points dropped.
@@ -63,207 +72,202 @@ points are the seven multiples of $1/8$ between 0 and 1, and $1/16$.
 
 Halton points cover the unit interval more evenly than random draws, and
 consecutive experts fill each other's gaps, so the errors of the simulated
-probabilities partly cancel across experts. \citet{trainHaltonSequencesMixed2001}
-found a smaller simulation variance with 100 Halton draws than with 1,000 random
-draws in his application. Sequences in large primes cover the unit cube less
-evenly \citep[sec.~9.3.3]{trainDiscreteChoiceMethods2009}; here the largest base
-is 11. An expert's draws depend on the expert's place in the order. All fits of
-an arm therefore use the same experts in the same order, which the check of the
-starting values below confirms, and the jackknife computes each expert's move
-with the other experts' draws as they are (\cref{sec:inference}). The points
-after those of the last expert serve the direct test of the draws
-(\cref{sec:thin}).
+probabilities partly cancel across experts
+\citep{trainHaltonSequencesMixed2001}. Sequences in large primes cover the unit
+cube less evenly \citep[sec.~9.3.3]{trainDiscreteChoiceMethods2009}; here the
+largest base is 11. An expert's draws depend on the expert's place in the
+order, so every fit of an arm uses the same experts in the same order, and the
+jackknife computes each expert's move with the other experts' draws as they are
+(\cref{sec:inference}).
 
-\subsection{The Fast Likelihood}
+\subsection{Why Plain Draws Were Not Enough}\label{sec:final-draws}
 
-mlogit maximizes $\ell$, but for the mixed logit it gives neither each expert's
-score nor a Hessian, and the standard errors need both.
-\texttt{prepare\_likelihood()} takes the data and the draws out of a fitted
-mlogit model, and \texttt{simulated\_likelihood()} computes from them
-$\ell(\theta)$, each expert's $\log \check P_g(\theta)$, and each expert's score
-$s_g(\theta)$ in closed form (both in \texttt{functions/simulated\_likelihood.R}).
-With $P_{grtk} = \Pr(y_{gt} = k \mid \eta = L \xi_{gr}, \theta)$, draw $r$
-carries the weight
+Plain draws come from the whole distribution of the tastes. For an expert whose
+answers are likely only with an extreme taste, such as one who named a rare
+option again and again or named two rare options (\cref{sec:model-hard}), most
+draws land where those answers are unlikely, and the few that land where they
+are likely carry the expert's simulated probability. \Cref{ex:plain} shows it
+for one expert.
+
+\begin{example}[An expert with an extreme taste]\label{ex:plain}
+One option against the heat pump, with the constant $-2$ and a taste with a
+standard deviation of 1.5, and an expert who chose the option in five of six
+vignettes. The answers are likely only where the taste is near 0.6, 1.7
+standard deviations above its mean. Of 1,000 plain draws, 116 carry the
+expert's probability in effect, and the simulated log probability scatters with
+a standard deviation of 0.088 from one set of draws to the next. Placed and
+weighted as in \cref{sec:estimation-is}, 907 of the 1,000 carry it, and the
+standard deviation falls to 0.007 (made-up numbers;
+\texttt{tests/\allowbreak{}report\_examples/\allowbreak{}importance\_sampling\_example.R}).
+\end{example}
+
+On the data, the paper's models were first estimated on 1,000 plain draws per
+expert, and then every fit on 5,000. In Model 2 of arm fw on 5,000 plain draws,
+the median expert's likelihood rested on \rn{EffDrawsPlainMedianFw} effective
+draws, and the tenth of the experts with the fewest on fewer than
+\rn{EffDrawsPlainTenthFw}.
+The check of the draws (\cref{sec:replicates}) found the run on 5,000 plain
+draws not stable: only \rn{ReplicateBelowPlain} of the \rn{ReplicateRows}
+numbers it judges lay below its bar, the largest at \rn{ReplicateWorstPlain}
+times its standard error. By the rule of the check, plain draws would have
+needed about \rn{PlainDrawsNeeded} draws per expert. The paper's results
+therefore come from importance sampling.
+
+\subsection{Importance Sampling}\label{sec:estimation-is}
+
+Importance sampling draws each expert's tastes where that expert's answers are
+likely, and weights each draw by how much less often the model would draw it
+there, as a survey weights a group it oversampled
+\citep[sec.~9.2.7]{trainDiscreteChoiceMethods2009}. The weighted average then
+estimates the same likelihood, without bias, wherever the draws are placed;
+where they are placed decides only how precise it is.
+
+\paragraph{Where the draws go.} At a starting value $\theta_0$, the posterior of
+expert $g$'s tastes given the answers has the density
+$\prod_t \Pr(y_{gt} \mid L\xi, \theta_0)\, \phi(\xi) / P_g(\theta_0)$ in the
+coordinates $\xi$. Its log is concave in $\xi$, so its mode $\mu_g$ is unique,
+and Newton's method finds it. The curvature there gives the spread,
+$V_g = A_g^{-1}$ with $A_g = I + B_g^\top \bigl[\sum_t (\diag(p_{gt}) - p_{gt}
+p_{gt}^\top)\bigr] B_g$, where $p_{gt}$ holds the probabilities of the options
+at the mode and $B_g$ maps $\xi$ into the deviations of the utilities: Laplace's
+approximation of the posterior. Nine tenths of the expert's draws are moved to
+$\xi = \mu_g + C_g e$, with $C_g C_g^\top = V_g$ and $e$ the expert's Halton
+draws; the last tenth stays where the model puts them.
+
+\paragraph{The weights.} Each draw, from any part, has the weight
 \[
-\nu_{gr} = \frac{\prod_{t} P_{grt y_{gt}}}{\sum_{r'=1}^{R} \prod_{t}
-  P_{gr't y_{gt}}}
+\nu_{gr} = \frac{\phi(\xi_{gr})}
+  {0.9\,(1 - h)\, \phi(\xi_{gr}; \mu_g, V_g)
+   + 0.9\, h\, \phi(S \xi_{gr}; \mu_g, V_g) + 0.1\, \phi(\xi_{gr})},
 \]
-in expert $g$'s simulated probability. The weights add up to 1, and
-\cref{sec:thin} counts how many draws carry them. The score is the average over
-the draws, weighted by $\nu_{gr}$, of the logit's score at each draw. For the
-constant of option $k$ it is $\sum_r \nu_{gr} \sum_t [\ind(y_{gt} = k) -
-P_{grtk}]$; for the element $L_{kl}$ of $L$, each draw's sum is multiplied by
-$\xi_{grl}$, the $l$-th element of $\xi_{gr}$.
+the density of the model over the density of the mixture it was drawn from.
+The middle term belongs to the mirror (below): $S$ changes the sign of the last
+coordinate, and $h = 1/2$ where the mirror is on and $0$ otherwise, so that
+without the mirror the mixture has two parts.
+With the two parts' shares fixed, \cref{eq:likelihood} is then an unbiased
+estimate of $P_g$. The tenth from the model's own distribution keeps every
+weight at or below 10 and covers the directions in which the answers stop
+mattering, where the posterior has the model's tails and a normal around the
+mode would cover them too thinly (a defensive mixture,
+\missingcite{Hesterberg 1995}).
 
-\texttt{post\_estimation()} stops if the fast log-likelihood at $\hat\theta$
-differs from mlogit's by more than $10^{-6}$, so the fast likelihood is sure to
-use the estimation's data and draws. The project's
-\texttt{tests/test\_simulated\_likelihood.R} compares the two at random values
-of $\theta$, on simulated answers of 300 experts to six vignettes with five
-options: the log-likelihood in total and per expert and every score must agree
-to $10^{-8}$. Since 7 December 2026 the copy in \texttt{R\_paper/functions/}
-adds up the draws in chunks of 500, so that 5,000 draws fit in memory
-(\cref{sec:final-draws}); \texttt{R\_paper/\allowbreak tests/\allowbreak
-test\_likelihood\_\allowbreak chunks.R} compares it with mlogit in the same
-way, and part~E of \texttt{tests/\allowbreak test\_paper\_\allowbreak
-equivalence.R} names it as changed on purpose.
+\paragraph{When the draws are placed.} Each fit's draws are placed once, at its
+maximum on plain draws, and stay fixed while the likelihood is maximised. The
+weights do not depend on $\theta$, so the likelihood and its scores keep the
+form of \cref{eq:likelihood}, each draw's probability times its weight, and the
+standard errors, the jackknife and every check use the same draws and weights.
+Model 1 and Model 2 without year $\times$ demand take the draws of the same
+model with it, so that the test of year $\times$ demand compares the two
+likelihoods on the same simulation; every other fit has its own.
 
-\subsection{Maximization and Convergence}
+\paragraph{The mirror.} Where the last diagonal element of $L$ lies within two
+jackknife standard errors of 0 at the maximum on plain draws, its two signs lie
+close together and describe the same model (\cref{sec:model}). There half of the
+moved draws go around the mirror image of the mode, with the sign of its last
+coordinate changed, so that the draws fit on either side of 0.
 
-mlogit maximizes $\ell$ by BFGS with the analytic gradient. Its first
-approximation of the inverse Hessian is the inverse of the outer product of the
-scores (BHHH). It stops with code 1 when the gradient, weighted by that
-approximation, falls below $10^{-6}$; 2 when the log-likelihood changes by less
-than $10^{-8}$ between two iterations; 3 when the search along the direction
-finds no higher value; and 4 after 2,000 iterations. Codes 2 and 3 can occur
-below the maximum, where the approximation is poor. \texttt{fit\_mixed\_logit()}
-then restarts from the last iterate, which builds the approximation anew, at
-most three times. A fit that still ends with code 3, or that ends with code 4,
-stops the run. A fit that ends with code 2 is accepted, and its log-likelihood and gradient are computed
-again at its last iterate, as mlogit returns them for a trial point one small
-step further. The restart after code 2 dates from 15 November 2026, when a model
-of the synthetic data stopped with code 2 below its maximum and one restart
-reached it.
+\paragraph{The final run.} Each fit is first maximised on \rn{NDrawsPlain}
+plain draws, then its draws are placed there, and then it is maximised with
+importance sampling on \rn{NDrawsFinal} draws per expert, from its maximum on
+plain draws or from the maximum of the fit it nests, whichever is higher. The
+number of draws follows from a pilot of the same procedure on 5,000 draws, which
+left \rn{PilotAbove} of the
+\rn{ReplicateRows} numbers above the bar of the check, the largest at
+\rn{PilotWorst}; the rule of the check (\cref{sec:replicates}) raised the draws
+to \rn{NDrawsFinal}. In the final run, in Model 2, the median expert's
+likelihood rests on \rn{EffDrawsMedianFw} effective draws in arm fw and
+\rn{EffDrawsMedianNofw} in arm nofw, and the tenth of the experts with the
+fewest in arm fw on fewer than \rn{EffDrawsTenthFw}.
 
-A code says only that the optimizer stopped, so \texttt{post\_estimation()}
-checks the estimate. It computes the Hessian of $-\ell$ by central differences
-of the analytic scores, with a step of $10^{-4}$, makes it symmetric, and stops
-if it is not positive definite. With $d = \sum_g s_g(\hat\theta)$ the gradient
-at the estimate, it reports the scaled gradient $d^\top H^{-1} d$, the smallest
-eigenvalue of $H$, and its condition number, the largest eigenvalue over the
-smallest. One Newton step would move the estimate by $H^{-1} d$ and raise the
-log-likelihood by about $\frac{1}{2} d^\top H^{-1} d$. By the Cauchy--Schwarz
-inequality, $|(H^{-1} d)_k| \leq \mathrm{se}_{M,k} \sqrt{d^\top H^{-1} d}$. The
-square root of the scaled gradient thus bounds how far the estimate lies from
-the maximum in any coefficient, in model-based standard errors.
+\subsection{Finding the Maximum, and Checking It}
+
+mlogit maximizes $\ell$ on 1,000 plain draws by BFGS with the analytic gradient.
+It cannot hold more draws in memory: it keeps every draw of every decision at
+once. Each fit then moves to its maximum on more draws by BFGS in the
+coordinates $z = Q(\theta - \theta_0)$, in which the log-likelihood is nearly
+round, using a likelihood that adds up the draws in chunks. Here $Q^\top Q$ is
+the Hessian at the fit's previous maximum (mlogit's on 1,000 draws, or, with
+importance sampling, that on the plain draws), and $\theta_0$ is the better, on
+the new draws, of two starts: that maximum, and the maximum of the fit it nests
+with the added parameters at 0.
+
+\paragraph{The convergence test.} A fit has converged where its scaled gradient
+$d^\top H^{-1} d$ is small, with $d = \sum_g s_g(\hat\theta)$ the gradient at
+the estimate and $H$ the Hessian of $-\ell$ there, computed by central
+differences of the analytic scores and checked to be positive definite. One
+Newton step would move the estimate by $H^{-1} d$ and raise the log-likelihood
+by about $\frac{1}{2} d^\top H^{-1} d$. By the Cauchy--Schwarz inequality,
+$|(H^{-1} d)_k| \leq \mathrm{se}_{M,k} \sqrt{d^\top H^{-1} d}$, so the square
+root of the scaled gradient bounds how far the estimate lies from the maximum in
+any coefficient, in model-based standard errors.
 
 \begin{example}[Scaled gradient]\label{ex:gradient}
 Take $H = \diag(4, 1)$ and $d = (0.2, 0.1)^\top$. Then $H^{-1} d = (0.05,
 0.1)^\top$ and $d^\top H^{-1} d = 0.2 \times 0.05 + 0.1 \times 0.1 = 0.02$, with
 a square root of $0.14$. The standard errors are $1/\sqrt{4} = 0.5$ and $1$, so
 the Newton step moves each parameter by $0.1$ standard errors, within the bound.
-It would add $0.01$ to the log-likelihood. The condition number is 4.
+It would add $0.01$ to the log-likelihood.
 \end{example}
 
-The protocol of 28 November 2026 counts a fit as a valid maximum if three things
-hold. Its scaled gradient is at most 0.1, so that one more step would add at
-most about 0.05 to the log-likelihood and move no coefficient by more than
-$\sqrt{0.1} = 0.32$ standard errors. The condition number of $H$ is at most
-$10^8$; a larger one says that the log-likelihood is nearly flat along some
-combination of the parameters. And its log-likelihood is at least that of every
-fit it nests. Section~7 of \texttt{check\_results.txt} prints for each fit the
-code, the iterations, the scaled gradient and its square root, the smallest
-eigenvalue, and the condition number; \texttt{tab\_fit}
-(\texttt{07\_house\_effects.R}) shows the scaled gradient and whether each fit
-reaches the fits it nests.
+The maximization stops where the scaled gradient is below $10^{-6}$. The
+protocol of 28 November 2026 counts a fit as a valid maximum if its scaled
+gradient is at most 0.1, the condition number of $H$ at most $10^8$ (a larger
+one says that the log-likelihood is nearly flat along some combination of the
+parameters), and its log-likelihood at least that of every fit it nests. In the
+final run the largest scaled gradient of the five fits of the questions is
+\rn{ScaledGradientMax}; \texttt{tab\_fit} shows, for each fit, whether it
+reaches the fits it nests, a check that the next paragraph limits.
 
-\subsection{Starting Values}
+\paragraph{Starting values.}\label{sec:starting-values} Each fit starts from the
+estimates of the fit it nests, with the parameters it adds at 0:
+\texttt{house\_without\_yd} $\to$ \texttt{house}; \texttt{house\_without\_yd}
+$\to$ \texttt{main\_without\_yd} $\to$ \texttt{main}; and \texttt{house} $\to$
+\texttt{facts}. Where both fits are simulated on the same draws and weights, the
+larger fit then starts at the likelihood of the smaller one, which the code
+checks, and as each iteration only climbs, it cannot end below the fit it
+nests. The chain was built after two models of an earlier run had ended below
+the model they nest although the optimizer reported convergence. With
+importance sampling, two fits share their draws and weights only where they
+share their proposals (\cref{sec:estimation-is}): the two pairs that differ by
+year $\times$ demand, as the test of that term needs. For the other pairs,
+\texttt{house\_without\_yd} $\to$ \texttt{main\_without\_yd} and \texttt{house}
+$\to$ \texttt{facts}, and the comparisons that \texttt{tab\_fit} draws from
+them, the two log-likelihoods come from differently simulated likelihoods: the
+smaller fit's maximum is only tried as a start, and the larger fit could end
+below it by the error of the simulation, without having stopped short of its
+maximum.
 
-Each fit starts from the estimates of the fit it nests, with the parameters it
-adds at 0: \texttt{house\_without\_yd} $\to$ \texttt{house};
-\texttt{house\_without\_yd} $\to$ \texttt{main\_without\_yd} $\to$
-\texttt{main}; and \texttt{house} $\to$ \texttt{facts} (agreed by Max on
-4 December 2026). The larger fit then starts at the likelihood of the smaller
-one, if both use the same experts in the same order with the same draws.
-\texttt{fit\_mixed\_logit()} checks this before the first iteration and stops if
-the two differ by more than $10^{-6}$. As each iteration moves only to a higher
-value, the larger fit cannot end below its start; that is all the chain
-guarantees. It was built after two models of an earlier run, in October 2026,
-had ended below the model they nest although mlogit reported convergence.
-\texttt{main\_band} starts from \texttt{main}'s estimates on its own data, where
-the band turns some prices into blanks, so its start is not checked.
-
-Section~7 of \texttt{check\_results.txt} prints each fit's gain over its start
-and the gain of every nested pair, also of the pairs that no start connects
-(\texttt{house} in \texttt{main}, \texttt{facts} in \texttt{main}), and marks a
-negative gain. The project's \texttt{tests/\allowbreak
-test\_estimation\_core.R} checks that a nesting model starts at the
-log-likelihood of the model it nests and ends above it.
-
-\subsection{The Final Run on 5,000 Draws}\label{sec:final-draws}
-
-The drafts estimate every fit on 1,000 Halton draws per expert. The simulated
-log-likelihood is biased with finitely many draws, as the log of an average is
-not the average of the logs, and the bias shrinks as the draws grow
-\citep[ch.~10]{trainDiscreteChoiceMethods2009}. In arm fw, the element of $L$ of
-Model~2 that links the tastes for the gas or oil heating and for district
-heating rests on few experts in effect, and the likelihood of the expert who
-carries half of its jackknife variance rests on about one of the 1,000 draws
-(\cref{sec:thin}). So the final run estimates every fit of both arms on 5,000
-draws, and those are the paper's results (Max, 7 December 2026; decisions of
-3 December, 26).
-
-mlogit cannot do that on Max's computer: it holds every draw of every decision
-in memory at once, about 21~GB in arm fw at 5,000 draws. The final run therefore
-has two stages. mlogit finds the maximum on 1,000 draws, as in the drafts, and
-\texttt{post\_estimation()} computes the Hessian $H_{1000}$ there. Then
-\texttt{refine\_draws()} (\texttt{functions/refine\_draws.R}) maximizes the fast
-likelihood on 5,000 draws, which adds up the draws in chunks of 500, by BFGS
-in the coordinates $z = R(\theta - \theta_0)$, with $R^\top R = H_{1000}$. In
-these coordinates the log-likelihood is nearly round, so BFGS, which starts
-from the identity, first takes a Newton step. It stops where the gradient on
-the new draws, weighted by $H_{1000}^{-1}$, is below $10^{-6}$, mlogit's own
-bar, and starts again from there at most twice. It starts from the better of
-two points: mlogit's maximum on 1,000 draws, and the maximum on 5,000 draws of
-the fit it nests, with the added parameters at 0. So no fit ends below the fit
-it nests, as on 1,000 draws. The likelihood on 5,000 draws is mlogit's own, its
-draws made as mlogit makes them for $R = 5{,}000$, so the result is the maximum
-that mlogit would find there. \texttt{R\_paper/\allowbreak tests/\allowbreak
-test\_refine\_\allowbreak draws.R} checks this against mlogit on 90 draws,
-starting from 30: the log-likelihoods agree to $10^{-4}$ and the coefficients to
-1\% of a standard error. Every later step takes the fits on 5,000 draws: the
-standard errors, the jackknife and its checks, and the scripts 07 to 09.
-
-The run writes to \texttt{paper/draws\_5000/}, so that the drafts on 1,000
-draws stay for the comparison. What counts as stable was fixed before the run:
-the standard deviations and correlations of the tastes and share~(a) move by
-less than 0.1 jackknife standard errors from the drafts (Max, 7 December 2026;
-decisions of 3 December, 26). The run on 5,000 draws did not meet that bar.
-But the bar could not have confirmed it either: a move from 1,000 to 5,000
-draws measures mostly the error of the run on 1,000, so even a run on 5,000
-draws without any error of its own fails it wherever the drafts were off
-(\cref{ex:stable}). Since 8 December the verdict is that of a check that
-measures, for the run that is reported, the part of the error that differs
-from one set of draws to the next (\cref{sec:replicates}); the comparison with
-the drafts stays, for the appendix (Max, 8 December 2026; decisions of 3
-December, 27.5.2).
-
-\begin{example}[Why the comparison cannot confirm the better run]\label{ex:stable}
-Say a standard deviation of a taste has a jackknife standard error of 0.25,
-and the draws add an error with a standard deviation of 0.05 on 1,000 draws
-and of 0.02 on 5,000, independent of each other. The move from one run to the
-other then has a standard deviation of $\sqrt{0.05^2 + 0.02^2} = 0.054$, or
-0.22 standard errors, and exceeds the bar of 0.1 with a probability of about
-two thirds, although the run on 5,000 draws is off by only
-$0.02 / 0.25 = 0.08$ standard errors in a typical case. Were it exact, the move
-would still have a standard deviation of $0.05 / 0.25 = 0.2$ standard errors.
-\end{example}
+\paragraph{A cell where nobody chose an option.} If no expert with a value of a
+characteristic ever chose an option, that coefficient has no finite maximum: the
+log-likelihood keeps rising as it runs to $-\infty$, and the optimizer reports
+convergence at a large negative value with an exploding standard error
+(\cref{ex:emptycell}). So the cells are counted before any fit, for each value
+of each discrete characteristic and option, and for both sides of each 0/1 term
+with one coefficient for all options; an empty cell stops the run. In the
+paper's sample no cell is empty. The counts also mark the coefficients that rest
+on fewer than 10 experts (\cref{sec:inference}).
 
 \subsection{The Check of the Draws}\label{sec:replicates}
 
-The check asks how far the reported estimates would move on other draws of
-the same kind and number. \texttt{11\_replicate\_draws.R} maximizes each of
-the five fits again on four sets of draws, each made of the estimation's
-Halton sequences shifted at random: every point $u$ of the sequence of the
-prime $p$ becomes $(u + c_{pk}) \bmod 1$, with one uniform shift $c_{pk}$ per
-prime and set $k$, the same for every fit of an arm. A shifted sequence covers
-the unit interval as evenly as the original, and the shifts make the four sets
-random and independent of each other: randomized Halton draws
-\citep[sec.~9.3.4]{trainDiscreteChoiceMethods2009}. Each maximum starts from
-the reported one, by BFGS in the coordinates of the Hessian, as the true
-maxima of the jackknife (\cref{sec:inference}), and stops where the scaled
-gradient is below $10^{-6}$; it takes some minutes. The script first checks
-that the log-likelihood at the reported maximum on the estimation's own draws
-is the fit's.
+Importance sampling cuts the simulation error, but does not remove it. The
+check asks how far the reported estimates would move on other draws of the same
+kind and number. Each of the five fits of the questions is estimated again on
+\rn{NReplicates} more sets of draws, each made of the estimation's Halton
+sequences shifted at random: every point $u$ of the sequence of the prime $p$
+becomes $(u + c_{pk}) \bmod 1$, with one uniform shift $c_{pk}$ per prime and set
+$k$. A shifted sequence covers the unit interval as evenly as the original, and
+the shifts make the sets random and independent of each other: randomized Halton
+draws \citep[sec.~9.3.4]{trainDiscreteChoiceMethods2009}. Each set repeats the
+whole procedure: the maximum on its plain draws, the placing of its draws there,
+the mirror decided by the same rule, and the maximum with importance sampling.
 
-At each maximum the script computes the numbers whose stability the check
-judges, as 08 and 09 compute them: the standard deviations and correlations of
-the tastes in Model~1, with and without year $\times$ demand, and share~(a) of
-the three comparisons of 09. For each such number $m$ in both arms, with the
-reported estimate $\hat m_0$ and the replicates $\hat m_1, \dots, \hat m_4$,
-the check computes the standard deviation of the five, $s_m$, and divides it
-by the jackknife standard error of $m$, $\mathrm{se}_m$, the standard
-deviation of its Krinsky--Robb draws. The run counts as stable if
+At each maximum the check computes the numbers whose stability it judges, as
+the questions compute them: the standard deviations and correlations of the
+tastes in Model~1, with and without year $\times$ demand, and share~(a) of the
+three comparisons of question 3; \rn{ReplicateRows} numbers in both arms. For
+each number $m$, with the reported estimate and the replicates, it computes the
+standard deviation of the estimates, $s_m$, and divides it by the jackknife
+standard error of $m$. The run counts as stable if
 \[
   s_m / \mathrm{se}_m < 0.1 \quad \text{for every } m ,
 \]
@@ -271,146 +275,35 @@ and every replicate converged. A number whose true ratio is below 0.1 takes
 less than $0.1^2 = 1\%$ of its variance from the draws, so its standard error,
 which leaves out the error of the draws, understates the total by less than
 half a percent. If the check fails, the draws are raised by the factor
-$(\max_m s_m / \mathrm{se}_m)^2 / 0.1^2$, and the check is repeated; nothing
-else changes (Max, 8 December 2026; decisions of 3 December, 27.5.2). The
-factor assumes that the error falls with the square root of the number of
-draws. With randomized Halton draws it usually falls faster, and the largest
-of many ratios is pushed up by its own noise, so the factor errs on the side of
-more draws. The check was fixed before it ran.
+$(\max_m s_m / \mathrm{se}_m)^2 / 0.1^2$, and the check is repeated (Max, 8
+December 2026; fixed before the check first ran), up to 20,000 draws per expert;
+a larger number would need a new decision before anything runs.
 
 \begin{example}[Five estimates of one number]\label{ex:replicates}
 Say a correlation of two tastes is 0.30 at the reported maximum and 0.33,
-0.26, 0.31 and 0.28 on the four shifted sets, with a jackknife standard error
-of 0.12. The five have the mean 0.296 and the standard deviation 0.027, so
-$s_m / \mathrm{se}_m = 0.23$: above the bar. For this number to pass, the draws
-would have to grow by a factor of about $(0.23 / 0.1)^2 \approx 5$. Had the
-replicates been 0.305, 0.295, 0.302 and 0.298, the standard deviation would be
-0.0038 and the ratio 0.03, well below it.
+0.26, 0.31 and 0.28 on four shifted sets, with a jackknife standard error of
+0.12. The five have the standard deviation 0.027, so $s_m / \mathrm{se}_m =
+0.23$: above the bar. For this number to pass, the draws would have to grow by a
+factor of about $(0.23 / 0.1)^2 \approx 5$. Had the replicates been 0.305,
+0.295, 0.302 and 0.298, the ratio would be 0.03, well below it.
 \end{example}
 
-Beside the verdict, section~22 of the check file prints each number's
-standard deviation over the replicates; Model~2's variance of each taste and
-the element of $L$ of Model~2 in arm fw that links the tastes for the gas or
-oil heating and for district heating (\cref{sec:thin}); for each fit, how far
-the replicates move its coefficients, in their jackknife standard errors; and
-how each maximum went. It checks by fingerprint that the replicates and the
-numbers of 08 and 09 are of the fits on the drive, and leaves an arm out where
-they are not. The script runs after the deck, so that an error in it cannot
-stop the exhibits, and in the drafts as in the final run.
+In the final run, the check finds the run \rn{ReplicateVerdict}: the largest
+ratio is \rn{ReplicateWorst}, and \rn{ReplicateBelow} of the \rn{ReplicateRows}
+numbers lie below the bar.
 
 \paragraph{What the check sees, and how often it errs.} The replicates differ
 only in their draws, so $s_m$ measures the part of the simulation error that
-differs from one set of draws to the next. The simulated log-likelihood also
-has a bias: the log of an average of draws lies, in expectation, below the log
-of the average's expectation, more so where few draws carry an expert's
-likelihood. The bias
-shrinks as the draws grow, but every set of the same number shares it, so the
-replicates cannot show it (\cref{sec:limits}). The check treats the reported
-estimate as one more estimate of the same kind, as the unshifted sequence is
-one of the shifts. Five estimates give a rough standard deviation: if they are
-normal, $4 s_m^2 / \sigma_m^2$ follows a $\chi^2$ distribution with 4 degrees
-of freedom, where $\sigma_m$ is the true standard deviation, so $s_m$ is known
-to within about a third of itself, and a number whose true ratio lies near 0.1
-can fall on either side of the bar. As the verdict needs all 77 numbers of the
-two arms below the bar, it errs towards a fail: a number whose true ratio is
-0.07 shows 0.1 or more with a probability of about 9\%, one at 0.05 with about
-0.3\%, so the run passes reliably only if every number lies well below 0.1.
-Conversely, a number whose true ratio is 0.13 passes with a probability of
-about a third. These properties were computed before the check ran. The check
-measures the error of the draws; it says nothing about whether the model is
-right (\cref{sec:shape}).
-
-The draws themselves will change: each expert's draws will be placed where
-that expert's answers are likely, and weighted so that the simulated
-likelihood estimates the same likelihood (importance sampling; Max, 8 December
-2026; decisions of 3 December, 27.5.1 (b)). This report will explain it in a
-subsection of its own when it is built, as ``Still to come'' in
-\texttt{R\_paper/README.md} lists.
-
-\subsection{A Cell Where Nobody Chose an Option}
-
-\begin{example}[An empty cell]\label{ex:emptycell}
-Four experts answer two vignettes each, with the heat pump and the gas or oil
-heating as the only options and no random constant, so that the gas or oil
-heating has the probability $\Lambda(\alpha + \gamma z_g)$. Experts 1 and 2 have
-$z_g = 0$ (say, no course on heat pumps) and each chose the gas or oil heating
-once; experts 3 and 4 have $z_g = 1$ and chose the heat pump both times. Then
-\[
-\ell(\alpha, \gamma) = 2 \log \Lambda(\alpha) + 2 \log\bigl(1 - \Lambda(\alpha)
-  \bigr) + 4 \log\bigl(1 - \Lambda(\alpha + \gamma)\bigr).
-\]
-The first two terms are largest at $\alpha = 0$, where they add up to
-$4 \log(1/2) = -2.773$. At $\alpha = 0$ the last term rises as $\gamma$ falls:
-
-\begin{center}
-\small
-\begin{tabular}{@{}lccccc@{}}
-\toprule
-$\gamma$ & 0 & $-2$ & $-4$ & $-8$ & $\to -\infty$ \\
-$\Lambda(\gamma)$ & 0.5 & 0.119 & 0.018 & 0.0003 & $\to 0$ \\
-$\ell(0, \gamma)$ & $-5.545$ & $-3.280$ & $-2.845$ & $-2.774$ & $\to -2.773$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-The log-likelihood approaches $-2.773$ but never reaches it, so no finite
-$\gamma$ maximizes it.
-\end{example}
-
-An optimizer runs $\gamma$ toward $-\infty$ until the gradient,
-$-4 \Lambda(\gamma)$, falls below its tolerance, and reports convergence at a
-large negative $\gamma$. The information about $\gamma$,
-$4 \Lambda(\gamma) (1 - \Lambda(\gamma))$, goes to 0 with it, so the standard
-error explodes. The mixed logit is no different: in every draw, the probability
-of each answer of experts 3 and 4 rises as $\gamma$ falls.
-
-The fix is to count before estimating. Before any fit,
-\texttt{06\_estimate\_models.R} counts, for each value of each discrete
-characteristic and each option, the experts with that value who ever chose the
-option. In the example, the cell of $z_g = 1$ and the gas or oil heating holds 0
-experts. A 0/1 term with one coefficient for all options has two such cells.
-Take the dummy for a blank electricity price, which is 1 in the rows of the heat
-pump and the hybrid heating of an expert who left that price blank. Among the
-decisions where it differs between the options, 06 counts the experts who ever
-chose an option where it is 1 and those who ever chose one where it is 0. If the
-first count is 0, the coefficient runs to $-\infty$; if the second is 0, to
-$+\infty$. 06 counts both sides for each carrier's dummies for a blank price and
-a blank expected change and for the three dummies of the expected change. An
-empty cell or side stops the run before any fit of the arm and names it.
-\texttt{fit\_mixed\_logit()} has a check of its own, but it sees only a term
-with two values in the rows of one option. It misses a dummy whose blanks were
-filled with a share, the base of a characteristic with three or more values, and
-a 0/1 term in the rows of several options.
-
-The rule agreed on 3 December 2026 is to fix the coefficient of an empty cell
-at 0, and to stop only if the cell is at a base value or more than one
-characteristic is hit. Fixing a coefficient is not built, so for now the run
-stops at every empty cell. For an empty side of a carrier's dummy, the
-recommendation agreed on 5 December 2026 is to merge the dummy with that of
-another carrier or to drop it, and to record the change in the project README.
-06 writes the counts to \texttt{cells.rds} and \texttt{cells.csv}. Section~6 of
-\texttt{check\_results.txt} prints how many cells hold fewer than 10 experts,
-one, or none, and lists those with fewer than 10, each with its term. The thin
-cells also mark the coefficients that rest on fewer than 10 experts
-(\cref{sec:inference}). \texttt{R\_paper/tests/test\_pipeline.R}, section~10,
-plants an empty cell of a characteristic and an empty side of the dummy for a
-blank electricity price, and checks that the run stops at each before any model,
-naming it.
-
-\subsection{What a Run Records}
-
-\texttt{fit\_mixed\_logit()} saves each fit with a fingerprint, a hash of the
-formula, the columns it uses, the index of decisions, experts, and options, the
-reference option, the number of draws, and the starting values. A run loads a
-saved fit only if its fingerprint is unchanged. A change of the data, the
-coding, the draws, or the starting values thus estimates the fit again, and the
-new estimate passes on to the fits that start from it.
-\texttt{post\_estimation()} saves the standard errors with a fingerprint of the
-estimate, the number of Krinsky--Robb draws, and the step of the Hessian. As a
-run loads the fits that have not changed, the state of the code during a run
-says nothing about a loaded fit. \texttt{06\_estimate\_models.R} therefore
-writes \texttt{code\_state.rds} beside each fit it estimates: the commit, and
-whether the files of \texttt{R\_paper/} and \texttt{renv.lock} were as
-committed, untracked files included. Section~7 of \texttt{check\_results.txt}
-prints for each fit ``as committed'', ``changed'' with the files, ``unknown'',
-or ``not recorded''.
+differs from one set of draws to the next. The bias of the simulated
+log-likelihood, which every set of the same number shares, it cannot show;
+importance sampling makes that bias small, as it makes the error of each
+$\log \check P_g$ small (\cref{ex:plain}). With \rn{NReplicates} replicates,
+each standard deviation rests on one more estimate than that and is known only
+to within about a quarter of itself, so a number whose true ratio lies near 0.1
+can fall on either side of the bar. As the verdict needs every number below the
+bar, it errs towards a fail. Where a replicate's last diagonal element of $L$
+falls on the other side of the threshold of the mirror than the reported fit's,
+that replicate places its draws differently; the check file shows, per
+replicate, where the element lies and whether it mirrored. The check measures
+the error of the draws; it says nothing about whether the model is right
+(\cref{sec:shape}).

@@ -1,0 +1,131 @@
+\subsection{The Estimation}\label{app:checks-estimation}
+
+\paragraph{The optimizer on 1,000 draws.} mlogit maximizes $\ell$ by BFGS with
+the analytic gradient, starting from the inverse of the outer product of the
+scores as its approximation of the inverse Hessian. It stops with code 1 when
+the gradient, weighted by that approximation, falls below $10^{-6}$; 2 when the
+log-likelihood changes by less than $10^{-8}$ between two iterations; 3 when the
+search along the direction finds no higher value; and 4 after 2,000 iterations.
+Codes 2 and 3 can occur below the maximum, where the approximation is poor, so
+\texttt{fit\_mixed\_logit()} then restarts from the last iterate, which builds
+the approximation anew, at most three times. A fit that still ends with code 3,
+or with code 4, stops the run; one that ends with code 2 is accepted, and its
+log-likelihood and gradient are computed again at its last iterate. The restart
+dates from 15 November 2026, when a model of the synthetic data stopped with
+code 2 below its maximum and one restart reached it.
+
+\paragraph{The maximum on more draws.} mlogit holds every draw of every decision
+in memory, about 21~GB in arm fw on 5,000 draws, so it cannot estimate on more
+than 1,000 draws on Max's computer. \texttt{refine\_draws()} therefore takes each
+fit from mlogit's maximum on 1,000 draws to the maximum on more, with a
+likelihood that adds up the draws in chunks of 500 and returns each expert's
+log-likelihood and score in closed form (\cref{app:checks-inference}). It runs
+BFGS in the coordinates $z = Q(\theta - \theta_0)$, with $Q^\top Q$ the Hessian
+at the previous maximum; in them the log-likelihood is nearly round, so the
+first step of BFGS, which starts from the identity, is a Newton step. It stops
+where the scaled gradient on the new draws is below $10^{-6}$, mlogit's own bar,
+and starts again from there at most twice. It starts from the better of two
+points, the previous maximum and the maximum on the new draws of the fit it
+nests with the added parameters at 0, so that no fit ends below the fit it
+nests. On plain draws the likelihood is mlogit's own, its draws made as mlogit
+makes them, so the result is the maximum mlogit would find there; a test
+checks it against mlogit on 90 draws, starting from 30, to $10^{-4}$ in the
+log-likelihood and 1\% of a standard error in the coefficients.
+
+\paragraph{The draws of importance sampling.} Each fit's draws are placed at its
+maximum on plain draws (\cref{sec:estimation-is}). The mode of each expert's
+posterior is found by Newton's method, which converges as the log posterior is
+concave. Three checks guard the placement. First, every function that replaces
+or subsets the draws, for one expert, one draw at a time, or new draws, carries
+each expert's weights with them, and a test runs each with the weights present
+(rule of 8 December 2026, decisions 29.7). Second, where Model 1 or 2 without
+year $\times$ demand takes the draws of the same model with it, the run stops
+unless the larger model, evaluated at the smaller one's maximum with the
+year $\times$ demand coefficients at 0, gives the smaller one's log-likelihood
+exactly. Third, section 7 of the check file prints, per fit, the median and the
+10th percentile of the experts' effective draws and how many experts have fewer
+than 100; few such experts say that the placed draws fit the posteriors well.
+In the pilot on 5,000 draws, these counts showed well-fitted draws in every set
+of draws, so no second pass of the placement was built (decisions 31.4 and
+32). The mirror of \cref{sec:estimation-is} is decided per fit, by its
+jackknife on plain draws.
+
+\paragraph{The comparison with the runs on fewer draws.} Before the check of the
+draws existed, the run on 5,000 plain draws was to count as stable if the
+standard deviations and correlations of the tastes and share~(a) moved by less
+than 0.1 jackknife standard errors from the drafts on 1,000 draws (decisions
+26.2). It did not, but that bar could not have confirmed it either: a move from
+one run to another measures mostly the error of the run with fewer draws
+(\cref{ex:stable}). Section 21 of the check file still prints the comparison of
+the final run with the run on 5,000 plain draws, after checking by fingerprint
+that the earlier run's numbers come from the fits the final run started from;
+it goes into the paper's appendix and decides nothing.
+
+\begin{example}[Why the comparison cannot confirm the better run]\label{ex:stable}
+Say a standard deviation of a taste has a jackknife standard error of 0.25,
+and the draws add an error with a standard deviation of 0.05 on 1,000 draws and
+of 0.02 on 5,000, independent of each other. The move from one run to the other
+then has a standard deviation of $\sqrt{0.05^2 + 0.02^2} = 0.054$, or 0.22
+standard errors, and exceeds the bar of 0.1 with a probability of about two
+thirds, although the run on 5,000 draws is off by only $0.02/0.25 = 0.08$
+standard errors in a typical case. Were it exact, the move would still have a
+standard deviation of $0.05/0.25 = 0.2$ standard errors.
+\end{example}
+
+\paragraph{The second start.} The element of $L$ of Model 2 in arm fw that few
+experts carry (\cref{app:checks-thin}) lies where the likelihood is flat. The
+check of the draws therefore maximizes that fit once more on the run's own
+draws, started two jackknife standard errors from the reported maximum along
+that element, and says in section 22 whether it returns to the reported
+maximum. The line stands beside the verdict and is not part of it (decisions
+28.3.2 (b)). The start lies toward 0, where the flat part is; that it is one
+start in this direction, not two, is Claude's reading, open (decisions 33.5).
+
+\paragraph{A cell where nobody chose an option.} \Cref{ex:emptycell} shows why
+such a cell has no finite estimate.
+
+\begin{example}[An empty cell]\label{ex:emptycell}
+Four experts answer two vignettes each, with the heat pump and the gas or oil
+heating as the only options and no random constant, so that the gas or oil
+heating has the probability $\Lambda(\alpha + \gamma z_g)$. Experts 1 and 2 have
+$z_g = 0$ (say, no course on heat pumps) and each chose the gas or oil heating
+once; experts 3 and 4 have $z_g = 1$ and chose the heat pump both times. Then
+\[
+\ell(\alpha, \gamma) = 2 \log \Lambda(\alpha) + 2 \log\bigl(1 - \Lambda(\alpha)
+  \bigr) + 4 \log\bigl(1 - \Lambda(\alpha + \gamma)\bigr).
+\]
+The first two terms are largest at $\alpha = 0$, where they add up to
+$4 \log(1/2) = -2.773$. At $\alpha = 0$ the last term rises as $\gamma$ falls:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$\gamma$ & 0 & $-2$ & $-4$ & $-8$ & $\to -\infty$ \\
+$\Lambda(\gamma)$ & 0.5 & 0.119 & 0.018 & 0.0003 & $\to 0$ \\
+$\ell(0, \gamma)$ & $-5.545$ & $-3.280$ & $-2.845$ & $-2.774$ & $\to -2.773$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The log-likelihood approaches $-2.773$ but never reaches it, so no finite
+$\gamma$ maximizes it. An optimizer runs $\gamma$ toward $-\infty$ until the
+gradient, $-4 \Lambda(\gamma)$, falls below its tolerance, and reports
+convergence at a large negative $\gamma$, where the information about $\gamma$,
+$4 \Lambda(\gamma)(1 - \Lambda(\gamma))$, has gone to 0 with it.
+\end{example}
+
+\texttt{06\_estimate\_models.R} counts the cells before any fit: for each value
+of each discrete characteristic and each option, the experts with that value
+who ever chose the option. A 0/1 term with one coefficient for all options, such
+as a fuel's dummy for a blank price, has two sides instead: among the decisions
+where the term differs between the options, the experts who ever chose an
+option where it is 1, and those who ever chose one where it is 0. An empty cell
+or side stops the run before any fit of the arm and names it; the check of
+\texttt{fit\_mixed\_logit()} sees only part of these cases. The rule agreed on
+3 December 2026 is to fix the coefficient of an empty cell at 0; fixing is not
+built, so the run stops at every empty cell. For an empty side of a fuel's
+dummy, the recommendation agreed on 5 December 2026 is to merge the dummy with
+another fuel's or to drop it. Section 6 of the check file lists the cells with
+fewer than 10 experts, each with its term; they also give the mark a of the
+tables.

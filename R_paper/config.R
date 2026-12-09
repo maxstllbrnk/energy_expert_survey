@@ -181,6 +181,8 @@ if (USE_SYNTHETIC_DATA) {
 #   exhibits/    tables/, figures/, maps/, numbers.tex, exhibits.csv: what goes
 #                into the slides and the paper
 #   deck/        the deck of every exhibit
+#   report/      the report on the empirical strategy with the run's numbers
+#                and tables of the data (12_report_numbers.R)  aggregates
 #   logs/        one log per script, written by run_all.R: what the scripts
 #                print, estimates and small counts included   stays on the drive
 #   check_results.txt   the summary that may leave the secure drive
@@ -233,6 +235,19 @@ EXHIBITS_DIR <- file.path(RUN_DIR, "exhibits")
 DECK_DIR <- file.path(RUN_DIR, "deck")
 LOGS_DIR <- file.path(RUN_DIR, "logs")
 CHECK_FILE <- file.path(RUN_DIR, "check_results.txt")
+# The report on the empirical strategy with the numbers of the run
+# (12_report_numbers.R): compiled in REPORT_BUILD_DIR, from its copy of the
+# report's source. The report quotes the check of the draws and the pilot of
+# importance sampling of the run on the plain draws: on the real data
+# paper/draws_5000/, the run of 8 December that the final run starts from; on
+# the synthetic data paper/draws_500/, the run that the synthetic final run
+# started from. Named here, as the folder of a run with importance sampling
+# does not name it where EES_PLAIN_DRAWS is unset.
+REPORT_BUILD_DIR <- file.path(RUN_DIR, "report")
+REPORT_PLAIN_RUN_DIR <- file.path(PAPER_DIR, "draws_5000")
+if (USE_SYNTHETIC_DATA) {
+  REPORT_PLAIN_RUN_DIR <- file.path(PAPER_DIR, "draws_500")
+}
 
 # 4. Public inputs (read only) -------------------------------------------------
 PUBLIC_DATA_DIR <- file.path(DROPBOX_DIR, "public_data_dropbox")

@@ -3,17 +3,21 @@
 #                        sample flow, who the experts are and where, the two
 #                        arms, the recommendations, the answers within an expert,
 #                        the experts' own practice and the response rates
-# Inputs : CLEAN_DATA_DIR/sample.rds, answers.rds, experts.rds, vignettes.rds,
+# Inputs : CLEAN_DATA_DIR/sample.rds, answers.rds, reference_values.rds (for
+#          the hash of the sample), experts.rds, vignettes.rds,
 #          survey_main.rds; REPORT_DIR/sample_flow.rds; the sampling frame
 #          (load_frame())
 # Outputs: EXHIBITS_DIR/tables/tab_design.tex, tab_sample_flow.tex,
 #          tab_experts.tex, tab_arms.tex, tab_within_expert.tex,
-#          tab_practice.tex, tab_practice_vignettes.tex, tab_response.tex;
-#          figures/fig_recommendations.pdf, fig_recommendations_attributes.pdf,
-#          fig_practice.pdf; maps/map_experts.pdf; numbers.tex; the list of
-#          exhibits
+#          tab_pair_choosers.tex, tab_practice.tex, tab_practice_vignettes.tex,
+#          tab_response.tex; figures/fig_recommendations.pdf,
+#          fig_recommendations_attributes.pdf, fig_practice.pdf;
+#          maps/map_experts.pdf; numbers.tex; the list of exhibits;
+#          RESULTS_DIR/pair_choosers.rds (the counts of tab_pair_choosers, for
+#          12_report_numbers.R)
 # Checks : the sample flow ends at the sample of 02_define_sample.R and repeats
-#          its counts. No minimum cell (Max, 2026-11-24 and
+#          its counts; the four kinds of expert of a pair of options add up to
+#          the arm. No minimum cell (Max, 2026-11-24 and
 #          2026-12-04, project profile)
 ################################################################################
 # Every exhibit describes the sample of the paper (sample.rds, answers.rds),
@@ -29,6 +33,7 @@ SCRIPT_NAME <- "03_describe_sample.R"
 # 1. Data ----------------------------------------------------------------------
 sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
 answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
+reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 experts <- readRDS(file.path(CLEAN_DATA_DIR, "experts.rds"))
 vignettes <- readRDS(file.path(CLEAN_DATA_DIR, "vignettes.rds"))
 n_started <- nrow(readRDS(file.path(CLEAN_DATA_DIR, "survey_main.rds")))
@@ -564,6 +569,117 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 ))
 numbers["shareOneTechnology"] <- fmt_pct(mean(by_expert$n_technologies == 1))
 numbers["meanTechnologies"] <- fmt_num(mean(by_expert$n_technologies), 2)
+
+# The experts who named each option, and each pair of options (the report on
+# the empirical strategy, "What the Data Make Hard"): per arm, the experts who
+# named each option other than the heat pump at least once; and per pair of
+# such options, those who named both (each at least once), only one of the two
+# and that one twice or more, only one of the two and that one once, and
+# neither. The options are the models' (the gas and the oil heating as one),
+# the counts are of distinct experts. The correlation of two tastes rests on
+# the experts who named both and, less, on those who named one of them
+# repeatedly. 12_report_numbers.R reads the counts from pair_choosers.rds.
+stopifnot(!anyNA(answered$option))
+choice_cells <- tibble()
+choice_panels <- c()
+option_counts <- tibble()
+pair_counts <- tibble()
+arm_counts <- tibble()
+for (arm_code in ARMS) {
+  answers_arm <- answered %>%
+    filter(arm == arm_code)
+  # The options other than the heat pump, in the order of the labels
+  options_arm <- intersect(names(OUTCOME_LABELS),
+                           setdiff(ARM_OPTIONS[[arm_code]], REFERENCE_OPTION))
+  # How often each expert of the arm named each option, 0 where never: one row
+  # per expert, one column per option
+  named <- answers_arm %>%
+    distinct(resp_uid)
+  for (option_name in options_arm) {
+    times_named <- answers_arm %>%
+      filter(option == option_name) %>%
+      count(resp_uid, name = "n_named")
+    joined <- named %>%
+      select(resp_uid) %>%
+      left_join(times_named, by = "resp_uid", relationship = "one-to-one")
+    named[[option_name]] <- coalesce(joined$n_named, 0L)
+  }
+  n_experts_arm <- nrow(named)
+  arm_counts <- bind_rows(arm_counts, tibble(
+    arm = arm_code, experts = n_experts_arm, answers = nrow(answers_arm),
+    heat_pump_answers = sum(answers_arm$option == REFERENCE_OPTION)
+  ))
+  option_rows <- tibble()
+  for (option_name in options_arm) {
+    times <- named[[option_name]]
+    option_counts <- bind_rows(option_counts, tibble(
+      arm = arm_code, option = option_name, named = sum(times > 0), never = sum(times == 0)
+    ))
+    option_rows <- bind_rows(option_rows, tibble(
+      label = latex_text(OUTCOME_LABELS[[option_name]]),
+      named_or_both = fmt_int(sum(times > 0)), one_repeated = "", one_once = "",
+      neither = fmt_int(sum(times == 0))
+    ))
+  }
+  pair_rows <- tibble()
+  for (k in seq_len(length(options_arm) - 1)) {
+    for (l in (k + 1):length(options_arm)) {
+      times_1 <- named[[options_arm[k]]]
+      times_2 <- named[[options_arm[l]]]
+      # Exactly one of the two named; where so, times_1 + times_2 is how often
+      only_one <- (times_1 > 0) != (times_2 > 0)
+      counts <- c(both = sum(times_1 > 0 & times_2 > 0),
+                  one_repeated = sum(only_one & times_1 + times_2 >= 2),
+                  one_once = sum(only_one & times_1 + times_2 == 1),
+                  neither = sum(times_1 == 0 & times_2 == 0))
+      # The four kinds of expert make up the arm
+      stopifnot(sum(counts) == n_experts_arm)
+      pair_counts <- bind_rows(pair_counts, tibble(
+        arm = arm_code, option_1 = options_arm[k], option_2 = options_arm[l],
+        both = counts[["both"]], one_repeated = counts[["one_repeated"]],
+        one_once = counts[["one_once"]], neither = counts[["neither"]]
+      ))
+      pair_rows <- bind_rows(pair_rows, tibble(
+        label = latex_text(paste(OUTCOME_LABELS[[options_arm[k]]], "and",
+                                 str_to_lower(OUTCOME_LABELS[[options_arm[l]]]))),
+        named_or_both = fmt_int(counts[["both"]]),
+        one_repeated = fmt_int(counts[["one_repeated"]]),
+        one_once = fmt_int(counts[["one_once"]]),
+        neither = fmt_int(counts[["neither"]])
+      ))
+    }
+  }
+  choice_cells <- bind_rows(choice_cells, option_rows, pair_rows)
+  arm_title <- paste0(ARM_LABELS[[arm_code]], ", ", fmt_int(n_experts_arm), " experts")
+  choice_panels[latex_text(paste0(arm_title, ": each option"))] <- nrow(option_rows)
+  choice_panels[latex_text(paste0(arm_title, ": each pair of options"))] <- nrow(pair_rows)
+}
+id <- "tab_pair_choosers"
+table_custom(
+  choice_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    sample_sentence, "Distinct experts, per arm, among their answered vignettes;",
+    "the options of the models, the gas and the oil heating as one, the heat",
+    "pump left out. Each option: the experts who named it at least once, and",
+    "those who never named it. Each pair of options: the experts who named both,",
+    "each at least once; who named only one of the two, and that one twice or",
+    "more; who named only one of the two, and that one once; and who named",
+    "neither. The four add up to the arm's experts. The coefficients of an option",
+    "rest on the experts who named it, and the correlation of two tastes on those",
+    "who named both and, less, on those who named one of them repeatedly."
+  )),
+  col_names = c("", multiline_header(c("Named it, or both", "Only one, twice or more",
+                                       "Only one, once", "Never, or neither"),
+                                     width = 12)),
+  panels = choice_panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "table",
+  "How many experts named each option, and each pair of options?", "appendix"
+))
+saveRDS(list(sample_hash = reference_values$sample_hash, code_state = record_code_state(),
+             arms = arm_counts, options = option_counts, pairs = pair_counts),
+        file.path(RESULTS_DIR, "pair_choosers.rds"))
 
 # 8. The experts' own practice -------------------------------------------------
 # Q10b: the shares of the technologies among the firm's recommendations of the

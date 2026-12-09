@@ -1,0 +1,64 @@
+\subsection{The Measures of Questions 2 and 3}\label{app:checks-questions}
+
+\paragraph{Why the share averaged over the tastes stays near the answers.} Both
+shares of \cref{sec:q2-median} move with $L$, the share with the median taste
+through the constants. At given constants, the share with the median taste does
+not involve $L$, but the model estimates the constants together with $L$. The
+scores of the constants add up to 0 at the maximum, so the share averaged over
+the tastes stays close to the share of each option among the answers of the
+arm; close, not equal, as those scores weigh each expert's draws by the
+expert's answers, and the answers' houses are a draw from the 128. To keep that
+share where the answers are, the constants lie further from 0 the more the
+tastes spread: in the binary case, the share over the tastes is about that of
+the constant divided by $\sqrt{1 + \pi\sigma^2/8}$. So the difference of the two
+shares is in effect the share with the median taste less the share among the
+answers, and a variance that rests on few experts (\cref{app:checks-thin}) moves
+the share with the median taste, through the constants, more than the share
+averaged over the tastes.
+
+\paragraph{The thresholds of the screen.} A coefficient of 4 multiplies the odds
+by $e^4 = 55$; a standard error of 1.5 gives a 95\% interval that spans a
+factor of $e^{2 \cdot 1.96 \cdot 1.5} \approx 360$ in the odds. The coefficients
+of continuous terms (the degree days per 1,000, age and years since training per
+10 years, the log of the employees, the log price) are on the scale of their
+units and are not screened.
+
+\paragraph{The coverage check of the intervals of share (a).} Which of BC and
+the percentile interval covers closer to 95\% depends on the curvature of the
+ratios, so 09 checks it in every run. It takes the estimates as the truth,
+draws 3,000 simulated estimates of the elements of $L$ of both models from their
+joint normal with the block of $V_{\mathrm{joint}}$, and gives each as many draws
+as the script takes around the estimate, each with a seed of its own. On the same
+draws it computes both intervals and counts how often each covers the truth,
+among the simulated estimates where the interval is bounded. The criterion is
+the mean distance of that coverage from 95\%, over the rows of the options
+against the heat pump other than no recommendation whose interval the tables
+show, in both arms and the three comparisons (agreed by Max on 6 December 2026).
+No recommendation is not judged, as its shares are too uncertain to be read; a
+shown row bounded in no simulated estimate cannot be judged, and is counted.
+With 3,000 estimates, a coverage near 95\% has a Monte Carlo standard error of
+$\sqrt{0.95 \cdot 0.05/3{,}000} = 0.4$ points. Section 19 of the check file
+prints the method, each row's coverage, the marks, and the share of the draws
+below the estimate.
+
+\begin{example}[Choosing the interval]\label{ex:coverage}
+Three rows are judged. BC covers 94.1\%, 95.6\% and 93.0\%, at a mean distance
+of $(0.9 + 0.6 + 2.0)/3 = 1.17$ points from 95\%. The percentile interval covers
+91.0\%, 96.5\% and 92.0\%, at $(4.0 + 1.5 + 3.0)/3 = 2.83$ points. Every row
+shows BC.
+\end{example}
+
+The check sees the curvature of the ratios. It cannot see the error of the
+simulation in the fits, an estimate of $L$ that is not normal, or a variance
+that rests on few experts. Where fewer than 2.5\% of the draws lie on one side of
+the estimate (mark d), neither interval contains the estimate, and no interval
+can be trusted; BC is kept (agreed by Max on 6 December 2026).
+
+\paragraph{A direction that one expert alone holds up, in a test.} Where the
+jackknife has no move in a direction (\cref{app:checks-inference}), the Wald
+test leaves that direction out and keeps the contrasts across it, with one
+degree of freedom fewer, marked b. With $\hat\theta = (1, 2)^\top$ and
+$V = \diag(1, 4)$, the full test has $W = 2$ on 2 degrees of freedom. Leaving out
+the direction $(1, 1)$ tests the contrast $(\theta_1 - \theta_2)/\sqrt{2}$, with
+the value $-1/\sqrt{2}$ and the variance $(1 + 4)/2 = 2.5$: $W = 0.5/2.5 = 0.2$ on
+1 degree of freedom. The sandwich's test, the check, keeps every coefficient.

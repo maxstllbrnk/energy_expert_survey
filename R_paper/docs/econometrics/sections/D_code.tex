@@ -1,5 +1,79 @@
-\section{Which Test Checks Which Method}
-\label{app:tests}
+\section{The Code and Its Tests}
+\label{app:code}
+
+\Cref{tab:report_scripts} lists the scripts and the files in
+\texttt{R\_paper/functions/} behind each section. The scripts run in the order
+of their numbers; \texttt{R\_paper/run\_all.R} runs them one after another, each
+in an R session of its own, and \texttt{R\_paper/README.md} says how.
+
+\begin{table}[htbp]
+\centering
+\caption{The sections of the report and the code behind them}
+\label{tab:report_scripts}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.61\textwidth}@{}}
+\toprule
+Section & Scripts, and files in \texttt{functions/} \\
+\midrule
+\Cref{sec:design}: design, sample, notation &
+  \texttt{01\_clean\_data.R} with \texttt{cleaning/},
+  \texttt{02\_define\_sample.R}, \texttt{03\_describe\_sample.R},
+  \texttt{04\_validate\_survey.R} \\
+\Cref{sec:model}: the model, and what the data make hard &
+  \texttt{06\_estimate\_models.R}, \texttt{03\_describe\_sample.R};
+  \texttt{regressors.R} \\
+\Cref{sec:estimation}: estimation &
+  \texttt{06\_estimate\_models.R}, \texttt{11\_replicate\_draws.R};
+  \texttt{fit\_mixed\_logit.R}, \texttt{simulated\_likelihood.R},
+  \texttt{importance\_sampling.R}, \texttt{post\_estimation.R},
+  \texttt{refine\_draws.R}, \texttt{replicate\_draws.R} \\
+\Cref{sec:inference}: standard errors and intervals &
+  \texttt{06\_estimate\_models.R}, \texttt{07} to \texttt{09},
+  \texttt{12\_report\_numbers.R}; \texttt{jackknife.R},
+  \texttt{post\_estimation.R} \\
+\Cref{sec:q1}: question 1 &
+  \texttt{07\_house\_effects.R}, \texttt{09\_explained.R};
+  \texttt{compute\_ames.R}, \texttt{model\_tests.R} \\
+\Cref{sec:q2}: question 2 &
+  \texttt{08\_heterogeneity.R}; \texttt{model\_measures.R} \\
+\Cref{sec:q3}: question 3 &
+  \texttt{09\_explained.R}; \texttt{model\_measures.R},
+  \texttt{model\_tests.R} \\
+\Cref{sec:missing}: missing answers, codings &
+  \texttt{cleaning/06\_experts\_vignettes.R},
+  \texttt{02\_define\_sample.R}; \texttt{regressors.R} \\
+\Cref{sec:deviations}: deviations &
+  the project's \texttt{README.md}, ``How models are compared'' \\
+\Cref{app:checks}: the checks behind the decisions &
+  \texttt{06\_estimate\_models.R}, \texttt{09\_explained.R},
+  \texttt{11\_replicate\_draws.R}, \texttt{check\_results.R};
+  \texttt{jackknife.R}, \texttt{importance\_sampling.R} \\
+\Cref{sec:modelfree}: the analysis without a model &
+  \texttt{05\_model\_free.R}, \texttt{03\_describe\_sample.R},
+  \texttt{04\_validate\_survey.R}; \texttt{model\_free.R} \\
+\Cref{sec:shape}: the model against the data &
+  none yet: check 2.6 of \texttt{docs/robustness\_checks.md}, which will come
+  with the second pass \\
+The numbers of this report &
+  \texttt{12\_report\_numbers.R}, which writes \texttt{report\_numbers.tex} and
+  the report's tables and compiles the report \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What a run records.} Each fit is saved with a fingerprint, a hash of
+the formula, the columns it uses, the index of decisions, experts, and options,
+the reference option, the draws and their weights, and the starting values; a
+run loads a saved fit only if its fingerprint is unchanged, so a change of any
+of these estimates the fit again, and the new estimate passes on to the fits
+that start from it. As a run loads the fits that have not changed, the state of
+the code during a run says nothing about a loaded fit; so
+\texttt{06\_estimate\_models.R} writes beside each fit it estimates the commit,
+and whether the files of \texttt{R\_paper/} and \texttt{renv.lock} were as
+committed, and section~7 of the check file prints it. A fit copied from an
+earlier run keeps its file dates and its record of the code.
+
+\subsection{Which Test Checks Which Method}
 
 Every test listed here runs on synthetic data only, in a session with
 \texttt{CLAUDECODE=1}; the project's \texttt{tests/test\_paper\_equivalence.R},
@@ -17,11 +91,16 @@ method. The estimation core (\texttt{fit\_mixed\_logit.R},
 \texttt{tests/} folder (\cref{tab:tests-core}); they will move to
 \texttt{R\_paper/tests/}, as ``Still to come'' in \texttt{R\_paper/README.md}
 lists. \texttt{simulated\_likelihood.R} has added up the draws in chunks
-since 7 December 2026, 500 at a time, so that 5,000 draws fit in memory;
-everything else in it is as in December. \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_likelihood\_chunks.R}
+since 7 December 2026, 500 at a time, so that 5,000 draws fit in memory, and
+has carried each draw's weight of importance sampling since 8 December 2026,
+and has made mlogit's Halton draws itself since the same day
+(\texttt{mlogit\_draws()}, \texttt{halton\_points()}), the same numbers bit
+for bit in a fraction of the memory; everything else in it is as in December.
+\texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_likelihood\_chunks.R}
 compares it with \texttt{mlogit} on 50 draws in chunks of 7, and on 5,000
-draws in chunks of 500 with one chunk, and checks that the chunks halve
-the memory at least. \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_refine\_draws.R}
+draws in chunks of 500 with one chunk, checks that the chunks halve the memory
+at least, and compares the draws with mlogit's with \texttt{identical()}
+(section 5). \texttt{R\_paper/\allowbreak{}tests/\allowbreak{}test\_refine\_draws.R}
 checks \texttt{refine\_draws()} against mlogit's own maximum on the same draws
 (\cref{sec:final-draws}).
 
@@ -138,18 +217,18 @@ Part & Method & What the test plants or compares & Report \\
   chosen by their steps, left out in order; each maximum converged and at
   least as high as the step; the first, and the one without all three,
   against \texttt{nlminb()} by hand; the counts of planted prices; a maximum
-  forced not to converge keeps its step & \cref{sec:thin} \\
+  forced not to converge keeps its step & \cref{app:checks-thin} \\
 14 & True maxima in the jackknife & \texttt{thin\_coefficient\_experts()}
   against \texttt{coefficient\_cells()}, naming the experts planted alone in a
   count; the choice of \texttt{newton\_check()} and its gaps by hand;
   \texttt{jackknife\_with\_maxima()}: converged maxima replace the steps, one
   that did not converge keeps its step; the note on the thin taste for every
-  combination of signs & \cref{sec:inference,sec:thin} \\
+  combination of signs & \cref{sec:inference,app:checks-thin} \\
 15 & The tables of every pair & A pair's cells filled exactly where the arm has
   both options, in either order & \cref{sec:q2,sec:q3} \\
 16 & The direct test of the draws & The step with new draws within 0.05 of a
   jackknife standard error of full refits, for every expert the check left out
-  & \cref{sec:thin} \\
+  & \cref{app:checks-thin} \\
 17 & The sandwich as a check & The corrections of 08 and 09 with the
   sandwich's variance by hand; the check changes no measure &
   \cref{sec:inference} \\
@@ -179,7 +258,7 @@ All & What leaves the secure drive & Groups of 7 experts behind each kind of
   answer and the respondent IDs never print; every count printed equals one
   counted by the test; sections 12 to 14c and 19 against what 06 and 09 saved,
   and the choice of the interval of share (a) recomputed from its criterion &
-  \cref{sec:report,sec:inference,sec:thin} \\
+  \cref{sec:report,sec:inference,app:checks-thin} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
 All & An expert alone in a cell, through 09 & One HVAC installer alone ever
@@ -196,8 +275,24 @@ All & Branches of 09 that the synthetic data never reach & Bounded parts
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_band\_failure.R}} \\
 All & An error in \texttt{main\_band} & An error planted in its fit, then in its
   jackknife: 06 ends without an error and saves it in \texttt{band.rds}, and
-  section 14b of the check file prints it & \cref{sec:thin,sec:missing} \\
-\addlinespace
+  section 14b of the check file prints it & \cref{app:checks-thin,sec:missing} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the draws}
+\label{tab:tests-draws}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.21\textwidth}
+                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_replicate\_draws.R}} \\
 1 & The maxima on shifted draws & Without a shift, the fit's log-likelihood
   and its maximum; one iteration per run of BFGS gives two restarts; an error
@@ -211,6 +306,66 @@ All & An error in \texttt{main\_band} & An error planted in its fit, then in its
   converge; replicates of other fits; every replicate near the estimate: the
   verdicts NOT STABLE, NOT TAKEN, none and STABLE; section 21 by hand &
   \cref{sec:final-draws,sec:replicates} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_importance\_sampling.R}} \\
+1--4 & The draws, weights and scores & With every draw from the model's own
+  distribution, the plain likelihood exactly; each weight computed directly
+  from the normal densities, with and without the mirror, and at most 10; the
+  modes against \texttt{optim()}; the scores as derivatives &
+  \cref{sec:estimation-is} \\
+5--6 & The error of the simulation & On 500 draws, each expert's
+  log-likelihood and the maximum lie much nearer those on 20,000 plain draws
+  than the plain ones on 500 do & \cref{sec:estimation-is} \\
+7--8 & The pilot and the mirror & The pilot's start; the mirror taken within
+  two jackknife standard errors of 0 and not beyond &
+  \cref{sec:estimation-is} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_pilot\_check.R}} \\
+All & Section 22b of the check file & Rows planted above and below the bar, a
+  set without a start, pilots of another version, every set near set 0, and 7
+  experts behind a median: the verdicts NOT STABLE, NOT TAKEN, none and STABLE,
+  and the stop & \cref{sec:estimation-is,sec:replicates} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_final\_check.R}} \\
+All & The final run with importance sampling & A replicate without a shift
+  repeats what 06 did, the proposals and the maxima included; the fresh draws
+  of the test of year $\times$ demand and parts 3 and 4 of section 14c carry the
+  weights, against a computation by hand; sections 7 and 22 of the check file &
+  \cref{sec:estimation-is,sec:replicates,app:checks-thin} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the report's numbers and examples}
+\label{tab:tests-report}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.21\textwidth}
+                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_report\_numbers.R}} \\
+All & The numbers of this report & Every number and table the report uses is
+  written on the synthetic data, every number written is used, and both builds
+  compile without a boxed name; experts, answers, the pair the fewest experts
+  named, the tests of the attributes with Holm and the rows of the check of the
+  draws recomputed by hand; 9 experts behind a median of effective draws stop
+  12, which then leaves no numbers behind; one expert alone in two cells, a
+  negative variance of the house and a failed \texttt{main\_band} are counted &
+  \cref{sec:report} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/report\_examples/}} \\
+All & The examples of the report & Each script reproduces the numbers of one
+  example: the log odds ratio against $\Omega$ (\cref{sec:model}), where the
+  information on a correlation lies (\cref{ex:information}), the sandwich and
+  the jackknife with few experts (\cref{ex:k-experts}), the move as the term of
+  Mancl and DeRouen, and importance sampling for one expert (\cref{ex:plain}) &
+  \cref{sec:model,sec:estimation,sec:inference} \\
 \bottomrule
 \end{tabular}
 \end{table}

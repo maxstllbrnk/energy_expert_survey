@@ -33,8 +33,9 @@ are the 128 houses of the design for the house's variance
 of the predicted shift (\cref{eq:shift-variance}), whose $S_{jl}$ is held
 fixed at the experts' characteristics. For the variance of a taste,
 $\hat\sigma_j^2 = \sum_k \hat L_{jk}^2$, the matrix $S$ picks out the
-elements of row $j$ of $L$. The estimates of the models are unbiased only to
-first order, and $V$ is estimated by $V_J$, so the correction is right to
+elements of row $j$ of $L$: it has a 1 on their diagonal entries and 0
+elsewhere, so $\tr(SV) = \sum_k \Var(\hat L_{jk})$. The estimates of the models are unbiased only to
+first order, and $V$ is estimated by $V_{JK}$, so the correction is right to
 that order.
 \end{remark}
 
@@ -69,9 +70,10 @@ the truth, which is what a percentile interval needs.
 \end{remark}
 
 \begin{proposition}[The parts of the predicted shift]\label{app:prop-parts}
-Let the shift of expert $g$ be $s_g = c_g^\top \psi$, with the coordinates
-of $\psi$ split into blocks $b = 1, \dots, B$; let $S$ be the covariance
-matrix of $c_g$ over the experts and $V$ that of $\hat\psi$. For a set $T$ of
+Let the shift of expert $g$ be $\varsigma_g = e_g^\top \psi$, as in
+\cref{eq:shift-variance}, with the coordinates of $\psi$ split into blocks $b =
+1, \dots, B$; let $S$ be the covariance matrix of $e_g$ over the experts and
+$V$ that of $\hat\psi$. For a set $T$ of
 blocks, let
 \[
   v(T) = \psi_T^\top S_{TT}\, \psi_T - \tr(S_{TT} V_{TT})

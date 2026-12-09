@@ -320,12 +320,24 @@ for (k in seq_along(sections)) {
 lines <- c(lines, "\\section{Not shown}",
            "\\begin{frame}[allowframebreaks, label=notshown]{Not shown}",
            "\\footnotesize")
-gaps <- c(paste0("In the list of exhibits, but the file does not exist: ",
-                  files_missing),
-          paste0("Shown, but without a reading guide: ", without_guide),
-          paste0("A part without a reading guide: ", parts_without_guide),
-          paste0("In the reading guide, a part the deck does not know: ",
-                 parts_unknown))
+# Each kind of gap only where there is one: paste0() of a text and an empty
+# vector returns the text alone, so the slide listed four empty kinds until
+# 2026-12-09 and never said that nothing is missing
+gaps <- character(0)
+if (length(files_missing) > 0) {
+  gaps <- c(gaps, paste0("In the list of exhibits, but the file does not exist: ",
+                         files_missing))
+}
+if (length(without_guide) > 0) {
+  gaps <- c(gaps, paste0("Shown, but without a reading guide: ", without_guide))
+}
+if (length(parts_without_guide) > 0) {
+  gaps <- c(gaps, paste0("A part without a reading guide: ", parts_without_guide))
+}
+if (length(parts_unknown) > 0) {
+  gaps <- c(gaps, paste0("In the reading guide, a part the deck does not know: ",
+                         parts_unknown))
+}
 if (length(gaps) == 0) {
   lines <- c(lines, "Every exhibit in the list has its file and its reading guide.")
 } else {

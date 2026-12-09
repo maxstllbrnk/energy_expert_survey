@@ -48,35 +48,29 @@ moments only. The analysis without a model (\cref{sec:modelfree}) does not rest
 on it.
 
 \paragraph{The error of the simulation.} The likelihood (\cref{eq:likelihood})
-is simulated with 1,000 Halton draws per expert in the drafts and 5,000 in the
-final run (\cref{sec:final-draws}). The log of a simulated
-probability is biased for a finite number of draws, and simulated maximum
-likelihood is consistent only if the draws grow with the sample, and as
-efficient as maximum likelihood only if they grow faster than its square root
-\citep[ch.~10]{trainDiscreteChoiceMethods2009}. Halton draws cover the normal
-more evenly than pseudo-random draws, so fewer of them reach the same precision
-\citep{trainHaltonSequencesMixed2001}, but they do not remove the error. The
-estimates, their standard errors and the jackknife's moves all carry it. The
-check of the draws finds every maximum again on four other sets of draws of
-the same kind and number, and measures how far the numbers it judges move,
-against their standard errors (\cref{sec:replicates}). It cannot see the bias,
-which every set of the same number shares; the comparison of the final run
-with the drafts on 1,000 draws shows how far the estimates moved with more
-draws, bias and noise together (\cref{sec:final-draws}). The direct test of the draws in section 14c of the
-check file measures the part of one expert's move that comes from that
-expert's own draws, for the experts that the check of the thin taste left out
-(\cref{sec:thin}).
+is simulated. The log of a simulated probability is biased for a finite number
+of draws, and simulated maximum likelihood is consistent only if the draws grow
+with the sample \citep[ch.~10]{trainDiscreteChoiceMethods2009}. Importance
+sampling places each expert's draws where that expert's answers are likely,
+which cuts the error most for the experts with unusual answers
+(\cref{sec:estimation-is}), but it does not remove the error. The check of the
+draws measures the part of it that differs from one set of draws to the next
+(\cref{sec:replicates}); it cannot see the bias that every set of the same
+number shares, which the comparison with the runs on fewer draws shows only
+together with their noise (\cref{app:checks-estimation}).
 
 \paragraph{Stated advice, not given advice.} The vignettes measure what experts
 say they would recommend for a described house: in a survey, without a
 customer, without stakes, and among the experts who answered a mailing and
 completed the questionnaire. \citet{hainmuellerValidatingVignetteConjoint2015}
-compared survey experiments with the votes of real referendums on the same
-kind of choice. The effects of the attributes in the surveys came close to
-those in the votes; the design with a single profile in a vignette did worst
-among those they tested on their main sample; and even the best design missed
-the level of acceptance. This survey shows one house at a time, which is closest to their
-single-profile vignette. So the effects of the attributes are the part of the
+compared survey experiments with real votes on the same kind of choice: Swiss
+municipalities' referendums on single applications for naturalization. The
+effects of the attributes in the surveys came close to those in the votes. The
+single-profile vignette did worst on several of their measures, among them the
+number of effects that differ from the votes, and even the best design missed
+the level of acceptance. This survey shows one house at a time, which is
+closest to their single-profile designs; and the experts choose among seven
+options on the screen, six without district heating, where the voters said yes or no. So the effects of the attributes are the part of the
 results that is more likely to carry over to real advice, and the levels, how
 often the experts recommend the heat pump, the part that is less likely to.
 \citet{steinerDesigningValidReliable2017} note that embedding a vignette
@@ -96,7 +90,6 @@ rarely chosen option looks less disliked by that expert, and the experts'
 tastes seem to differ more than they do. So part of what reads as the spread of
 the tastes, and part of the coefficient of a characteristic that goes with
 answering erratically, may be differences in how consistently experts answer.
-% MISSING REFERENCE: Fiebig, D. G., M. P. Keane, J. Louviere and N. Wasi (2010). The generalized multinomial logit model: accounting for scale and coefficient heterogeneity. Marketing Science 29(3), 393-421.
 A model with an error scale by profession or by the speed of answering, in the
-spirit of Fiebig, Keane, Louviere and Wasi (2010), would separate the two; it is
-item 2.4 of the robustness list and not built.
+spirit of \missingcite{Fiebig, Keane, Louviere and Wasi 2010}, would separate
+the two; it is item 2.4 of the robustness list and not built.

@@ -1,0 +1,42 @@
+\begin{threeparttable}
+\begin{tabular}[t]{lrrrrrrrrrr}
+\toprule
+\multicolumn{1}{c}{ } & \multicolumn{5}{c}{\makecell{With the district-heating\\option}} & \multicolumn{5}{c}{\makecell{Without the district-heating\\option}} \\
+\cmidrule(l{3pt}r{3pt}){2-6} \cmidrule(l{3pt}r{3pt}){7-11}
+ & \makecell{n} & \makecell{Median} & \makecell{Max.} & \makecell{Below\\10} & \makecell{Fewest\\$G^{\mathrm{eff}}$} & \makecell{n} & \makecell{Median} & \makecell{Max.} & \makecell{Below\\10} & \makecell{Fewest\\$G^{\mathrm{eff}}$}\\
+\midrule
+\addlinespace[0.3em]
+\multicolumn{11}{l}{\textbf{Model 1}}\\
+\hspace{1em}Attributes & 45 & 1.00 & 1.01 & 0 & 115.8 & 36 & 1.01 & 1.02 & 0 & 33.4\\
+\hspace{1em}Constants & 5 & 1.01 & 1.01 & 0 & 144.4 & 4 & 1.01 & 1.01 & 0 & 53.7\\
+\hspace{1em}Elements of L & 15 & 1.00 & 1.01 & 0 & 63.2 & 10 & 1.01 & 1.04 & 0 & 21.4\\
+\addlinespace[0.3em]
+\multicolumn{11}{l}{\textbf{Model 2}}\\
+\hspace{1em}Attributes & 45 & 1.01 & 1.01 & 0 & 111.8 & 36 & 1.02 & 1.03 & 0 & 34.4\\
+\hspace{1em}Characteristics & 82 & 1.05 & 1.16 & 0 & 4.6 & 66 & 1.13 & 1.32 & 2 & 3.6\\
+\hspace{1em}Constants & 5 & 1.04 & 1.04 & 0 & 66.1 & 4 & 1.12 & 1.13 & 0 & 16.8\\
+\hspace{1em}Elements of L & 15 & 1.06 & 1.08 & 0 & 55.4 & 10 & 1.18 & 1.53 & 0 & 16.5\\
+\addlinespace[0.3em]
+\multicolumn{11}{l}{\textbf{Model 2 without the prices}}\\
+\hspace{1em}Attributes & 45 & 1.01 & 1.01 & 0 & 114.3 & 36 & 1.02 & 1.03 & 0 & 33.6\\
+\hspace{1em}Characteristics & 70 & 1.04 & 1.18 & 0 & 3.1 & 56 & 1.12 & 1.17 & 0 & 9.1\\
+\hspace{1em}Constants & 5 & 1.03 & 1.04 & 0 & 70.1 & 4 & 1.11 & 1.13 & 0 & 15.3\\
+\hspace{1em}Elements of L & 15 & 1.04 & 1.06 & 0 & 60.1 & 10 & 1.15 & 1.27 & 0 & 14.3\\
+\addlinespace[0.3em]
+\multicolumn{11}{l}{\textbf{Model 1 without year $\times$ demand}}\\
+\hspace{1em}Attributes & 40 & 1.00 & 1.01 & 0 & 128.7 & 32 & 1.01 & 1.01 & 0 & 41.8\\
+\hspace{1em}Constants & 5 & 1.01 & 1.01 & 0 & 148.0 & 4 & 1.01 & 1.01 & 0 & 49.5\\
+\hspace{1em}Elements of L & 15 & 1.00 & 1.01 & 0 & 63.3 & 10 & 1.01 & 1.04 & 0 & 21.4\\
+\addlinespace[0.3em]
+\multicolumn{11}{l}{\textbf{Model 2 without year $\times$ demand}}\\
+\hspace{1em}Attributes & 40 & 1.01 & 1.01 & 0 & 129.4 & 32 & 1.02 & 1.03 & 0 & 40.6\\
+\hspace{1em}Characteristics & 82 & 1.05 & 1.16 & 0 & 4.6 & 66 & 1.14 & 1.33 & 2 & 3.5\\
+\hspace{1em}Constants & 5 & 1.04 & 1.04 & 0 & 74.4 & 4 & 1.12 & 1.15 & 0 & 15.1\\
+\hspace{1em}Elements of L & 15 & 1.05 & 1.08 & 0 & 57.2 & 10 & 1.20 & 1.83 & 0 & 15.8\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]
+\footnotesize\raggedright
+\item \textit{Notes:} Sample: the 878 experts of the paper, who completed the questionnaire and have a profession, a district, an arm and at least one answered vignette; 652 of them with the district-heating option, 226 without. Model 1: the attributes of the house, with one coefficient per option each, and a random constant per option, normal and correlated, the heat pump the option whose utility is 0. Model 2: Model 1 and every characteristic of the expert and the firm that was asked of every expert and answered by at least 95\%. Model 2 without the stated prices and the expected price changes. Model 1 without the term for a house built in 2000 at 70 kWh/m$^2$. Model 2 without the term for a house built in 2000 at 70 kWh/m$^2$. Each estimated per arm by simulated maximum likelihood, with 1,200 Halton draws per expert. Per fit and arm, the coefficients by kind. Attributes: those of the house, with year $\times$ demand. Characteristics: those of the expert and the firm, the degree days, the stated prices and the expected changes. Constants: those of the options. Elements of L: of the Cholesky factor of the covariance of the tastes. n: the coefficients. Median and max.: of the ratio of the jackknife's standard error over experts (CV3) to the cluster-robust sandwich's, over the coefficients. Below 10: the coefficients that rest on fewer than 10 experts, the mark a of the tables (their cells, December's count, and for an element of L the experts who named its options in some but not all of their vignettes). Fewest $G^{\mathrm{eff}}$: the smallest effective number of experts of a coefficient, $G^{\mathrm{eff}} = (\sum_g m_g^2)^2 / \sum_g m_g^4$ over the experts' moves $m_g$. The jackknife takes the true maximum without an expert where a check of 06\_estimate\_models.R computed one that converged, and the one-step move otherwise. Every coefficient counts, also one that a table shows without a jackknife standard error, as one expert alone fills its cell.
+\end{tablenotes}
+\end{threeparttable}

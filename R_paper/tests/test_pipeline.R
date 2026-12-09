@@ -657,7 +657,7 @@ expected_exhibits <- list(
   "03_describe_sample.R" = c(
     "tab_design", "tab_sample_flow", "tab_experts", "tab_arms", "map_experts",
     "fig_recommendations", "fig_recommendations_attributes", "tab_within_expert",
-    "tab_practice", "fig_practice", "tab_practice_vignettes", "tab_response"
+    "tab_pair_choosers", "tab_practice", "fig_practice", "tab_practice_vignettes", "tab_response"
   ),
   "04_validate_survey.R" = c(
     "tab_response_mailings", "map_response", "fig_survival", "tab_completers",
@@ -769,7 +769,7 @@ outcomes <- c(outcomes, check(
          "none listed without a file"),
   file.exists(deck_pdf) && file.mtime(deck_pdf) >= started &&
     exhibit_slides == nrow(registry) &&
-    any(deck_lines == "Every exhibit in the list has its file.")
+    any(deck_lines == "Every exhibit in the list has its file and its reading guide.")
 ))
 
 # 12. The checks of the draw and of the balance test, on two copies ------------

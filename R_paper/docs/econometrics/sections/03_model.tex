@@ -99,10 +99,13 @@ $0.6$ in $L$ and $-0.6$ in $L^*$, yet the two describe the same model.
 
 An element of $L$ thus has a meaning only together with the sign of its column.
 The measures of the paper use $\Omega$, through the standard deviations and
-correlations of the tastes, never $L$ alone. Where an element of $L$ moves to
-about minus its estimate while the variances barely move, as can happen when one
-expert is left out, the move may be the mirrored $L$ and not a change of the
-model (\cref{sec:thin}).
+correlations of the tastes, never $L$ alone. Two places in the code take care
+of the sign. Where the model is estimated again without one expert, the maximum
+can land on the mirror of a column; each column of such a maximum is turned to
+the sign that brings it nearest the estimate's column before its move enters
+the jackknife (\cref{sec:inference-jackknife}). And where the last diagonal
+element of $L$ lies near 0, its two signs lie close together, and the draws of
+the simulation cover both (\cref{sec:estimation-is}).
 
 \subsection{The Taste for Option \texorpdfstring{$j$}{j} Against the Heat Pump}
 
@@ -154,8 +157,7 @@ effect on the probabilities over the tastes and the observed experts
 
 \subsection{Model 1, Model 2, and the Fits Behind Them}
 
-\texttt{06\_estimate\_models.R} estimates six fits in each arm
-(\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
+Each arm has six fits (\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
 holds the attributes and the random constants and answers questions 1 and 2.
 Model 2 (\texttt{main}) adds every characteristic of the expert and the firm,
 the stated prices, and the expected changes, and answers question 3. The other
@@ -206,21 +208,17 @@ The protocol of 28 November 2026 let one test decide whether year $\times$
 demand enters the models, and the test adopted it on the sample of December
 (project README, entry of 3 December 2026). Inference after a choice made on
 the data is distorted, so both models are also estimated without the term.
-\texttt{tab\_year\_\allowbreak demand\_\allowbreak measures}
-(\texttt{09\_explained.R}) shows questions 2 and 3 with and without it. The fit
-\texttt{facts} leaves out the stated prices and the expected changes, which were
-asked after the vignettes and are beliefs that the same taste may shape;
-\texttt{09\_explained.R} compares it with Model 1 to show how much the other
-characteristics predict on their own. \Cref{sec:missing} explains
+\texttt{tab\_year\_\allowbreak demand\_\allowbreak measures} shows questions 2
+and 3 with and without it. The fit \texttt{facts} leaves out the stated prices
+and the expected changes, which were asked after the vignettes and are beliefs
+that the same taste may shape; question 3 compares it with Model 1 to show how
+much the other characteristics predict on their own. \Cref{sec:missing} explains
 \texttt{main\_band}, and \cref{sec:estimation} the starting values.
 
 \subsection{The Codings}
 
-Every variable is coded once, in \texttt{functions/regressors.R}:
-\texttt{code\_characteristics()} codes the terms of the expert, and
-\texttt{expand\_options()} puts the terms of each carrier into the rows of its
-options. The estimation and every measure computed from the models use the same
-coding. \Cref{tab:codings} lists it.
+Every variable is coded once, and the estimation and every measure computed
+from the models use the same coding. \Cref{tab:codings} lists it.
 
 \begin{table}[htbp]
 \centering
@@ -253,7 +251,7 @@ Service area (Q6) & up to 50 km; up to 100 km or nationwide & up to 20 km;
 Main customers (Q7) & another group than private households ranked first &
   private households; blank: the arm's share \\
 Stated price (Q15), per carrier & log of the price, 0 at the sample mean
-  price & a blank counts as the mean, with a dummy per carrier \\
+  price & a blank counts as the sample mean, with a dummy per carrier \\
 Expected change (Q17), per carrier & a rise; a rise of more than 10\%; a fall &
   about the same; a blank counts as about the same, with a dummy per carrier \\
 \bottomrule
@@ -324,11 +322,84 @@ profession, will follow after the slides of 14 December 2026 (project README,
 vignettes (\cref{sec:design}), so the vignettes may have shaped the answers;
 \cref{sec:limits} takes this up.
 
-\paragraph{The covariance of the tastes.} $\Omega$ is identified by how an
-expert's answers go together across the houses. If the tastes did not differ
-($\Omega = 0$), an expert's answers would be independent given the houses.
-The more often an expert names the same option for different houses, beyond what
-the houses explain, the larger the variance of the taste for that option; and
-if the experts who often name one option also often name another, the tastes
-for the two are positively correlated. The normal distribution of the tastes is
-an assumption; \cref{sec:shape} checks it against the answers.
+\paragraph{The covariance of the tastes.} $\Omega$ is identified by how much the
+experts differ in how often they name each option at comparable houses. If the
+tastes did not differ ($\Omega = 0$), every expert's count of, say, answers for
+the gas or oil heating out of six would scatter only as much as the random draw
+of the houses and the logit error of each answer imply. A variance of the taste
+shows as more scatter than that: some experts name the option again and again,
+others never. One expert's high count shows nothing on its own, as a high mean
+taste $\alpha_j$ gives every expert high counts. In Model 2 the same comparison
+is made among experts with the same characteristics, so its $\Omega$ is the
+scatter that the characteristics leave.
+
+Put precisely: two answers of the same expert name option $j$ together more
+often than two answers of two different experts at the same houses do. For small
+variances, $\Omega_{jk}$ is about the log odds ratio of the $2 \times 2$ table
+that crosses one vignette's answer (option $j$ or the heat pump) with another
+vignette's answer of the same expert (option $k$ or the heat pump), and
+$\Omega_{jj}$ the same with $k = j$. With a standard deviation of 0.5 the log
+odds ratio is 0.24, against $\Omega_{jj} = 0.25$; with larger variances it falls
+below $\Omega$ but still rises with it (made-up numbers,
+\texttt{tests/\allowbreak{}report\_examples/\allowbreak{}odds\_ratio\_omega.R}). The correlation of two
+tastes is positive where the experts who name one option often also name the
+other often. An expert who answered one vignette tells nothing about $\Omega$.
+\texttt{fig\_answer\_counts\_options} shows the counts per expert against the
+counts that the houses alone would give. The normal distribution of the tastes
+is an assumption; \cref{sec:shape} checks it against the answers.
+
+\subsection{What the Data Make Hard}\label{sec:model-hard}
+
+The heat pump is named in \rn{ShareHeatPumpFw}\% of the answers in arm fw and
+\rn{ShareHeatPumpNofw}\% in arm nofw; the other options share the rest.
+\Cref{tab:pair-choosers} counts, per arm, the experts who named each option at
+least once, and for each pair of options other than the heat pump the experts
+who named both, only one of them, or one of them twice or more. In arm fw, the
+pair that the fewest experts named both is \rn{PairFewestLabelFw}, with
+\rn{PairFewestBothFw} experts; in arm nofw it is \rn{PairFewestLabelNofw}, with
+\rn{PairFewestBothNofw}.
+
+\reportexhibit{tab:pair-choosers}{tab_pair_choosers}{The experts who named
+each option and each pair of options}
+
+This shapes what the data can tell. The coefficients of a rare option rest on
+the experts who named it. The correlation of two rare options rests on still
+fewer: the experts who named both, and, to a lesser part, those who named one of
+them repeatedly, which shows that the two tastes do not move together.
+\Cref{ex:information} puts numbers on it.
+
+\begin{example}[Where the information on a correlation lies]\label{ex:information}
+Take two options besides the heat pump, each named in about 9\% and 6\% of the
+answers, tastes with a standard deviation of 1.5 and a correlation of 0.5, and
+six answers per expert. The information on the correlation, net of the other
+parameters, splits over the experts by what they answered:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+The expert & Share of the experts & Share of the information \\
+\midrule
+named both options & 9\% & 58\% \\
+named one of them twice or more & 13\% & 33\% \\
+named one of them once & 25\% & 6\% \\
+named only the heat pump & 52\% & 3\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With options named in about 4\% and 2\% of the answers, the experts who named
+both are 3\% of the experts and carry 69\% of the information. Made-up numbers;
+\texttt{tests/\allowbreak{}report\_examples/\allowbreak{}information\_correlation.R}.
+\end{example}
+
+Two problems follow, each with its section. First, a coefficient or a
+covariance that rests on few experts has a standard error that the usual
+cluster-robust sandwich understates, as it measures each expert's contribution
+at an estimate the same expert helped to fit (\cref{sec:inference}). Second, an
+expert whose answers are unusual, for instance one who named two rare options,
+has a likelihood that most draws of the simulation miss, so that it rests on a
+few of them (\cref{sec:estimation}). Where few experts named both of two
+options, the estimate also leans on the assumed normal shape of the tastes, and
+the cap of six vignettes means that naming two rare options takes two of at most
+six answers.

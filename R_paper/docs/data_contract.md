@@ -11,11 +11,12 @@ What the scripts of `R_paper/` write on the secure drive, one file at a time: it
 | `<secure drive>/paper/data/` | `CLEAN_DATA_DIR` | 01, 02 |
 | `<secure drive>/paper/cleaning/` | `REPORT_DIR` | 01, 02 |
 | `<secure drive>/paper/models/<arm>/` | `MODELS_DIR` | 06, and the effects of 07 and 09 |
-| `<secure drive>/paper/results/` | `RESULTS_DIR` | 05, 07, 08, 09 |
+| `<secure drive>/paper/results/` | `RESULTS_DIR` | 03, 05, 07, 08, 09 |
 | `<secure drive>/paper/exhibits/` | `EXHIBITS_DIR` | 03, 04, 05, 07, 08, 09 |
 | `<secure drive>/paper/deck/` | `DECK_DIR` | 10 |
 | `<secure drive>/paper/logs/` | `LOGS_DIR` | `run_all.R` |
 | `<secure drive>/paper/check_results.txt` | `CHECK_FILE` | `check_results.R` |
+| `<secure drive>/paper/<final run>/report/` | `REPORT_BUILD_DIR` | 12, in the final run with importance sampling only |
 
 A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` and writes everything else to `paper/quick/`. A session of Claude Code (`CLAUDECODE=1`) reads and writes the same layout in the folder of synthetic data, `EES_SYNTHETIC_DIR`.
 
@@ -73,11 +74,12 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 
 ## `results/`: aggregates
 
-The saved numbers of the exhibits, each with the `sample_hash` of the sample it was computed on: `model_free.rds` (05), `house.rds` (07), `spread.rds` (08) and `explained.rds` (09).
+The saved numbers of the exhibits, each with the `sample_hash` of the sample it was computed on: `pair_choosers.rds` (03: per arm the experts who named each option and each pair of options, for 12), `model_free.rds` (05), `house.rds` (07), `spread.rds` (08) and `explained.rds` (09).
 
-## `exhibits/`, `deck/`, `logs/`, `check_results.txt`
+## `exhibits/`, `deck/`, `logs/`, `check_results.txt`, `report/`
 
 - **`exhibits/`**: `tables/`, `figures/`, `maps/`; `exhibits.csv`, one row per exhibit with the state of the code that wrote it; `numbers.tex` and `numbers.csv`, the numbers of the text as LaTeX macros. Every cell is shown, however few answers are behind it (project profile, the exception of 2026-12-04).
 - **`deck/`**: `paper_exhibits.pdf`, every exhibit of the list, with its `.tex`, its `.log` and the style file `econslides.sty`.
 - **`logs/`**: one log per script, warnings and messages included, and `run_all.log`, what the window of `run_all.R` showed, run after run. They stay on the drive (above).
 - **`check_results.txt`**: the summary that comes to Claude. Counts and shares print as they are; a mean or a quantile over fewer than 10 experts prints as "<10". Numbers of the experts that a check of section 14 left out print unnamed (the exceptions of the profile).
+- **`report/`** (12, in the final run with importance sampling only): `report_numbers.tex`, the numbers of the data that the econometrics report quotes, as `\setrn{Name}{value}`; `exhibits/`, the tables of the data it shows; `exhibits.csv`, the script, time, commit and state of the code of each; a copy of the report's source and bibliography; `empirical_strategy.pdf` and `empirical_strategy_short.pdf` with their logs. Aggregates only: counts, shares, estimates of the models and summaries of the checks; a median or a 10th percentile over experts rests on at least 10 of them, or 12 stops.

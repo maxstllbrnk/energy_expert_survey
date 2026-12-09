@@ -1,0 +1,333 @@
+################################################################################
+# test_report_numbers.R — 12_report_numbers.R: every number and table that the
+#                         report quotes is written, the report compiles with
+#                         them, a few numbers agree with a count by hand, and
+#                         no median over fewer than 10 experts is written
+# Inputs : a synthetic final run with importance sampling, from 03 through 11
+#          and its check file, and the run on the plain draws it started from
+#          with its check of the draws and its pilot (REPORT_PLAIN_RUN_DIR);
+#          the report's source in R_paper/docs/econometrics/
+# Outputs: one line per check in the log; in the synthetic folder, the logs of
+#          12 (test_report_numbers*.log) and a copy of the files 12 reads, with
+#          planted cases (test_report_numbers_plant/); through 12, the report of
+#          the run (REPORT_BUILD_DIR) and R_paper/docs/econometrics/synthetic/.
+#          Stops at the end if a check failed.
+# Checks : (1) On a copy, fewer than MIN_N experts planted behind a median of
+#          the effective draws, (a) of the run's Model 2 in arm fw (its
+#          results) and (b) of the run on the plain draws (its pilot's record):
+#          12 stops, says why, and leaves no report_numbers.tex nor the report
+#          of the earlier run that the copy holds. (c) Two cells that one
+#          expert alone fills, a negative variance of the house and a failed
+#          main_band planted: 12 counts the first two, writes "not available"
+#          for the band, compiles the report and ends with an error, as a value
+#          does not fit its sentence.
+#          (2) 12 on the run ends without an error; both reports compiled, both
+#          PDFs written by this run; the full report's log has no "Report
+#          warning" of a number or an exhibit, nor has the short report's; every
+#          \rn{} of the report's sections (comments left out) is defined in
+#          report_numbers.tex, and every number defined there is quoted; every
+#          \reportexhibit has its file; no value is empty or NA; the copies in
+#          R_paper/docs/econometrics/synthetic/ are those of the run;
+#          exhibits.csv records each table's script, time, commit and state of
+#          the code, and the numbers' head that of 12.
+#          (3) Numbers recomputed by hand from the data and the saved results:
+#          the experts and answers of each arm, the share of answers naming the
+#          heat pump, the pair of options that the fewest experts named both, the
+#          tests of the attributes that reject after Holm (Holm's correction
+#          computed here from the raw p-values), and the rows of the check of the
+#          draws that lie below the bar.
+################################################################################
+# Run from the project root, in a session with CLAUDECODE=1 and the variables
+# of the synthetic final run with importance sampling, after its check file
+# (about five minutes):
+#   Rscript R_paper/tests/test_report_numbers.R
+
+source(file.path("R_paper", "setup.R"))
+if (!USE_SYNTHETIC_DATA) {
+  stop("R_paper/tests/test_report_numbers.R runs on synthetic data only")
+}
+if (!IMPORTANCE_FINAL) {
+  stop("Set EES_FINAL_DRAWS and EES_IMPORTANCE = 1 as in the synthetic final run with ",
+       "importance sampling: the test runs 12 on it")
+}
+synthetic_dir <- SECURE_DIR
+rscript <- file.path(R.home("bin"), "Rscript")
+report_source_dir <- file.path("R_paper", "docs", "econometrics")
+failures <- character(0)
+check <- function(label, passed) {
+  passed <- isTRUE(passed)
+  cat(if (passed) "PASS" else "FAIL", "|", label, "\n")
+  if (!passed) {
+    failures <<- c(failures, label)
+  }
+}
+
+#' Runs 12 in an R session of its own, with the synthetic folder given, and
+#' returns its exit status and what it printed
+#'
+#' @param secure_dir the synthetic folder 12 reads and writes (EES_SYNTHETIC_DIR)
+#' @param log_file   the file of what 12 printed
+#' @return list(status, log): the exit status and the lines of the log
+run_12 <- function(secure_dir, log_file) {
+  synthetic_before <- Sys.getenv("EES_SYNTHETIC_DIR")
+  Sys.setenv(EES_SYNTHETIC_DIR = secure_dir)
+  # system2(): runs a program and waits for it; with stdout and stderr the same
+  # file, both go into it
+  status <- system2(rscript, file.path("R_paper", "12_report_numbers.R"),
+                    stdout = log_file, stderr = log_file)
+  Sys.setenv(EES_SYNTHETIC_DIR = synthetic_before)
+  list(status = status, log = readLines(log_file, warn = FALSE, encoding = "UTF-8"))
+}
+
+#' The numbers of a report_numbers.tex, by name
+#'
+#' @param file the file
+#' @return named character vector
+read_numbers <- function(file) {
+  lines <- readLines(file, warn = FALSE, encoding = "UTF-8")
+  lines <- lines[startsWith(lines, "\\setrn{")]
+  # str_match(): the parts in parentheses of the pattern, one column each
+  parts <- str_match(lines, "^\\\\setrn\\{([A-Za-z]+)\\}\\{(.*)\\}$")
+  values <- parts[, 3]
+  names(values) <- parts[, 2]
+  values
+}
+
+# 1. A median over fewer than MIN_N experts is not written -----------------------
+# The copy holds what 12 reads: the data, the run and the run on the plain
+# draws (paths relative to the synthetic folder, as config.R makes them)
+plant_dir <- file.path(synthetic_dir, "test_report_numbers_plant")
+unlink(plant_dir, recursive = TRUE)
+in_plant <- function(path) {
+  file.path(plant_dir, substring(path, nchar(synthetic_dir) + 2))
+}
+for (folder in c(CLEAN_DATA_DIR, RUN_DIR, REPORT_PLAIN_RUN_DIR)) {
+  dir.create(dirname(in_plant(folder)), recursive = TRUE, showWarnings = FALSE)
+  stopifnot(file.copy(folder, dirname(in_plant(folder)), recursive = TRUE))
+}
+# The copy holds the report of the run, which 12 must delete before it stops
+plant_numbers_file <- in_plant(file.path(REPORT_BUILD_DIR, "report_numbers.tex"))
+plant_pdf_file <- in_plant(file.path(REPORT_BUILD_DIR, "empirical_strategy.pdf"))
+stopifnot(file.exists(plant_numbers_file), file.exists(plant_pdf_file))
+
+# (a) The run's Model 2 in arm fw on 9 experts
+results_file <- file.path(MODELS_DIR, "fw", "main", "results.rds")
+planted <- readRDS(results_file)
+planted$fit$n_experts <- MIN_N - 1
+saveRDS(planted, in_plant(results_file))
+plant_a <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_a.log"))
+check(paste("(1a) the run's Model 2 on 9 experts: 12 stops, and leaves no number or report",
+            "of the earlier run"),
+      plant_a$status != 0 && !file.exists(plant_numbers_file) && !file.exists(plant_pdf_file))
+check("(1a) ... and says why",
+      any(grepl("A median of the effective draws would rest on fewer than 10 experts",
+                plant_a$log, fixed = TRUE)))
+stopifnot(file.copy(results_file, in_plant(results_file), overwrite = TRUE))
+
+# (b) The run on the plain draws: its pilot's record of Model 2 in arm fw at
+# the reported maximum on 9 experts (the synthetic check of the draws on the
+# plain draws records no effective draws, so 12 reads the pilot's)
+pilot_file <- file.path(REPORT_PLAIN_RUN_DIR, "models", "fw", "replicates_importance.rds")
+plain_file <- file.path(REPORT_PLAIN_RUN_DIR, "models", "fw", "replicates.rds")
+plain_effective <- readRDS(plain_file)$effective
+check("(1b) the plant reaches the pilot's record: the check of the plain draws records none",
+      is.null(plain_effective) || nrow(plain_effective) == 0)
+planted <- readRDS(pilot_file)
+at_reported <- planted$effective$fit == "main" & planted$effective$replicate == -1
+planted$effective$experts[at_reported] <- MIN_N - 1
+saveRDS(planted, in_plant(pilot_file))
+plant_b <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_b.log"))
+check("(1b) the plain run's Model 2 on 9 experts: 12 stops before it writes a number",
+      plant_b$status != 0 && !file.exists(plant_numbers_file) && sum(at_reported) == 1)
+check("(1b) ... and says why",
+      any(grepl("A median of the effective draws would rest on fewer than 10 experts",
+                plant_b$log, fixed = TRUE)))
+stopifnot(file.copy(pilot_file, in_plant(pilot_file), overwrite = TRUE))
+
+# (c) Counts that are 0 on the synthetic data, and a value that does not fit
+# its sentence: two cells of arm fw that one expert alone fills, a negative
+# variance of the house in Model 1, and main_band of arm nofw failed. 12 must
+# count them, write "not available", compile the report, and end with an error.
+cells_file <- file.path(MODELS_DIR, "fw", "cells.rds")
+planted <- readRDS(cells_file)
+planted$experts_choosing[1:2] <- 1
+saveRDS(planted, in_plant(cells_file))
+spread_file <- file.path(RESULTS_DIR, "spread.rds")
+planted <- readRDS(spread_file)
+negative <- which(planted$measures$model == "house" & planted$measures$measure == "var_house" &
+                    planted$measures$technology_2 == REFERENCE_OPTION)[1]
+planted$measures$estimate[negative] <- -0.01
+saveRDS(planted, in_plant(spread_file))
+band_file <- file.path(MODELS_DIR, "nofw", "main_band", "band.rds")
+planted <- readRDS(band_file)
+planted$error <- "an error planted by the test"
+saveRDS(planted, in_plant(band_file))
+plant_c <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_c.log"))
+numbers_c <- c()
+if (file.exists(plant_numbers_file)) {
+  numbers_c <- read_numbers(plant_numbers_file)
+}
+check("(1c) two cells that one expert alone fills: AloneCells is 2",
+      identical(unname(numbers_c["AloneCells"]), "2"))
+check("(1c) one negative variance of the house: HouseVarianceNegative is 1 of 9",
+      identical(unname(numbers_c["HouseVarianceNegative"]), "1 of 9"))
+check("(1c) main_band failed in arm nofw: its numbers are not available",
+      identical(unname(numbers_c[c("LogPriceBandNofw", "BandBlanksNofw")]),
+                c("not available", "not available")))
+check("(1c) ... and 12 compiles the report, then ends with an error that says why",
+      plant_c$status != 0 && file.exists(plant_pdf_file) &&
+        any(grepl("1 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
+unlink(plant_dir, recursive = TRUE)
+
+# 2. 12 on the run, and the report it compiles ----------------------------------
+start_time <- Sys.time()
+run <- run_12(synthetic_dir, file.path(synthetic_dir, "test_report_numbers.log"))
+check("(2) 12 ends without an error", run$status == 0)
+check("(2) both reports compiled",
+      any(run$log == "The full report: compiled") && any(run$log == "The short report: compiled"))
+pdf_files <- file.path(REPORT_BUILD_DIR, c("empirical_strategy.pdf",
+                                           "empirical_strategy_short.pdf"))
+check("(2) both PDFs written by this run",
+      all(file.exists(pdf_files)) && all(file.mtime(pdf_files) >= start_time))
+for (job in c("empirical_strategy", "empirical_strategy_short")) {
+  log_lines <- readLines(file.path(REPORT_BUILD_DIR, paste0(job, ".log")), warn = FALSE)
+  # grepl(useBytes = TRUE): pdflatex's log need not be valid UTF-8
+  missing <- grepl("Report warning: the (number|exhibit)", log_lines, useBytes = TRUE)
+  check(paste0("(2) ", job, ".log: no number or exhibit missing"),
+        length(log_lines) > 0 && !any(missing))
+}
+
+numbers <- read_numbers(file.path(REPORT_BUILD_DIR, "report_numbers.tex"))
+# Every \rn{} of the sections, comments left out: a % not after a backslash
+# starts one
+section_files <- list.files(file.path(report_source_dir, "sections"), pattern = "\\.tex$",
+                            full.names = TRUE)
+quoted <- character(0)
+exhibit_ids <- character(0)
+for (section_file in section_files) {
+  lines <- readLines(section_file, warn = FALSE, encoding = "UTF-8")
+  lines <- sub("(^|[^\\\\])%.*$", "\\1", lines)
+  quoted <- c(quoted, str_match_all(paste(lines, collapse = "\n"),
+                                    "\\\\rn\\{([A-Za-z]+)\\}")[[1]][, 2])
+  # The id, the second argument of \reportexhibit, may follow a line break
+  exhibit_ids <- c(exhibit_ids, str_match_all(paste(lines, collapse = " "),
+                                              "\\\\reportexhibit\\{[^}]*\\}\\s*\\{([^}]*)\\}")[[1]][, 2])
+}
+quoted <- unique(quoted)
+check(paste0("(2) every number the sections quote is defined (", length(quoted), ")"),
+      length(quoted) > 0 && all(quoted %in% names(numbers)))
+if (!all(quoted %in% names(numbers))) {
+  cat("     not defined:", setdiff(quoted, names(numbers)), "\n")
+}
+check(paste0("(2) every number defined is quoted (", length(numbers), ")"),
+      all(names(numbers) %in% quoted))
+if (!all(names(numbers) %in% quoted)) {
+  cat("     not quoted:", setdiff(names(numbers), quoted), "\n")
+}
+check("(2) no number is empty, NA or not computed",
+      !any(numbers == "" | grepl("NA|not computed|not available", numbers)))
+exhibit_ids <- unique(exhibit_ids)
+check(paste0("(2) every \\reportexhibit has its file (", paste(exhibit_ids, collapse = ", "), ")"),
+      length(exhibit_ids) > 0 &&
+        all(file.exists(file.path(REPORT_BUILD_DIR, "exhibits", paste0(exhibit_ids, ".tex")))))
+# tools::md5sum(): a checksum of each file's content
+synthetic_files <- c("report_numbers.tex", file.path("exhibits", paste0(exhibit_ids, ".tex")))
+same <- tools::md5sum(file.path(report_source_dir, "synthetic", synthetic_files)) ==
+  tools::md5sum(file.path(REPORT_BUILD_DIR, synthetic_files))
+check("(2) the copies in docs/econometrics/synthetic/ are the run's", all(same %in% TRUE))
+# The state of the code of each table, and of 12 in the head of the numbers
+report_exhibits <- read_csv(file.path(REPORT_BUILD_DIR, "exhibits.csv"), show_col_types = FALSE,
+                            col_types = cols(.default = col_character()))
+number_head <- readLines(file.path(REPORT_BUILD_DIR, "report_numbers.tex"), n = 1)
+check("(2) exhibits.csv: each table with its script, time, commit and state of the code",
+      setequal(report_exhibits$id, exhibit_ids) &&
+        !anyNA(report_exhibits[c("script", "written", "commit", "code")]) &&
+        str_detect(number_head, "commit [0-9a-f]+, code (as committed|changed|unknown)"))
+
+# 3. Numbers by hand ------------------------------------------------------------
+answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
+sample_data <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
+for (arm_code in ARMS) {
+  arm_suffix <- str_to_title(arm_code)
+  answers_arm <- answers %>%
+    filter(arm == arm_code)
+  check(paste0("(3) NExperts", arm_suffix, ": the sample's experts of the arm"),
+        numbers[[paste0("NExperts", arm_suffix)]] == fmt_int(sum(sample_data$arm == arm_code)))
+  check(paste0("(3) NAnswers", arm_suffix, ": the answers of the arm"),
+        numbers[[paste0("NAnswers", arm_suffix)]] == fmt_int(nrow(answers_arm)))
+  check(paste0("(3) ShareHeatPump", arm_suffix, ": the share of answers naming the heat pump"),
+        numbers[[paste0("ShareHeatPump", arm_suffix)]] ==
+          formatC(100 * mean(answers_arm$option == REFERENCE_OPTION), format = "f", digits = 1))
+  # Each pair of options other than the heat pump: the experts who named both
+  options_arm <- setdiff(sort(unique(answers_arm$option)), REFERENCE_OPTION)
+  both_counts <- c()
+  for (i in seq_along(options_arm)) {
+    for (j in seq_along(options_arm)) {
+      if (j <= i) {
+        next
+      }
+      named_first <- unique(answers_arm$resp_uid[answers_arm$option == options_arm[i]])
+      named_second <- unique(answers_arm$resp_uid[answers_arm$option == options_arm[j]])
+      both_counts[paste(options_arm[i], options_arm[j], sep = " | ")] <-
+        length(intersect(named_first, named_second))
+    }
+  }
+  fewest <- names(both_counts)[both_counts == min(both_counts)]
+  fewest_options <- strsplit(fewest[1], " | ", fixed = TRUE)[[1]]
+  label <- numbers[[paste0("PairFewestLabel", arm_suffix)]]
+  check(paste0("(3) PairFewestBoth", arm_suffix, " and its label: the fewest who named both"),
+        numbers[[paste0("PairFewestBoth", arm_suffix)]] == fmt_int(min(both_counts)) &&
+          length(fewest) == 1 &&
+          all(str_detect(label, fixed(str_to_lower(OUTCOME_LABELS[fewest_options])))))
+  # The tests of the attributes, jackknife's variance: Holm's correction over
+  # the raw p-values of each fit and arm, computed here
+  house <- readRDS(file.path(RESULTS_DIR, "house.rds"))
+  for (fit_name in c("house", "main")) {
+    tests_fit <- house$tests %>%
+      filter(arm == arm_code, fit == fit_name, variance == "jackknife")
+    # p.adjust(method = "holm"): Holm's step-down correction
+    rejected <- sum(p.adjust(tests_fit$p, method = "holm") < 0.05)
+    macro <- paste0(if_else(fit_name == "house", "HouseTestsReject", "HouseTestsRejectMain"),
+                    arm_suffix)
+    check(paste0("(3) ", macro, ": rejections at 5% after Holm, from the raw p-values"),
+          nrow(tests_fit) == 9 && numbers[[macro]] == fmt_int(rejected))
+  }
+}
+
+# The check of the draws of the run (section 22 of the check file): the rows
+# below the bar, from the replicates and the standard errors of 08 and 09
+spread <- readRDS(file.path(RESULTS_DIR, "spread.rds"))
+explained <- readRDS(file.path(RESULTS_DIR, "explained.rds"))
+judged <- bind_rows(
+  spread$measures %>%
+    filter(measure %in% c("sd", "correlation")) %>%
+    transmute(arm, fit = model, measure, technology_1, technology_2, se = draw_sd),
+  explained$explained %>%
+    filter(measure == "share_residual", technology_2 == REFERENCE_OPTION) %>%
+    transmute(arm, fit = comparison, measure = "share (a)", technology_1, technology_2,
+              se = draw_sd)
+)
+ratios <- c()
+for (arm_code in ARMS) {
+  replicates <- readRDS(file.path(MODELS_DIR, arm_code, "replicates.rds"))
+  judged_arm <- judged %>%
+    filter(arm == arm_code)
+  for (k in seq_len(nrow(judged_arm))) {
+    values <- replicates$measures$value[
+      replicates$measures$fit == judged_arm$fit[k] &
+        replicates$measures$measure == judged_arm$measure[k] &
+        replicates$measures$technology_1 == judged_arm$technology_1[k] &
+        replicates$measures$technology_2 == judged_arm$technology_2[k]]
+    ratios <- c(ratios, sd(values, na.rm = TRUE) / judged_arm$se[k])
+  }
+}
+check("(3) ReplicateRows and ReplicateBelow: the rows of the check of the draws below the bar",
+      numbers[["ReplicateRows"]] == fmt_int(length(ratios)) &&
+        numbers[["ReplicateBelow"]] == fmt_int(sum(ratios < REPLICATE_BAR)) &&
+        numbers[["ReplicateWorst"]] == fmt_num(max(ratios), 2))
+
+# 4. Verdict ----------------------------------------------------------------------
+if (length(failures) > 0) {
+  stop(length(failures), " check(s) failed:\n", paste(failures, collapse = "\n"))
+}
+cat("All checks passed\n")

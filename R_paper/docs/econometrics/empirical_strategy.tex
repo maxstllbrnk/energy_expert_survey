@@ -1,24 +1,92 @@
 % =============================================================================
 % empirical_strategy.tex — the report on the empirical strategy of the paper:
-% every method of the scripts in R_paper/, why it is needed, how it works on a
-% small example, how to read its number, and how it is checked.
+% the methods of the scripts in R_paper/, why each is needed, how it works,
+% how to read its number on the data, and how it is checked.
 % Created from the economics-latex skill. Compile with pdfLaTeX and BibTeX:
 %   pdflatex empirical_strategy, bibtex empirical_strategy,
 %   pdflatex empirical_strategy, pdflatex empirical_strategy
+% The short report, the main text alone (Max, 2026-12-08, review of the
+% report, Q1 (a)), compiles from the same source once the full report has been
+% compiled, as it reads the appendices' labels from their .aux files:
+%   pdflatex -jobname=empirical_strategy_short "\def\shortreport{}\input{empirical_strategy}"
 % The layout lives in econpaper.sty (a core file; don't edit it here).
-% The report is tracked in a public repository, so it holds no estimate of the
-% survey's data (Max, 2026-12-07, decisions of 3 December, 24.4 (a)): every
-% example is made up or comes from the synthetic data, and each section names
-% the exhibit or the section of check_results.txt that shows the number of the
-% real data.
+%
+% Numbers of the data (Max, 2026-12-08, review Q2): every number of the data in
+% the text is a macro, \rn{Name}, and every table of the data an exhibit,
+% \reportexhibit{label}{id}{caption}, both written by
+% R_paper/12_report_numbers.R. That script compiles the real build on the
+% secure drive, with \def\realbuild{}, and never writes the real numbers into
+% this folder. The build tracked here reads the numbers and exhibits of the
+% synthetic run from synthetic/, which the same script writes in a session with
+% CLAUDECODE=1, and marks every page. A number or exhibit not written yet shows
+% as a boxed name, and the log says "Report warning". So the tracked files hold
+% no estimate of the survey's data.
 % =============================================================================
 \documentclass[12pt]{article}
 \usepackage{econpaper}   % options: palatino, times, lmodern; double; endfloats
 
 % 1. Project settings ----------------------------------------------------------
-% No exhibit of the data is included: the report explains methods. The
-% bibliography is Max's Zotero export, outside git (library/, in
-% .git/info/exclude), three folders up from this file.
+% The bibliography is Max's Zotero export, outside git (library/, in
+% .git/info/exclude), three folders up from this file; the real build on the
+% drive sets \bibpath to its own copy.
+\providecommand{\bibpath}{../../../library/energy-experts}
+
+% The short report: the main text, without the appendices
+\ifdefined\shortreport
+  \includeonly{}
+\fi
+
+% Where the numbers and exhibits of a run are, and the mark of the synthetic
+% build on every page
+\ifdefined\realbuild
+  \def\reportdir{}
+\else
+  \def\reportdir{synthetic/}
+  \AddToHook{shipout/foreground}{%
+    \put(0.5\paperwidth,-0.55in){\makebox[0pt]{\footnotesize\sffamily
+      \color{red}Synthetic numbers: every number of the data in this build
+      comes from simulated data}}}
+\fi
+
+% \setrn{Name}{value} defines a number; \rn{Name} prints it, or a boxed name
+% and a warning in the log where 12_report_numbers.R has not written it
+\makeatletter
+\newcommand{\setrn}[2]{\expandafter\def\csname rn@#1\endcsname{#2}}
+\newcommand{\rn}[1]{%
+  \ifcsname rn@#1\endcsname
+    \csname rn@#1\endcsname
+  \else
+    \fbox{\footnotesize\texttt{#1}}%
+    \GenericWarning{}{Report warning: the number #1 is not defined}%
+  \fi}
+\makeatother
+\IfFileExists{\reportdir report_numbers.tex}{\input{\reportdir report_numbers}}{}
+
+% \reportexhibit{label}{id}{caption}: a table of the data from the run's
+% exhibits/, or a framed note where it is not written yet. A table larger than
+% the page (09's tab_explained, written for the deck) is shrunk to fit;
+% adjustbox's max width and max totalheight leave every smaller table at its
+% natural size (Claude's proposal, 2026-12-09, open: the skill shrinks no table)
+\usepackage{adjustbox}
+\newcommand{\reportexhibit}[3]{%
+  \begin{table}[htbp]
+  \centering
+  \caption{#3}\label{#1}
+  \IfFileExists{\reportdir exhibits/#2.tex}%
+    {\begin{adjustbox}{max width=\textwidth, max totalheight=0.88\textheight}%
+       \input{\reportdir exhibits/#2}%
+     \end{adjustbox}}%
+    {\fbox{\parbox{0.8\textwidth}{\centering\small The table
+      \texttt{\detokenize{#2}}, written by \texttt{12\_report\_numbers.R}, is
+      not in this build yet.}}%
+     \GenericWarning{}{Report warning: the exhibit #2 is missing}}%
+  \end{table}}
+
+% \missingcite{Author Year}: a reference not yet in the bibliography, for Max
+% to add in Zotero; the log says "Report warning"
+\newcommand{\missingcite}[1]{%
+  #1 {\footnotesize\color{red}[not yet in the bibliography]}%
+  \GenericWarning{}{Report warning: the reference #1 is missing}}
 
 % Notation used throughout (section 2 defines each symbol)
 \DeclareMathOperator{\Var}{Var}
@@ -36,9 +104,10 @@
 % 2. Title page ----------------------------------------------------------------
 \title{Same House, Different Advice:\\The Empirical Strategy\thanks{This
   report documents the scripts in \texttt{R\_paper/} of the project's
-  repository, as of December 2026. It holds no estimate of the survey's data:
-  every number in it is made up or comes from the synthetic data that the
-  tests simulate.}}
+  repository, as of December 2026. The main text describes the methods the
+  paper uses, each argued from the data; the appendices hold the checks behind
+  the decisions, the analysis without a model, the code and its tests, and the
+  proofs.}}
 \author{Max Stellbrink\thanks{University of Mannheim and ZEW Mannheim. Drafted
   with Claude.}}
 \date{\today}
@@ -51,12 +120,11 @@
 \begin{abstract}
 \noindent
 This report describes how the paper's estimates are made and checked: the
-design of the survey and the sample, the panel mixed logit and its estimation
-by simulated maximum likelihood, the standard errors and intervals, the
-measures that answer the three research questions, and the analysis of the
-answers without a model. For each method it says why it is needed, shows it
-on a small example, explains how to read its number and names the test that
-checks it.
+design of the survey and the sample, the panel mixed logit and what the data
+make hard about it, its estimation by simulated maximum likelihood with
+importance sampling, the standard errors from a jackknife over experts, and
+the measures that answer the three research questions. For each method it says
+why the data need it, how it works, and how to read its number.
 \end{abstract}
 \end{titlepage}
 
@@ -69,23 +137,25 @@ checks it.
 \input{sections/03_model}
 \input{sections/04_estimation}
 \input{sections/05_inference}
-\input{sections/06_thin_taste}
 \input{sections/07_question1}
 \input{sections/08_question2}
 \input{sections/09_question3}
-\input{sections/10_without_model}
-\input{sections/11_model_fit}
 \input{sections/12_missing}
 \input{sections/13_deviations}
 \input{sections/14_limits}
 
 % 4. References ----------------------------------------------------------------
 \bibliographystyle{econpaper}
-\bibliography{../../../library/energy-experts}
+\bibliography{\bibpath}
 
 % 5. Appendix ------------------------------------------------------------------
+% Each appendix is \include'd, so that the short report can leave it out and
+% still refer to it
 \startappendix
-\input{sections/A_proofs}
-\input{sections/B_tests}
+\include{sections/A_checks}
+\include{sections/B_without_model}
+\include{sections/C_model_fit}
+\include{sections/D_code}
+\include{sections/E_proofs}
 
 \end{document}

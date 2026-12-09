@@ -71,36 +71,26 @@ $0.25/127 \approx 0.002$. It matters only where $\Var(a)$ itself is that small:
 for a rare option, or one on which the experts barely differ. The code's
 comments do not mention this term.
 
-\begin{lemma}[The noise of fitted values]
-Let the regressors be fixed and $\hat\lambda = \lambda + \delta$ with $\E[\delta]
-= 0$ and $\Var(\delta) = V$. Then \cref{eq:mf-noise} holds. If each of the $n$
-units has noise of variance $\sigma^2$, then $\tr(\Sigma V) = \sigma^2 d/n$ for
-the $d$ slopes.
-\end{lemma}
-
-\begin{proof}
-$\E[(\lambda + \delta)^\top \Sigma (\lambda + \delta)] = \lambda^\top \Sigma
-\lambda + 2\lambda^\top \Sigma\, \E[\delta] + \E[\delta^\top \Sigma \delta]$,
-and $\E[\delta^\top \Sigma \delta] = \tr(\Sigma\, \E[\delta\delta^\top]) =
-\tr(\Sigma V)$. With equal variances, the slopes have the variance $V =
-\sigma^2 (n\Sigma)^{-1}$, as $n\Sigma$ is the cross-product of the centred
-regressors, so $\tr(\Sigma V) = \sigma^2 \tr(I_d)/n$.
-\end{proof}
+\paragraph{The noise of fitted values.} \Cref{eq:mf-noise} is
+\cref{app:prop-bias} with the regressors held fixed. If each of the $n$ units
+has noise of variance $\sigma^2$, the $d$ slopes have the variance $V = \sigma^2
+(nS)^{-1}$, as $nS$ is the cross-product of the centred regressors, so $\tr(S V)
+= \sigma^2 \tr(I_d)/n = \sigma^2 d/n$.
 
 For the two corrections, write the expert part's regression as $\hat s_g =
 \tilde z_g^\top \lambda + u_g$ for $g = 1, \dots, n$, with the noise $u_g$
 independent across experts, of mean 0 and variance $\sigma_g^2$, and $Z$ the
-matrix of the $\tilde z_g$. Let $\nu_{gk} = \tilde z_g^\top (Z^\top Z)^{-1}
-\tilde z_k$, so that $\nu_g = \nu_{gg}$ is expert $g$'s leverage; let $\hat u_g$
+matrix of the $\tilde z_g$. Let $h_{gk} = \tilde z_g^\top (Z^\top Z)^{-1}
+\tilde z_k$, so that $h_{gg}$ is expert $g$'s leverage; let $\hat u_g$
 be the residual of the fit with all experts, and $\hat\lambda_{(-g)}$ the
-estimate without expert $g$, which exists if $\nu_g < 1$.
+estimate without expert $g$, which exists if $h_{gg} < 1$.
 
 \begin{lemma}[The leave-one-out variance]
-Let $\nu_g < 1$.
+Let $h_{gg} < 1$.
 \begin{enumerate}
   \item $\hat s_g\big(\hat s_g - \tilde z_g^\top \hat\lambda_{(-g)}\big)$ has the
     expectation $\sigma_g^2$, and $\hat s_g - \tilde z_g^\top
-    \hat\lambda_{(-g)} = \hat u_g/(1 - \nu_g)$.
+    \hat\lambda_{(-g)} = \hat u_g/(1 - h_{gg})$.
   \item With $\bar s = \frac{1}{n}\sum_k \hat s_k$, the centred version $(\hat
     s_g - \bar s)\big(\hat s_g - \tilde z_g^\top \hat\lambda_{(-g)}\big)$ has the
     expectation $\sigma_g^2 + (\bar\sigma_{(g)}^2 - \sigma_g^2)/n$, where
@@ -128,53 +118,57 @@ its coefficients.
 
 The estimated variance of the coefficients, $(Z^\top Z)^{-1}\big(\sum_g
 \hat\sigma_g^2\, \tilde z_g \tilde z_g^\top\big)(Z^\top Z)^{-1}$, is linear in
-the $\hat\sigma_g^2$, so it is unbiased for $V$, and its trace with $\Sigma$ is
-unbiased for $\tr(\Sigma V)$. An expert alone in a level has $\nu_g = 1$ and no
+the $\hat\sigma_g^2$. With the products of part 1 it is unbiased for $V$, and
+its trace with $S$ for $\tr(S V)$. With the centred products of part 2, which
+the code uses, it is unbiased where the variances are equal, and otherwise off
+by $(\bar\sigma^2_{(g)} - \sigma_g^2)/n$ in each expert's term, of order $1/n$
+against $\sigma_g^2$. An expert alone in a level has $h_{gg} = 1$ and no
 estimate without them, and \citet[Lemma~1]{klineLeaveOutEstimationVariance2020}
 show that no estimator is unbiased for every quadratic form once a leverage
 reaches 1.
 
 \begin{lemma}[The robust variance falls short by the leverage]
-$\E[\hat u_g^2] = \sigma_g^2 (1 - 2\nu_g) + \sum_k \nu_{gk}^2 \sigma_k^2$, which
-is $\sigma^2(1 - \nu_g)$ where all variances equal $\sigma^2$.
+$\E[\hat u_g^2] = \sigma_g^2 (1 - 2h_{gg}) + \sum_k h_{gk}^2 \sigma_k^2$, which
+is $\sigma^2(1 - h_{gg})$ where all variances equal $\sigma^2$.
 \end{lemma}
 
 \begin{proof}
-$\hat u_g = u_g - \sum_k \nu_{gk} u_k$, and the $u_k$ are independent. With
-equal variances, $\sum_k \nu_{gk}^2 = \nu_g$, as the hat matrix is idempotent.
+$\hat u_g = u_g - \sum_k h_{gk} u_k$, and the $u_k$ are independent. With
+equal variances, $\sum_k h_{gk}^2 = h_{gg}$, as the hat matrix is idempotent.
 \end{proof}
 
 So the robust variance (HC0) builds its meat from squares that are too small by
-the factor $1 - \nu_g$, and its correction falls short by about the mean
-leverage, $(d + 1)/n$, where $d$ counts the slopes and the 1 the constant;
-\cref{sec:mf-parts} writes $d/n$, which leaves the constant out. With clusters, the residuals of cluster $g$ have
+the factor $1 - h_{gg}$, and its correction falls short by about the mean
+leverage, $(d + 1)/n$, where $d$ counts the slopes and the 1 the constant
+(\cref{ex:mf-leverage}). With clusters, the residuals of cluster $g$ have
 $\E[\hat u_g \hat u_g^\top] = \sigma^2(I - H_{gg})$ under equal variances, with
 $H_{gg}$ the cluster's block of the hat matrix, and the shortfall is about the
 cluster's leverage $\tr(H_{gg})$, whose mean over the clusters is the number of
 coefficients over the number of clusters
-\citep{mackinnonClusterrobustInferenceGuide2023}. The factor $G/(G-1)$ of the
+\citep[sect.~3.4, eq.~19]{mackinnonClusterrobustInferenceGuide2023}; the
+shortfall is about that mean where the leverages are about even. The factor $G/(G-1)$ of the
 clustered variance makes up about $1/G$ of that, the leverage of the constant
 where the clusters are of equal size.
 
-\begin{lemma}[Fieller's interval]
+\begin{lemma}[Fieller's interval]\label{app:lemma-fieller}
 Let $(\hat N, \hat D)$ be about normal around $(N, D)$ with the variances
-$v_{NN}$ and $v_{DD}$ and the covariance $v_{ND}$, and let $\phi_0 = N/D$. Then
-the set of \cref{eq:mf-fieller} holds $\phi_0$ with a probability of about 95\%,
+$v_{NN}$ and $v_{DD}$ and the covariance $v_{ND}$, and let $r_0 = N/D$. Then
+the set of \cref{eq:mf-fieller} holds $r_0$ with a probability of about 95\%,
 whatever the size of $D$. With $Q_2 = \hat D^2 - z^2 v_{DD}$, $Q_1 = \hat N
-\hat D - z^2 v_{ND}$ and $Q_0 = \hat N^2 - z^2 v_{NN}$, the set is $\{\phi :
-Q_2\phi^2 - 2Q_1\phi + Q_0 \le 0\}$. If $Q_2 > 0$, it is the interval between
+\hat D - z^2 v_{ND}$ and $Q_0 = \hat N^2 - z^2 v_{NN}$, the set is $\{r :
+Q_2 r^2 - 2Q_1 r + Q_0 \le 0\}$. If $Q_2 > 0$, it is the interval between
 $\big(Q_1 \mp \sqrt{Q_1^2 - Q_2 Q_0}\big)/Q_2$. If $Q_2 \le 0$, it is
 unbounded.
 \end{lemma}
 
 \begin{proof}
-As $N - \phi_0 D = 0$, the difference $\hat N - \phi_0 \hat D$ is about normal
-with mean 0 and variance $v_{NN} - 2\phi_0 v_{ND} + \phi_0^2 v_{DD}$, whatever
+As $N - r_0 D = 0$, the difference $\hat N - r_0 \hat D$ is about normal
+with mean 0 and variance $v_{NN} - 2r_0 v_{ND} + r_0^2 v_{DD}$, whatever
 $D$; so its square falls below $z^2$ times that variance with a probability of
-about 95\%. Expanding the square gives the quadratic. At $\hat\phi = \hat N/\hat
+about 95\%. Expanding the square gives the quadratic. At $\hat r = \hat N/\hat
 D$ the left side of \cref{eq:mf-fieller} is 0 and the right side is not
 negative, so the quadratic is at most 0 there. If $Q_2 > 0$ it opens upwards
-and has two real roots around $\hat\phi$. If $Q_2 < 0$ it opens downwards and is
+and has two real roots around $\hat r$. If $Q_2 < 0$ it opens downwards and is
 at most 0 outside its roots, or everywhere if it has none; if $Q_2 = 0$ the set
 is a half-line.
 \end{proof}
@@ -184,8 +178,8 @@ case, also where the exact set leaves out an interval in the middle; the tables
 call all of them unbounded.
 
 \begin{lemma}[A correction held fixed shifts the replicates]
-To first order, with $\Sigma$ and the bread of the variance treated as fixed,
-let $\hat E = \hat\lambda^\top \Sigma \hat\lambda$ be the explained variance
+To first order, with $S$ and the bread of the variance treated as fixed,
+let $\hat E = \hat\lambda^\top S \hat\lambda$ be the explained variance
 before the correction and $\hat C$ the estimated noise, so that the estimate is
 $\hat E - \hat C$. A replicate that subtracts $\hat C$ centres at about $\hat E$,
 above the estimate by $\hat C$. A replicate that computes its correction $\hat
@@ -195,8 +189,8 @@ C^*$ anew for the experts it draws centres at about $\hat E - \hat C$.
 \begin{proof}
 In a replicate the coefficients $\hat\lambda^*$ scatter around $\hat\lambda$
 with about the variance $V$ that the bootstrap estimates. \Cref{eq:mf-noise},
-applied to the bootstrap distribution, gives $\E^*[\hat\lambda^{*\top} \Sigma
-\hat\lambda^*] \approx \hat E + \tr(\Sigma V) \approx \hat E + \hat C$, so $\E^*[\hat
+applied to the bootstrap distribution, gives $\E^*[\hat\lambda^{*\top} S
+\hat\lambda^*] \approx \hat E + \tr(S V) \approx \hat E + \hat C$, so $\E^*[\hat
 E^* - \hat C] \approx (\hat E - \hat C) + \hat C$. The replicate's own correction
 sums over the experts it draws, with the copies of expert $g$ in one cluster, so
 that expert's variance enters with the weight $k_g^2$, where $k_g$, the number of

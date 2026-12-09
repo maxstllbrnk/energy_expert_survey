@@ -1,6 +1,6 @@
 \subsection{Standard Errors and the Draws}\label{app:proofs-inference}
 
-This part proves the statements of \cref{sec:inference,sec:thin}. Throughout,
+This part proves the statements of \cref{sec:inference,app:checks-inference,app:checks-thin}. Throughout,
 $\ell_{(-g)}(\theta) = \ell(\theta) - \log \check P_g(\theta)$ is the
 log-likelihood without expert $g$; scores and information are taken at
 $\hat\theta$, where $\sum_g s_g = 0$.
@@ -30,7 +30,7 @@ here), $\ell(\beta) = -\frac12 \lVert Y - X\beta \rVert^2$ is quadratic, with
 $s_g = X_g^\top \hat u_g$ and $H_g = X_g^\top X_g$ for expert $g$'s rows $X_g$
 and residuals $\hat u_g$. The step is then the estimate without cluster $g$,
 equation (17) of \citet{mackinnonClusterrobustInferenceGuide2023}, less
-$\hat\beta$, and $V_J$ is their CV3. Writing
+$\hat\beta$, and $V_{JK}$ is their CV3. Writing
 $(H - H_g)^{-1} = H^{-1}(I - H_g H^{-1})^{-1}
   = H^{-1} + H^{-1} H_g H^{-1} + \dots$
 shows what the step adds to $-H^{-1}s_g$: the terms of expert $g$'s leverage
@@ -47,7 +47,7 @@ information, $H_g = H/G$ for all $g$, the jackknife of the steps equals $V_S$.
 $\frac{G-1}{G}\sum_g H^{-1} s_g s_g^\top H^{-1}
   = \frac{G-1}{G} \cdot \frac{G-1}{G}\, V_S$.
 (ii) With $H_g = H/G$, $(H - H_g)^{-1} = \frac{G}{G-1} H^{-1}$, so
-$V_J = \frac{G-1}{G} \big(\frac{G}{G-1}\big)^2 \sum_g H^{-1} s_g s_g^\top H^{-1}
+$V_{JK} = \frac{G-1}{G} \big(\frac{G}{G-1}\big)^2 \sum_g H^{-1} s_g s_g^\top H^{-1}
   = V_S$.
 \end{proof}
 
@@ -71,8 +71,10 @@ $\E[s_g s_g^\top] = H_g - 2 H_g H^{-1} H_g + H_g H^{-1} H H^{-1} H_g
 \end{proof}
 
 With one parameter and $q_g = H_g/H$, the lemma reads
-$\E[s_g^2] \approx H_g(1 - q_g)$, and $\sum_g \tr(H_g H^{-1}) = \tr(I) = K$
-gives the average leverage $K/G$ of \cref{sec:inference-leverage}.
+$\E[s_g^2] \approx H_g(1 - q_g)$, the formula of \cref{sec:inference-problem}.
+With $K$ parameters, $\sum_g \tr(H_g H^{-1}) = \tr(I) = K$: the experts'
+leverages $\tr(H_g H^{-1})$, their shares of the information summed over the
+$K$ directions, average $K/G$.
 
 \begin{proposition}[The mean of \cref{ex:mean}]\label{app:prop-mean}
 For a mean with $H_g = T_g$ and answers that are independent with variance 1,
@@ -80,7 +82,7 @@ $V_M = 1/H$ is the true variance, and with $q_g = T_g/H$
 \[
   \E[V_S] = \frac{1 - \sum_g q_g^2}{1 - 1/G}\, V_M \le V_M ,
   \qquad
-  \E[V_J] = \frac{G-1}{G} \sum_g \frac{q_g}{1 - q_g}\, V_M \ge V_M ,
+  \E[V_{JK}] = \frac{G-1}{G} \sum_g \frac{q_g}{1 - q_g}\, V_M \ge V_M ,
 \]
 with equality in both exactly when every $q_g = 1/G$.
 \end{proposition}
@@ -92,7 +94,7 @@ $\E[V_S] = \frac{G}{G-1} H^{-2} \sum_g T_g (1 - q_g)
   = \frac{G}{G-1}\big(1 - \sum_g q_g^2\big)/H$.
 By \cref{app:lemma-step}, $m_g = -s_g/(H - T_g)$ exactly, so
 $\E[m_g^2] = T_g(1 - q_g)/\big(H^2(1 - q_g)^2\big) = q_g/\big(H(1 - q_g)\big)$,
-which gives $\E[V_J]$. As $\sum_g q_g = 1$, the Cauchy--Schwarz inequality
+which gives $\E[V_{JK}]$. As $\sum_g q_g = 1$, the Cauchy--Schwarz inequality
 gives $\sum_g q_g^2 \ge 1/G$, and with it the first inequality. The function
 $q \mapsto q/(1-q)$ is convex, so by Jensen's inequality
 $\sum_g q_g/(1 - q_g) \ge G \cdot \frac{1/G}{1 - 1/G} = \frac{G}{G-1}$, the
@@ -100,13 +102,13 @@ second inequality. Both hold with equality exactly at equal shares.
 In \cref{ex:mean}, $\sum_g q_g^2 = 3/36 + 9/36 = 1/3$, so
 $\E[V_S] = \frac{2/3}{3/4} \cdot \frac{1}{6} = 0.148$; and
 $\sum_g q_g/(1 - q_g) = 3 \cdot \frac{1}{5} + 1 = 1.6$, so
-$\E[V_J] = \frac{3}{4} \cdot 1.6 \cdot \frac{1}{6} = 0.200$.
+$\E[V_{JK}] = \frac{3}{4} \cdot 1.6 \cdot \frac{1}{6} = 0.200$.
 \end{proof}
 
 If $k$ experts carry the information on a coefficient in equal shares and the
 others none, the same formulas give
 $\E[V_S] = \frac{G}{G-1}\big(1 - \frac{1}{k}\big) V_M$ and
-$\E[V_J] = \frac{G-1}{G} \cdot \frac{k}{k-1}\, V_M$: the sandwich falls short
+$\E[V_{JK}] = \frac{G-1}{G} \cdot \frac{k}{k-1}\, V_M$: the sandwich falls short
 by about $1/k$, and the jackknife overshoots by about $1/(k-1)$.
 
 \begin{proposition}[The step of part 4]\label{app:prop-redraw}
@@ -137,12 +139,12 @@ of the likelihood without $g$, whereas here $g$ stays in with another value.
 Part 4 takes $H$, that is $H_g' = H_g$. The information of one expert is
 \[
   -\frac{\partial^2 \log \check P_g}{\partial\theta\,\partial\theta^\top}
-  = \sum_r \nu_{gr} \Big(-\frac{\partial^2 \log p_{gr}}{\partial\theta\,\partial\theta^\top}\Big)
-    - \sum_r \nu_{gr} \big(\partial_r - s_g\big)\big(\partial_r - s_g\big)^\top ,
+  = \sum_r q_{gr} \Big(-\frac{\partial^2 \log p_{gr}}{\partial\theta\,\partial\theta^\top}\Big)
+    - \sum_r q_{gr} \big(\partial_r - s_g\big)\big(\partial_r - s_g\big)^\top ,
 \]
 with $p_{gr}$ the probability of the expert's answers at draw $r$,
 $\partial_r = \partial \log p_{gr}/\partial\theta$, and
-$s_g = \sum_r \nu_{gr}\, \partial_r$. The second term lowers the information,
+$s_g = \sum_r q_{gr}\, \partial_r$. The second term lowers the information,
 and it shrinks as fewer draws carry the probability. So where few of the fit's
 draws carry an expert's likelihood, $H_g$ tends to exceed $H_g'$, and
 $\Delta_g$ comes out short.
@@ -188,28 +190,15 @@ of the draws.
 $\sum_g (m_g - \bar m)(m_g - \bar m)^\top = \sum_g m_g m_g^\top
   - G\, \bar m \bar m^\top$. Multiplying by $(G-1)/G$,
 \[
-  V_{\mathrm{CV3J}} = V_J - (G - 1)\, \bar m \bar m^\top .
+  V_{\mathrm{CV3J}} = V_{JK} - (G - 1)\, \bar m \bar m^\top .
 \]
 The difference is positive semidefinite, so CV3 is never the smaller; for one
-coefficient with $c = |\bar m|/\mathrm{se}_J$, the ratio of the two variances is
+coefficient with $c = |\bar m|/\mathrm{se}_{JK}$, the ratio of the two variances is
 $1 - (G-1)c^2$. To first order the moves add up to zero, as the scores do:
 $\sum_g m_g \approx -H^{-1}\sum_g s_g - \sum_g H^{-1} H_g H^{-1} s_g$, and the
 first sum is zero. The mean move comes from the leverage terms, so CV3 and CV3J
 part where the information is concentrated, as in \cref{ex:mean}, where
 $\bar m = -0.05$.
-
-\paragraph{When Fieller's interval is bounded.} For a ratio $a/b$, Fieller's
-interval at $z = 1.96$ holds the $\rho$ with
-\[
-  (\hat a - \rho\hat b)^2 \le z^2 \big(\Var(\hat a) - 2\rho \Cov(\hat a, \hat b)
-    + \rho^2 \Var(\hat b)\big) ,
-\]
-a quadratic inequality in $\rho$ with the leading coefficient
-$\hat b^2 - z^2 \Var(\hat b)$. The point $\rho = \hat a/\hat b$ always belongs
-to the set, as the left side is zero there. Where the leading coefficient is
-positive, the set is a bounded interval around it; otherwise it is the whole
-line or two half-lines. The rule of \cref{sec:inference-draws} reads
-$\Var(\hat b)$ as the variance of the draws of $b$.
 
 \paragraph{Effective draws and the error of a simulated probability.} Let
 $\check P_g = R^{-1}\sum_r p_{gr}$, and let the draws be independent. Then
@@ -224,7 +213,7 @@ Estimating both moments by their means over the draws gives
     \approx \frac{R \sum_r p_{gr}^2}{\big(\sum_r p_{gr}\big)^2}
     = \frac{R}{R_g^{\mathrm{eff}}} ,
 \]
-as $\nu_{gr} = p_{gr}/\sum_{r'} p_{gr'}$. So the relative variance is about
+as $q_{gr} = p_{gr}/\sum_{r'} p_{gr'}$, with $p_{gr}$ draw $r$'s weighted probability of the expert's answers. So the relative variance is about
 $1/R_g^{\mathrm{eff}} - 1/R$, and the relative
 standard error about $\sqrt{1/R_g^{\mathrm{eff}} - 1/R}$: 0.31 at
 $R_g^{\mathrm{eff}} = 10$ and 0.095 at $R_g^{\mathrm{eff}} = 100$, with

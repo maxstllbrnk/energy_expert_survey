@@ -8,7 +8,9 @@
 # Checks : stops at the first script that fails and names its log; 06 runs
 #          in both arms before it stops. Where 11, the check of the draws,
 #          fails, the check file is still written, and the run stops after it,
-#          naming 11's log.
+#          naming 11's log. 12, the report with the run's numbers, runs last,
+#          only in the final run with importance sampling; where it fails, the
+#          run stops at its end, naming 12's log.
 ################################################################################
 # Run from the project root, in PowerShell:
 #   $env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
@@ -16,6 +18,7 @@
 #   Rscript R_paper/run_all.R 02     # from 02_define_sample.R on
 #   Rscript R_paper/run_all.R 09     # 09, 10, 11 and the check file
 #   Rscript R_paper/run_all.R 11     # the check of the draws and the check file
+#   Rscript R_paper/run_all.R 12     # the report with the run's numbers alone
 # The argument is the start of a script's name: "02", "09", "check".
 # The final run on 5,000 draws (README, "The final run on 5,000 draws";
 # config.R, section 1) sets EES_FINAL_DRAWS in the same window first and
@@ -47,10 +50,15 @@
 # every function file it sources, is read only when that script starts, which
 # can be hours into the run.
 #
-# 11 is read by no script but the check file. Where it fails, the run goes on
-# to the check file, which says which arm has no replicates, and stops after
-# it, naming 11's log: an error in a check that no result rests on stops none
-# of them (as for main_band, decisions of 3 December, 19.5).
+# 11 is read by no script but the check file and 12. Where it fails, the run
+# goes on to the check file, which says which arm has no replicates, and to
+# 12, and stops after them, naming 11's log: an error in a check that no
+# result rests on stops none of them (as for main_band, decisions of 3
+# December, 19.5). 12 (12_report_numbers.R) fills the report on the empirical
+# strategy with the numbers and tables of the final run with importance
+# sampling and compiles it; no script reads it, so it runs after the check
+# file, and in no other run, as the report describes that run. Where it fails,
+# the run stops at its end, naming 12's log.
 
 source(file.path("R_paper", "setup.R"))
 
@@ -138,8 +146,12 @@ steps <- tribble(
                                           "for hours after \"now the effects\")"),
   "10_build_deck",      FALSE,      "about a minute",
   "11_replicate_draws", FALSE,      expected_11,
-  "check_results",      FALSE,      "about three minutes"
+  "check_results",      FALSE,      "about three minutes",
+  "12_report_numbers",  FALSE,      "about two minutes, most of them for LaTeX"
 )
+# The scripts that no result of the paper rests on: where one fails, the run
+# goes on and stops at its end, naming its log
+LATE_SCRIPTS <- c("11_replicate_draws", "12_report_numbers")
 
 # 2. Where to start ---------------------------------------------------------------
 # commandArgs(trailingOnly = TRUE): what follows the script's name on the
@@ -228,9 +240,16 @@ if (IMPORTANCE_FINAL && !workers_given) {
 cat("\n", format(Sys.time(), "%Y-%m-%d %H:%M"), " run_all.R from ", steps$script[1],
     "\nLogs: ", LOGS_DIR, "\nR sessions per script: ", sessions_text, "\n\n", sep = "")
 start_all <- Sys.time()
-failure_11 <- ""
+late_failures <- character(0)
 for (k in seq_len(nrow(steps))) {
   script <- steps$script[k]
+  # The report describes the final run with importance sampling, so 12 runs
+  # only there
+  if (script == "12_report_numbers" && !IMPORTANCE_FINAL) {
+    cat(format(Sys.time(), "%H:%M"), " ", script, " skipped: it runs only in the final run ",
+        "with importance sampling (EES_IMPORTANCE = 1)\n", sep = "")
+    next
+  }
   cat(format(Sys.time(), "%H:%M"), " ", script, " (on the real data: ", steps$expected[k],
       ")\n", sep = "")
   start_step <- Sys.time()
@@ -281,14 +300,16 @@ for (k in seq_len(nrow(steps))) {
     }
   }
   # The failure is printed first, so that run_all.log keeps it too. Where 11
-  # failed, the run goes on to the check file (the header).
+  # or 12 failed, the run goes on, and stops at its end (the header).
   if (failure != "") {
     cat(format(Sys.time(), "%H:%M"), " ", failure, "\n", sep = "")
-    if (script != "11_replicate_draws") {
+    if (!script %in% LATE_SCRIPTS) {
       stop(failure)
     }
-    failure_11 <- failure
-    cat("      the run goes on to the check file, and stops after it\n")
+    late_failures <- c(late_failures, failure)
+    if (k < nrow(steps)) {
+      cat("      the run goes on, and stops at its end\n")
+    }
     next
   }
   # difftime(): the time between two moments, in the units asked
@@ -300,10 +321,10 @@ took <- paste(round(minutes_all), "minutes")
 if (minutes_all >= 60) {
   took <- paste(round(minutes_all / 60, 1), "hours")
 }
-if (failure_11 != "") {
-  cat(format(Sys.time(), "%H:%M"), " the check file is written; the run stops, as ",
-      failure_11, "\n", sep = "")
-  stop(failure_11)
+if (length(late_failures) > 0) {
+  cat(format(Sys.time(), "%H:%M"), " the run stops at its end, as ",
+      paste(late_failures, collapse = "; and "), "\n", sep = "")
+  stop(paste(late_failures, collapse = "; "))
 }
 cat(format(Sys.time(), "%H:%M"), " all done, in ", took, "\n", sep = "")
 sink()
