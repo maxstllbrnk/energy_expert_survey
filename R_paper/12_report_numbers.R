@@ -72,6 +72,10 @@ SHOWN_SPREAD_MEASURES <- c("sd", "mor", "var_house", "or_demand_70", "or_demand_
                            "share_expert", "share_noise", "icc", "share_median",
                            "share_average", "share_difference")
 SHARE_MEASURES <- c("share_residual", "noise_part", "share_adjusted")
+# The state of the code, taken before this script changes any file: on
+# synthetic data it deletes and writes the tracked copies in synthetic/, which
+# would otherwise make every run read as "changed"
+code_state <- record_code_state()
 # Nothing of an earlier run of this script that looks current: where it stops,
 # the build holds no numbers, tables or reports, nor, on synthetic data, the
 # tracked build. unlink(): deletes files, and says nothing if one is gone.
@@ -916,7 +920,7 @@ if (!all(grepl("^[A-Za-z]+$", names(numbers))) || anyDuplicated(names(numbers)) 
 # the numbers and tab_se_comparison; of each table copied from 03 and 09 as
 # the run's exhibits.csv records it, as it may come from another run of its
 # script. All in report/exhibits.csv, and in the head of report_numbers.tex.
-code_state <- record_code_state()
+# code_state: taken at the start of the script.
 code_text <- "unknown"
 if (isTRUE(code_state$git_clean)) {
   code_text <- "as committed"
