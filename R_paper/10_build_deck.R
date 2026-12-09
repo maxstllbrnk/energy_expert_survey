@@ -302,14 +302,30 @@ for (k in seq_along(sections)) {
       # height.
       note_height <- 0.041 * ceiling(nchar(exhibit$note) / 120)
       max_height <- 0.88 - title_height - note_height
+      # A note that would leave the figure less than half of the frame goes on
+      # a frame of its own after it, and the figure takes the whole frame. Until
+      # 2026-12-09 the note always stayed below the figure: the long notes of
+      # fig_spread_yardstick and fig_explained_blocks left the one a sliver and
+      # the other a negative height, which LaTeX takes as a scale below 0, so
+      # that the figure showed upside down, its axes and intervals mirrored
+      # (the deck of 8 December).
+      note_on_own_frame <- max_height < 0.5
+      if (note_on_own_frame) {
+        max_height <- 0.88 - title_height
+      }
       lines <- c(
         lines,
         "\\centering",
         paste0("\\includegraphics[max width=\\textwidth, max totalheight=",
                sprintf("%.3f", max_height), "\\textheight]{", exhibit_file, "}")
       )
-      if (exhibit$note != "") {
+      if (exhibit$note != "" && !note_on_own_frame) {
         lines <- c(lines, paste0("\\slidenote{", latex_text(exhibit$note), "}"))
+      }
+      if (note_on_own_frame) {
+        lines <- c(lines, "\\end{frame}",
+                   paste0("\\begin{frame}{Notes: ", frame_title, "}"),
+                   paste0("\\slidenote{", latex_text(exhibit$note), "}"))
       }
     }
     lines <- c(lines, "\\end{frame}")
