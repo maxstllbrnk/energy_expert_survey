@@ -309,7 +309,7 @@ for (k in seq_along(sections)) {
       # the other a negative height, which LaTeX takes as a scale below 0, so
       # that the figure showed upside down, its axes and intervals mirrored
       # (the deck of 8 December).
-      note_on_own_frame <- max_height < 0.5
+      note_on_own_frame <- exhibit$note != "" && max_height < 0.5
       if (note_on_own_frame) {
         max_height <- 0.88 - title_height
       }
@@ -323,8 +323,9 @@ for (k in seq_along(sections)) {
         lines <- c(lines, paste0("\\slidenote{", latex_text(exhibit$note), "}"))
       }
       if (note_on_own_frame) {
+        # allowframebreaks: a note too long for one frame goes on to the next
         lines <- c(lines, "\\end{frame}",
-                   paste0("\\begin{frame}{Notes: ", frame_title, "}"),
+                   paste0("\\begin{frame}[allowframebreaks]{Notes: ", frame_title, "}"),
                    paste0("\\slidenote{", latex_text(exhibit$note), "}"))
       }
     }
