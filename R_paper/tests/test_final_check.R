@@ -9,9 +9,11 @@
 #          EES_PLAIN_DRAWS)
 # Outputs: one line per check in the log; in the synthetic folder, a copy of
 #          arm nofw's fits with the replicate of check (1)
-#          (test_final_check_replicate/), and two copies of the run's files,
-#          one with planted cases, with the check file written on each
-#          (test_final_check_a/ and _b/). Stops at the end if a check failed.
+#          (test_final_check_replicate/), copies of the run's files, as they
+#          stand and with planted cases, with the check file written on each
+#          (test_final_check_a/, _b/, _d/, _e/, _f/; 07 also on _e/ and _f/),
+#          and a folder with copies of arm nofw's nesting.rds
+#          (test_final_check_gains/). Stops at the end if a check failed.
 # Checks : (1) replicate_draws() as the final run with importance sampling runs
 #          it, on arm nofw, with one replicate without a shift: its draws are
 #          the run's own, so it must repeat what 06 did. Each fit's maximum on
@@ -40,7 +42,9 @@
 #          own: the moves, the shares and the change of the log-likelihood.
 #          (4) The check file: (a) as the run's files stand, every section
 #          shown; section 7's table of importance sampling per arm, from the
-#          fits; section 22's head line of each arm with both kinds of draws,
+#          fits, and its table of the fits against the fits they nest, from
+#          nesting.rds, none below; section 22's head line of each arm with
+#          both kinds of draws,
 #          its tables of the plain maxima, the proposals and the effective
 #          draws, a verdict, and the second start's line as
 #          second_start_line() gives it; (b) on a copy, arm nofw's replicates
@@ -49,10 +53,30 @@
 #          second start planted as not converged, and restarts, an error and
 #          modes off planted, which must print; (d) on a copy, fewer than
 #          MIN_N experts planted behind the effective draws of a fit of arm
-#          fw: sections 7 and 22 stop and print no median; (c) second_start_line()
+#          fw: sections 7 and 22 stop and print no median; (e) on a copy, in
+#          arm fw a gain of -0.5 planted on main's likelihood at facts'
+#          maximum, which must print as BELOW THE FIT IT NESTS, by 0.5, on
+#          that row only and make 07's tab_fit say No for main there only; in
+#          arm nofw facts' own log-likelihood planted 0.5 above main's, a gain
+#          across the two likelihoods of -0.5, which must print no verdict;
+#          (f) on a copy, nesting.rds of other fits in arm fw and missing in
+#          arm nofw: the check file names each, with no verdict, and 07 stops
+#          at arm fw, naming it; (g) on the same copy, arm nofw with the
+#          results of house_without_yd alone: section 7 says that no pair has
+#          results and goes on; (c) second_start_line()
 #          on every other case: none recorded, an error, a maximum above the
 #          reported one, one below, one at the reported log-likelihood
 #          elsewhere, and one that returns, each with its verdict and numbers.
+#          (5) nesting.rds of 06 (decisions 34.3 (i)), per arm: the pairs of
+#          FIT_NESTS with the fingerprints and log-likelihoods of the results
+#          on the drive; the same draws exactly where both fits carry the same
+#          proposals, the pairs that differ by year x demand, and there the
+#          smaller fit's own log-likelihood within 1e-6; every gain at least 0;
+#          in arm fw main's likelihood at facts' maximum computed here; 07's
+#          tab_fit; nested_fit_gains() as saved, with house_without_yd alone
+#          (no pair, every column), with a gain of -1e-7 (within the rounding)
+#          and -2e-6 (below, its note "by 2e-06"), with a fingerprint of other
+#          results, without the file with importance sampling and without.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 and the variables
 # of the synthetic final run with importance sampling, after it (about 15
@@ -730,6 +754,55 @@ head_part <- function(n_replicates, plain_text) {
          "plain maxima of its draws, ", plain_text, " in ")
 }
 
+#' Section 7's table of the fits against the fits they nest, of one arm, as the
+#' check file must print it, from a copy's nesting.rds and results: the pairs
+#' in the order of FIT_NESTS, the gain on the larger fit's likelihood from
+#' nesting.rds, the gain across from the two fits' own log-likelihoods
+expected_nesting <- function(copy_dir, arm_name, print_table) {
+  est_dir <- in_copy(copy_dir, file.path(MODELS_DIR, arm_name))
+  saved <- readRDS(file.path(est_dir, "nesting.rds"))$pairs
+  rows <- tibble()
+  for (larger in names(FIT_NESTS)) {
+    for (smaller in FIT_NESTS[[larger]]) {
+      results_smaller <- readRDS(file.path(est_dir, smaller, "results.rds"))
+      results_larger <- readRDS(file.path(est_dir, larger, "results.rds"))
+      row <- saved[saved$smaller == smaller & saved$larger == larger, ]
+      rows <- bind_rows(rows, tibble(
+        smaller = smaller,
+        larger = larger,
+        added_parameters = results_larger$fit$n_parameters - results_smaller$fit$n_parameters,
+        draws = if (row$same_draws) "same" else "own proposals",
+        gain = round(row$gain, 2),
+        gain_across = round(results_larger$fit$log_likelihood -
+                              results_smaller$fit$log_likelihood, 2),
+        note = if (row$gain < -1e-6) {
+          paste0("BELOW THE FIT IT NESTS, by ", formatC(-row$gain, format = "g", digits = 2))
+        } else {
+          ""
+        }
+      ))
+    }
+  }
+  capture.output(print_table(rows))
+}
+
+#' 07 run on a copy, as the check file above; the folders of the synthetic run
+#' come back afterwards. Returns the message of its error, NA where it ran
+#' through.
+run_house_effects <- function(copy_dir) {
+  Sys.setenv(EES_SYNTHETIC_DIR = copy_dir)
+  tryCatch({
+    source(file.path("R_paper", "07_house_effects.R"), encoding = "UTF-8", local = new.env())
+    NA_character_
+  }, error = function(e) conditionMessage(e), finally = {
+    Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+    source(file.path("R_paper", "setup.R"))
+  })
+}
+
+# The first line of section 7's table of the fits against the fits they nest
+NESTING_HEAD <- "   The larger fit against each fit it nests, on its own simulated likelihood "
+
 # (a) As the run's files stand ------------------------------------------------------
 cat("\n4. The check file:\n")
 copy_a <- copy_run(file.path(synthetic_dir, "test_final_check_a"))
@@ -751,6 +824,11 @@ for (k in seq_along(ARMS)) {
           paste0("   Importance sampling on ", N_DRAWS_FINAL, " draws per expert, the proposals ",
                  "built at the maxima on ", N_DRAWS_PLAIN, " plain draws:") %in% blocks_7[[k]] &&
           table_found(blocks_7[[k]], expected_7))
+  check(paste0("(4a) section 7, arm ", ARMS[k], ": the fits against the fits they nest, on the ",
+               "larger fit's likelihood, as computed here from nesting.rds, none below"),
+        any(startsWith(blocks_7[[k]], NESTING_HEAD)) &&
+          table_found(blocks_7[[k]], expected_nesting(copy_a, ARMS[k], print_table)) &&
+          !any(str_detect(blocks_7[[k]], "BELOW THE FIT IT NESTS")))
 }
 section_a <- section_blocks(run_a$printed, "22")[[1]]
 replicates_fw_a <- readRDS(in_copy(copy_a, file.path(MODELS_DIR, "fw", "replicates.rds")))
@@ -860,6 +938,98 @@ check(paste0("(4d) section 22: with ", MIN_N - 1, " experts behind ", few_fit,
         "the effective draws would rest on fewer than ", MIN_N, " experts")))) &&
         !any(str_detect(section_d, "reported_median")))
 
+# (e) The fits against the fits they nest, planted (decisions 34.3 (i)): in arm
+# fw a gain of -0.5 on main's likelihood at facts' maximum, which must print as
+# BELOW THE FIT IT NESTS on that row only and make 07's tab_fit say No for main
+# there only; in arm nofw facts' own log-likelihood 0.5 above main's, a gain
+# across the two likelihoods of -0.5 with the gain on main's likelihood as it
+# was, which must print no verdict
+copy_e <- copy_run(file.path(synthetic_dir, "test_final_check_e"))
+nesting_file_e <- in_copy(copy_e, file.path(MODELS_DIR, "fw", "nesting.rds"))
+nesting_e <- readRDS(nesting_file_e)
+planted_row <- which(nesting_e$pairs$smaller == "facts" & nesting_e$pairs$larger == "main")
+nesting_e$pairs$gain[planted_row] <- -0.5
+nesting_e$pairs$log_likelihood_smaller_on_larger[planted_row] <-
+  nesting_e$pairs$log_likelihood_larger[planted_row] + 0.5
+saveRDS(nesting_e, nesting_file_e)
+facts_file_e <- in_copy(copy_e, file.path(MODELS_DIR, "nofw", "facts", "results.rds"))
+facts_e <- readRDS(facts_file_e)
+main_nofw_e <- readRDS(in_copy(copy_e, file.path(MODELS_DIR, "nofw", "main", "results.rds")))
+facts_e$fit$log_likelihood <- main_nofw_e$fit$log_likelihood + 0.5
+saveRDS(facts_e, facts_file_e)
+run_e <- run_check_file(copy_e)
+blocks_7_e <- section_blocks(run_e$printed, "7")
+below_fw <- blocks_7_e[[1]][str_detect(blocks_7_e[[1]], "BELOW THE FIT IT NESTS")]
+check(paste0("(4e) arm fw: the planted gain of -0.5 of main over facts on main's likelihood ",
+             "prints as BELOW THE FIT IT NESTS, by 0.5, on that row only"),
+      length(blocks_7_e) == length(ARMS) && length(below_fw) == 1 &&
+        str_detect(below_fw[1], "^ *facts +main ") &&
+        str_detect(below_fw[1], "BELOW THE FIT IT NESTS, by 0\\.5$") &&
+        table_found(blocks_7_e[[1]], expected_nesting(copy_e, "fw", print_table)))
+row_nofw <- blocks_7_e[[2]][str_detect(blocks_7_e[[2]], "^ *facts +main ")]
+check(paste0("(4e) arm nofw: a gain across the two likelihoods of -0.5, with the gain on main's ",
+             "likelihood as it was, prints no verdict"),
+      !any(str_detect(blocks_7_e[[2]], "BELOW THE FIT IT NESTS")) &&
+        length(row_nofw) == 1 && str_detect(row_nofw, " -0\\.5") &&
+        table_found(blocks_7_e[[2]], expected_nesting(copy_e, "nofw", print_table)))
+error_e <- run_house_effects(copy_e)
+fit_table_e <- readRDS(in_copy(copy_e, file.path(RESULTS_DIR, "house.rds")))$fit_table
+above_e <- fit_table_e$above_nested
+names(above_e) <- paste(fit_table_e$arm, fit_table_e$fit)
+check(paste0("(4e) 07 runs through, and tab_fit says No for main in arm fw only, Yes for the ",
+             "other fits that nest one, -- for house_without_yd"),
+      is.na(error_e) && identical(unname(above_e["fw main"]), FALSE) &&
+        sum(above_e %in% FALSE) == 1 && sum(above_e %in% TRUE) == 2 * 4 - 1 &&
+        all(is.na(above_e[paste(ARMS, "house_without_yd")])))
+
+# (f) nesting.rds of other fits in arm fw (a fingerprint planted) and missing
+# in arm nofw: the check file must name each, with no verdict, and 07 must stop
+# at arm fw, the first, naming it
+copy_f <- copy_run(file.path(synthetic_dir, "test_final_check_f"))
+file.remove(in_copy(copy_f, file.path(MODELS_DIR, "nofw", "nesting.rds")))
+nesting_file_f <- in_copy(copy_f, file.path(MODELS_DIR, "fw", "nesting.rds"))
+nesting_f <- readRDS(nesting_file_f)
+nesting_f$pairs$fingerprint_larger[1] <- "a planted fingerprint"
+saveRDS(nesting_f, nesting_file_f)
+run_f <- run_check_file(copy_f)
+blocks_7_f <- section_blocks(run_f$printed, "7")
+check("(4f) arm fw: nesting.rds of other fits is named, with no verdict",
+      length(blocks_7_f) == length(ARMS) &&
+        paste0("   nesting.rds is of other fits, so no gain on one likelihood and no verdict: ",
+               "run 06_estimate_models.R fw again") %in% blocks_7_f[[1]] &&
+        !any(str_detect(blocks_7_f[[1]], "BELOW THE FIT IT NESTS")))
+check("(4f) arm nofw: nesting.rds missing is named, with no verdict",
+      paste0("   nesting.rds is missing, so no gain on one likelihood and no verdict: ",
+             "run 06_estimate_models.R nofw again") %in% blocks_7_f[[2]] &&
+        !any(str_detect(blocks_7_f[[2]], "BELOW THE FIT IT NESTS")))
+error_f <- run_house_effects(copy_f)
+check(paste0("(4f) 07 stops at arm fw, naming nesting.rds: ", error_f),
+      identical(error_f, paste0("nesting.rds of arm fw is of other fits: run ",
+                                "06_estimate_models.R fw again")))
+
+# (g) A partial run, on the same copy: in arm nofw only house_without_yd keeps
+# its results, so no pair of a fit and a fit it nests has both. Section 7 must
+# say so and go on to its table of importance sampling (r-reviewer, 2026-12-09)
+for (model_folder in list.dirs(in_copy(copy_f, file.path(MODELS_DIR, "nofw")),
+                               recursive = FALSE)) {
+  results_file <- file.path(model_folder, "results.rds")
+  if (basename(model_folder) != "house_without_yd" && file.exists(results_file)) {
+    file.remove(results_file)
+  }
+}
+run_g <- run_check_file(copy_f)
+blocks_7_g <- section_blocks(run_g$printed, "7")
+check(paste0("(4g) arm nofw with house_without_yd alone: no pair with results, said so, and ",
+             "section 7 goes on"),
+      length(blocks_7_g) == length(ARMS) &&
+        paste0("   No pair of a fit and a fit it nests has results in this arm, so no table ",
+               "of the fits against the fits they nest") %in% blocks_7_g[[2]] &&
+        !any(startsWith(blocks_7_g[[2]], NESTING_HEAD)) &&
+        !any(str_detect(blocks_7_g[[2]], "could not be shown")) &&
+        paste0("   Importance sampling on ", N_DRAWS_FINAL, " draws per expert, the proposals ",
+               "built at the maxima on ", N_DRAWS_PLAIN, " plain draws:") %in% blocks_7_g[[2]] &&
+        any(startsWith(blocks_7_g[[1]], NESTING_HEAD)))
+
 # (c) second_start_line() on every other case ---------------------------------------
 second <- replicates_fw_a$second_start
 planted <- function(log_likelihood_gap, largest_gap) {
@@ -897,7 +1067,155 @@ check("(4c) within 1e-3 of the log-likelihood and 0.01 standard errors: it retur
                                               SECOND_START_SE, " jackknife standard errors ",
                                               "towards 0"))))
 
-# 5. Verdict ------------------------------------------------------------------------
+# 5. nesting.rds of 06 -----------------------------------------------------------------
+# Per arm: the pairs of FIT_NESTS, with the fingerprints and log-likelihoods of
+# the results on the drive; the same draws exactly where both fits carry the
+# same proposals, the pairs that differ by year x demand (29.6 (b) (iii)), and
+# there the smaller fit's own log-likelihood; every gain at least 0, as every
+# fit is at its maximum (decisions 34.3 (i))
+cat("\n5. nesting.rds of 06:\n")
+expected_pairs <- c()
+for (larger in names(FIT_NESTS)) {
+  for (smaller in FIT_NESTS[[larger]]) {
+    expected_pairs <- c(expected_pairs, paste(smaller, larger))
+  }
+}
+for (arm_name in ARMS) {
+  arm_dir <- file.path(MODELS_DIR, arm_name)
+  saved <- readRDS(file.path(arm_dir, "nesting.rds"))$pairs
+  results_arm <- list()
+  importance_arm <- list()
+  for (fit_name in unique(c(saved$smaller, saved$larger))) {
+    results_arm[[fit_name]] <- readRDS(file.path(arm_dir, fit_name, "results.rds"))
+    importance_arm[[fit_name]] <- readRDS(file.path(arm_dir, fit_name, "model.rds"))$importance
+  }
+  of_the_results <- TRUE
+  same_expected <- logical(nrow(saved))
+  for (k in seq_len(nrow(saved))) {
+    of_the_results <- of_the_results &&
+      identical(saved$fingerprint_smaller[k], results_arm[[saved$smaller[k]]]$fingerprint) &&
+      identical(saved$fingerprint_larger[k], results_arm[[saved$larger[k]]]$fingerprint) &&
+      abs(saved$log_likelihood_smaller[k] -
+            results_arm[[saved$smaller[k]]]$fit$log_likelihood) < 1e-10 &&
+      abs(saved$log_likelihood_larger[k] -
+            results_arm[[saved$larger[k]]]$fit$log_likelihood) < 1e-10
+    same_expected[k] <- identical(importance_arm[[saved$smaller[k]]],
+                                  importance_arm[[saved$larger[k]]])
+  }
+  check(paste0("(5) arm ", arm_name, ": the ", length(expected_pairs), " pairs of FIT_NESTS, with ",
+               "the fingerprints and log-likelihoods of the results on the drive"),
+        nrow(saved) == length(expected_pairs) &&
+          setequal(paste(saved$smaller, saved$larger), expected_pairs) && of_the_results)
+  same_pairs <- paste(saved$smaller, saved$larger)[saved$same_draws]
+  check(paste0("(5) arm ", arm_name, ": the same draws where both fits carry the same proposals, ",
+               "the pairs that differ by year x demand (", paste(same_pairs, collapse = ", "), ")"),
+        identical(saved$same_draws, same_expected) &&
+          setequal(same_pairs, c("house_without_yd house", "main_without_yd main")))
+  gap_same <- max(abs(saved$log_likelihood_smaller_on_larger -
+                        saved$log_likelihood_smaller)[saved$same_draws])
+  check(paste0("(5) arm ", arm_name, ": on the same draws, the larger fit's likelihood at the ",
+               "smaller fit's maximum is the smaller fit's own (largest gap ",
+               formatC(gap_same, format = "e", digits = 1), ")"),
+        gap_same < 1e-6)
+  gain_arithmetic <- max(abs(saved$gain - (saved$log_likelihood_larger -
+                                             saved$log_likelihood_smaller_on_larger)))
+  check(paste0("(5) arm ", arm_name, ": every gain on the larger fit's likelihood at least 0 ",
+               "(the least ", formatC(min(saved$gain), format = "f", digits = 2), ")"),
+        all(saved$gain >= -1e-6) && gain_arithmetic < 1e-10)
+}
+
+# Main's likelihood at facts' maximum in arm fw, with main's proposals,
+# computed here
+model_main_fw <- readRDS(file.path(MODELS_DIR, "fw", "main", "model.rds"))
+theta_facts_fw <- coef(readRDS(file.path(MODELS_DIR, "fw", "facts", "model.rds")))
+theta_at_facts <- setNames(numeric(length(coef(model_main_fw))), names(coef(model_main_fw)))
+theta_at_facts[names(theta_facts_fw)] <- theta_facts_fw
+at_facts_here <- simulated_likelihood(theta_at_facts, prepare_likelihood(model_main_fw),
+                                      want_scores = FALSE)$log_likelihood
+saved_fw <- readRDS(file.path(MODELS_DIR, "fw", "nesting.rds"))$pairs
+at_facts_saved <- saved_fw$log_likelihood_smaller_on_larger[saved_fw$smaller == "facts" &
+                                                              saved_fw$larger == "main"]
+check(paste0("(5) arm fw: main's likelihood at facts' maximum, with main's proposals, as ",
+             "computed here (gap ", formatC(abs(at_facts_here - at_facts_saved), format = "e",
+                                            digits = 1), ")"),
+      length(at_facts_saved) == 1 && !is.null(model_main_fw$importance) &&
+        abs(at_facts_here - at_facts_saved) < 1e-8)
+
+# 07's tab_fit on the run: every fit that nests one at least as high, in both
+# arms, and house_without_yd, which nests none, without a verdict
+fit_table_run <- readRDS(file.path(RESULTS_DIR, "house.rds"))$fit_table
+check("(5) 07's tab_fit: every fit at least the fits it nests in both arms, -- for house_without_yd",
+      nrow(fit_table_run) == 2 * 5 &&
+        all(fit_table_run$above_nested[fit_table_run$fit != "house_without_yd"] %in% TRUE) &&
+        all(is.na(fit_table_run$above_nested[fit_table_run$fit == "house_without_yd"])))
+
+# nested_fit_gains() on copies of arm nofw's nesting.rds: as saved; with the
+# results of house_without_yd alone, which nests no fit; with a gain planted at
+# -1e-7 (within the rounding of the sums) and at -2e-6, the smallest below it,
+# whose note must print how far below in its notation; with a fingerprint of
+# other results; and without the file, with importance sampling and without
+gains_dir <- file.path(synthetic_dir, "test_final_check_gains")
+unlink(gains_dir, recursive = TRUE)
+dir.create(gains_dir)
+nesting_nofw <- readRDS(file.path(MODELS_DIR, "nofw", "nesting.rds"))
+results_nofw <- list()
+for (fit_name in names(FIT_NESTS)) {
+  results_nofw[[fit_name]] <- readRDS(file.path(MODELS_DIR, "nofw", fit_name, "results.rds"))
+}
+saveRDS(nesting_nofw, file.path(gains_dir, "nesting.rds"))
+as_saved <- nested_fit_gains(gains_dir, results_nofw)
+in_saved <- match(paste(as_saved$pairs$smaller, as_saved$pairs$larger),
+                  paste(nesting_nofw$pairs$smaller, nesting_nofw$pairs$larger))
+check("(5) nested_fit_gains(): as saved, the gains and draws of nesting.rds, none below",
+      as_saved$source == "06" && !any(is.na(in_saved)) &&
+        identical(as_saved$pairs$gain, nesting_nofw$pairs$gain[in_saved]) &&
+        identical(as_saved$pairs$draws, if_else(nesting_nofw$pairs$same_draws[in_saved],
+                                                "same", "own proposals")) &&
+        !any(as_saved$pairs$below))
+alone <- nested_fit_gains(gains_dir, results_nofw["house_without_yd"])
+check("(5) nested_fit_gains(): house_without_yd alone: no pair, with every column",
+      alone$source == "06" && nrow(alone$pairs) == 0 &&
+        identical(names(alone$pairs), c("smaller", "larger", "added_parameters", "draws",
+                                        "gain", "gain_across", "below", "note")))
+planted_gains <- nesting_nofw
+planted_gains$pairs$gain[1] <- -1e-7
+planted_gains$pairs$gain[2] <- -2e-6
+saveRDS(planted_gains, file.path(gains_dir, "nesting.rds"))
+edge <- nested_fit_gains(gains_dir, results_nofw)
+below_of <- edge$pairs$below
+note_of <- edge$pairs$note
+names(below_of) <- paste(edge$pairs$smaller, edge$pairs$larger)
+names(note_of) <- names(below_of)
+pair_2 <- paste(planted_gains$pairs$smaller[2], planted_gains$pairs$larger[2])
+check(paste0("(5) nested_fit_gains(): a gain of -1e-7 is within the rounding, one of -2e-6 ",
+             "below 0, its note: ", note_of[pair_2]),
+      identical(unname(below_of[paste(planted_gains$pairs$smaller[1],
+                                      planted_gains$pairs$larger[1])]), FALSE) &&
+        identical(unname(below_of[pair_2]), TRUE) && sum(below_of) == 1 &&
+        identical(unname(note_of[pair_2]), "BELOW THE FIT IT NESTS, by 2e-06") &&
+        all(note_of[names(note_of) != pair_2] == ""))
+planted_gains <- nesting_nofw
+planted_gains$pairs$fingerprint_smaller[3] <- "a planted fingerprint"
+saveRDS(planted_gains, file.path(gains_dir, "nesting.rds"))
+stale <- nested_fit_gains(gains_dir, results_nofw)
+check("(5) nested_fit_gains(): a fingerprint of other results: of other fits, no gain, no verdict",
+      stale$source == "of other fits" && all(is.na(stale$pairs$gain)) &&
+        all(is.na(stale$pairs$below)))
+file.remove(file.path(gains_dir, "nesting.rds"))
+without_file <- nested_fit_gains(gains_dir, results_nofw)
+check("(5) nested_fit_gains(): no nesting.rds, with importance sampling: missing, no gain, no verdict",
+      without_file$source == "missing" && all(is.na(without_file$pairs$gain)) &&
+        all(!is.na(without_file$pairs$gain_across)))
+IMPORTANCE_FINAL <- FALSE
+on_plain_draws <- nested_fit_gains(gains_dir, results_nofw)
+IMPORTANCE_FINAL <- TRUE
+check(paste0("(5) nested_fit_gains(): no nesting.rds, on plain draws: the gain from the fits' ",
+             "own log-likelihoods, the same draws"),
+      on_plain_draws$source == "plain draws" &&
+        identical(on_plain_draws$pairs$gain, on_plain_draws$pairs$gain_across) &&
+        all(on_plain_draws$pairs$draws == "same"))
+
+# 6. Verdict ------------------------------------------------------------------------
 if (length(failures) > 0) {
   stop(length(failures), " check(s) failed:\n", paste(failures, collapse = "\n"))
 }

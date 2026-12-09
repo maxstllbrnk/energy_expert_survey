@@ -20,7 +20,11 @@
 #          prints and none fails. Every count the file prints in sections 1,
 #          3, 4, 6, 7, 8 and 12 to 20 equals a value counted here, from the
 #          answers and the sample where it describes them and from the file a
-#          script saved where it is that script's count; a thin cell planted
+#          script saved where it is that script's count; section 7's pairs of
+#          a fit and a fit it nests print their added coefficients and the gain
+#          across their own log-likelihoods as computed here, none below, and
+#          without nesting.rds (a run of 06 before 9 December) the line that
+#          says so, the gain on one likelihood that gain; a thin cell planted
 #          at the base of the main customers prints as the base in section 6;
 #          a cell planted with
 #          one expert in arm nofw is counted in section 6 and holds up one
@@ -777,6 +781,43 @@ for (arm_name in ARMS) {
       all(as.numeric(rows_7[, 3]) == experts_of_arm[[arm_name]]) &&
       all(as.numeric(rows_7[, 4]) == answers_of_arm[[arm_name]]) &&
       all(as.numeric(rows_7[, 6]) == parameters[rows_7[, 2]])
+  ))
+
+  # Section 7: each fit against the fits it nests (FIT_NESTS; decisions 34.3
+  # (i)), one row per pair: the added coefficients, counted here, and the gain
+  # across the two fits' own log-likelihoods, computed here. Without
+  # nesting.rds (a run of 06 before 9 December, on plain draws) the gain on one
+  # likelihood is that gain, the draws "same", with the line that says so.
+  lines_7 <- section_text(printed, "7", arm_name)
+  rows_nesting <- matched_rows(lines_7, paste0("^ *(\\S+) +(\\S+) +([0-9]+) +(same|own proposals) ",
+                                               "+(-?[0-9.]+) +(-?[0-9.]+)"))
+  nesting_saved <- file.exists(in_copy(file.path(MODELS_DIR, arm_name, "nesting.rds")))
+  pairs_here <- tibble()
+  for (larger in names(FIT_NESTS)) {
+    for (smaller in FIT_NESTS[[larger]]) {
+      pairs_here <- bind_rows(pairs_here, tibble(
+        pair = paste(smaller, larger),
+        added = length(fits[[larger]]$coefficients) - length(fits[[smaller]]$coefficients),
+        gain_across = fits[[larger]]$fit$log_likelihood - fits[[smaller]]$fit$log_likelihood
+      ))
+    }
+  }
+  printed_pairs <- paste(rows_nesting[, 2], rows_nesting[, 3])
+  in_here <- match(printed_pairs, pairs_here$pair)
+  outcomes <- c(outcomes, check(
+    paste0("7, ", arm_name, ": the ", nrow(pairs_here), " pairs of a fit and a fit it nests, ",
+           "their added coefficients counted here and the gain across their own ",
+           "log-likelihoods computed here, none below",
+           if (nesting_saved) "" else "; without nesting.rds, on plain draws, said so"),
+    nrow(rows_nesting) == nrow(pairs_here) && !any(is.na(in_here)) &&
+      setequal(printed_pairs, pairs_here$pair) &&
+      all(as.numeric(rows_nesting[, 4]) == pairs_here$added[in_here]) &&
+      all(abs(as.numeric(rows_nesting[, 7]) - round(pairs_here$gain_across[in_here], 2)) < 0.006) &&
+      !any(str_detect(lines_7, "BELOW THE FIT IT NESTS")) &&
+      (nesting_saved || (
+        any(startsWith(lines_7, "   No nesting.rds (a run of 06 before 9 December)")) &&
+          all(rows_nesting[, 5] == "same") &&
+          all(as.numeric(rows_nesting[, 6]) == as.numeric(rows_nesting[, 7]))))
   ))
 
   # Section 8: the answers per option and their share, counted here

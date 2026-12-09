@@ -24,6 +24,9 @@
 #          it;
 #          MODELS_DIR/<arm>/likelihood_noise.rds: the log-likelihoods of
 #          main_without_yd and main on 12 sets of fresh draws (aggregates);
+#          MODELS_DIR/<arm>/nesting.rds: each fit's log-likelihood at the
+#          maximum of each fit it nests, on its own simulated likelihood
+#          (aggregates; step (f) of section 7);
 #          in the final run (N_DRAWS_FINAL, config.R), MODELS_DIR/<arm>/mlogit/
 #          <model>/: mlogit's fit on N_DRAWS_MODEL draws with its results and
 #          scores, copied from the drafts' models/ where missing, while
@@ -715,6 +718,83 @@ if (final_run) {
 }
 rm(models_mlogit, models_plain, results_plain)
 invisible(gc())
+
+# (f) Each fit against the fits it nests (FIT_NESTS, functions/model_exhibits.R),
+# on its own simulated likelihood: its log-likelihood at the maximum of the fit
+# it nests, the coefficients it adds at 0, which its maximum cannot lie below
+# (Max, 2026-12-09, decisions 34.3 (i)). On plain draws every fit has the same
+# draws, and that is the nested fit's own log-likelihood. With importance
+# sampling each fit places its draws by its own proposals, but for the fits
+# without year x demand, which carry those of the same model with it (29.6 (b)
+# (iii)); so a fit's own log-likelihood against the nested fit's own compares
+# two simulated likelihoods, and could fall below it by the simulation alone.
+# Saved in nesting.rds with the fingerprints of both fits' results, which 07's
+# tab_fit and section 7 of check_results.R read (nested_fit_gains()). Loaded
+# where no fit of it has changed; one evaluation of the likelihood per pair,
+# with one fit's draws in memory at a time.
+nesting_file <- file.path(est_dir, "nesting.rds")
+nesting_pairs <- tibble()
+for (larger in names(FIT_NESTS)) {
+  for (smaller in FIT_NESTS[[larger]]) {
+    if (larger %in% fits_main && smaller %in% fits_main) {
+      nesting_pairs <- bind_rows(nesting_pairs, tibble(smaller = smaller, larger = larger))
+    }
+  }
+}
+# The fingerprints of the results and of the fits, the latter covering the
+# draws and the proposals of each likelihood (refine_draws())
+fit_fingerprints <- list()
+for (fit_name in unique(c(nesting_pairs$smaller, nesting_pairs$larger))) {
+  fit_fingerprints[[fit_name]] <- c(results_of_fit[[fit_name]]$fingerprint,
+                                    models[[fit_name]]$fit_info$fingerprint)
+}
+nesting_fingerprint <- rlang::hash(list(nesting_pairs, fit_fingerprints,
+                                        "on the larger fit's simulated likelihood"))
+if (!file.exists(nesting_file) ||
+    !identical(readRDS(nesting_file)$fingerprint, nesting_fingerprint)) {
+  nesting <- tibble()
+  for (larger in unique(nesting_pairs$larger)) {
+    prepared <- prepare_likelihood(models[[larger]])
+    theta_larger <- coef(models[[larger]])
+    for (smaller in nesting_pairs$smaller[nesting_pairs$larger == larger]) {
+      theta_smaller <- coef(models[[smaller]])
+      not_in_larger <- setdiff(names(theta_smaller), names(theta_larger))
+      if (length(not_in_larger) > 0) {
+        stop("Model ", larger, " does not nest ", smaller, ", which also has: ",
+             paste(not_in_larger, collapse = ", "))
+      }
+      theta_at_smaller <- setNames(numeric(length(theta_larger)), names(theta_larger))
+      theta_at_smaller[names(theta_smaller)] <- theta_smaller
+      log_likelihood_at_smaller <- simulated_likelihood(theta_at_smaller, prepared,
+                                                        want_scores = FALSE)$log_likelihood
+      log_likelihood_larger <- results_of_fit[[larger]]$fit$log_likelihood
+      log_likelihood_smaller <- results_of_fit[[smaller]]$fit$log_likelihood
+      nesting <- bind_rows(nesting, tibble(
+        smaller = smaller,
+        larger = larger,
+        # identical(): both on plain draws, without proposals, or both with
+        # the same ones
+        same_draws = identical(models[[smaller]]$importance, models[[larger]]$importance),
+        log_likelihood_smaller = log_likelihood_smaller,
+        log_likelihood_larger = log_likelihood_larger,
+        log_likelihood_smaller_on_larger = log_likelihood_at_smaller,
+        gain = log_likelihood_larger - log_likelihood_at_smaller,
+        gain_across = log_likelihood_larger - log_likelihood_smaller,
+        fingerprint_smaller = results_of_fit[[smaller]]$fingerprint,
+        fingerprint_larger = results_of_fit[[larger]]$fingerprint
+      ))
+    }
+    rm(prepared)
+    invisible(gc())
+  }
+  saveRDS(list(pairs = nesting, fingerprint = nesting_fingerprint), nesting_file)
+}
+nesting <- readRDS(nesting_file)$pairs
+message("Each fit against the fits it nests, on its own likelihood (gain) and against ",
+        "their own log-likelihoods (gain_across):")
+print(as.data.frame(nesting %>%
+                      select(smaller, larger, same_draws, gain, gain_across)),
+      row.names = FALSE)
 
 # 8. The jackknife, its checks, and the noise of the test of year x demand ----
 # (a) The jackknife over experts (CV3) of every fit, next to the sandwich (Max,
