@@ -3,7 +3,8 @@
 #                   without access to the secure drive
 # Inputs : REPORT_DIR/sample_flow.rds, unread_values.rds, price_rule.rds;
 #          CLEAN_DATA_DIR/reference_values.rds and answers.rds;
-#          MODELS_DIR/<arm>/cells.rds; MODELS_DIR/<arm>/<fit>/results.rds,
+#          MODELS_DIR/<arm>/cells.rds and nesting.rds (section 7);
+#          MODELS_DIR/<arm>/<fit>/results.rds,
 #          code_state.rds, jackknife.rds, newton_check.rds, thin_check.rds,
 #          band.rds (main_band) and jackknife/results.rds; for section 14c, in
 #          arm fw, jackknife_moves.rds of each fit and thin_check_moves.rds and
@@ -49,17 +50,9 @@
 source(file.path("R_paper", "setup.R"))
 
 # 1. Settings ------------------------------------------------------------------
-# The pairs of fits of which the second nests the first: the larger one cannot
-# have a lower log-likelihood at its maximum
-NESTED_FITS <- tribble(
-  ~smaller,           ~larger,
-  "house_without_yd", "house",
-  "house_without_yd", "main_without_yd",
-  "main_without_yd",  "main",
-  "house",            "facts",
-  "facts",            "main",
-  "house",            "main"
-)
+# The pairs of fits of which one nests the other are FIT_NESTS
+# (functions/model_exhibits.R), which 06 compares on the larger fit's
+# likelihood (nesting.rds, section 7)
 # The measures of 08 per option against the heat pump, in the order printed
 SPREAD_MEASURES <- c("sd", "mor", "var_house", "icc", "share_house", "share_expert",
                      "share_noise", "or_demand_70", "or_demand_200")
@@ -590,26 +583,40 @@ tryCatch({
           cat("   ", model_name, ", files not as committed: ",
               changed_files[[model_name]], "\n", sep = "")
         }
-        cat("   The larger fit against the one it nests (gain: of the ",
-            "log-likelihood; below 0, the larger fit is not at its maximum):\n",
-            sep = "")
-        nesting <- tibble()
-        for (i in seq_len(nrow(NESTED_FITS))) {
-          fit_smaller <- results[[NESTED_FITS$smaller[i]]]$fit
-          fit_larger <- results[[NESTED_FITS$larger[i]]]$fit
-          if (is.null(fit_smaller) || is.null(fit_larger)) {
-            next
+        # Each fit against the fits it nests (FIT_NESTS), on its own simulated
+        # likelihood at the nested fit's maximum (nesting.rds of 06,
+        # nested_fit_gains(); Max, 2026-12-09, decisions 34.3 (i)), and its own
+        # log-likelihood against the nested fit's own, which with importance
+        # sampling come from draws placed by different proposals but for the
+        # pairs that differ by year x demand (29.6 (b) (iii)). The verdict
+        # reads the gain on one likelihood only, and says how far below 0.
+        # A partial run may have no pair with both fits' results.
+        nesting <- nested_fit_gains(est_dir, results)
+        if (nrow(nesting$pairs) == 0) {
+          cat("   No pair of a fit and a fit it nests has results in this arm, so no table ",
+              "of the fits against the fits they nest\n", sep = "")
+        } else {
+          cat("   The larger fit against each fit it nests, on its own simulated likelihood ",
+              "(nesting.rds of 06): gain, its log-likelihood at its maximum less that at the ",
+              "smaller fit's maximum with the added coefficients at 0, below 0 if the larger ",
+              "fit is not at its maximum; draws, \"same\" where both fits have the same draws ",
+              "and weights, \"own proposals\" where each places its draws by its own ",
+              "proposals; gain_across, its log-likelihood less the smaller fit's own, which ",
+              "with own proposals also holds the difference of two simulations:\n", sep = "")
+          if (nesting$source == "plain draws") {
+            cat("   No nesting.rds (a run of 06 before 9 December): on plain draws, where ",
+                "every fit has the same draws, from the fits' own log-likelihoods\n", sep = "")
           }
-          gain <- fit_larger$log_likelihood - fit_smaller$log_likelihood
-          nesting <- bind_rows(nesting, tibble(
-            smaller = NESTED_FITS$smaller[i],
-            larger = NESTED_FITS$larger[i],
-            added_parameters = fit_larger$n_parameters - fit_smaller$n_parameters,
-            gain = round(gain, 2),
-            note = if_else(gain < 0, "BELOW THE FIT IT NESTS", "")
-          ))
+          if (nesting$source %in% c("missing", "of other fits")) {
+            cat("   nesting.rds is ", nesting$source, ", so no gain on one likelihood and no ",
+                "verdict: run 06_estimate_models.R ", arm_name, " again\n", sep = "")
+          }
+          print_table(nesting$pairs %>%
+                        mutate(gain = round(gain, 2),
+                               gain_across = round(gain_across, 2)) %>%
+                        select(smaller, larger, added_parameters, draws, gain, gain_across,
+                               note))
         }
-        print_table(nesting)
         # sqrt(g' H^-1 g) bounds how far the estimate can lie from the true
         # maximum in any one coefficient, in model-based standard errors
         # (Cauchy-Schwarz): |(H^-1 g)_k| <= sqrt((H^-1)_kk) sqrt(g' H^-1 g)

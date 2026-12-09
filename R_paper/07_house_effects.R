@@ -7,8 +7,9 @@
 #                      Model 2's the protocol's, as the check); the fit of the
 #                      five models
 # Inputs : MODELS_DIR/<arm>/<fit>/results.rds and jackknife.rds of the five
-#          fits and MODELS_DIR/<arm>/cells.rds (06_estimate_models.R);
-#          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
+#          fits, MODELS_DIR/<arm>/cells.rds and nesting.rds
+#          (06_estimate_models.R); CLEAN_DATA_DIR/sample.rds, answers.rds and
+#          reference_values.rds
 # Outputs: EXHIBITS_DIR/tables/tab_house_effects.tex,
 #          tab_house_coefficients_<arm>.tex, tab_house_tests.tex, tab_fit.tex;
 #          numbers.tex; the list of exhibits; RESULTS_DIR/house.rds
@@ -108,17 +109,28 @@ for (arm_code in ARMS) {
   }
 
   # (c) The fit of each model, and whether it ends at least as high as every
-  # fit it nests (the protocol's validity, README)
+  # fit it nests (the protocol's validity, README): on its own simulated
+  # likelihood, at the maximum of the fit it nests (nesting.rds of 06,
+  # nested_fit_gains(); Max, 2026-12-09, decisions 34.3 (i)), as with
+  # importance sampling the fits' own log-likelihoods come from draws placed by
+  # different proposals. 07 stops here where nesting.rds is of other fits, and
+  # in a run with importance sampling also where it is missing; on plain draws
+  # without it, the fits' own log-likelihoods are on the same draws.
+  results_of_arm <- list()
+  for (fit_name in FITS) {
+    results_of_arm[[fit_name]] <- fits[[arm_code]][[fit_name]]$results
+  }
+  nesting <- nested_fit_gains(file.path(MODELS_DIR, arm_code), results_of_arm)
+  if (nesting$source %in% c("missing", "of other fits")) {
+    stop("nesting.rds of arm ", arm_code, " is ", nesting$source, ": run ",
+         "06_estimate_models.R ", arm_code, " again")
+  }
   for (fit_name in FITS) {
     results <- fits[[arm_code]][[fit_name]]$results
-    nested_log_likelihoods <- c()
-    for (nested_name in FIT_NESTS[[fit_name]]) {
-      nested_log_likelihoods <- c(nested_log_likelihoods,
-                                  fits[[arm_code]][[nested_name]]$results$fit$log_likelihood)
-    }
+    below <- nesting$pairs$below[nesting$pairs$larger == fit_name]
     above_nested <- NA
-    if (length(nested_log_likelihoods) > 0) {
-      above_nested <- all(results$fit$log_likelihood >= nested_log_likelihoods)
+    if (length(below) > 0) {
+      above_nested <- !any(below)
     }
     fit_table <- bind_rows(fit_table, tibble(
       arm = arm_code,
@@ -429,6 +441,19 @@ for (arm_code in ARMS) {
   panels[latex_text(ARM_LABELS[[arm_code]])] <- nrow(of_arm)
 }
 id <- "tab_fit"
+# With importance sampling, the likelihood the column compares on, and why the
+# log-likelihoods of two fits differ also by their simulations (decisions 34.3
+# (i))
+nesting_sentence <- ""
+if (IMPORTANCE_FINAL) {
+  nesting_sentence <- paste(
+    "Both log-likelihoods of this comparison are on the fit's own simulated",
+    "likelihood, whose draws importance sampling places by the fit's own",
+    "proposals; the fits without year × demand take those of the same model with",
+    "it. So the log-likelihoods and McFadden's R² of two fits with proposals of",
+    "their own also differ by their simulations; the last column does not."
+  )
+}
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
@@ -438,9 +463,10 @@ table_custom(
     "g'H⁻¹g at the estimate, g the gradient and H the Hessian of the",
     "log-likelihood, close to 0 at a maximum whatever the units of the",
     "coefficients; the protocol asks for at most", MAX_SCALED_GRADIENT, "(README,",
-    "\"How models are compared\"). At least the fits it nests: whether the",
-    "log-likelihood is at least that of every model the fit nests, as a",
-    "maximum must be."
+    "\"How models are compared\"). At least the fits it nests: whether the fit's",
+    "log-likelihood at its maximum is at least its log-likelihood at the maximum",
+    "of every fit it nests, with the coefficients it adds at 0, as a maximum must",
+    "be.", nesting_sentence
   )),
   col_names = c("", "Experts", "Answers", "Parameters", "Log-likelihood",
                 "McFadden's R²", "Scaled gradient", "At least the fits it nests") %>%

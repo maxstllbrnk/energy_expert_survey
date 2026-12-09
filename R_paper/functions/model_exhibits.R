@@ -39,7 +39,9 @@ FIT_LABELS_SHORT <- c(
   house_without_yd = "Model 1 without year × demand",
   main_without_yd = "Model 2 without year × demand"
 )
-# The fits each fit nests, for the check that it ends at least as high
+# The fits each fit nests, for the check that it ends at least as high, on its
+# own simulated likelihood at the maximum of the fit it nests (nesting.rds of
+# 06_estimate_models.R, nested_fit_gains())
 FIT_NESTS <- list(
   house = "house_without_yd",
   main = c("house", "facts", "main_without_yd"),
@@ -47,6 +49,96 @@ FIT_NESTS <- list(
   house_without_yd = character(0),
   main_without_yd = "house_without_yd"
 )
+
+#' Each fit against the fits it nests (FIT_NESTS): the gain of the larger fit's
+#' log-likelihood at its maximum over its log-likelihood at the smaller fit's
+#' maximum, the coefficients it adds at 0, both on the larger fit's own
+#' simulated likelihood, so that a maximum cannot lie below 0 (06 computes it
+#' into nesting.rds; Max, 2026-12-09, decisions 34.3 (i)). With importance
+#' sampling each fit places its draws by its own proposals, but for the fits
+#' without year x demand, which carry those of the same model with it (29.6 (b)
+#' (iii)); so the larger fit's log-likelihood less the smaller fit's own,
+#' gain_across, compares two simulated likelihoods and can fall below 0 by the
+#' simulation alone. Without nesting.rds (a run of 06 before 9 December), on
+#' plain draws, where every fit has the same draws, the two gains are one, from
+#' the fits' own log-likelihoods; with importance sampling there is then no
+#' gain on one likelihood. Where nesting.rds is of other fits, there is no gain
+#' on one likelihood in either kind of run.
+#'
+#' @param arm_dir MODELS_DIR/<arm>
+#' @param results named list of the arm's results (results.rds), by fit
+#' @return list: pairs, a tibble with smaller, larger, added_parameters, draws
+#'   ("same": both fits have the same draws and weights; "own proposals"),
+#'   gain, gain_across, below (the gain below 0 by more than 1e-6, the
+#'   rounding of the sums of the likelihood) and note (the verdict with how far
+#'   below, as the check file prints it), and no row in a partial run where no
+#'   pair has both fits' results; source, "06" (nesting.rds of these results),
+#'   "plain draws" (no nesting.rds, on plain draws), or, without a gain on one
+#'   likelihood, "missing" (no nesting.rds, with importance sampling) or "of
+#'   other fits" (nesting.rds of other results, in either kind of run)
+nested_fit_gains <- function(arm_dir, results) {
+  # 1. The pairs of fits with results, and the gain across their own
+  # log-likelihoods; the columns are there with no pair too (a partial run)
+  pairs <- tibble(smaller = character(), larger = character(),
+                  added_parameters = numeric(), draws = character(),
+                  gain = numeric(), gain_across = numeric())
+  for (larger in names(FIT_NESTS)) {
+    for (smaller in FIT_NESTS[[larger]]) {
+      if (is.null(results[[larger]]) || is.null(results[[smaller]])) {
+        next
+      }
+      pairs <- bind_rows(pairs, tibble(
+        smaller = smaller,
+        larger = larger,
+        added_parameters = results[[larger]]$fit$n_parameters -
+          results[[smaller]]$fit$n_parameters,
+        draws = NA_character_,
+        gain = NA_real_,
+        gain_across = results[[larger]]$fit$log_likelihood -
+          results[[smaller]]$fit$log_likelihood
+      ))
+    }
+  }
+
+  # 2. The gain on the larger fit's likelihood, from nesting.rds where each
+  # pair is there with the fingerprints of both fits' results
+  nesting_file <- file.path(arm_dir, "nesting.rds")
+  source_text <- "plain draws"
+  if (file.exists(nesting_file)) {
+    saved <- readRDS(nesting_file)$pairs
+    source_text <- "06"
+    for (k in seq_len(nrow(pairs))) {
+      row <- which(saved$smaller == pairs$smaller[k] & saved$larger == pairs$larger[k])
+      if (length(row) != 1 ||
+          !identical(saved$fingerprint_smaller[row], results[[pairs$smaller[k]]]$fingerprint) ||
+          !identical(saved$fingerprint_larger[row], results[[pairs$larger[k]]]$fingerprint)) {
+        source_text <- "of other fits"
+        break
+      }
+      pairs$gain[k] <- saved$gain[row]
+      pairs$draws[k] <- if (isTRUE(saved$same_draws[row])) "same" else "own proposals"
+    }
+  } else if (IMPORTANCE_FINAL) {
+    source_text <- "missing"
+  }
+  if (source_text == "plain draws") {
+    pairs$gain <- pairs$gain_across
+    pairs$draws <- rep("same", nrow(pairs))
+  }
+  if (source_text %in% c("missing", "of other fits")) {
+    pairs$gain <- rep(NA_real_, nrow(pairs))
+    pairs$draws <- rep(NA_character_, nrow(pairs))
+  }
+  pairs$below <- pairs$gain < -1e-6
+  # formatC(format = "g"): how far below, in the notation fixed here, so that
+  # a gain just below 0 does not print as 0 beside the verdict (the rule of
+  # 9e2a20d)
+  pairs$note <- if_else(pairs$below %in% TRUE,
+                        paste0("BELOW THE FIT IT NESTS, by ",
+                               formatC(-pairs$gain, format = "g", digits = 2)),
+                        "")
+  list(pairs = pairs, source = source_text)
+}
 
 # The option "no recommendation", whose variance section 19 of check_results.R
 # looks into (decisions of 3 December, 3.8), and so does its test
