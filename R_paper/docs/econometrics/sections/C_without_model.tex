@@ -265,12 +265,21 @@ or an unanswered vignette before an answered one, and tests (\texttt{tab\_draw})
     $\chi^2$ with 127 degrees of freedom where every expert drew six: six
     different vignettes make the covariance of the counts $(128 - 6)/(128 - 1)$
     times that of six independent draws, the correction for a finite
-    population;
+    population. The test runs on the drawn vignettes and again on the answered
+    ones;
   \item \emph{pairs drawn together} for one expert, which would detect a draw
-    that kept some vignettes together, against 999 simulated draws, as there is
-    about one draw per pair;
+    that kept some vignettes together: Pearson's statistic over the 8,128 pairs
+    of the design, against 999 simulated draws of the same numbers of different
+    vignettes per expert, as each pair is expected only a few times in an arm
+    (the row ``Draws of a pair together, expected'' of the table gives the
+    number), too few for the $\chi^2$;
   \item \emph{shared levels} of an attribute among the vignettes of one expert,
-    in two one-sided tests. Houses alike more often than a uniform draw implies
+    in two one-sided tests on the same simulated draws. Per attribute, the
+    pairs of one expert's vignettes that share its level are counted against
+    their expected number; one statistic sums over the attributes the squared
+    excesses, each over its standard deviation in the draws, a shortfall
+    counting 0, and the other the squared shortfalls in the same way. Houses
+    alike more often than a uniform draw implies
     would inflate $\Var(a_j)$, as an expert shown only old houses would look
     reluctant; houses alike less often would shrink it and inflate the share
     that the characteristics explain. The second test has little power: six
@@ -287,7 +296,10 @@ an attribute is regressed on characteristics of the expert, clustered by
 expert. The test of the draw uses what was asked before the vignettes: the
 profession, Q0a, Q3, Q6, the degree days and the arm. A second test uses every
 characteristic; most were asked after the vignettes, so a level that predicts
-them may show a vignette that shaped a later answer. Each p-value comes from
+them may show a vignette that shaped a later answer. A 0/1 term that only one
+expert has, or lacks, would make every level's test rest on that expert: in the
+second test it is left out and named in the note, and among the terms asked
+before the vignettes it stops the script. Each p-value comes from
 999 permutations of the characteristics across the experts, with Holm's
 adjustment over the eight levels \citep{holmSimpleSequentiallyRejective1979}.
 

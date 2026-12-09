@@ -76,14 +76,19 @@ earlier run keeps its file dates and its record of the code.
 
 \subsection{Which Test Checks Which Method}
 
-Every test listed here runs on synthetic data only, in a session with
-\texttt{CLAUDECODE=1}; the project's \texttt{tests/test\_paper\_equivalence.R},
-which compares the paper's scripts with those of December, also runs on the
-real data. The data come from \texttt{simulate\_data.R} in
-\texttt{R\_paper/tests/}, and every test needs the scripts 01 and 02 before it;
-the tests of the models also need 06 in both arms and 07 to 09. The section
-``Tests'' of \texttt{R\_paper/README.md} gives the order and the run times.
-Each test prints one line per check and stops at the end if a check failed.
+Every test in \texttt{R\_paper/tests/} stops unless the session reads the
+synthetic data, as it does with \texttt{CLAUDECODE=1}, prints one line per
+check, and stops at the end if a check failed. The three tests of the
+estimation core in the project's \texttt{tests/} (\cref{tab:tests-core}) stop
+at the first failed check and have no such guard: two simulate their own
+decisions, and \texttt{test\_estimation\_core.R} reads the cleaned data of the
+session, which are synthetic with \texttt{CLAUDECODE=1}. The project's
+\texttt{tests/test\_paper\_equivalence.R}, which compares the paper's scripts
+with those of December, also runs on the real data. The synthetic data come
+from \texttt{simulate\_data.R} in \texttt{R\_paper/tests/}; the tests that read
+the sample need the scripts 01 and 02 before them, and the tests of the models
+also need 06 in both arms and 07 to 09. The section ``Tests'' of
+\texttt{R\_paper/README.md} gives the order and the run times.
 The tables name, for each test file, the part of it, the method it checks, what
 it plants or compares, and the section of this report that describes the
 method. The estimation core (\texttt{fit\_mixed\_logit.R},
@@ -135,9 +140,9 @@ All & The synthetic data & Invented answers with the survey's structure, six
 10 & The stop at an empty cell & 06 stops at an empty cell of a characteristic
   and at an empty side of a 0/1 term with one coefficient for all options (one
   expert alone without a price of electricity) & \cref{sec:estimation} \\
-11 & The exhibits & 03, 04, 05 and 10 list exactly their exhibits and numbers,
-  each with a file of this run and the state of the code; the deck shows them
-  all & \cref{sec:report} \\
+11 & The exhibits & 03, 04 and 05 list exactly their exhibits, each with a
+  file of this run and the state of the code, and 03 and 05 exactly their
+  numbers; 10 runs and its deck shows the exhibits & \cref{sec:report} \\
 12 & The checks of the draw & On copies: a vignette drawn twice and one
   skipped (05 stops); 60 experts with the same six houses (both tests of the
   pairs reject); 12 with six houses of one heat demand (only ``more often'');
@@ -165,10 +170,12 @@ All & The synthetic data & Invented answers with the survey's structure, six
   \cref{sec:mf-intervals} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_coverage.R}} \\
-All & Fieller's intervals & 400 data sets per check at the size of the
-  smaller arm, each drawing its experts and seeding its bootstrap; four kinds;
-  pass if at least 92\% cover and half are bounded; the shares of 05, the
-  corrected slope and correlation of 03 &
+All & Fieller's intervals & 400 data sets per check, each seeding its
+  bootstrap; pass if at least 92\% cover and half are bounded. The shares of
+  05: at the size of the smaller arm, each data set drawing its experts, four
+  kinds. The corrected slope and correlation of 03: at the size of 03's
+  smallest comparison, the experts drawn once, as neither truth depends on the
+  characteristics &
   \cref{sec:mf-intervals,sec:mf-practice} \\
 \bottomrule
 \end{tabular}
@@ -256,8 +263,9 @@ Part & Method & What the test plants or compares & Report \\
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_check\_results.R}} \\
 All & What leaves the secure drive & Groups of 7 experts behind each kind of
   masked mean or quantile print as ``<10'', groups of 10 print; an extreme
-  answer and the respondent IDs never print; every count printed equals one
-  counted by the test; sections 12 to 14c and 19 against what 06 and 09 saved,
+  answer and the respondent IDs never print; every count printed in sections 1,
+  3, 4, 6 to 8 and 12 to 20 equals one counted by the test; sections 12 to 14c
+  and 19 against what 06 and 09 saved,
   and the choice of the interval of share (a) recomputed from its criterion &
   \cref{sec:report,sec:inference,app:checks-thin} \\
 \addlinespace
@@ -330,8 +338,9 @@ All & Section 22b of the check file & Rows planted above and below the bar, a
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_final\_check.R}} \\
 All & The final run with importance sampling & A replicate without a shift
   repeats what 06 did, the proposals and the maxima included; the fresh draws
-  of the test of year $\times$ demand and parts 3 and 4 of section 14c carry the
-  weights, against a computation by hand; sections 7 and 22 of the check file &
+  of the test of year $\times$ demand, with shifts of 0, give each fit's saved
+  log-likelihood to $10^{-6}$; parts 3 and 4 of section 14c carry the weights,
+  against a computation by hand; sections 7 and 22 of the check file &
   \cref{sec:estimation-is,sec:replicates,app:checks-thin} \\
 \bottomrule
 \end{tabular}
@@ -392,8 +401,10 @@ All & \texttt{fit\_mixed\_logit()}, \texttt{post\_estimation()} & A nesting fit
   fit on other data & \cref{sec:estimation,sec:inference} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{tests/test\_simulated\_likelihood.R}} \\
-All & The fast likelihood & Against mlogit's: the log-likelihood per expert and
-  in total, and the scores per expert & \cref{sec:estimation} \\
+All & December's fast likelihood, in \texttt{R/functions/} & Against mlogit's:
+  the log-likelihood per expert and in total, and the scores per expert. The
+  paper's copy, changed on purpose, is tested by
+  \texttt{test\_likelihood\_chunks.R} (above) & \cref{sec:estimation} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{tests/test\_compute\_ames.R}} \\
 All & \texttt{compute\_ames()} & Probabilities sum to 1; equal levels give 0;
@@ -420,7 +431,9 @@ have no test that checks their numbers.
     \texttt{compare\_models()} has a test of its own on simulated decisions,
     but that test runs December's code, not these functions.
   \item The noise of that likelihood ratio on 12 sets of fresh draws,
-    \texttt{likelihood\_noise()} (\cref{sec:q1}).
+    \texttt{likelihood\_noise()} (\cref{sec:q1}): \texttt{test\_final\_check.R}
+    checks that its fresh draws with shifts of 0 give back each fit's
+    log-likelihood, but not their spread over the 12 sets.
   \item The TIC, which \texttt{post\_estimation()} computes and no exhibit
     shows (\cref{sec:q1}). The test of the estimation core prints it but
     does not check it.

@@ -33,13 +33,13 @@
 # replicates' is the part of its simulation error that differs from one set of
 # draws to the next. The part that every set of the same number shares, the
 # bias of the simulated log-likelihood, it does not see (the econometrics
-# report, section 4.7). The check file divides the standard deviation by the
-# measure's jackknife standard error (section 22). The run counts as stable
+# report, section 4.6, "The Check of the Draws"). The check file divides the
+# standard deviation by the measure's jackknife standard error (section 22). The run counts as stable
 # where every row of section 21 stays below REPLICATE_BAR, 0.1, and every
 # replicate converged: a row whose true ratio is below 0.1 adds less than 1%
 # to the variance of its number. Each ratio is estimated from N_REPLICATES + 1
 # values, so the verdict errs towards NOT STABLE where many rows lie near the
-# bar (its chances: the report, section 4.7, and the note of section 22). The
+# bar (its chances: the report, section 4.6, and the note of section 22). The
 # check was fixed on 8 December, before anything ran on it.
 #
 # The draws: the Halton sequences of the estimation, one prime per random

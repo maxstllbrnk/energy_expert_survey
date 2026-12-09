@@ -208,8 +208,11 @@ jackknife's intervals cover too rarely. Made-up numbers;
 \end{example}
 
 What has not been shown is how well the jackknife's intervals cover in a mixed
-logit at the size of our arms and with our draws. A Monte Carlo study of exactly
-that is check 9.1 of the robustness list, in pass 2. The jackknife measures the
+logit at the size of our arms. Check 9.1 of the robustness list, in pass 2, is
+a Monte Carlo study of it: data sets simulated from Model 1's estimates at the
+size of arm nofw, the smaller arm, each estimated as the final run is but on
+fewer draws, counting how often the intervals of the sandwich and of the
+jackknife cover the truth. The jackknife measures the
 uncertainty from the sample of experts, given the draws; the error of the draws
 is the subject of the check of the draws (\cref{sec:replicates}).
 
