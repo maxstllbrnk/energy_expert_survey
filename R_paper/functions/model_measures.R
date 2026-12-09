@@ -310,8 +310,10 @@ added_blocks <- function(added, outcomes, arm_name) {
 #'                   (results.rds), for the check of 14.5; NULL: no check
 #' @return list: measures (tibble: model, measure, technology_1, technology_2 (the
 #'   reference for a technology against it; for the shares of the options,
-#'   share_median, share_average and share_difference, the option and the
-#'   reference, also for the heat pump's own share), estimate, ci_low, ci_high,
+#'   share_median, share_average and share_difference over the houses of the
+#'   design, and the same with the suffix _reference at the reference house, the
+#'   option and the reference, also for the heat pump's own share), estimate,
+#'   ci_low, ci_high,
 #'   and draw_mean and draw_sd, the mean and the standard deviation of the draws),
 #'   draws (draws x measures, for the tests), sandwich_check (tibble: model,
 #'   technology_1, technology_2, var_house_jackknife and var_house_sandwich,
@@ -337,6 +339,12 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
          paste(ATTRIBUTE_TERMS[!has_term[ATTRIBUTE_TERMS]], collapse = ", "))
   }
   houses <- houses[, has_term, drop = FALSE]
+  # The reference house, every attribute at its reference level
+  # (reference_vignette()), coded as the models code it, in the columns of the
+  # houses: the shares of the options there (Max, 2026-12-09)
+  reference_state <- as_tibble(reference_vignette())
+  reference_coded <- code_attributes(reference_state)
+  reference_house <- as.matrix(reference_coded[, colnames(houses)])
   # Each technology's coefficients of the house, and the noise they add to the
   # variance of x'beta over the houses: tr(S V), S the covariance of the houses'
   # columns, with equal weights as the design draws every house equally often.
@@ -482,12 +490,33 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
     share_average <- c(mean(inverse_denominator),
                        colMeans(exp_taste * (inverse_denominator %*% exp_house)) /
                          nrow(houses))
+    # (iii) The same two shares at the reference house alone (Max, 2026-12-09).
+    # exp_reference: exp of each technology's house part there and its constant
+    exp_reference <- numeric(length(technologies))
+    for (position in seq_along(technologies)) {
+      technology <- technologies[position]
+      exp_reference[position] <- exp(as.numeric(reference_house %*%
+                                                  theta[house_parameters[[technology]]]) +
+                                       theta[[constant_names[position]]])
+    }
+    reference_median <- c(1, exp_reference) / (1 + sum(exp_reference))
+    # sweep(m, 2, v, "*"): multiplies each column of m by its element of v, here
+    # each draw's exp(a) by the house's part; the product of a draws x
+    # technologies matrix with a vector of one value per draw scales each row
+    exp_reference_taste <- sweep(exp_taste, 2, exp_reference, "*")
+    reference_inverse <- 1 / (1 + rowSums(exp_reference_taste))
+    reference_average <- c(mean(reference_inverse),
+                           colMeans(exp_reference_taste * reference_inverse))
     all_options <- c(reference, technologies)
     for (k in seq_along(all_options)) {
       key <- paste0("|", all_options[k], "|", reference)
       values[paste0("share_median", key)] <- share_median[k]
       values[paste0("share_average", key)] <- share_average[k]
       values[paste0("share_difference", key)] <- share_median[k] - share_average[k]
+      values[paste0("share_median_reference", key)] <- reference_median[k]
+      values[paste0("share_average_reference", key)] <- reference_average[k]
+      values[paste0("share_difference_reference", key)] <- reference_median[k] -
+        reference_average[k]
     }
     values
   }

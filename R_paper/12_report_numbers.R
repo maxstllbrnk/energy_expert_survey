@@ -70,7 +70,8 @@ NEW_EXHIBIT <- "tab_se_comparison"
 SHOWN_SPREAD_MEASURES <- c("sd", "mor", "var_house", "or_demand_70", "or_demand_200",
                            "pair_sd", "pair_mor", "correlation", "share_house",
                            "share_expert", "share_noise", "icc", "share_median",
-                           "share_average", "share_difference")
+                           "share_average", "share_difference", "share_median_reference",
+                           "share_average_reference", "share_difference_reference")
 SHARE_MEASURES <- c("share_residual", "noise_part", "share_adjusted")
 # The state of the code, taken before this script changes any file: on
 # synthetic data it deletes and writes the tracked copies in synthetic/, which
@@ -821,6 +822,15 @@ for (arm_code in ARMS) {
     fmt_pct(heat_pump$estimate[heat_pump$measure == "share_median"])
   numbers[paste0("AverageTasteHeatPump", arm_suffix)] <-
     fmt_pct(heat_pump$estimate[heat_pump$measure == "share_average"])
+  # The same at the reference house (Max, 2026-12-09); 08 from before it has
+  # none, and the text needs them
+  if (!all(c("share_median_reference", "share_average_reference") %in% heat_pump$measure)) {
+    stop("spread.rds has no shares at the reference house: run 08_heterogeneity.R again")
+  }
+  numbers[paste0("MedianTasteHeatPumpReference", arm_suffix)] <-
+    fmt_pct(heat_pump$estimate[heat_pump$measure == "share_median_reference"])
+  numbers[paste0("AverageTasteHeatPumpReference", arm_suffix)] <-
+    fmt_pct(heat_pump$estimate[heat_pump$measure == "share_average_reference"])
 }
 house_variance <- against_heat_pump %>%
   filter(measure == "var_house")
@@ -837,6 +847,21 @@ for (arm_code in ARMS) {
            technology_2 == REFERENCE_OPTION)
   numbers[paste0("ShareALowest", arm_suffix)] <- fmt_pct(min(adjusted$estimate))
   numbers[paste0("ShareAHighest", arm_suffix)] <- fmt_pct(max(adjusted$estimate))
+  # The coefficients that the screen sets to 0, Model 2 against Model 1
+  screened_key <- paste(arm_code, "house_main")
+  if (!screened_key %in% names(explained$screened)) {
+    stop("explained.rds has no screen of Model 2 against Model 1 in arm ", arm_code)
+  }
+  # in words, so that the sentence reads "it sets no coefficient to 0" for none
+  n_screened <- length(explained$screened[[screened_key]])
+  if (n_screened == 0) {
+    screened_words <- "no coefficient"
+  } else if (n_screened == 1) {
+    screened_words <- "1 coefficient"
+  } else {
+    screened_words <- paste(fmt_int(n_screened), "coefficients")
+  }
+  numbers[paste0("Screened", arm_suffix)] <- screened_words
   # The protocol's tests of the characteristics, with the jackknife's variance
   tests_arm <- explained$tests %>%
     filter(arm == arm_code, variance == "jackknife")

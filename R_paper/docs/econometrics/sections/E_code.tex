@@ -117,8 +117,8 @@ checks \texttt{refine\_draws()} against mlogit's own maximum on the same draws
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
-                  >{\raggedright\arraybackslash}p{0.21\textwidth}
-                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
                   >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
 \toprule
 Part & Method & What the test plants or compares & Report \\
@@ -188,8 +188,8 @@ All & Fieller's intervals & 400 data sets per check, each seeding its
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
-                  >{\raggedright\arraybackslash}p{0.21\textwidth}
-                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
                   >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
 \toprule
 Part & Method & What the test plants or compares & Report \\
@@ -215,7 +215,7 @@ Part & Method & What the test plants or compares & Report \\
 9 & Unbounded ratios & A ratio of 09 is unbounded exactly where its
   denominator lies within 1.96 standard errors of its draws of 0; planted
   cases for each branch & \cref{sec:inference,sec:q3} \\
-10 & \texttt{taste\_se\_ratio()} & 1 for the same matrix twice; a wider element
+10 & \texttt{taste\_\allowbreak{}se\_\allowbreak{}ratio()} & 1 for the same matrix twice; a wider element
   of $L$ moves only that option's rows & \cref{sec:inference} \\
 11--12 & The figure of the parts; the intervals of share (a) & The options
   left out of the figure; BC against \texttt{quantile()} and kept where the
@@ -241,8 +241,10 @@ Part & Method & What the test plants or compares & Report \\
   sandwich's variance by hand; the check changes no measure &
   \cref{sec:inference} \\
 18 & The shares with the median taste & Both shares against a loop by hand
-  over the houses and the draws; they add up to 1 in every draw; with $L = 0$
-  the two are equal & \cref{sec:q2-median} \\
+  over the houses and the draws, and at the reference house from the constants
+  alone; there, the share averaged over the tastes against 07's probability at
+  the reference vignette, its draws and its interval; they add up to 1 in every
+  draw; with $L = 0$ the two are equal & \cref{sec:q2-median} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -254,8 +256,8 @@ Part & Method & What the test plants or compares & Report \\
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
-                  >{\raggedright\arraybackslash}p{0.21\textwidth}
-                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
                   >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
 \toprule
 Part & Method & What the test plants or compares & Report \\
@@ -266,8 +268,8 @@ All & What leaves the secure drive & Groups of 7 experts behind each kind of
   answer and the respondent IDs never print; every count printed in sections 1,
   3, 4, 6 to 8 and 12 to 20 equals one counted by the test; section 7's pairs
   of a fit and a fit it nests, with their added coefficients and the gain
-  across their own log-likelihoods computed by the test; sections 12 to 14c
-  and 19 against what 06 and 09 saved,
+  across their own log-likelihoods computed by the test; sections 12 to 14c,
+  18 and 19 against what 06, 08 and 09 saved,
   and the choice of the interval of share (a) recomputed from its criterion &
   \cref{sec:report,sec:inference}; \cref{app:checks-thin} \\
 \addlinespace
@@ -298,8 +300,8 @@ All & An error in \texttt{main\_band} & An error planted in its fit, then in its
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
-                  >{\raggedright\arraybackslash}p{0.21\textwidth}
-                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
                   >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
 \toprule
 Part & Method & What the test plants or compares & Report \\
@@ -361,8 +363,8 @@ All & The final run with importance sampling & A replicate without a shift
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
-                  >{\raggedright\arraybackslash}p{0.21\textwidth}
-                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
                   >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
 \toprule
 Part & Method & What the test plants or compares & Report \\
@@ -373,7 +375,8 @@ All & The numbers of this report & Every number and table the report uses is
   compile without a boxed name; experts, answers, the pair the fewest experts
   named, the tests of the attributes with Holm and the rows of the check of the
   draws recomputed by hand; 9 experts behind a median of effective draws stop
-  12, which then leaves no numbers behind; one expert alone in two cells, a
+  12, which then leaves no numbers behind, and so does an 08 from before the
+  shares at the reference house; one expert alone in two cells, a
   negative variance of the house and a failed \texttt{main\_band} are counted &
   \cref{sec:report} \\
 \addlinespace
@@ -396,14 +399,14 @@ scripts}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
-                  >{\raggedright\arraybackslash}p{0.21\textwidth}
-                  >{\raggedright\arraybackslash}p{0.50\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
                   >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
 \toprule
 Part & Method & What the test plants or compares & Report \\
 \midrule
 \multicolumn{4}{@{}l}{\texttt{tests/test\_estimation\_core.R}} \\
-All & \texttt{fit\_mixed\_logit()}, \texttt{post\_estimation()} & A nesting fit
+All & \texttt{fit\_\allowbreak{}mixed\_\allowbreak{}logit()}, \texttt{post\_\allowbreak{}estimation()} & A nesting fit
   starts at the log-likelihood of the fit it nests and ends above it; each
   expert's scores give back the clustered covariance; starting values from a
   fit on other data & \cref{sec:estimation,sec:inference} \\

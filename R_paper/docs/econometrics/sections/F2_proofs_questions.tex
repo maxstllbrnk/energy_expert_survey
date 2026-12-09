@@ -34,29 +34,48 @@ of the predicted shift (\cref{eq:shift-variance}), whose $S_{jl}$ is held
 fixed at the experts' characteristics. For the variance of a taste,
 $\hat\sigma_j^2 = \sum_k \hat L_{jk}^2$, the matrix $S$ picks out the
 elements of row $j$ of $L$: it has a 1 on their diagonal entries and 0
-elsewhere, so $\tr(SV) = \sum_k \Var(\hat L_{jk})$. The estimates of the models are unbiased only to
-first order, and $V$ is estimated by $V_{JK}$, so the correction is right to
-that order.
+elsewhere, so $\tr(SV) = \sum_k \Var(\hat L_{jk})$. The proposition assumes
+an unbiased estimate, as least squares gives in the setting of
+\citet{klineLeaveOutEstimationVariance2020}. A maximum-likelihood estimate has
+a bias of order $1/N$, the same order as $V$, which the proposition leaves
+out, and $V$ is estimated by $V_{JK}$. So for the models the correction takes
+off the noise of the estimates, not every bias of a finite sample.
 \end{remark}
 
 \begin{proposition}[Why a draw takes the noise off twice]\label{app:prop-twice}
-Let $\tilde\theta \mid \hat\theta \sim N(\hat\theta, V)$, a Krinsky--Robb
-draw. Then
-\[
-  \E\big[\tilde\theta^\top S \tilde\theta - 2\tr(SV) \,\big|\, \hat\theta\big]
-    = \hat\theta^\top S \hat\theta - \tr(SV),
-\]
-the corrected estimate. A draw that took the noise off once would have the
-conditional mean $\hat\theta^\top S\hat\theta$, which lies $\tr(SV)$ above
-the corrected estimate.
+Let $\hat\theta$ have mean $\theta$ and variance $V$, and let
+$\tilde\theta \mid \hat\theta \sim N(\hat\theta, V)$, a Krinsky--Robb draw.
+Then
+\begin{align*}
+  \text{(i)}\quad & \E\big[\tilde\theta^\top S \tilde\theta \,\big|\, \hat\theta\big]
+    = \hat\theta^\top S \hat\theta + \tr(SV), \\
+  \text{(ii)}\quad & \E\big[\tilde\theta^\top S \tilde\theta\big]
+    = \theta^\top S \theta + 2\tr(SV).
+\end{align*}
+So the draw less twice the noise, $\tilde\theta^\top S \tilde\theta -
+2\tr(SV)$, has the mean $\theta^\top S\theta$, the truth, and given the
+estimate the mean $\hat\theta^\top S\hat\theta - \tr(SV)$, the corrected
+estimate. A draw that took the noise off once would have the conditional mean
+$\hat\theta^\top S\hat\theta$, which lies $\tr(SV)$ above the corrected
+estimate.
 \end{proposition}
 
 \begin{proof}
-Apply \cref{app:prop-bias} to $\tilde\theta$, conditionally on
-$\hat\theta$: its mean is $\hat\theta$ and its variance $V$, so
-$\E[\tilde\theta^\top S\tilde\theta \mid \hat\theta]
-= \hat\theta^\top S\hat\theta + \tr(SV)$. Subtract $2\tr(SV)$.
+(i) Apply \cref{app:prop-bias} to $\tilde\theta$, conditionally on
+$\hat\theta$: its mean is $\hat\theta$ and its variance $V$.
+(ii) Take the mean of (i) over $\hat\theta$, by the law of iterated
+expectations, and apply \cref{app:prop-bias} to $\hat\theta$:
+$\E[\tilde\theta^\top S\tilde\theta]
+= \E[\hat\theta^\top S\hat\theta] + \tr(SV)
+= \theta^\top S\theta + 2\tr(SV)$.
+The two statements about the draw less $2\tr(SV)$ follow by subtracting it
+from (i) and (ii).
 \end{proof}
+
+Read in two steps, (ii) says that a draw first inherits the noise of the
+estimate it is drawn around, $\tr(SV)$, and then adds its own, $\tr(SV)$
+again. The estimate carries the noise once, and the correction takes it off
+once; a draw carries it twice, and the correction takes it off twice.
 
 \begin{remark}
 The draws also have the right spread, to first order. For a normal vector
@@ -117,7 +136,7 @@ product $SV$, which is $\sum_{k \in b} (SV)_{kk}$.
 The identities are algebraic, so they hold for any symmetric matrix in place
 of $V$. In a draw, the script takes the noise off twice in $v$ and in
 $\pi_b$ alike, which is the proposition with $2V$ in the noise terms and
-$\tilde\psi$ in place of $\psi$. With the screen of \cref{sec:q3-screen}, the screened
+$\tilde\psi$ in place of $\psi$. With the screen of \cref{sec:q3-parts}, the screened
 coefficients and their rows and columns of $S$ are set to 0, which is the
 proposition for the remaining coordinates. So the parts add to the variance
 of the shift at the estimate and in every draw, with every coefficient and

@@ -20,7 +20,9 @@
 #          expert alone fills, a negative variance of the house and a failed
 #          main_band planted: 12 counts the first two, writes "not available"
 #          for the band, compiles the report and ends with an error, as a value
-#          does not fit its sentence.
+#          does not fit its sentence. (d), run before (c): a spread.rds of 08
+#          without the shares at the reference house: 12 stops before it
+#          writes a number, and says why.
 #          (2) 12 on the run ends without an error; both reports compiled, both
 #          PDFs written by this run; the full report's log has no "Report
 #          warning" of a number or an exhibit, nor has the short report's; every
@@ -143,6 +145,21 @@ check("(1b) ... and says why",
       any(grepl("A median of the effective draws would rest on fewer than 10 experts",
                 plant_b$log, fixed = TRUE)))
 stopifnot(file.copy(pilot_file, in_plant(pilot_file), overwrite = TRUE))
+
+# (d) A spread.rds of 08 from before the shares at the reference house (Max,
+# 2026-12-09), as 08 of a run on the earlier code writes it: 12 stops before
+# it writes a number, and says why
+spread_file <- file.path(RESULTS_DIR, "spread.rds")
+planted <- readRDS(spread_file)
+planted$measures <- planted$measures %>%
+  filter(!str_ends(measure, "_reference"))
+saveRDS(planted, in_plant(spread_file))
+plant_d <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_d.log"))
+check("(1d) an 08 from before the shares at the reference house: 12 stops before it writes a number",
+      plant_d$status != 0 && !file.exists(plant_numbers_file))
+check("(1d) ... and says why",
+      any(grepl("spread.rds has no shares at the reference house", plant_d$log, fixed = TRUE)))
+stopifnot(file.copy(spread_file, in_plant(spread_file), overwrite = TRUE))
 
 # (c) Counts that are 0 on the synthetic data, and a value that does not fit
 # its sentence: two cells of arm fw that one expert alone fills, a negative

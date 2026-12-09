@@ -14,7 +14,10 @@ larger model with a smaller one answer it, each in both arms:
 \item Model~2 against Model~1, both without year $\times$ demand.
 \end{itemize}
 The characteristics vary only between experts, so every number of this section
-is an association (\cref{sec:limits}).
+is an association (\cref{sec:limits}). The measures use the jackknife's
+variance, the Krinsky--Robb draws and the rule for the noise of estimated
+coefficients of \cref{sec:q2-common}; this section says what each measure is
+and how the rule applies to it (\cref{tab:q2q3-measures}).
 
 \subsection{The Predicted Shift}\label{sec:q3-shift}
 
@@ -40,6 +43,11 @@ place of the houses.
 
 \subsection{Share (a) and Its Noise Part}\label{sec:q3-a}
 
+The variance of the tastes that the characteristics explain can be measured in
+two ways: as how much smaller the larger model's variance of the tastes is
+than Model~1's, share (a); or, inside the larger model, as the variance of the
+shift that its terms predict, (b$'$) of \cref{sec:q3-b}.
+
 Let $v^{(1)}_{jl}$ be the variance of the tastes for $j$ against $l$ in Model~1,
 $\Omega_{jj} + \Omega_{ll} - 2\Omega_{jl}$ as in \cref{sec:q2-pairs}, and
 $v^{(2)}_{jl}$ the same in the larger model, the variance that its terms leave.
@@ -50,13 +58,20 @@ Share (a) is
 the share of the variance of the tastes in Model~1 that the larger model's terms
 take up. Against the heat pump it is $1 - \Omega^{(2)}_{jj}/\Omega^{(1)}_{jj}$.
 
-\paragraph{Why it overstates.} Terms that predict nothing still take up some
-variance, as their estimated coefficients fit noise. Suppose that $\psi = 0$ and
-that the larger model splits Model~1's taste into the shift and what is left,
-$v^{(1)} \approx \widehat{\Var}(\varsigma) + v^{(2)}$. By \cref{app:prop-bias}, the
-estimated shift has the expected variance $\tr(S_{jl} V_\psi)$, with $V_\psi$
-the block of the larger model's $V_{JK}$ that belongs to $\psi$. So $v^{(2)}$
-falls short of $v^{(1)}$ by about that much, and (a) is about
+\paragraph{The noise in $v^{(1)}$ and $v^{(2)}$.} Both are variances that the
+models estimate as parameters, so each carries the excess of
+\cref{sec:q2-sd}. By the rule of \cref{sec:q2-common} they are used as the
+models estimate them, and the excess is not taken off.
+
+\paragraph{The noise that the added terms fit.} A different noise makes (a)
+too large, and this one is taken off. Terms that predict nothing still take up
+some variance, as their estimated coefficients fit noise. Suppose that
+$\psi = 0$ and that the larger model splits Model~1's taste into the shift and
+what is left, $v^{(1)} \approx \widehat{\Var}(\varsigma) + v^{(2)}$. By
+\cref{eq:noise-bias}, the estimated shift has the expected variance
+$\tr(S_{jl} V_\psi)$, with $V_\psi$ the block of the larger model's $V_{JK}$
+that belongs to $\psi$. So $v^{(2)}$ falls short of $v^{(1)}$ by about that
+much, and (a) is about
 \begin{equation}\label{eq:noise-part}
   n_{jl} = \frac{\tr(S_{jl} V_\psi)}{v^{(1)}_{jl}},
 \end{equation}
@@ -75,9 +90,15 @@ $0.2/2.0 = 0.10$, and (a) less it 0.15. Three characteristics that predicted
 nothing would have taken up about 10\% of the variance; the text quotes 15\%.
 \end{example}
 
-In a draw, the noise part keeps its numerator at the estimate and takes the
-drawn $v^{(1)}$ as its denominator: a draw does not fit the characteristics
-again. In Model~2 against Model~1, (a) less its noise part lies between
+\paragraph{At the estimate and in a draw.} At the estimate the noise part is
+\cref{eq:noise-part}. In a draw it keeps its numerator and divides by the
+drawn $v^{(1)}$. A draw of (a) recomputes the two models' variances from drawn
+elements of $L$; it does not fit the characteristics again, so it carries the
+noise that the added terms fit only once, as the estimate does, and the noise
+part is taken off once.
+This differs from the variance of the shift in (b$'$), which is computed from
+drawn coefficients and so gains that noise once more in a draw
+(\cref{sec:q2-house}). In Model~2 against Model~1, (a) less its noise part lies between
 \rn{ShareALowestFw} and \rn{ShareAHighestFw} over the options against the heat
 pump in arm fw, and between \rn{ShareALowestNofw} and \rn{ShareAHighestNofw} in
 arm nofw (\cref{tab:explained}).
@@ -90,7 +111,7 @@ less it}
 
 The variance of the predicted shift is too large by its noise, as the house's
 variance is (\cref{sec:q2-house}). It is taken off once at the estimate and
-twice in a draw (\cref{sec:q2-twice}):
+twice in a draw (\cref{sec:q2-house}):
 \[
   \widehat{\Var}(\varsigma_j - \varsigma_l) = \hat\psi^\top S_{jl}\, \hat\psi - \tr(S_{jl} V_\psi).
 \]
@@ -156,16 +177,36 @@ where a block works against the blocks it is correlated with. The hybrid
 heating's part of the prices and expectations is 0, as the hybrid and the heat
 pump share their energy carrier. The paper shows the parts of the blocks in a
 figure and those of the characteristics in its appendix, with every coefficient
-and without the screened ones (\cref{sec:q3-screen}); the figure leaves out an
-option whose parts all have unbounded intervals.
+and without the screened ones (below); the figure leaves out an option whose
+parts all have unbounded intervals.
 
-\subsection{The Joint Covariance of Two Models}\label{sec:q3-joint}
+\paragraph{The screen.} A 0/1 characteristic that few
+experts with a given value carry at an option has a barely identified
+coefficient, large and with a large standard error, and one such coefficient
+can dominate the shift and its parts even after the noise is taken off. This
+concerns single coefficients of rare characteristics, not the element of $L$
+that few experts carry (\cref{app:checks-thin}). The screen sets to 0, with
+their noise, the added coefficients of 0/1 terms whose jackknife standard
+error exceeds 1.5 or whose estimate exceeds 4 in absolute value, and the
+tables and the figure of the parts show the parts with and without them. In
+the final run it sets \rn{ScreenedFw} to 0 in arm fw and
+\rn{ScreenedNofw} in arm nofw, in Model~2 against Model~1. (b$'$) is not
+screened, and neither is share (a), which compares the two models' $L$.
 
-Share (a) divides one model's variance by another's. Both models are fitted on
-the same experts, so their estimates move together, and their covariance matters
-as much as their variances. The jackknife gives it directly. Let $m_g^{(1)}$
-and $m_g^{(2)}$ be expert $g$'s moves in the smaller and the larger model
-(\cref{eq:move}). Stacked, they give
+\subsection{Intervals}\label{sec:q3-intervals}
+
+Every measure of this section is computed at each Krinsky--Robb draw, as in
+\cref{sec:q2-common}. Three things are particular to this section: the draws
+are of two models at once, a ratio can be unbounded, and share (a) needs a
+corrected interval.
+
+\paragraph{The draws of two models at once.} Share (a) divides one model's
+variance by another's. The two models are fitted on the same experts, so their estimates move together, and
+their covariance matters as much as their variances. This is not a check but
+part of the method: drawn as if they were independent, the two models would
+give intervals far too wide (\cref{ex:joint}). The jackknife gives the
+covariance directly. Let $m_g^{(1)}$ and $m_g^{(2)}$ be expert $g$'s moves in
+the smaller and the larger model (\cref{eq:move}). Stacked, they give
 \begin{equation}\label{eq:joint}
   V_{\mathrm{joint}} = \frac{G-1}{G}\sum_{g=1}^{G}
     \begin{pmatrix} m_g^{(1)} \\ m_g^{(2)} \end{pmatrix}
@@ -183,25 +224,10 @@ $0.135 + 0.075 - 2 \cdot 0.0975 = 0.015$. Treated as independent, it would be
 $0.21$, fourteen times as large.
 \end{example}
 
-The joint draws, $N(\hat\theta_{\mathrm{joint}}, V_{\mathrm{joint}})$, carry
-every measure of this section but the effects of the characteristics, which are
-drawn from Model~2 alone (\cref{sec:q3-effects}).
-
-\subsection{The Screen of Barely Identified Terms}\label{sec:q3-screen}
-
-A 0/1 characteristic that few experts with a given value carry at an option has
-a barely identified coefficient, large and with a large standard error, and one
-such coefficient can dominate the shift and its parts even after the noise is
-taken off. The screen sets to 0, with their noise, the added coefficients of 0/1
-terms whose jackknife standard error exceeds 1.5 or whose estimate exceeds 4 in
-absolute value. The table and the figure of the parts of the shift show the
-parts with and without them; (b$'$) is not screened, and neither is share (a),
-which compares the two models' $L$.
-
-\subsection{Intervals}\label{sec:q3-intervals}
-
-Every measure of this section has a percentile interval over the joint draws,
-with two refinements.
+The joint Krinsky--Robb draws, $N(\hat\theta_{\mathrm{joint}},
+V_{\mathrm{joint}})$, carry every measure of this section but the effects of
+the characteristics, which are drawn from Model~2 alone
+(\cref{sec:q3-effects}).
 
 \paragraph{``Unbounded''.} A ratio is shown with an interval only where its
 denominator lies more than 1.96 standard deviations of its draws above 0, the
@@ -209,27 +235,39 @@ rule of \cref{sec:inference-draws}. The denominator is $v^{(1)}$ for (a), its
 noise part and (a) less it; $\widehat{\Var}(\varsigma) + v^{(2)}$ for (b$'$); and
 $\widehat{\Var}(\varsigma)$ for the parts.
 
-\paragraph{Share (a): the bias-corrected interval.} Each variance of (a) is a
-sum of squares of elements of $L$. In a draw each rises by its noise, as in
-\cref{eq:noise-bias}, and the two rise by different amounts, so the draws of the
-ratio lie off the estimate, and the share of the draws below it differs from one
-half (\cref{app:prop-ratio}). Unlike the house's variance, the ratio has no exact
-correction to subtract. Efron's bias-corrected percentile interval (BC) moves
-the levels of the percentiles with the share of the draws below the estimate
+\paragraph{Share (a): the problem.} A percentile interval assumes that the
+draws scatter around the estimate as estimates scatter around the truth, so
+that about half of them lie below the estimate. The draws of (a) do not. Each
+of its two variances is a sum of squares of drawn elements of $L$, so in a
+draw each rises by its own noise (\cref{eq:noise-bias}), and the two rise by
+different amounts. The draws of the ratio therefore lie off its estimate, and
+the share of them below the estimate differs from one half
+(\cref{app:prop-ratio}). A percentile interval would then sit off center and
+cover less than 95\%. For a variance of fitted values the fix is to take the
+noise off in each draw (\cref{sec:q2-house}); a ratio of two variances has no
+such exact correction.
+
+\paragraph{Share (a): the fix.} Efron's bias-corrected percentile interval
+(BC) uses the share of the draws below the estimate to move the percentiles
 \citep{efronIntroductionBootstrap1994}: with
 $z_0 = \Phi^{-1}(\text{share below})$, it takes the percentiles at
 $\Phi(2z_0 - 1.96)$ and $\Phi(2z_0 + 1.96)$. Where half the draws lie below,
 $z_0 = 0$ and BC is the percentile interval; if 40\% lie below, BC takes the
 0.7th and the 92.7th percentiles, as the draws lie too high. BC is exact where
 an increasing transformation would make the estimate and the draws normal with a
-common offset and spread (\cref{app:lemma-bc}). Which of the two covers closer
-to 95\% depends on how curved the ratios are, so a simulation in the run decides
-it, the same method for every row (agreed by Max on 6 December 2026;
-\cref{app:checks-questions}). In the final run it chose \rn{ShareIntervalMethod}.
-A row whose interval covers less than 90\% in that simulation is marked c, and a
-row where fewer than 2.5\% of the draws lie on one side of the estimate, a sign
-that a variance is near 0, is marked d; in the final run \rn{ShareRowsMarked}
-rows are marked.
+common offset and spread (\cref{app:lemma-bc}).
+
+\paragraph{Share (a): the choice.} Whether BC or the percentile interval
+covers closer to 95\% depends on how curved the ratios are, which the data
+decide. So 09 measures it: it takes the estimates as the truth, draws 3,000 new
+estimates of $L$ of both models from $V_{\mathrm{joint}}$, computes both
+intervals for each, and counts how often each covers the value taken as the
+truth. The method nearer 95\% is used for every row (agreed by Max on 6
+December 2026; \cref{app:checks-questions}). In the final run it chose
+\rn{ShareIntervalMethod}. A row whose interval covers less than 90\% in that
+simulation is marked c, and a row where fewer than 2.5\% of the draws lie on one
+side of the estimate, a sign that a variance is near 0, is marked d; in the
+final run \rn{ShareRowsMarked} rows are marked.
 
 \subsection{The Protocol's Tests}\label{sec:q3-tests}
 
@@ -252,8 +290,7 @@ at home of 6 December 2026 moved its test in arm nofw across 5\% on the drafts
 p-value under the registered coding from check 8.1 of the robustness list. In the
 smaller arm the tests of characteristics with a rare level can reject too often
 at their nominal level (\cref{sec:inference-jackknife}); the table's note says
-so. Where one expert alone holds up a direction, the test leaves it out
-(\cref{app:checks-inference}).
+so.
 
 \subsection{The Effects of the Characteristics at the Same House}\label{sec:q3-effects}
 

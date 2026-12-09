@@ -1607,7 +1607,8 @@ tryCatch({
 
       section(paste0("18. The spread of the tastes (08): Model 1, per option against ",
                      "the heat pump, and the share of each option with the median ",
-                     "taste, estimate [95% interval over the Krinsky-Robb draws of ",
+                     "taste, over the houses of the design and at the reference ",
+                     "house, estimate [95% interval over the Krinsky-Robb draws of ",
                      "the jackknife]"), {
         if (is.null(aggregates$spread)) {
           stop("08 has not run")
@@ -1691,6 +1692,26 @@ tryCatch({
                         select(technology_1, measure, value) %>%
                         pivot_wider(names_from = measure, values_from = value))
         }
+        # The same at the reference house (Max, 2026-12-09): a file of 08 from
+        # before them has none, which reads as missing (project profile)
+        reference_levels <- c("share_average_reference", "share_median_reference",
+                              "share_difference_reference")
+        shares_reference <- measures %>%
+          filter(model == "house", measure %in% reference_levels)
+        if (nrow(shares_reference) == 0) {
+          cat("   Model 1, the share of each option at the reference house: not ",
+              "computed, as 08 ran before it was built\n", sep = "")
+        } else {
+          cat("   Model 1, the share of each option at the reference house, averaged ",
+              "over the tastes, with every taste at its median, and the difference ",
+              "(tab_median_taste):\n", sep = "")
+          print_table(shares_reference %>%
+                        mutate(measure = factor(measure, levels = reference_levels),
+                               value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+                        arrange(measure) %>%
+                        select(technology_1, measure, value) %>%
+                        pivot_wider(names_from = measure, values_from = value))
+        }
         print_note(
           "var_house: the variance of the house's part of the log-odds over the",
           "128 houses less the noise of the coefficients, once at the estimate and",
@@ -1706,7 +1727,10 @@ tryCatch({
           "houses with equal weight, averaged over the tastes the model estimates",
           "(the same Halton draws of the tastes in every draw) and with every taste at its",
           "median, 0; share_difference the second less the first; as shares, not",
-          "in percent (Max, 2026-12-07)."
+          "in percent (Max, 2026-12-07).",
+          "share_average_reference, share_median_reference,",
+          "share_difference_reference: the same at the reference house alone, every",
+          "attribute at its reference level (Max, 2026-12-09)."
         )
       })
 

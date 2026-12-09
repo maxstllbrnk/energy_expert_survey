@@ -4,12 +4,95 @@ The second question asks how much the experts differ in their advice for
 the same house. Model~1 measures it through its random constants:
 $\eta_{gj}$ is expert $g$'s taste for option $j$ against the heat pump, net
 of the house, and $\Omega = LL^\top$ is their covariance matrix
-(\cref{sec:model}). Each measure has a 95\% interval, the 2.5th and 97.5th
-percentiles of the measure over the Krinsky--Robb draws
-(\cref{sec:inference-draws}). The tables of the spread and of the shares with
-the median taste, and the figure of the yardstick, go into the paper's main
-text; the pairs, the correlations and the shares of the latent variance into
-its appendix.
+(\cref{sec:model}). The tables of the spread and of the shares with the
+median taste, and the figure of the yardstick, go into the paper's main text;
+the pairs, the correlations and the shares of the latent variance into its
+appendix.
+
+\subsection{What the Measures of Questions 2 and 3 Share}\label{sec:q2-common}
+
+Every measure of this section and the next is a function of the estimated
+coefficients. Three things are the same for all of them.
+
+\paragraph{One variance.} The variance of the coefficients is the
+jackknife's, $V_{JK}$ (\cref{sec:inference}), in every test, every interval
+and every correction below. The jackknife replaces the sandwich because the
+sandwich is too small where few experts carry a coefficient; once it has
+given $V_{JK}$, nothing in \cref{sec:q2,sec:q3} uses the sandwich but a
+check (\cref{app:checks-inference}).
+
+\paragraph{One way to get an interval.} Each measure is computed at the
+estimate and at each of the Krinsky--Robb draws
+$\tilde\theta \sim N(\hat\theta, V_{JK})$, and its 95\% interval runs from the
+2.5th to the 97.5th percentile of its draws (\cref{sec:inference-draws}). A
+ratio gets an interval only where the draws of its denominator stay away from
+0; otherwise it is ``unbounded''. Share (a) of \cref{sec:q3} needs one more
+step, as its draws do not center on its estimate (\cref{sec:q3-intervals}).
+
+\paragraph{One rule for the noise of estimated coefficients.} A measure that
+squares estimated coefficients is too large on average, as each estimate
+carries its error. For any estimate $\hat\theta$ with mean $\theta$ and
+variance $V$, and a fixed matrix $S$,
+\begin{equation}\label{eq:noise-bias}
+  \E\big[\hat\theta^\top S \hat\theta\big]
+    = \theta^\top S \theta + \tr(SV)
+\end{equation}
+(\cref{app:prop-bias}). The noise $\tr(SV)$ is taken off where it can make
+up much of the measure, and reported where it is a small part of it:
+\begin{itemize}
+\item \textbf{A variance of fitted values}, over the houses (the house's
+  spread, \cref{sec:q2-house}) or over the experts (the shift that the
+  characteristics predict, \cref{sec:q3}), sums the noise of many
+  coefficients. Where the houses or the characteristics predict little, the
+  noise can be most of it, and the measure would show a spread that does not
+  exist. The noise is taken off: once at the estimate, and twice in a draw,
+  as a draw adds it once more (\cref{sec:q2-house}).
+\item \textbf{A variance that the model estimates as a parameter}, an element
+  of $\Omega$, carries the same kind of excess, the noise of one row of $L$,
+  which is a small part of it wherever many experts carry the taste;
+  \cref{sec:q2-sd} gives its largest share in Model~1. It is reported as the
+  model estimates it, as
+  the literature reports the spread of a mixed logit, and the size of the
+  excess is printed (agreed by Max on 2 December 2026). This covers
+  $\sigma_j$, the median odds ratio, the pairs and the correlations, and the
+  two variances that share (a) compares.
+\end{itemize}
+
+\Cref{tab:q2q3-measures} lists every measure of \cref{sec:q2,sec:q3} with
+what it does about the noise and how its interval is made.
+
+\begin{table}[htbp]
+\centering
+\caption{The measures of questions 2 and 3: the noise and the interval}
+\label{tab:q2q3-measures}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}
+                  >{\raggedright\arraybackslash}p{0.33\textwidth}
+                  >{\raggedright\arraybackslash}p{0.32\textwidth}@{}}
+\toprule
+Measure & The noise of the coefficients & The interval \\
+\midrule
+$\sigma_j$, the median odds ratio, the pairs, the correlations
+  (\cref{sec:q2-sd,sec:q2-mor,sec:q2-pairs}) & Reported as estimated; its share
+  printed & Percentiles of the draws \\ \addlinespace
+The house's spread (\cref{sec:q2-house}) & Taken off: once at the estimate,
+  twice in a draw & Percentiles; a negative variance shown as 0 with a dagger \\ \addlinespace
+The shares of the latent variance, the ICC (\cref{sec:q2-latent}) & The
+  house's part as above; the expert's as estimated & Percentiles \\ \addlinespace
+The shares with the median taste (\cref{sec:q2-median}) & None: no variance
+  of coefficients & Percentiles \\ \addlinespace
+Share (a) (\cref{sec:q3-a}) & The two models' variances as estimated; the
+  noise that the added terms fit taken off as the noise part & BC or
+  percentiles, as a simulation in the run chooses; unbounded near a 0
+  denominator \\ \addlinespace
+(b$'$) and the parts of the shift (\cref{sec:q3-b,sec:q3-parts}) & Taken off:
+  once at the estimate, twice in a draw & Percentiles; unbounded near a 0
+  denominator \\ \addlinespace
+The effects of the characteristics (\cref{sec:q3-effects}) & None & Percentiles
+  of Model~2's draws \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{The Spread of the Tastes}\label{sec:q2-sd}
 
@@ -29,16 +112,19 @@ for $\sigma_j = 1$. With $\sigma_j = 0$, all experts of the arm would give
 the same advice at the same house, up to the noise of a single answer.
 
 \paragraph{The error of the estimate.} The square of an estimate exceeds the
-square of the truth on average by the estimate's variance. So
-$\hat\sigma_j^2 = \sum_k \hat L_{jk}^2$ is too large, to first order, by
-$\sum_k \Var(\hat L_{jk})$ (\cref{app:prop-bias}, with an $S$ that picks out
-the elements of row $j$ of $L$). The measure \texttt{variance\_error\_share} divides this sum
-by $\hat\sigma_j^2$, and for a pair of options (\cref{sec:q2-pairs}) the sum
-of $\Var(\hat L_{jk} - \hat L_{lk})$ by the pair's variance. With one element
+square of the truth on average by the estimate's variance. So, if the
+elements of $\hat L$ are unbiased, $\hat\sigma_j^2 = \sum_k \hat L_{jk}^2$ is
+too large by $\sum_k \Var(\hat L_{jk})$ on average (\cref{eq:noise-bias}, with
+an $S$ that picks out the elements of row $j$ of $L$). This comes from
+squaring a noisy estimate, not from writing $\Omega$ as $LL^\top$: the model's
+estimate of $\sigma_j^2$ is the same however $\Omega$ is written, and the
+excess shrinks as the experts grow in number, as $\Var(\hat L_{jk})$ does. The
+measure \texttt{variance\_error\_share} divides the excess by $\hat\sigma_j^2$,
+and for a pair of options (\cref{sec:q2-pairs}) the sum of
+$\Var(\hat L_{jk} - \hat L_{lk})$ by the pair's variance. With one element
 $\hat L_{11} = 1.5$ and a standard error of 0.3, the estimate
-$\hat\sigma_1^2 = 2.25$ is too large by 0.09 on average, a share of 0.04. It
-is not taken off: the standard deviations and the median odds ratios are
-reported as estimated (agreed by Max on 2 December 2026). The largest share in
+$\hat\sigma_1^2 = 2.25$ is too large by 0.09 on average, a share of 0.04. By
+the rule of \cref{sec:q2-common} it is not taken off. The largest share in
 Model~1, over the options against the heat pump, is
 \rn{VarianceErrorShareMaxFw} in arm fw and \rn{VarianceErrorShareMaxNofw} in arm
 nofw.
@@ -49,7 +135,8 @@ nofw.
 deviation of log-odds into an odds ratio. Draw two experts at random from
 the arm and show them the same house. The expert who favors option $j$ more
 has odds of naming it rather than the heat pump that are a multiple of the
-other's. The median of that multiple over all pairs is the median odds ratio
+other's. The multiple differs from one draw of two experts to the next; its
+median over these draws is the median odds ratio
 \begin{equation}\label{eq:mor}
   \mathrm{MOR}_j = \exp\big(\sqrt{2}\,\Phi^{-1}(0.75)\,\sigma_j\big)
                  = \exp(0.954\,\sigma_j),
@@ -59,10 +146,6 @@ by $\eta_{1j} - \eta_{2j} \sim N(0, 2\sigma_j^2)$, and the multiple is
 $\exp(|\eta_{1j} - \eta_{2j}|)$. Half of a normal distribution lies within
 $\Phi^{-1}(0.75) = 0.674$ standard deviations of its mean, so
 $|\eta_{1j} - \eta_{2j}|$ has the median $\sqrt{2}\,\sigma_j \cdot 0.674$.
-
-The odds of the expert at the 90th percentile of the taste over those of the
-expert at the 10th, P90/P10, are not shown: they read the tails of the normal
-shape, where six answers per expert say least.
 
 \begin{example}[The spread of one taste]\label{ex:mor}
 Let $\sigma_j = 2$. Then $\mathrm{MOR}_j = \exp(0.954 \cdot 2) = 6.74$: in
@@ -130,18 +213,14 @@ year $\times$ demand, and $\bar x$ their mean. The weights are those of the
 design, which drew every house equally often, not those of the building
 stock.
 
-\paragraph{Why it is too large.} The coefficients are estimated, and fitted
-values from estimated coefficients vary more than the true ones, as they
-also carry the error of the estimate. If $\hat\beta_j$ has covariance matrix
-$V_{\beta_j}$, then
-\begin{equation}\label{eq:noise-bias}
-  \E\big[\hat\beta_j^\top S_x \hat\beta_j\big]
-    = \beta_j^\top S_x \beta_j + \tr(S_x V_{\beta_j})
-\end{equation}
-\citep{klineLeaveOutEstimationVariance2020}, which \cref{app:prop-bias}
-proves. Even if no attribute mattered, the estimated coefficients would give
-the houses a spread of $\tr(S_x V_{\beta_j})$. It is taken off, with
-$V_{\beta_j}$ the block of $V_{JK}$ that belongs to $\beta_j$:
+\paragraph{Why it is too large.} Fitted values from estimated coefficients
+vary more than the true ones, as they also carry the error of the estimate:
+by \cref{eq:noise-bias}, with $S = S_x$ and $V_{\beta_j}$ the block of
+$V_{JK}$ that belongs to $\beta_j$, the estimate $\hat\beta_j^\top S_x
+\hat\beta_j$ exceeds the truth by $\tr(S_x V_{\beta_j})$ on average. Even if no
+attribute mattered, the estimated coefficients would give the houses a spread
+of that size. It is taken off, as \citet{klineLeaveOutEstimationVariance2020}
+do for the variance components of a regression:
 \[
   \hat V^{\mathrm{house}}_j = \hat\beta_j^\top S_x \hat\beta_j - \tr(S_x V_{\beta_j}).
 \]
@@ -163,34 +242,36 @@ variance is $0.40 - 0.05 = 0.35$. One eighth of the estimated spread was
 noise.
 \end{example}
 
+\paragraph{Twice in a draw.} A Krinsky--Robb draw
+$\tilde\beta_j \sim N(\hat\beta_j, V_{\beta_j})$ carries the noise twice: once
+because the estimate it scatters around carries it, and once more because the
+draw scatters. By \cref{eq:noise-bias}, applied first to the draw around the
+estimate and then to the estimate around the truth,
+\[
+  \E\big[\tilde\beta_j^\top S_x \tilde\beta_j\big]
+    = \E\big[\hat\beta_j^\top S_x \hat\beta_j\big] + \tr(S_x V_{\beta_j})
+    = \beta_j^\top S_x \beta_j + 2\tr(S_x V_{\beta_j})
+\]
+(\cref{app:prop-twice}). So each draw loses the noise twice,
+$\tilde\beta_j^\top S_x \tilde\beta_j - 2\tr(S_x V_{\beta_j})$. Its draws
+then center on the corrected estimate and scatter around it as the corrected
+estimates scatter around the truth, which is what a percentile interval needs.
+In \cref{ex:noise} the uncorrected draws center on $0.40 + 0.05 = 0.45$;
+taken off once, they would center on 0.40, above the estimate of 0.35, and the
+interval would sit too high. A test checks on the synthetic fits that the
+draws center on the estimate, where with the noise taken off once they would
+not (\cref{app:code}).
+
 \paragraph{How to read it.} The square root of $\hat V^{\mathrm{house}}_j$
 is in the units of $\sigma_j$, log-odds against the heat pump in the same
 arm. Set next to $\sigma_j$, it says whether two experts differ more than two
-houses of the design do. A corrected variance below 0 says that the spread of
-the estimated coefficients lies within their noise; the table then shows a
-standard deviation of 0 with a dagger, and a negative bound of the interval as
-0. In the final run that happens in \rn{HouseVarianceNegative} options.
-
-\subsection{Why a Draw Takes the Noise Off Twice}\label{sec:q2-twice}
-
-A Krinsky--Robb draw $\tilde\beta_j \sim N(\hat\beta_j, V_{\beta_j})$ adds the
-noise once more:
-\[
-  \E\big[\tilde\beta_j^\top S_x \tilde\beta_j \,\big|\, \hat\beta_j\big]
-    = \hat\beta_j^\top S_x \hat\beta_j + \tr(S_x V_{\beta_j})
-\]
-(\cref{app:prop-twice}). In \cref{ex:noise} the draws of the uncorrected
-variance center on $0.40 + 0.05 = 0.45$. A draw that took the noise off once
-would center on 0.40, above the estimate of 0.35 by the noise itself, and the
-percentile interval would sit too high. So the noise is taken off twice
-in a draw, $\tilde\beta_j^\top S_x \tilde\beta_j - 2\tr(S_x V_{\beta_j})$,
-whose mean is the estimate. The reason is that the estimate is one draw
-around the truth and carries the noise once, which the correction removes. A
-Krinsky--Robb draw scatters around the estimate and carries it once more.
-Taking it off twice lets the draws scatter around the estimate as estimates
-would scatter around the truth. A test checks on the synthetic fits that the
-draws center on the estimate, where with the noise taken off once they would
-not (\cref{app:code}).
+houses of the design do. Where the noise is larger than the uncorrected
+variance, the corrected variance is negative: the estimated coefficients
+spread the houses no more than their noise alone would, so the data cannot
+tell the houses' spread from 0. The table then shows a standard deviation of 0
+with a dagger. Its interval is the square root of the percentiles of the
+corrected variance, with a negative bound shown as 0. In the final run that
+happens in \rn{HouseVarianceNegative} options.
 
 \subsection{The Yardstick}\label{sec:q2-yardstick}
 
@@ -246,11 +327,11 @@ the scale of probabilities (\cref{sec:modelfree}); its shares are not these.
 \subsection{The Shares with the Median Taste}\label{sec:q2-median}
 
 Max asked on 7 December 2026 for the heat pump's share if every expert had
-the median taste. The definition here, with Model~1 over the houses of the
-design, is Claude's proposal, open. For each option $j$, the heat pump's
-among them, the table shows two shares over the 128 houses
-$h$ of the design, each with equal weight, and their difference in
-percentage points:
+the median taste, and on 9 December for the same at the reference house. The
+definition here, with Model~1, is Claude's proposal, open. For each option
+$j$, the heat pump's among them, the table shows two shares and their
+difference in percentage points, once over the 128 houses $h$ of the design,
+each with equal weight, and once at the reference house alone:
 \begin{align*}
   \bar s_j &= \frac{1}{128} \sum_h \bar P_j(h),
   &
@@ -258,17 +339,32 @@ percentage points:
     \frac{\exp(u_{hj})}{\sum_{l=0}^{J} \exp(u_{hl})},
 \end{align*}
 with $\bar P_j(h)$ the probability of \cref{eq:probability} at house $h$ and
-$u_{hj} = \alpha_j + x_h^\top\beta_j$, $u_{h0} = 0$. The first share averages
-over the tastes that the model estimates: it is what the model predicts for
-the experts as they are. The second gives every expert the median of each
-taste. With normal tastes the median of $\eta_{gj}$ is its mean, 0, so
+$u_{hj} = \alpha_j + x_h^\top\beta_j$, $u_{h0} = 0$. At the reference house,
+where every attribute is at its reference level, $x_h = 0$ and
+$u_{hj} = \alpha_j$, and the sums reduce to that one house. There the share
+averaged over the tastes is the probability at the reference vignette, the
+first row of the table of the effects of the house (\cref{sec:q1-ames}),
+computed on the same draws; a test checks that the two agree
+(\cref{app:code}). The first share
+averages over the tastes that the model estimates: it is what the model
+predicts for the experts as they are. The second gives every expert the median
+of each taste. With normal tastes the median of $\eta_{gj}$ is its mean, 0, so
 $\eta = 0$ puts an expert at the median of every taste at once.
 $\bar P_j(h)$ is computed over the draws of the effects (\cref{sec:q1-ames}),
 the same in every Krinsky--Robb draw, so that the interval holds the
-uncertainty of the coefficients only. In arm fw the heat pump's share is
-\rn{MedianTasteHeatPumpFw} with the median taste and \rn{AverageTasteHeatPumpFw}
-averaged over the tastes; in arm nofw \rn{MedianTasteHeatPumpNofw} and
-\rn{AverageTasteHeatPumpNofw}.
+uncertainty of the coefficients only. In arm fw the heat pump's share over the
+houses is \rn{MedianTasteHeatPumpFw} with the median taste and
+\rn{AverageTasteHeatPumpFw} averaged over the tastes, and at the reference house
+\rn{MedianTasteHeatPumpReferenceFw} and \rn{AverageTasteHeatPumpReferenceFw}; in
+arm nofw \rn{MedianTasteHeatPumpNofw} and \rn{AverageTasteHeatPumpNofw} over the
+houses, \rn{MedianTasteHeatPumpReferenceNofw} and
+\rn{AverageTasteHeatPumpReferenceNofw} at the reference house.
+
+\paragraph{Why the two shares differ, though the median taste is 0.} The mean
+taste is 0 too, so one might expect the average over the tastes to give the
+share at the median taste. It does not, because a logit's probability is not
+linear in the taste: the mean of the probability over the tastes is not the
+probability at the mean taste. \Cref{ex:median} shows it at one house.
 
 \begin{example}[The median taste and the average]\label{ex:median}
 Take one house and one option $j$ besides the heat pump. The median expert's
@@ -286,20 +382,24 @@ not linear in the log-odds. With one option besides the heat pump, as in
 \cref{ex:median}, the spread pulls the share at one house toward one half:
 where the median expert names $j$ with a probability below one half, the
 experts who favor $j$ add more to its share than those who favor the heat
-pump take away, and above one half it is the other way round. The table
-averages over 128 houses, some on each side of one half, so the sign of its
-difference does not follow from whether its share lies below or above one
-half. With more options the correlations of the tastes matter too, and the
-table shows the direction. With $\sigma_j = 0$ for every option the two
-shares are equal. At the median taste each answer keeps the noise of the
-logit, so experts with the same taste still differ at the same house.
+pump take away, and above one half it is the other way round. This holds at a
+single house, such as the reference house. Over the 128 houses, some on each
+side of one half, the sign of the difference does not follow from whether the
+share lies below or above one half. With more options
+the correlations of the tastes matter too, and the table shows the direction.
+With $\sigma_j = 0$ for every option the two shares are equal. At the median
+taste each answer keeps the noise of the logit, so experts with the same taste
+still differ at the same house.
 
 \paragraph{What it depends on.} It is a thought experiment of the model, not
 a forecast. The median is that of the normal distribution the model assumes:
 where the true tastes are skewed, their median is not the mean constant
 (\cref{sec:shape}). In Model~1 the taste holds everything about an expert
 that moves the advice, the characteristics included. The houses are those of
-the design, not the building stock. And the arms differ in their options and
+the design, not the building stock. The reference house is one of them, and
+its shares can lie far from those over the houses, so a difference between
+the two blocks of the table mixes how widely the tastes spread with which
+house is chosen. And the arms differ in their options and
 their experts, so their shares are not comparable.
 
 Both shares move with $L$, the share with the median taste through the

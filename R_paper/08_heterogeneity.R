@@ -27,7 +27,8 @@
 # Gone (8.4): P90/P10, the house MOR, the probability of superiority.
 # New (Max, 2026-12-07): the share of each option over the 128 houses if every
 # expert had the median taste, next to the share averaged over the tastes; the
-# definition is Claude's proposal, open (decisions of 3 December, 26.6).
+# definition is Claude's proposal, open (decisions of 3 December, 26.6). Max,
+# 2026-12-09: the same at the reference house alone, in the same table.
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -436,12 +437,16 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # 8. The shares of the options with the median taste ---------------------------
 # Max, 2026-12-07: the heat pump's share if every expert had the median taste,
 # with its caveats; the definition, Model 1 over the houses of the design, is
-# Claude's proposal, open (decisions of 3 December, 26.6)
+# Claude's proposal, open (decisions of 3 December, 26.6). Max, 2026-12-09: the
+# same at the reference house, next to it (comment on the econometrics report)
 taste_columns <- tribble(
-  ~column,      ~measure,           ~kind,    ~macro,
-  "average",    "share_average",    "pct",    "ShareAverage",
-  "median",     "share_median",     "pct",    "ShareMedian",
-  "difference", "share_difference", "points", "ShareDifference"
+  ~column,                ~measure,                     ~kind,    ~macro,
+  "average",              "share_average",              "pct",    "ShareAverage",
+  "median",               "share_median",               "pct",    "ShareMedian",
+  "difference",           "share_difference",           "points", "ShareDifference",
+  "average_reference",    "share_average_reference",    "pct",    "ShareAverageReference",
+  "median_reference",     "share_median_reference",     "pct",    "ShareMedianReference",
+  "difference_reference", "share_difference_reference", "points", "ShareDifferenceReference"
 )
 cells <- tibble()
 panels <- c()
@@ -465,8 +470,9 @@ table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
     sample_sentence, model_sentence, "Per option: its share of the",
-    "recommendations over the 128 houses of the design, each with equal weight,",
-    "as Model 1 predicts it. Averaged over the tastes: over the distribution of",
+    "recommendations as Model 1 predicts it, over the 128 houses of the design,",
+    "each with equal weight, and at the reference house alone.",
+    house_sentence, "Averaged over the tastes: over the distribution of",
     "the experts' tastes that the model estimates, normal with the estimated",
     "covariance matrix, over", fmt_int(N_DRAWS_PREDICTION), "Halton draws of the",
     "tastes, the same in every draw of the coefficients. With the median taste: every expert",
@@ -477,13 +483,19 @@ table_custom(
     "thought experiment of the model, not a forecast: the median is that of the",
     "normal distribution the model assumes; the taste holds everything about an",
     "expert that moves the advice, the characteristics included; and the houses",
-    "are those of the design, not the building stock.", interval_sentence,
+    "are those of the design, not the building stock. The reference house is",
+    "one of them, and its shares can lie far from those over the houses, so a",
+    "difference between the two blocks mixes how widely the tastes spread with",
+    "which house is chosen. At the reference house the share averaged over the",
+    "tastes is the probability at the reference vignette of the table of the",
+    "effects of the house.", interval_sentence,
     ARMS_NOT_RANDOM_SENTENCE
   )),
-  col_names = c("", "Averaged over the tastes", "With the median taste",
-                "Difference (points)") %>%
-    multiline_header(width = 14),
-  header = c(" " = 1, "Share of the recommendations" = 2, " " = 1),
+  col_names = c("", rep(c("Averaged over the tastes", "With the median taste",
+                          "Difference (points)"), 2)) %>%
+    multiline_header(width = 12),
+  header = c(" " = 1, "Over the 128 houses of the design" = 3,
+             "At the reference house" = 3),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(

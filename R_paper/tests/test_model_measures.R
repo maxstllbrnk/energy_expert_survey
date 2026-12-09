@@ -7,7 +7,7 @@
 #          jackknife_moves.rds and model.rds; cells.rds; in both arms the
 #          jackknives and the checks' true moves; in arm fw model.rds of
 #          main and its check of 15.7; reference_values.rds, sample.rds,
-#          answers.rds; REPORT_DIR/price_rule.rds
+#          answers.rds; REPORT_DIR/price_rule.rds; 07's house.rds
 # Outputs: one line per check in the log; a small fit of its own in
 #          <synthetic folder>/test_model_measures/. Stops at the end if a check
 #          failed.
@@ -82,7 +82,13 @@
 #          check of 14.5: that spread_measures() and explained_measures() give
 #          the house's variance, the noise part of (a), (a) less it and the
 #          variance of the predicted shift with the sandwich's correction as
-#          by hand, the jackknife's as the measures, and change no measure
+#          by hand, the jackknife's as the measures, and change no measure;
+#          and the shares of the options with the median taste of
+#          spread_measures() (26.6): against a loop by hand over the houses and
+#          at the reference house, the latter also against 07's baseline of
+#          Model 1 (its estimate, the spread of its draws and its interval);
+#          that they add up to 1, at the estimate and in every draw; and that
+#          with L at 0 the two shares coincide
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/09_explained.R:
@@ -2371,7 +2377,8 @@ cat("    the house's variance, sandwich less jackknife:",
 # the tastes; here a slow loop by hand over the houses and the Halton draws, at
 # the estimate of Model 1 in arm nofw. Then: the shares add up to 1, at the
 # estimate and in every draw; with L at 0, the share averaged over the tastes is
-# the share with the median taste.
+# the share with the median taste. The same at the reference house (Max,
+# 2026-12-09), by hand from the constants alone, and against 07's baseline.
 cat("\nThe shares of the options with the median taste:\n")
 spread_shares <- spread_measures(house$copy, houses, "house")
 theta <- house$copy$coefficients
@@ -2429,14 +2436,64 @@ outcomes <- c(outcomes, check(
   max(abs(share_of(spread_shares$measures, "share_difference") -
             (median_hand - average_hand))) < 1e-12
 ))
+# At the reference house (Max, 2026-12-09) every attribute is at its reference
+# level, so the house's part is 0 and each utility is the option's constant
+# alone: by hand from the constants, which also checks that the reference
+# vignette codes to 0 in every term of the house
+utility_reference <- c(0, setNames(numeric(length(technologies)), technologies))
+for (technology in technologies) {
+  utility_reference[technology] <- theta[[paste0("(Intercept):", technology)]]
+}
+median_reference_hand <- exp(utility_reference) / sum(exp(utility_reference))
+average_reference_hand <- setNames(numeric(length(all_options)), all_options)
+for (r in seq_len(N_DRAWS_PREDICTION)) {
+  taste <- as.numeric(L_hand %*% z_hand[r, ])
+  with_taste <- utility_reference
+  with_taste[random$technology] <- with_taste[random$technology] + taste
+  average_reference_hand <- average_reference_hand + exp(with_taste) / sum(exp(with_taste))
+}
+average_reference_hand <- average_reference_hand / N_DRAWS_PREDICTION
+outcomes <- c(outcomes, check(
+  paste0("at the reference house: the shares with the median taste, averaged over ",
+         "the tastes and their difference, every option, against a loop by hand ",
+         "with the constants alone"),
+  max(abs(share_of(spread_shares$measures, "share_median_reference") -
+            median_reference_hand)) < 1e-12 &&
+    max(abs(share_of(spread_shares$measures, "share_average_reference") -
+              average_reference_hand)) < 1e-12 &&
+    max(abs(share_of(spread_shares$measures, "share_difference_reference") -
+              (median_reference_hand - average_reference_hand))) < 1e-12
+))
+# The same share by another code path: averaged over the tastes, it is the
+# probability at the reference vignette that compute_ames() gives for Model 1,
+# which 07 saves as the baseline of the effects of the house, on the same
+# prediction draws and the same Krinsky-Robb draws (r-reviewer, 2026-12-09)
+house_effects <- readRDS(file.path(RESULTS_DIR, "house.rds"))
+baseline_07 <- house_effects$effects$nofw$baseline
+baseline_rows <- match(all_options, baseline_07$outcome)
+reference_rows <- spread_shares$measures %>%
+  filter(measure == "share_average_reference", technology_2 == REFERENCE_OPTION)
+reference_rows <- reference_rows[match(all_options, reference_rows$technology_1), ]
+outcomes <- c(outcomes, check(
+  paste0("at the reference house, the share averaged over the tastes is 07's baseline ",
+         "of Model 1 in arm nofw, its estimate, the spread of its draws and its interval"),
+  identical(house_effects$fingerprints$nofw$house, house$copy$fingerprint) &&
+    !anyNA(baseline_rows) &&
+    max(abs(reference_rows$estimate - baseline_07$probability[baseline_rows])) < 1e-10 &&
+    max(abs(reference_rows$draw_sd - baseline_07$se[baseline_rows])) < 1e-10 &&
+    max(abs(reference_rows$ci_low - baseline_07$ci_low_kr[baseline_rows])) < 1e-10 &&
+    max(abs(reference_rows$ci_high - baseline_07$ci_high_kr[baseline_rows])) < 1e-10
+))
 share_keys <- function(measure_name) {
   paste0(measure_name, "|", all_options, "|", REFERENCE_OPTION)
 }
 outcomes <- c(outcomes, check(
-  "the shares add up to 1, at the estimate and in every draw",
+  "the shares add up to 1, at the estimate and in every draw, also at the reference house",
   abs(sum(median_hand) - 1) < 1e-12 && abs(sum(average_hand) - 1) < 1e-12 &&
     max(abs(rowSums(spread_shares$draws[, share_keys("share_median")]) - 1)) < 1e-12 &&
-    max(abs(rowSums(spread_shares$draws[, share_keys("share_average")]) - 1)) < 1e-12
+    max(abs(rowSums(spread_shares$draws[, share_keys("share_average")]) - 1)) < 1e-12 &&
+    max(abs(rowSums(spread_shares$draws[, share_keys("share_median_reference")]) - 1)) < 1e-12 &&
+    max(abs(rowSums(spread_shares$draws[, share_keys("share_average_reference")]) - 1)) < 1e-12
 ))
 # L at 0, at the estimate and in every draw: no spread of the tastes
 without_spread <- house$copy
@@ -2445,15 +2502,21 @@ without_spread$coefficients[elements_of_L] <- 0
 without_spread$theta_draws[, match(elements_of_L, names(without_spread$coefficients))] <- 0
 spread_none <- spread_measures(without_spread, houses, "house")
 outcomes <- c(outcomes, check(
-  "with L at 0, the share averaged over the tastes is that with the median taste",
+  paste0("with L at 0, the share averaged over the tastes is that with the median ",
+         "taste, over the houses and at the reference house"),
   max(abs(share_of(spread_none$measures, "share_average") -
             share_of(spread_none$measures, "share_median"))) < 1e-12 &&
     max(abs(spread_none$draws[, share_keys("share_average")] -
-              spread_none$draws[, share_keys("share_median")])) < 1e-12
+              spread_none$draws[, share_keys("share_median")])) < 1e-12 &&
+    max(abs(share_of(spread_none$measures, "share_average_reference") -
+              share_of(spread_none$measures, "share_median_reference"))) < 1e-12 &&
+    max(abs(spread_none$draws[, share_keys("share_average_reference")] -
+              spread_none$draws[, share_keys("share_median_reference")])) < 1e-12
 ))
 cat("   The heat pump's share in arm nofw, averaged over the tastes and with the",
     "median taste:", signif(average_hand[[REFERENCE_OPTION]], 3),
-    signif(median_hand[[REFERENCE_OPTION]], 3), "\n")
+    signif(median_hand[[REFERENCE_OPTION]], 3), "; at the reference house:",
+    signif(average_reference_hand[[1]], 3), signif(median_reference_hand[[1]], 3), "\n")
 
 # 19. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {

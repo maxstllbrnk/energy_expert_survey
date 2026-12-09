@@ -344,6 +344,11 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
     spread_file <- copies[[file.path(RESULTS_DIR, "spread.rds")]]
     spread_copy <- readRDS(spread_file)
     spread_copy$sandwich_check <- NULL
+    # And, as a file of 08 from before 9 December, no shares at the reference
+    # house, which section 18 must call not computed
+    spread_copy$measures <- spread_copy$measures %>%
+      filter(!measure %in% c("share_average_reference", "share_median_reference",
+                             "share_difference_reference"))
     saveRDS(spread_copy, spread_file)
   }
   saveRDS(explained_copy, explained_file)
@@ -2271,6 +2276,44 @@ for (arm_name in ARMS) {
       all(expected_18$row %in% rows_18) &&
       !any(str_detect(rows_18, fixed("not computed")))
   ))
+  # The shares at the reference house (Max, 2026-12-09): below their heading, a
+  # row per option with the three values as saved, averaged over the tastes,
+  # with the median taste and the difference, each "estimate [low, high]",
+  # written out here from spread.rds. The rows are looked for only in the
+  # lines of their table, so that the shares over the houses cannot pass for
+  # them
+  in_reference <- spread_saved$measures %>%
+    filter(arm == arm_name, model == "house",
+           measure %in% c("share_average_reference", "share_median_reference",
+                          "share_difference_reference")) %>%
+    mutate(value = paste0(small_text(estimate, 3), " [", small_text(ci_low, 3), ", ",
+                          small_text(ci_high, 3), "]"))
+  expected_reference <- tibble(technology_1 = unique(in_reference$technology_1))
+  for (measure_name in c("share_average_reference", "share_median_reference",
+                         "share_difference_reference")) {
+    one_measure <- in_reference %>%
+      filter(measure == measure_name) %>%
+      select(technology_1, value)
+    names(one_measure)[2] <- measure_name
+    expected_reference <- left_join(expected_reference, one_measure, by = "technology_1")
+  }
+  expected_reference <- expected_reference %>%
+    mutate(row = str_squish(paste(technology_1, share_average_reference,
+                                  share_median_reference, share_difference_reference)))
+  lines_18_all <- section_text(printed, "18", arm_name)
+  reference_start <- which(str_detect(lines_18_all, fixed("at the reference house, averaged")))
+  reference_table <- c()
+  if (length(reference_start) == 1) {
+    # The heading of the table, then a row per option
+    reference_table <- str_squish(lines_18_all[reference_start + 1 +
+                                                 seq_len(nrow(expected_reference))])
+  }
+  outcomes <- c(outcomes, check(
+    paste0("18, ", arm_name, ": the shares at the reference house, a row per option with ",
+           "its three values as saved (", nrow(expected_reference), ")"),
+    nrow(expected_reference) == options_145 + 1 && nrow(in_reference) == 3 * nrow(expected_reference) &&
+      length(reference_start) == 1 && all(expected_reference$row %in% reference_table)
+  ))
   if (arm_name == "fw") {
     planted_18 <- formatC(PLANTED_SHARE_DIFFERENCE, format = "g", digits = 3)
     outcomes <- c(outcomes, check(
@@ -2329,6 +2372,12 @@ outcomes <- c(outcomes, check(
 for (arm_name in ARMS) {
   lines_18 <- section_text(control$printed, "18", arm_name)
   lines_19 <- section_text(control$printed, "19", arm_name)
+  outcomes <- c(outcomes, check(
+    paste0("18, ", arm_name, ": a file of 08 without the shares at the reference ",
+           "house says they were not computed, and prints no table of them"),
+    sum(str_detect(lines_18, fixed("at the reference house: not computed"))) == 1 &&
+      !any(str_detect(lines_18, fixed("at the reference house, averaged")))
+  ))
   outcomes <- c(outcomes, check(
     paste0("18 and 19, ", arm_name, ": files without the check of 14.5 say it was ",
            "not computed, and print no table of it"),
