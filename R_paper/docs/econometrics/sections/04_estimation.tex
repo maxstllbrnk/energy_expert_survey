@@ -213,12 +213,14 @@ The maximization stops where the scaled gradient is below $10^{-6}$. The
 protocol of 28 November 2026 counts a fit as a valid maximum if its scaled
 gradient is at most 0.1, the condition number of $H$ at most $10^8$ (a larger
 one says that the log-likelihood is nearly flat along some combination of the
-parameters), and its log-likelihood at least that of every fit it nests. In the
-final run the largest scaled gradient of the five fits of the questions is
-\rn{ScaledGradientMax}. Each fit starts from the estimates of the fit it nests,
-and \texttt{tab\_fit} shows whether it ends at least as high
-(\cref{app:starting-values}). Before any fit, the run counts the experts behind
-each value of a characteristic and each option, and stops at a cell where
+parameters), and its log-likelihood at least that of every fit it nests. With
+importance sampling, two fits are simulated on different draws unless they
+share their proposals, so the last condition is checked on the larger fit's
+own simulated likelihood: at its maximum against its value at the maximum of
+each fit it nests (\cref{app:starting-values}). In the final run the largest
+scaled gradient of the five fits of the questions is \rn{ScaledGradientMax},
+and \texttt{tab\_fit} shows the check of the fits they nest. Before any fit,
+the run counts the experts behind each value of a characteristic and each option, and stops at a cell where
 nobody chose the option, as its coefficient would have no finite maximum
 (\cref{app:checks-estimation}); in the paper's sample no cell is empty. The
 counts also mark the coefficients that rest on fewer than 10 experts

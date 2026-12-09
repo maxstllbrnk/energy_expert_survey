@@ -136,7 +136,7 @@ All & The synthetic data & Invented answers with the survey's structure, six
   the conditions of the sample; \texttt{count\_unread()}; ``wei\ss{} nicht''
   in Q7 read as a blank; the heating at home ``other or not stated'' in the
   reference group; the band of \texttt{main\_band} at and beyond its edges; the
-  stop of the rule of 95\% & \cref{sec:design,app:codings} \\
+  stop of the rule of 95\% & \cref{sec:design}; \cref{app:codings} \\
 10 & The stop at an empty cell & 06 stops at an empty cell of a characteristic
   and at an empty side of a 0/1 term with one coefficient for all options (one
   expert alone without a price of electricity) & \cref{sec:estimation} \\
@@ -231,7 +231,7 @@ Part & Method & What the test plants or compares & Report \\
   count; the choice of \texttt{newton\_check()} and its gaps by hand;
   \texttt{jackknife\_with\_maxima()}: converged maxima replace the steps, one
   that did not converge keeps its step; the note on the thin taste for every
-  combination of signs & \cref{sec:inference,app:checks-thin} \\
+  combination of signs & \cref{sec:inference}; \cref{app:checks-thin} \\
 15 & The tables of every pair & A pair's cells filled exactly where the arm has
   both options, in either order & \cref{sec:q2,sec:q3} \\
 16 & The direct test of the draws & The step with new draws within 0.05 of a
@@ -264,10 +264,12 @@ Part & Method & What the test plants or compares & Report \\
 All & What leaves the secure drive & Groups of 7 experts behind each kind of
   masked mean or quantile print as ``<10'', groups of 10 print; an extreme
   answer and the respondent IDs never print; every count printed in sections 1,
-  3, 4, 6 to 8 and 12 to 20 equals one counted by the test; sections 12 to 14c
+  3, 4, 6 to 8 and 12 to 20 equals one counted by the test; section 7's pairs
+  of a fit and a fit it nests, with their added coefficients and the gain
+  across their own log-likelihoods computed by the test; sections 12 to 14c
   and 19 against what 06 and 09 saved,
   and the choice of the interval of share (a) recomputed from its criterion &
-  \cref{sec:report,sec:inference,app:checks-thin} \\
+  \cref{sec:report,sec:inference}; \cref{app:checks-thin} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
 All & An expert alone in a cell, through 09 & One HVAC installer alone ever
@@ -340,8 +342,14 @@ All & The final run with importance sampling & A replicate without a shift
   repeats what 06 did, the proposals and the maxima included; the fresh draws
   of the test of year $\times$ demand, with shifts of 0, give each fit's saved
   log-likelihood to $10^{-6}$; parts 3 and 4 of section 14c carry the weights,
-  against a computation by hand; sections 7 and 22 of the check file &
-  \cref{sec:estimation-is,sec:replicates,app:checks-thin} \\
+  against a computation by hand; sections 7 and 22 of the check file; each
+  fit against the fits it nests (\texttt{nesting.rds}): the six pairs, the same
+  draws where two fits share their proposals, each larger fit's likelihood at
+  the smaller fit's maximum by hand, a gain of $-0.5$ planted on the larger
+  fit's likelihood (\texttt{tab\_fit} says No) and one across the two
+  likelihoods only (no verdict), a gain of $-10^{-7}$ within the rounding and
+  one of $-2 \times 10^{-6}$ below it, and \texttt{nesting.rds} missing or of
+  other fits & \cref{sec:estimation-is,sec:replicates}; \cref{app:starting-values,app:checks-thin} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -415,7 +423,7 @@ All & \texttt{compute\_ames()} & Probabilities sum to 1; equal levels give 0;
 A--E & \texttt{R\_paper/} against December's scripts & The same cleaned data,
   regressors and inputs to mlogit, apart from changes named exactly; the
   likelihood at December's estimates; every copied function file unchanged but
-  the four changed on purpose & \cref{sec:estimation,app:deviations} \\
+  the four changed on purpose & \cref{sec:estimation}; \cref{app:deviations} \\
 \bottomrule
 \end{tabular}
 \end{table}

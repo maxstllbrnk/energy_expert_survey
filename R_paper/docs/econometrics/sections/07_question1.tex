@@ -171,19 +171,23 @@ $K$, the log-likelihood $\ell(\hat\theta)$, and three more columns.
   most 0.1, so that one more Newton step would add at most about 0.05 to the
   log-likelihood and move no coefficient by more than 0.32 standard errors. In
   the final run its largest value over the five fits is \rn{ScaledGradientMax}.
-\item Whether the fit ends at least as high as every fit it nests:
+\item Whether, on the fit's own simulated likelihood, its maximum lies at least
+  as high as the maximum of every fit it nests, with the coefficients it adds
+  at 0:
   \begin{gather*}
     \texttt{house\_without\_yd} \subset \texttt{house} \subset
       \texttt{facts} \subset \texttt{main}, \\
     \texttt{house\_without\_yd} \subset \texttt{main\_without\_yd} \subset
-      \texttt{main}.
+      \texttt{main},
   \end{gather*}
-  On the same draws and weights, a larger fit cannot lie below a fit it nests
-  at its maximum, so ``No'' would say that the larger fit stopped short of its
-  maximum. In the final run that holds for the two pairs that differ by year
-  $\times$ demand. Every other pair is simulated on draws placed by different
-  proposals (\cref{app:starting-values}), and there a ``No'' can also come from
-  the error of the simulation.
+  six pairs in all, \texttt{house} in \texttt{main} among them. Both
+  log-likelihoods of a pair are on the larger fit's own simulated likelihood,
+  so ``No'' would say that the fit stopped short of its maximum, whatever the
+  draws (\cref{app:starting-values}). The column checks the maximization; it
+  does not measure how much better the larger fit is. With importance sampling,
+  the log-likelihoods and McFadden's $R^2$ of two fits with proposals of their
+  own also differ by their simulations, as the note of the table says; the
+  last column does not.
 \end{itemize}
 Criteria that weigh the fit against the number of parameters, such as BIC and
 Takeuchi's criterion, which the check file prints, compare models. The
