@@ -134,6 +134,10 @@ saveRDS(saved, file.path(RESULTS_DIR, "model_free.rds"))
 # ToDos/exhibits_plan_261209.md, table 3.4).
 bootstrap_sentence <- "95% intervals: bootstrap over experts."
 fieller_sentence <- "Fieller's 95% intervals (bootstrap over experts)."
+# The tables of the parts also show standard deviations, whose interval is the
+# root of the variance's ±1.96 bootstrap standard errors (measure_cells(), kind
+# "sd"), so their note names both methods (r-reviewer, 2026-12-14)
+parts_interval_sentence <- "Bootstrap 95% intervals, Fieller's for shares."
 
 #' The two cells of one measure in one arm: the estimate and its interval, or two
 #' empty cells where the arm does not have the measure (district heating without
@@ -550,9 +554,10 @@ for (part_name in names(parts)) {
       alone_counts[arm_code] <- results[[arm_code]]$prepared$expert$n_alone
     }
     part_note <- paste0(
-      "Share of the variance of the expert effects that Model 2's characteristics ",
+      "Share of the expert effects' variance that Model 2's characteristics ",
       "explain, net of noise (leave-one-out; alone in a level: ",
-      paste(fmt_int(alone_counts), collapse = " and "), " experts), from each ",
+      fmt_int(alone_counts[["fw"]]), " with the option, ",
+      fmt_int(alone_counts[["nofw"]]), " without), from each ",
       "expert's shares, two answers or more; per characteristic its Shapley value."
     )
   }
@@ -560,7 +565,7 @@ for (part_name in names(parts)) {
     table_rows, file.path(EXHIBITS_DIR, exhibit_path(part$id, "table")),
     notes = latex_text(paste(
       sample_note, part_note, "--: negative.", short_columns_note(column_keys),
-      fieller_sentence
+      parts_interval_sentence
     )),
     col_names = c("", label_of(column_keys, OUTCOME_LABELS_SHORT, "option")),
     panels = panel_sizes

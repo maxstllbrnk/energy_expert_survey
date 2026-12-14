@@ -734,7 +734,7 @@ id <- "fig_variance_shares"
 save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
 dagger_sentence <- ""
 if (nrow(daggers) > 0) {
-  dagger_sentence <- "†: the house's part below 0, shown as 0."
+  dagger_sentence <- "†: the house's part below 0, shown as 0, the other two scaled to 100%."
 }
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "figure",

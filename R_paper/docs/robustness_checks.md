@@ -6,7 +6,7 @@ Written on 2 and 3 December 2026 with the plan of the paper (`ToDos/paper_plan.m
 
 - 1.2: the fits `house_without_yd` and `main_without_yd` behind the two models (`06_estimate_models.R`), and questions 2 and 3 with and without the term (`tab_year_demand_measures`, `09_explained.R`).
 - 1.4: the fit `facts`, compared with Model 1 in `09_explained.R`.
-- 4.5: share (a) is shown next to its noise part and (a) less it (`tab_explained`).
+- 4.5: share (a), the share explained, is shown next to its noise part and the share net of noise (`tab_explained_fw`, `tab_explained_nofw`).
 - 4.8: the screen of the barely identified 0/1 terms in `09_explained.R`.
 - 4.10: the jackknife over experts (CV3) for every fit in both arms (`06_estimate_models.R`), the standard errors of the text and of the research blocks' tests (README, "Changes to the protocol", 2026-12-04).
 - 6.3: the fit `main_band` in both arms, a robustness check of the appendix (Max, 2026-12-06 and 2026-12-07); the main model keeps the prices as stated.
