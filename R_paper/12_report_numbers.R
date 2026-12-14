@@ -619,6 +619,11 @@ described <- bind_rows(above,
                        check_final$rows %>%
                          filter(measure == "share (a)", below) %>%
                          semi_join(above_shares, by = c("arm", "technology_1")))
+# In the order of the arms, the options and the fits, so that the comparisons
+# of one option stand together
+fit_order <- c("house", "house_without_yd", "house_main", "without_yd", "house_facts")
+described <- described %>%
+  arrange(match(arm, ARMS), technology_1, technology_2, match(fit, fit_order))
 position_texts <- character(0)
 for (k in seq_len(nrow(described))) {
   row <- described[k, ]

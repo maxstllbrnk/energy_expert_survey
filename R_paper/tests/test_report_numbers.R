@@ -18,7 +18,8 @@
 #          12 stops, says why, and leaves no report_numbers.tex nor the report
 #          of the earlier run that the copy holds. (c) Two cells that one
 #          expert alone fills, a negative variance of the house, a failed
-#          main_band and two rows of tab_explained_<arm> marked c and d planted: 12
+#          main_band and two more rows of tab_explained_<arm> marked c and d
+#          planted, beside those the run marks itself: 12
 #          counts the first two, writes "not available" for the band, lists
 #          the marked rows, the one c with its coverage, compiles the report
 #          and ends with an error, as a value does not fit its sentence. (d), run before (c): a spread.rds of 08
@@ -187,20 +188,42 @@ band_file <- file.path(MODELS_DIR, "nofw", "main_band", "band.rds")
 planted <- readRDS(band_file)
 planted$error <- "an error planted by the test"
 saveRDS(planted, in_plant(band_file))
-# Two rows of tab_explained_<arm> marked, which the synthetic run never marks: one c,
-# with a coverage of 87.3%, one d (the list of the marked rows, which left 09's
-# notes with the short notes, Max, 2026-12-09)
+# Two more rows of tab_explained_<arm> marked: one c, with a coverage of 87.3%,
+# one d (the list of the marked rows, which left 09's notes with the short
+# notes, Max, 2026-12-09). The run may mark rows of its own (run B of 14
+# December marks seven c), so the plant takes two rows it does not mark, and
+# the counts below are those of the run plus the two.
 explained_file <- file.path(RESULTS_DIR, "explained.rds")
 planted <- readRDS(explained_file)
+#' The rows that the tables of 09 show with an interval and that are marked c
+#' or d, as 12 counts them (section 6 (c) of 12)
+#'
+#' @param explained explained.rds
+#' @return the marked rows of explained$explained
+marked_rows <- function(explained) {
+  explained$explained %>%
+    filter((comparison %in% c("house_main", "house_facts") &
+              measure %in% c("share_residual", "noise_part", "share_adjusted") &
+              technology_2 == REFERENCE_OPTION) |
+             (comparison == "house_main" &
+                measure %in% c("share_residual", "share_adjusted", "share_within")) |
+             (comparison == "without_yd" & measure == "share_adjusted" &
+                technology_2 == REFERENCE_OPTION)) %>%
+    filter(low_coverage %in% TRUE | one_sided %in% TRUE)
+}
+marked_before <- marked_rows(planted)
 shown_rows <- which(planted$explained$comparison == "house_main" &
                       planted$explained$measure == "share_adjusted" &
                       planted$explained$technology_2 == REFERENCE_OPTION &
-                      is.finite(planted$explained$ci_low))
+                      is.finite(planted$explained$ci_low) &
+                      !(planted$explained$low_coverage %in% TRUE) &
+                      !(planted$explained$one_sided %in% TRUE))
 stopifnot(length(shown_rows) >= 2)
 planted$explained$low_coverage[shown_rows[1]] <- TRUE
 planted$explained$coverage[shown_rows[1]] <- 0.873
 planted$explained$one_sided[shown_rows[2]] <- TRUE
 saveRDS(planted, in_plant(explained_file))
+marked_after <- marked_rows(planted)
 plant_c <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_c.log"))
 numbers_c <- c()
 if (file.exists(plant_numbers_file)) {
@@ -214,11 +237,22 @@ check("(1c) main_band failed in arm nofw: its numbers are not available",
       identical(unname(numbers_c[c("LogPriceBandNofw", "BandBlanksNofw")]),
                 c("not available", "not available")))
 marked_list <- unname(numbers_c["ShareRowsMarkedList"])
-check("(1c) two rows marked: ShareRowsMarked is 2, and the list names one c with its coverage and one d",
-      identical(unname(numbers_c["ShareRowsMarked"]), "2") && !is.na(marked_list) &&
-        str_count(marked_list, fixed("(c, coverage 87.3\\%)")) == 1 &&
-        str_count(marked_list, fixed("(d)")) == 1 &&
-        str_count(marked_list, fixed("(a) less noise")) == 2)
+# The run's own marks with 87.3% and d, so that the plant's are counted apart
+own_coverage <- sum(marked_before$low_coverage %in% TRUE &
+                      fmt_pct(marked_before$coverage) == "87.3\\%")
+own_one_sided <- sum(marked_before$one_sided %in% TRUE)
+own_less_noise <- sum(marked_before$measure == "share_adjusted")
+check(paste0("(1c) two rows marked beside the run's ", nrow(marked_before), ": ShareRowsMarked ",
+             "counts them, and the list names one more c with its coverage and one more d"),
+      nrow(marked_after) == nrow(marked_before) + 2 &&
+        identical(unname(numbers_c["ShareRowsMarked"]), fmt_int(nrow(marked_after))) &&
+        !is.na(marked_list) &&
+        length(strsplit(marked_list, "; ", fixed = TRUE)[[1]]) == nrow(marked_after) &&
+        str_count(marked_list, fixed("(c, coverage 87.3\\%)")) == own_coverage + 1 &&
+        # a d alone, "(d)", or after a c, "; d)"
+        str_count(marked_list, fixed("(d)")) + str_count(marked_list, fixed("; d)")) ==
+          own_one_sided + 1 &&
+        str_count(marked_list, fixed("(a) less noise")) == own_less_noise + 2)
 check("(1c) ... and 12 compiles the report, then ends with an error that says why",
       plant_c$status != 0 && file.exists(plant_pdf_file) &&
         any(grepl("1 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
