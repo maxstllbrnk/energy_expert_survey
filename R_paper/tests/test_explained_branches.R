@@ -37,11 +37,14 @@
 #            text carry each row's marks as letters, "none" where it has none,
 #            and the coverage of a c row. One more shown row is planted bounded
 #            in none of its simulated estimates, just before the coverage check
-#            chooses: it is not judged and is counted, marked c, "or not
-#            measured" in the note of tab_explained_nofw, the only table that
-#            shows it, and "--" as its coverage in the numbers (Claude's
-#            reading, agreed by Max on 2026-12-07, 19.3 (b); r-reviewer,
-#            2026-12-06).
+#            chooses: it is not judged and is counted, marked c, "or
+#            unmeasured" in the note of tab_explained_nofw (until 2026-12-14
+#            ", or not measured"), the only table that shows it, and "--" as
+#            its coverage in the numbers (Claude's reading, agreed by Max on
+#            2026-12-07, 19.3 (b); r-reviewer, 2026-12-06). With the marks
+#            planted, each table's note holds at most NOTE_MAX_WORDS words,
+#            counted by note_words() of functions/exhibits.R (r-reviewer,
+#            2026-12-14).
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09 (about two minutes):
@@ -257,15 +260,16 @@ outcomes <- c(outcomes, check(
 # that the note stays within NOTE_MAX_WORDS words); here pellet heating in the
 # arm without district heating and no recommendation in both arms. This is the
 # one run in which the figure has options left out and others shown, so its
-# words are counted here too (a note is plain text, every word between spaces)
+# words are counted here too, by note_words() (functions/exhibits.R), as
+# tests/test_note_length.R counts them
 note <- run_09$exhibits$note[run_09$exhibits$id == "fig_explained_blocks"]
-note_words <- length(strsplit(trimws(note), "\\s+")[[1]])
+note_word_count <- note_words(note)
 outcomes <- c(outcomes, check(
   "the note says that options are left out, in at most NOTE_MAX_WORDS words",
   length(note) == 1 &&
     grepl("Left out: an option of an arm whose parts are all unbounded.", note,
           fixed = TRUE) &&
-    note_words <= NOTE_MAX_WORDS
+    note_word_count <= NOTE_MAX_WORDS
 ))
 # Their columns stay in the tables of the parts of their arms (15.5 (b)): the
 # short label of each in the header row, where every column follows " & "
@@ -285,7 +289,7 @@ outcomes <- c(outcomes, check(
     grepl(column_of(NONE_OPTION), parts_text[["fw"]], fixed = TRUE) &&
     grepl(column_of(NONE_OPTION), parts_text[["nofw"]], fixed = TRUE)
 ))
-cat("    the note, ", note_words, " words: ", note, "\n", sep = "")
+cat("    the note, ", note_word_count, " words: ", note, "\n", sep = "")
 
 # 5. The marks c and d, per table ----------------------------------------------
 # Each table read from its file, without LaTeX's backslashes and with its lines
@@ -319,11 +323,14 @@ for (id in names(expected_d)) {
     d_marks = str_count(text, fixed(MARK_ONE_SIDED)),
     c_marks = str_count(text, fixed(MARK_LOW_COVERAGE)),
     d_sentence = str_detect(text, fixed("d: draws all on one side.")),
-    c_sentence = str_detect(text, fixed(paste0("c: coverage under ", 100 * LOW_COVERAGE,
+    c_sentence = str_detect(text, fixed(paste0("c: coverage below ", 100 * LOW_COVERAGE,
                                                "%"))),
-    not_measured_in_note = str_detect(text, fixed(paste0("coverage under ",
+    not_measured_in_note = str_detect(text, fixed(paste0("coverage below ",
                                                          100 * LOW_COVERAGE,
-                                                         "%, or not measured.")))
+                                                         "% or unmeasured."))),
+    # The note with every planted mark on, its longest form in this run, counted
+    # as tests/test_note_length.R counts it (r-reviewer, 2026-12-14)
+    words = note_words(table_note(table_files[[id]]))
   ))
 }
 outcomes <- c(outcomes, check(
@@ -335,9 +342,14 @@ outcomes <- c(outcomes, check(
     all(found_marks$c_marks == expected_c + unmeasured_counts)
 ))
 outcomes <- c(outcomes, check(
-  "each note explains c and d, \"or not measured\" only where it shows that row",
+  "each note explains c and d, \"or unmeasured\" only where it shows that row",
   all(found_marks$d_sentence) && all(found_marks$c_sentence) &&
     all(found_marks$not_measured_in_note == (unmeasured_counts > 0))
+))
+outcomes <- c(outcomes, check(
+  paste0("with the marks planted, each table's note holds at most ", NOTE_MAX_WORDS,
+         " words (", paste0(found_marks$id, " ", found_marks$words, collapse = ", "), ")"),
+  all(found_marks$words <= NOTE_MAX_WORDS)
 ))
 # BC is kept where the draws lie on one side (17.5 (b)): the planted rows show
 # BC, which lies away from the percentile interval where the draws are skewed

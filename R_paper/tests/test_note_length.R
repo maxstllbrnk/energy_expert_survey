@@ -12,7 +12,10 @@
 #          The words are counted as a reader sees them: LaTeX's commands,
 #          braces and dollar signs are not words, and neither is the label
 #          "Notes:"; a number is a word. The counter is tested first, on a note
-#          in LaTeX and on a note one word too long.
+#          in LaTeX and on a note one word too long. The counter, note_words(),
+#          and table_note() are in functions/exhibits.R since 2026-12-14, so that
+#          tests/test_explained_branches.R counts the notes with every mark
+#          planted in the same way.
 ################################################################################
 # Run from the project root after a run of the scripts 03 to 09, as Max runs
 # them or on synthetic data; it reads the notes and prints their lengths, no
@@ -25,41 +28,6 @@ check <- function(label, passed) {
   passed <- isTRUE(passed)
   cat(sprintf("%-92s %s\n", label, if (passed) "PASS" else "FAIL"))
   passed
-}
-
-#' The words of a note as a reader sees them: a LaTeX command (\item,
-#' \textit, with a star or an optional argument in brackets), a superscript in
-#' math ($^2$ of R² or kWh/m², $^{-1}$), the braces, the dollar signs, the
-#' backslashes and the label "Notes:" are not words; every other piece between
-#' spaces with a letter or a digit is
-#'
-#' @param text the note, plain text or LaTeX
-#' @return the number of words
-note_words <- function(text) {
-  text <- gsub("\\$\\^\\{?[^$]*\\}?\\$", "", text)
-  text <- gsub("\\\\[a-zA-Z]+\\*?(\\[[^]]*\\])?", " ", text)
-  text <- gsub("[{}$\\\\]", " ", text)
-  text <- gsub("Notes:", " ", text, fixed = TRUE)
-  pieces <- strsplit(trimws(text), "\\s+")[[1]]
-  sum(grepl("[A-Za-z0-9]", pieces))
-}
-
-#' The note of a table: the text between \begin{tablenotes} and
-#' \end{tablenotes} of its file
-#'
-#' @param path the table's file
-#' @return the text, or NA if the file has no notes
-table_note <- function(path) {
-  text <- paste(readLines(path, encoding = "UTF-8"), collapse = " ")
-  start <- regexpr("\\begin{tablenotes}", text, fixed = TRUE)
-  end <- regexpr("\\end{tablenotes}", text, fixed = TRUE)
-  if (start < 0 || end < 0) {
-    return(NA_character_)
-  }
-  # substr(): the text from the end of \begin{tablenotes} to the start of
-  # \end{tablenotes}, with the option [flushleft] taken out
-  body <- substr(text, start + nchar("\\begin{tablenotes}"), end - 1)
-  sub("^\\[flushleft\\]", "", body)
 }
 
 outcomes <- c()

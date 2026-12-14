@@ -872,8 +872,9 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   note = paste(
     note_start(sample), "Experts with all six vignettes and their own shares: the",
     "mean heat pump share of their recommendations (Q10b) or installations (Q11b),",
-    "by how many of the six vignettes they answered with a heat pump; 95% intervals",
-    "of the mean, none for one expert. The shares were asked after the vignettes."
+    "by how many vignettes they answered with a heat pump; 95% intervals: ±1.96",
+    "standard errors of the mean, none for one expert. The shares were asked after",
+    "the vignettes."
   )
 ))
 

@@ -351,17 +351,28 @@ interval_sentence <- "95% intervals in brackets."
 #' @param shown the rows of explained that the exhibit shows
 #' @param kind  "table": intervals in brackets, marks as letters; "figure":
 #'              intervals as lines, a marked row as a hollow point
+#' @param others the exhibit's columns with an interval that are not shares of
+#'              SHARE_MEASURES and so keep the percentile interval where 09
+#'              chose BC, in words ("Within Model 2"); NULL where there are none
 #' @return plain text
-share_interval_text <- function(shown, kind = "table") {
+share_interval_text <- function(shown, kind = "table", others = NULL) {
   shown_share <- shown %>%
     filter(measure %in% SHARE_MEASURES, is.finite(ci_low))
   # Shorter since 2026-12-09 (Q3 (a)): the jackknife, the intervals' default,
   # is named on the deck's slide of what the notes leave out; until then
   # "95% intervals in brackets (jackknife; BC for the shares)", "c: under 90%
   # coverage in its check" and "Hollow: marked c or d in the table."
-  method <- ""
+  # Since 2026-12-14 every method the exhibit uses is named (the rule of 37.8
+  # (c) of the decisions of 3 December, agreed by Max): BC for the shares where
+  # 09 chose it, and the percentile interval for the columns others names,
+  # which are not shares of SHARE_MEASURES, or for every column where 09 kept
+  # it; until then "(BC for shares)" or nothing
+  method <- " (percentiles)"
   if (share_interval == "bc" && nrow(shown_share) > 0) {
-    method <- " (BC for shares)"
+    method <- " (BC)"
+    if (!is.null(others)) {
+      method <- paste0(" (BC; ", others, ": percentiles)")
+    }
   }
   if (kind == "figure") {
     text <- paste0("Lines: 95% intervals", method, "; dashed: unbounded.")
@@ -372,11 +383,14 @@ share_interval_text <- function(shown, kind = "table") {
   }
   text <- paste0("95% intervals", method, ".")
   if (any(shown_share$low_coverage)) {
-    text <- paste0(text, " c: coverage under ", 100 * LOW_COVERAGE, "%")
+    # "below" and "or unmeasured" since 2026-12-14, a word shorter than "under"
+    # and ", or not measured", so that the longest note of tab_explained_pairs
+    # stays within NOTE_MAX_WORDS with every mark on (r-reviewer, 2026-12-14)
+    text <- paste0(text, " c: coverage below ", 100 * LOW_COVERAGE, "%")
     # A shown row bounded in none of its simulated estimates is marked c too,
     # "not measured" (Claude's reading, agreed by Max on 2026-12-07, 19.3 (b))
     if (any(shown_share$low_coverage & is.na(shown_share$coverage))) {
-      text <- paste0(text, ", or not measured")
+      text <- paste0(text, " or unmeasured")
     }
     text <- paste0(text, ".")
   }
@@ -685,7 +699,7 @@ if (nrow(figure$shown) == 0) {
     # not lie more than 1.96 standard errors of its draws above 0.
     note = paste(
       note_start(sample, "Model 2"), "Parts of the predicted shift's variance,",
-      "net of noise. Dashed: unbounded.",
+      "net of noise. Lines: 95% intervals (percentiles); dashed: unbounded.",
       figure$sentence, PRICES_BLOCK_SENTENCE, same_carrier_sentence(shown_technologies),
       short_columns_note(shown_technologies)
     )
@@ -855,8 +869,9 @@ table_custom(
   # less noise" and "(b')"
   notes = latex_text(paste(
     note_start(sample, "Models 1 and 2"), "Within Model 2: predicted shift's",
-    "variance net of noise, over it plus the residual variance.",
-    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE
+    "variance net of noise over it plus residual variance.",
+    share_interval_text(shown_rows, others = "Within Model 2"), RATIO_INTERVAL_SENTENCE,
+    ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", rep(c("Share explained", "Net of noise", "Within Model 2"),
                         length(ARMS))) %>%
@@ -1073,7 +1088,7 @@ table_custom(
   notes = latex_text(paste(
     note_start(sample), "Without: Models 1 and 2 without year × demand. SD and",
     "median odds ratio: Model 1; share explained: Model 2 against 1.",
-    share_interval_text(shown_rows),
+    share_interval_text(shown_rows, others = "SD and median odds ratio"),
     RATIO_INTERVAL_SENTENCE
   )),
   col_names = c("", rep(c("With", "Without"), 3)),

@@ -10,13 +10,16 @@
 #          fails, the check file is still written, and the run stops after it,
 #          naming 11's log. 12, the report with the run's numbers, runs last,
 #          only in the final run with importance sampling; where it fails, the
-#          run stops at its end, naming 12's log.
+#          run stops at its end, naming 12's log. The test of the notes' length
+#          (tests/test_note_length.R) runs after 10 in every run, on the run's
+#          own exhibits; where it fails, the run stops at its end, naming its
+#          log.
 ################################################################################
 # Run from the project root, in PowerShell:
 #   $env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
 #   Rscript R_paper/run_all.R        # everything, from the cleaning on
 #   Rscript R_paper/run_all.R 02     # from 02_define_sample.R on
-#   Rscript R_paper/run_all.R 09     # 09, 10, 11 and the check file
+#   Rscript R_paper/run_all.R 09     # 09, 10, the test of the notes, 11 and the check file
 #   Rscript R_paper/run_all.R 11     # the check of the draws and the check file
 #   Rscript R_paper/run_all.R 12     # the report with the run's numbers alone
 # The argument is the start of a script's name: "02", "09", "check".
@@ -59,6 +62,13 @@
 # sampling and compiles it; no script reads it, so it runs after the check
 # file, and in no other run, as the report describes that run. Where it fails,
 # the run stops at its end, naming 12's log.
+#
+# The test of the notes' length (tests/test_note_length.R) runs after 10 in
+# every run, as a note's conditional sentences fire only where the run's
+# values call for them, so a note can pass on the synthetic data and be too
+# long on the real (the rule of 37.8 (c) of the decisions of 3 December, agreed
+# by Max on 2026-12-14). It prints the exhibits' names and their words, no
+# number of the data. Where it fails, the run goes on and stops at its end.
 
 source(file.path("R_paper", "setup.R"))
 
@@ -145,13 +155,14 @@ steps <- tribble(
                                           "effects are then computed again (its log is silent",
                                           "for hours after \"now the effects\")"),
   "10_build_deck",      FALSE,      "about a minute",
+  "test_note_length",   FALSE,      "seconds",
   "11_replicate_draws", FALSE,      expected_11,
   "check_results",      FALSE,      "about three minutes",
   "12_report_numbers",  FALSE,      "about two minutes, most of them for LaTeX"
 )
 # The scripts that no result of the paper rests on: where one fails, the run
 # goes on and stops at its end, naming its log
-LATE_SCRIPTS <- c("11_replicate_draws", "12_report_numbers")
+LATE_SCRIPTS <- c("test_note_length", "11_replicate_draws", "12_report_numbers")
 
 # 2. Where to start ---------------------------------------------------------------
 # commandArgs(trailingOnly = TRUE): what follows the script's name on the
@@ -197,14 +208,19 @@ dir.create(LOGS_DIR, recursive = TRUE, showWarnings = FALSE)
 #' Runs one script of R_paper/ in a new R session, from the project root, with
 #' everything it prints in its log
 #'
-#' @param script    the script's name without ".R"
+#' @param script    the script's name without ".R"; a test (test_*) is in
+#'                  R_paper/tests/
 #' @param arguments what follows it on the command line ("fw" for 06)
 #' @param log_file  the log
 #' @return the exit status: 0 where the script ran to its end
 run_script <- function(script, arguments, log_file) {
+  folder <- "R_paper"
+  if (startsWith(script, "test_")) {
+    folder <- file.path("R_paper", "tests")
+  }
   # system2(): runs a program and waits for it; with stdout and stderr the same
   # file, both go into it
-  system2(rscript, c(file.path("R_paper", paste0(script, ".R")), arguments),
+  system2(rscript, c(file.path(folder, paste0(script, ".R")), arguments),
           stdout = log_file, stderr = log_file)
 }
 
@@ -299,8 +315,9 @@ for (k in seq_len(nrow(steps))) {
       failure <- paste0(script, " failed: see ", log_file)
     }
   }
-  # The failure is printed first, so that run_all.log keeps it too. Where 11
-  # or 12 failed, the run goes on, and stops at its end (the header).
+  # The failure is printed first, so that run_all.log keeps it too. Where the
+  # test of the notes, 11 or 12 failed, the run goes on, and stops at its end
+  # (the header).
   if (failure != "") {
     cat(format(Sys.time(), "%H:%M"), " ", failure, "\n", sep = "")
     if (!script %in% LATE_SCRIPTS) {

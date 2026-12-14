@@ -259,14 +259,16 @@ intervals_text <- paste(
 )
 # The intervals of the ratios of question 3 (09), in full as the notes gave
 # them until 2026-12-09 (decisions of 3 December, 14.16.1 (b), 14.17, 15.4 (b),
-# 17.3 (b), 17.4 (b), 17.5 (b), 19.3 (b)); the notes keep "BC for shares",
-# "c: coverage under 90%" and "d: draws all on one side"
+# 17.3 (b), 17.4 (b), 17.5 (b), 19.3 (b)); the notes keep "(BC)" (since
+# 2026-12-14, with the columns that keep the percentile interval, until then
+# "BC for shares"), "c: coverage below 90%" and "d: draws all on one side"
 ratio_text <- paste(
   "Intervals of the share explained, its noise part and the share net of noise",
   "(question 3): the",
   "percentile interval or Efron's bias-corrected one (BC), whose levels move",
   "with the share of the draws below the estimate, as the draws of these",
-  "ratios lie off the estimate; where half of them lie below it, BC is the",
+  "ratios can lie off the estimate (that share per row: section 19 of the",
+  "check file); where half of them lie below it, BC is the",
   "percentile interval. One method for every row, the one whose coverage lies",
   "nearer 95% on average in a check that takes the estimates as the truth,",
   "draws simulated estimates of both models from the jackknife's variance,",
@@ -286,8 +288,10 @@ ratio_text <- paste(
 model_free_text <- paste(
   "Intervals without a model: plus or minus 1.96 standard errors of a",
   "bootstrap over experts with the vignettes held fixed (for a standard",
-  "deviation, the root of the interval of the variance); for a share or a",
-  "ratio, Fieller's interval, the values a test at 5% does not reject,",
+  "deviation, the root of the interval of the variance); for the share of the",
+  "variance of the house or the expert effects that the attributes, the",
+  "characteristics or the region explain, and for a value corrected by a",
+  "reliability, Fieller's interval, the values a test at 5% does not reject,",
   "unbounded where what it divides by cannot be told from 0."
 )
 arms_text <- paste(

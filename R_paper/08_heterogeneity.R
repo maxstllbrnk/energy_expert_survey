@@ -42,7 +42,10 @@
 # at the median taste), went again, as it did not read; fig_mor_heat_demand,
 # the median odds ratio against the odds ratio of the house at 200 kWh/m², both
 # on the scale of the odds, took the place of fig_spread_yardstick (every
-# change of the house against a band from 1/MOR to the MOR).
+# change of the house against a band from 1/MOR to the MOR). Max, 2026-12-14
+# (decisions of 3 December, 37.8 (b), Claude's recommendation): tab_spread
+# gives the figure's comparison an interval of its own, the median odds ratio
+# over the house's at 200 kWh/m² taken as its distance from 1.
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -246,13 +249,18 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 
 # The table: one panel per arm, as the options differ; the interval below each
 # estimate. macro: the measure in the names of the numbers of the text
+# The last column, the median odds ratio over the house's at 200 kWh/m² taken
+# as its distance from 1, gives the comparison of fig_mor_heat_demand an
+# interval of its own (Max, 2026-12-14, decisions of 3 December, 37.8 (b),
+# Claude's recommendation; spread_measures())
 spread_columns <- tribble(
-  ~column,      ~measure,        ~kind,      ~macro,
-  "sd",         "sd",            "sd",       "Sd",
-  "mor",        "mor",           "ratio",    "Mor",
-  "house_sd",   "var_house",     "house_sd", "HouseSd",
-  "demand_70",  "or_demand_70",  "ratio",    "DemandSeventy",
-  "demand_200", "or_demand_200", "ratio",    "DemandTwoHundred"
+  ~column,       ~measure,              ~kind,      ~macro,
+  "sd",          "sd",                  "sd",       "Sd",
+  "mor",         "mor",                 "ratio",    "Mor",
+  "house_sd",    "var_house",           "house_sd", "HouseSd",
+  "demand_70",   "or_demand_70",        "ratio",    "DemandSeventy",
+  "demand_200",  "or_demand_200",       "ratio",    "DemandTwoHundred",
+  "mor_over_200", "mor_over_demand_200", "ratio",   "MorOverDemandTwoHundred"
 )
 cells <- tibble()
 panels <- c()
@@ -271,20 +279,27 @@ for (arm_code in ARMS) {
   panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(technologies[[arm_code]])
 }
 id <- "tab_spread"
+# The note until 2026-12-14, when the comparison's column took the room of 60
+# words: "Per option against the heat pump, in log-odds. Median odds ratio:
+# exp(√2 × 0.674 × SD). SD over the houses: net of noise; †: below 0, shown as
+# 0. Heat demand: odds ratio against 120 kWh/m², at the reference house. 95%
+# intervals in brackets (jackknife). Levels compare across arms only against
+# the houses." The formula of the median odds ratio is on the deck's slide of
+# the table (the reading guide) and in the report.
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    note_start(sample, "Model 1"), "Per option against the heat pump, in log-odds.",
-    "Median odds ratio: exp(√2 × 0.674 × SD). SD over the houses: net of noise;",
-    "†: below 0, shown as 0. Heat demand: odds ratio against 120 kWh/m², at the",
-    "reference house. 95% intervals in brackets (jackknife). Levels compare across",
-    "arms only against the houses."
+    note_start(sample, "Model 1"), "SDs in log-odds against the heat pump.",
+    "SD over the houses: net of noise; †: below 0, shown as 0. Heat demand: odds",
+    "ratios at the reference house. Comparison: the 200 kWh/m² ratio inverted",
+    "where below 1. 95% intervals (jackknife). Levels compare across arms only",
+    "against the houses."
   )),
   col_names = c("", "SD of the taste", "Median odds ratio", "SD over the houses",
-                "70 kWh/m²", "200 kWh/m²") %>%
+                "70 kWh/m²", "200 kWh/m²", "Median odds ratio over that at 200 kWh/m²") %>%
     multiline_header(width = 12),
   header = c(" " = 1, "The experts" = 2, "The houses" = 1,
-             "Heat demand against 120 kWh/m²: odds ratio" = 2),
+             "Heat demand against 120 kWh/m²: odds ratio" = 2, "Comparison" = 1),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(

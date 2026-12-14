@@ -89,7 +89,9 @@
 #          at the reference house, the latter also against 07's baseline of
 #          Model 1 (its estimate, the spread of its draws and its interval);
 #          that they add up to 1, at the estimate and in every draw; and that
-#          with L at 0 the two shares coincide
+#          with L at 0 the two shares coincide; the median odds ratio over the
+#          house's at 200 kWh/m² (37.8 (b)) by hand, at the estimate and in
+#          every draw, and unchanged where that coefficient turns sign
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/09_explained.R:
@@ -2519,6 +2521,61 @@ cat("   The heat pump's share in arm nofw, averaged over the tastes and with the
     "median taste:", signif(average_hand[[REFERENCE_OPTION]], 3),
     signif(median_hand[[REFERENCE_OPTION]], 3), "; at the reference house:",
     signif(average_reference_hand[[1]], 3), signif(median_reference_hand[[1]], 3), "\n")
+
+# 18b. The median odds ratio over the house's at 200 kWh/m² (37.8 (b)) ---------
+# The column of tab_spread that compares the two ratios of fig_mor_heat_demand
+# (Max, 2026-12-14): by hand from the SD of the taste and the coefficient of the
+# house at 200 kWh/m², exp(log MOR - |coefficient|), at the estimate of Model 1
+# in arm nofw and in every draw; and with the sign of that coefficient turned
+# for every option, at the estimate and in the draws, which must change nothing,
+# as the comparison takes the house's ratio as its distance from 1. The turned
+# copy reaches the branch of a ratio below 1 for every option that has it above.
+cat("\nThe median odds ratio over the house's at 200 kWh/m²:\n")
+z_75 <- qnorm(0.75)
+gap_keys <- paste0("mor_over_demand_200|", technologies, "|", REFERENCE_OPTION)
+demand_parameters <- paste0("demand_200:", technologies)
+gap_by_hand <- function(theta_values) {
+  Sigma <- constants_covariance(theta_values, house$copy)
+  values <- c()
+  for (technology in technologies) {
+    values[technology] <- exp(sqrt(2) * z_75 * sqrt(Sigma[technology, technology]) -
+                                abs(theta_values[[paste0("demand_200:", technology)]]))
+  }
+  values
+}
+draws_named <- house$copy$theta_draws
+colnames(draws_named) <- names(house$copy$coefficients)
+gap_draws_hand <- matrix(NA_real_, nrow(draws_named), length(technologies))
+for (s in seq_len(nrow(draws_named))) {
+  gap_draws_hand[s, ] <- gap_by_hand(draws_named[s, ])
+}
+gap_estimate <- spread_shares$measures %>%
+  filter(measure == "mor_over_demand_200", technology_2 == REFERENCE_OPTION)
+outcomes <- c(outcomes, check(
+  paste0("the median odds ratio over the house's at 200 kWh/m², by hand at the ",
+         "estimate and in every draw"),
+  nrow(gap_estimate) == length(technologies) &&
+    max(abs(gap_estimate$estimate[match(technologies, gap_estimate$technology_1)] -
+              gap_by_hand(house$copy$coefficients))) < 1e-10 &&
+    max(abs(spread_shares$draws[, gap_keys] - gap_draws_hand)) < 1e-10
+))
+turned <- house$copy
+turned$coefficients[demand_parameters] <- -turned$coefficients[demand_parameters]
+turned_columns <- match(demand_parameters, names(turned$coefficients))
+turned$theta_draws[, turned_columns] <- -turned$theta_draws[, turned_columns]
+spread_turned <- spread_measures(turned, houses, "house")
+turned_estimate <- spread_turned$measures %>%
+  filter(measure == "mor_over_demand_200", technology_2 == REFERENCE_OPTION)
+outcomes <- c(outcomes, check(
+  paste0("the house's coefficient at 200 kWh/m² turned in sign changes the ",
+         "comparison neither at the estimate nor in a draw"),
+  max(abs(turned_estimate$estimate[match(technologies, turned_estimate$technology_1)] -
+            gap_estimate$estimate[match(technologies, gap_estimate$technology_1)])) < 1e-12 &&
+    max(abs(spread_turned$draws[, gap_keys] - spread_shares$draws[, gap_keys])) < 1e-12
+))
+cat("   Options whose odds ratio at 200 kWh/m² lies below 1 at the estimate:",
+    sum(house$copy$coefficients[demand_parameters] < 0), "of", length(technologies),
+    "(the turned copy has the others below 1)\n")
 
 # 19. The verdict --------------------------------------------------------------
 if (!all(outcomes)) {

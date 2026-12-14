@@ -310,6 +310,41 @@ note_start <- function(sample, models = "", arm = "") {
 # the paper; tests/test_note_length.R reads every note of a run against it
 NOTE_MAX_WORDS <- 60
 
+#' The words of a note as a reader sees them: a LaTeX command (\item,
+#' \textit, with a star or an optional argument in brackets), a superscript in
+#' math ($^2$ of R² or kWh/m², $^{-1}$), the braces, the dollar signs, the
+#' backslashes and the label "Notes:" are not words; every other piece between
+#' spaces with a letter or a digit is
+#'
+#' @param text the note, plain text or LaTeX
+#' @return the number of words
+note_words <- function(text) {
+  text <- gsub("\\$\\^\\{?[^$]*\\}?\\$", "", text)
+  text <- gsub("\\\\[a-zA-Z]+\\*?(\\[[^]]*\\])?", " ", text)
+  text <- gsub("[{}$\\\\]", " ", text)
+  text <- gsub("Notes:", " ", text, fixed = TRUE)
+  pieces <- strsplit(trimws(text), "\\s+")[[1]]
+  sum(grepl("[A-Za-z0-9]", pieces))
+}
+
+#' The note of a table: the text between \begin{tablenotes} and
+#' \end{tablenotes} of its file
+#'
+#' @param path the table's file
+#' @return the text, or NA if the file has no notes
+table_note <- function(path) {
+  text <- paste(readLines(path, encoding = "UTF-8"), collapse = " ")
+  start <- regexpr("\\begin{tablenotes}", text, fixed = TRUE)
+  end <- regexpr("\\end{tablenotes}", text, fixed = TRUE)
+  if (start < 0 || end < 0) {
+    return(NA_character_)
+  }
+  # substr(): the text from the end of \begin{tablenotes} to the start of
+  # \end{tablenotes}, with the option [flushleft] taken out
+  body <- substr(text, start + nchar("\\begin{tablenotes}"), end - 1)
+  sub("^\\[flushleft\\]", "", body)
+}
+
 #' The scripts skip what the data do not have: whether all of these columns are
 #' in the data
 has_columns <- function(data, columns) {

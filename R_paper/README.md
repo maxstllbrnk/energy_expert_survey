@@ -173,6 +173,7 @@ How long each script takes on the real data, on Max's computer with 4 R sessions
 | `07_house_effects.R`, `08_heterogeneity.R` | minutes |
 | `09_explained.R` | about 10 minutes where its effects load; about 5 hours where Model 2 or its jackknife changed, as its effects are then computed again (its log is silent for hours after "now the effects") |
 | `10_build_deck.R` | about a minute |
+| `tests/test_note_length.R` | seconds; in every run since 2026-12-14 (the rule of 37.8 (c) of the decisions of 3 December), as a note's conditional sentences fire only where the run's values call for them; where it fails, the run goes on and stops at its end |
 | `11_replicate_draws.R` | on 5,000 draws (8 December): 50 minutes in arm fw, then 16 in arm nofw; about a fifth of that on 1,000; seconds where its replicates load. The pilot of importance sampling (below): 133 minutes in arm fw on 5,000 draws, then 24 in arm nofw, on 3 R sessions (8 December). The final run with importance sampling on 12,000 draws (below), 8 replicates: about 7 to 9 hours in arm fw on 4 R sessions, the second start included, then about 1.5 in arm nofw |
 | `check_results.R` | about three minutes |
 | `12_report_numbers.R` | about two minutes, most of them for LaTeX; only in the final run with importance sampling (on the synthetic data under a minute) |
@@ -199,6 +200,9 @@ Rscript R_paper/08_heterogeneity.R
 Rscript R_paper/09_explained.R
 
 Rscript R_paper/10_build_deck.R
+
+# Every note of the run at most 60 words; it prints the exhibits' names and words only
+Rscript R_paper/tests/test_note_length.R
 
 # The check of the draws, both arms one after the other (both at once would
 # need too much memory on 5,000 draws)
