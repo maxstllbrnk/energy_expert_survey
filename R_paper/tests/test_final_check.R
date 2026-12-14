@@ -624,7 +624,7 @@ invisible(gc())
 copy_run <- function(copy_dir) {
   unlink(copy_dir, recursive = TRUE)
   dir.create(copy_dir, recursive = TRUE)
-  file.copy(file.path(synthetic_dir, "paper"), copy_dir, recursive = TRUE)
+  file.copy(file.path(synthetic_dir, PAPER_FOLDER), copy_dir, recursive = TRUE)
   copy_dir
 }
 

@@ -44,12 +44,19 @@ AVAILABILITY_SHARE <- 0.95
 # preferences, the barriers, the criteria and BAFA are in no model of the paper.
 # Their shares are reported all the same. Having heard of the carbon price passes
 # the rule but is in no model of the paper (Max, 2026-12-04;
-# functions/regressors.R), so nothing fills its blank.
+# functions/regressors.R), so nothing fills its blank. The households advised
+# (Q10a) were routed, so the rule does not judge them: they are in Model 2 by
+# argument since 14 December 2026 (Max; README, "Changes to the protocol"), and
+# their shares are of the energy advisers and chimney sweeps whom Q2 routed to
+# Q10a (section 7). Their blank, and the term of the HVAC installers and of the
+# advisers not asked, take the mean of the arm's advisers and sweeps who
+# answered; the advisers not asked have a dummy (functions/regressors.R).
 CANDIDATES <- tribble(
   ~candidate,              ~question, ~variable,                ~blank,                ~rule,
   "profession",            "Q2",      "expert_group",           "not in the sample",   FALSE,
   "owner",                 "Q0a",     "is_owner",               "the arm's share",     TRUE,
   "employees",             "Q3",      "log_employees",          "the arm's mean",      TRUE,
+  "households",            "Q10a",    "log_households",         "the arm's mean of those asked", FALSE,
   "revenue",               "Q4",      "firm_revenue",           "not a term",          FALSE,
   "service_area",          "Q6",      "service_area",           "the arm's shares",    TRUE,
   "main_customers",        "Q7",      "private_main_customer",  "the arm's share",     TRUE,
@@ -88,7 +95,8 @@ CATEGORY_LEVELS <- list(service_area = SERVICE_AREA_LEVELS,
                         education_group = EDUCATION_LEVELS)
 # The continuous characteristics of the models, centred at their means, with the
 # quartiles that define a change from the 25th to the 75th percentile
-CENTRED_VARIABLES <- c("age", "years_since_training", "log_employees")
+CENTRED_VARIABLES <- c("age", "years_since_training", "log_employees",
+                       "log_households")
 
 # 2. Data ----------------------------------------------------------------------
 experts <- readRDS(file.path(CLEAN_DATA_DIR, "experts.rds"))
@@ -244,9 +252,11 @@ for (variable in CENTRED_VARIABLES) {
 # (d) What fills a blank: the mean of the arm's experts in the sample who
 # answered, the share for a 0/1 term, the share of each level for a category
 # (Claude's proposal, agreed by Max, 2026-11-28). By arm, as each arm has its own
-# model. Only for the candidates whose blank a model fills.
+# model. Only for the candidates whose blank a model fills. For the households
+# advised, whom only the advisers and sweeps answered, the mean is theirs.
 filled_variables <- CANDIDATES$variable[
-  CANDIDATES$blank %in% c("the arm's mean", "the arm's share", "the arm's shares")
+  CANDIDATES$blank %in% c("the arm's mean", "the arm's share", "the arm's shares",
+                          "the arm's mean of those asked")
 ]
 arm_values <- list()
 for (arm_name in ARMS) {
@@ -280,13 +290,20 @@ for (arm_name in ARMS) {
 # Computed again on all completers of each arm, as the protocol judges it, and
 # next to it the share answered in the sample of the paper, which a table of the
 # appendix shows. A candidate with several columns passes if each does, in each
-# arm.
+# arm. The households advised (Q10a) count among the experts who were asked:
+# the energy advisers and chimney sweeps whom Q2 routed to Q10a.
+asked_q10a <- experts$expert_group %in% "Chimney sweeps" |
+  experts$households_not_asked %in% 0
 availability <- tibble()
 for (k in seq_len(nrow(CANDIDATES))) {
   values <- experts[[CANDIDATES$variable[k]]]
+  is_asked <- rep(TRUE, nrow(experts))
+  if (CANDIDATES$candidate[k] == "households") {
+    is_asked <- asked_q10a
+  }
   for (arm_name in ARMS) {
-    is_completer <- experts$is_complete & experts$arm %in% arm_name
-    in_arm_sample <- experts$in_sample & experts$arm %in% arm_name
+    is_completer <- experts$is_complete & experts$arm %in% arm_name & is_asked
+    in_arm_sample <- experts$in_sample & experts$arm %in% arm_name & is_asked
     availability <- bind_rows(availability, tibble(
       candidate = CANDIDATES$candidate[k],
       question = CANDIDATES$question[k],

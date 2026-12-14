@@ -2,10 +2,12 @@
 # test_paper_equivalence.R — the scripts of the paper (R_paper/) against the
 #                            scripts of the run of December 2026 (R/): the same
 #                            cleaned data and the same regressors, apart from
-#                            the changes decided on 3 December 2026 and on 6
-#                            December 2026
+#                            the changes decided on 3 December 2026, on 6
+#                            December 2026 and on 14 December 2026
 # Inputs : the cleaned data of both: CLEAN_DATA_DIR (R/run_cleaning.R) and
-#          SECURE_DIR/paper/data (R_paper/01_clean_data.R);
+#          SECURE_DIR/<PAPER_FOLDER>/data (R_paper/01_clean_data.R; PAPER_FOLDER
+#          of R_paper/config.R, paper_updated/ since 2026-12-14), with its
+#          reference values for the households advised (B);
 #          R/estimation/*_grouped.R and R_paper/06_estimate_models.R, of which
 #          only the settings, the formulas, make_regressors() and the long data
 #          are evaluated, so nothing is estimated; for (D), the results of
@@ -19,11 +21,12 @@
 #          may be shared. Stops at the end if a check failed.
 # Checks : (A) survey_main, vignettes_long and vignettes are the same in both;
 #          experts differs only in the three columns that were changed, and
-#          there only as intended. (B) On the data and the sample of December,
+#          there only as intended, and has four new columns, named exactly. (B) On the data and the sample of December,
 #          make_regressors() of R_paper/06_estimate_models.R gives the columns
 #          that make_regressors() of each grouped script gives; the formulas
-#          hold the same terms, apart from "heard of the carbon price" and the
-#          three terms changed on 6 December 2026 (below), and `facts` is
+#          hold the same terms, apart from "heard of the carbon price", the
+#          three terms changed on 6 December 2026 and the two terms of the
+#          households advised added on 14 December 2026 (below), and `facts` is
 #          `main` without the prices. (C) mlogit gets the same design matrix,
 #          index and choices, apart from the columns of those terms, each by
 #          its exact name. (D) At December's estimates, the new regressors give
@@ -40,7 +43,7 @@
 # stage:
 #   Rscript R_paper/tests/simulate_data.R
 #   Rscript R_paper/01_clean_data.R
-#   copy survey_main.rds and vignettes_long.rds from SECURE_DIR/paper/data to
+#   copy survey_main.rds and vignettes_long.rds from SECURE_DIR/paper_updated/data to
 #   CLEAN_DATA_DIR, then Rscript R/run_cleaning.R
 #   Rscript tests/test_paper_equivalence.R
 # This test goes when the scripts of December do.
@@ -49,7 +52,19 @@ source(file.path("R", "setup.R"))
 # The coding functions of the paper, next to the functions of R/: the file
 # defines only names that R/ does not use
 source(file.path("R_paper", "functions", "regressors.R"), encoding = "UTF-8")
-paper_data_dir <- file.path(SECURE_DIR, "paper", "data")
+# The folder of the paper's runs, PAPER_FOLDER of R_paper/config.R (paper_updated
+# since 2026-12-14), read from that file without running the rest of it, which
+# would set the folders of R/ anew: parse() gives the expressions of a file
+# without running them, eval() runs the one assignment to PAPER_FOLDER
+paper_config <- new.env()
+for (expression in as.list(parse(file.path("R_paper", "config.R"), encoding = "UTF-8",
+                                 keep.source = FALSE))) {
+  if (is.call(expression) && identical(expression[[1]], as.name("<-")) &&
+      identical(expression[[2]], as.name("PAPER_FOLDER"))) {
+    eval(expression, paper_config)
+  }
+}
+paper_data_dir <- file.path(SECURE_DIR, paper_config$PAPER_FOLDER, "data")
 
 #' One line of the log, and whether the check passed
 check <- function(label, passed) {
@@ -98,9 +113,15 @@ outcomes <- c(outcomes, check(
   "experts.rds: the same persons in the same order",
   identical(old_experts$resp_uid, new_experts$resp_uid)
 ))
+# The new columns, by their exact names: the employees as answered (3
+# December), the households advised as answered and the two columns of their
+# term in Model 2 (14 December)
+new_expert_columns <- c("firm_employees_valid", "adv_households_valid", "log_households",
+                        "households_not_asked")
 outcomes <- c(outcomes, check(
-  "experts.rds: the one new column is firm_employees_valid, and none is gone",
-  identical(setdiff(names(new_experts), names(old_experts)), "firm_employees_valid") &&
+  paste0("experts.rds: the new columns are ", paste(new_expert_columns, collapse = ", "),
+         ", and none is gone"),
+  setequal(setdiff(names(new_experts), names(old_experts)), new_expert_columns) &&
     length(setdiff(names(old_experts), names(new_experts))) == 0
 ))
 changed_columns <- columns_that_differ(old_experts, new_experts)
@@ -222,6 +243,11 @@ carbon_price_terms <- "heard_carbon_price"
 dropped_terms <- c(carbon_price_terms, "own_other_heating")
 renamed_terms <- c(is_owner = "owner_or_manager")
 flipped_terms <- c(private_main_customer = "other_main_customer")
+# The terms of the households advised, which the paper added to Model 2 on 14
+# December 2026 (Max; README, "Changes to the protocol"), by their exact names:
+# December's models have no column of them
+added_terms <- c("log_households_c", "adviser_not_asked")
+paper_reference <- readRDS(file.path(paper_data_dir, "reference_values.rds"))
 # The fits of the paper, each next to the model of December that it continues.
 # has_characteristics: the fits with the characteristics of the expert, which
 # leave out having heard of the carbon price. with_likelihood: (D) is for the two
@@ -246,13 +272,23 @@ for (arm_name in names(old_scripts)) {
   # The new script: its make_regressors(), its long data and its formulas, on
   # the decisions and the reference values of December. The old code sets a
   # blank in the degree days to their mean; the new code has none in its sample
-  # and stops at one. `option` is the new name of the old `outcome`.
+  # and stops at one. `option` is the new name of the old `outcome`. December's
+  # data have no households advised: their two columns come from the paper's
+  # cleaned data, and their mean and fill from the paper's reference values, so
+  # that the coding of the new terms can run; (B) and (C) excuse the new terms
+  # by name, and (D) evaluates December's formulas, which do not hold them.
   new <- new.env(parent = globalenv())
   new$arm_name <- arm_name
   new$reference_values <- old$reference_values
+  new$reference_values$covariates$log_households <-
+    paper_reference$covariates$log_households
+  new$reference_values$arm_values[[arm_name]]$log_households <-
+    paper_reference$arm_values[[arm_name]]$log_households
   new$decisions <- old$decisions %>%
     mutate(hdd = coalesce(hdd, old$hdd_mean),
-           option = outcome)
+           option = outcome) %>%
+    left_join(new_experts %>% select(resp_uid, log_households, households_not_asked),
+              by = "resp_uid", relationship = "many-to-one")
   new <- script_objects(
     file.path("R_paper", "06_estimate_models.R"),
     wanted = c("make_regressors", "choice_long", "terms_house", "terms_expert",
@@ -315,11 +351,12 @@ for (arm_name in names(old_scripts)) {
   ))
   changed_terms <- c(names(renamed_terms), names(flipped_terms))
   outcomes <- c(outcomes, check(
-    "The formula of `main` holds the terms of December's r2_yd, but the four left out or renamed",
+    paste0("The formula of `main` holds the terms of December's r2_yd, but the four ",
+           "left out or renamed, and the two added"),
     setequal(setdiff(all.vars(old$formula_r2_yd), new_main_terms),
              c(dropped_terms, changed_terms)) &&
       setequal(setdiff(new_main_terms, all.vars(old$formula_r2_yd)),
-               c(renamed_terms, flipped_terms))
+               c(renamed_terms, flipped_terms, added_terms))
   ))
   # `facts`: the main model without the terms of the prices, which are the terms
   # with one coefficient for all options
@@ -348,9 +385,11 @@ for (arm_name in names(old_scripts)) {
     renamed_columns <- character(0)
     flipped_columns <- character(0)
     option_of_flipped <- character(0)
+    added_columns <- character(0)
     if (pairs$has_characteristics[k]) {
       for (option_name in setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION)) {
         excused_columns <- c(excused_columns, paste0(dropped_terms, ":", option_name))
+        added_columns <- c(added_columns, paste0(added_terms, ":", option_name))
         renamed_columns[paste0(names(renamed_terms), ":", option_name)] <-
           paste0(renamed_terms, ":", option_name)
         flipped_columns[paste0(names(flipped_terms), ":", option_name)] <-
@@ -363,8 +402,9 @@ for (arm_name in names(old_scripts)) {
     outcomes <- c(outcomes, check(
       paste0("mlogit's design matrix of `", fit_name, "`: the columns of December's (",
              length(shared_columns), "), ", length(renamed_columns) + length(flipped_columns),
-             " renamed, and no other"),
-      setequal(new_columns, c(shared_columns, renamed_columns, flipped_columns)) &&
+             " renamed, ", length(added_columns), " added, and no other"),
+      setequal(new_columns, c(shared_columns, renamed_columns, flipped_columns,
+                              added_columns)) &&
         all(c(excused_columns, names(renamed_columns), names(flipped_columns)) %in%
               old_columns)
     ))

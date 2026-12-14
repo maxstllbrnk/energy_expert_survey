@@ -283,7 +283,7 @@ copy_run <- function(copy_dir) {
   unlink(copy_dir, recursive = TRUE)
   dir.create(copy_dir, recursive = TRUE)
   # file.copy(recursive = TRUE): the folder with everything in it
-  file.copy(file.path(synthetic_dir, "paper"), copy_dir, recursive = TRUE)
+  file.copy(file.path(synthetic_dir, PAPER_FOLDER), copy_dir, recursive = TRUE)
   copy_dir
 }
 
@@ -771,13 +771,15 @@ run_all_log <- readLines(file.path(logs_f, "run_all.log"), encoding = "UTF-8")
 log_11 <- file.path(logs_f, "11_replicate_draws.log")
 check("(f) run_all.R stops, with an exit status other than 0",
       !is.null(attr(output_f, "status")) && attr(output_f, "status") != 0)
+# The wording of run_all.R since dcd3c39 (2026-12-09), where a failure of 11,
+# of 12 or of the test of the notes stops the run only at its end
 check("(f) its log names 11's failure and its log, and that the run goes on",
       any(str_detect(run_all_log, fixed(paste0("11_replicate_draws failed: see ", log_11)))) &&
-        any(str_detect(run_all_log, fixed("the run goes on to the check file"))))
+        any(str_detect(run_all_log, fixed("the run goes on, and stops at its end"))))
 check("(f) the check file ran to its end, and the run stopped after it, naming 11's log",
       any(str_detect(run_all_log, "check_results")) &&
         any(str_detect(run_all_log, "      done in ")) &&
-        any(str_detect(run_all_log, fixed(paste0("the check file is written; the run stops, ",
+        any(str_detect(run_all_log, fixed(paste0("the run stops at its end, ",
                                                  "as 11_replicate_draws failed: see ",
                                                  log_11)))) &&
         !any(str_detect(run_all_log, "all done")))

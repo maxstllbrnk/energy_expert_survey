@@ -228,6 +228,11 @@ numbers["nAnswersNofw"] <- fmt_int(sum(answers$arm == "nofw"))
 # the share of ones; "level" the share of an answer; "rise" the share expecting
 # the price to rise (Q17: by up to 10% or by more). A share is among those who
 # answered; "Blank" is the share of the experts who left the question blank.
+# among: the experts a row describes, where it is not all of them. The
+# households advised (Q10a), routed, among the experts who were asked: the
+# chimney sweeps and the energy advisers whom Q2 routed to it; the energy
+# advisers not asked, among the energy advisers (Max, 2026-12-14). Both are
+# "--" for the HVAC installers, whose term the models set to the arm's mean.
 characteristic_rows <- bind_rows(
   tribble(
     ~panel,        ~variable,              ~kind,   ~level,              ~label,                                    ~digits,
@@ -244,6 +249,8 @@ characteristic_rows <- bind_rows(
     ~panel,      ~variable,               ~kind,   ~level,                       ~label,                                        ~digits,
     "The firm",  "is_owner",              "dummy", NA,                           "Owner or managing director (Q0a)",            1,
     "The firm",  "log_employees",         "num",   NA,                           "Employees, log(1 + employees) (Q3)",          2,
+    "The firm",  "log_households",        "num",   NA,                           "Households advised, log(1 + n), of those asked (Q10a)", 2,
+    "The firm",  "households_not_asked",  "dummy", NA,                           "Not asked Q10a, of the energy advisers",      1,
     "The firm",  "service_area",          "level", "Up to 20 km",                "Service area up to 20 km (Q6)",               1,
     "The firm",  "service_area",          "level", "Up to 50 km",                "Service area up to 50 km",                    1,
     "The firm",  "service_area",          "level", "Up to 100 km or nationwide", "Service area up to 100 km or nationwide",     1,
@@ -257,18 +264,29 @@ characteristic_rows <- bind_rows(
          level = NA, label = unname(FUEL_LABELS[ARM_FUELS$fw]), digits = 1),
   tibble(panel = "The district", variable = "hdd", kind = "num", level = NA,
          label = paste0("Heating degree days, ", HDD_YEAR), digits = 0)
-)
+) %>%
+  mutate(among = case_when(variable == "log_households" ~ "asked Q10a",
+                           variable == "households_not_asked" ~ "energy advisers",
+                           TRUE ~ NA_character_))
 profession_rows <- tibble(panel = "Profession (Q2)", variable = "expert_group",
                           kind = "level", level = EXPERT_GROUPS,
-                          label = EXPERT_GROUPS, digits = 1)
+                          label = EXPERT_GROUPS, digits = 1, among = NA_character_)
 
 #' The statistics of each row of a table of the experts, for one group of
 #' experts: n (answered), mean (a share for the rows of shares), sd (NA for a
-#' share), blank (the share who left it blank)
+#' share), blank (the share who left it blank), each among the experts of the
+#' row's `among`; NA where the group has none of them
 describe_experts <- function(data, rows) {
   stats <- tibble()
+  is_asked_q10a <- data$expert_group %in% "Chimney sweeps" |
+    data$households_not_asked %in% 0
   for (k in seq_len(nrow(rows))) {
     values <- data[[rows$variable[k]]]
+    if (rows$among[k] %in% "asked Q10a") {
+      values <- values[is_asked_q10a]
+    } else if (rows$among[k] %in% "energy advisers") {
+      values <- values[data$expert_group %in% "Energy advisers"]
+    }
     if (rows$kind[k] == "level") {
       # NA stays NA: the share is among those who answered
       values <- as.numeric(as.character(values) == rows$level[k])
@@ -280,11 +298,13 @@ describe_experts <- function(data, rows) {
       values <- as.numeric(values)
     }
     n_answered <- sum(!is.na(values))
+    n_described <- length(values)
     stats <- bind_rows(stats, tibble(
-      n = n_answered, mean = mean(values, na.rm = TRUE),
+      n = n_answered,
+      mean = if_else(n_answered > 0, mean(values, na.rm = TRUE), NA_real_),
       sd = if_else(rows$kind[k] == "num" & n_answered > 1, sd(values, na.rm = TRUE),
                    NA_real_),
-      blank = 1 - n_answered / nrow(data)
+      blank = if_else(n_described > 0, 1 - n_answered / n_described, NA_real_)
     ))
   }
   stats
@@ -347,11 +367,18 @@ names(group_header) <- c("All experts", GROUP_LABELS_SHORT[EXPERT_GROUPS])
 # five years, against the start of 2026, higher by up to 10% or by more (Q17).
 # Every question but the profession, Q0a, Q3, Q6 and the degree days (of the
 # district of the postcode) was asked after the vignettes."
+# Until 2026-12-14 the note said: "Model 2's characteristics before blanks are
+# filled: mean or share of those who answered, SD for a number, and the share
+# blank. Prices in cents per kWh. Expects a rise: in five years (Q17). All but
+# the profession, Q0a, Q3, Q6 and the degree days were asked after the
+# vignettes."
+# The rows of the households say among whom they are taken, as the note has no
+# room for it (60 words, tests/test_note_length.R)
 characteristics_note <- paste(
   "Model 2's characteristics before blanks are filled: mean or share of those who",
-  "answered, SD for a number, and the share blank. Prices in cents per kWh. Expects",
-  "a rise: in five years (Q17). All but the profession, Q0a, Q3, Q6 and the degree",
-  "days were asked after the vignettes."
+  "answered, SD for a number, and the share blank. Prices in cents per kWh.",
+  "Expects a rise: in five years (Q17). All but the profession, Q0a, Q3, Q6 and",
+  "the degree days were asked after the vignettes."
 )
 id <- "tab_experts"
 table_custom(

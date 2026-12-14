@@ -5,7 +5,8 @@
 #                        the vignettes, the position of a vignette, the
 #                        availability of the characteristics, the cleaning of the
 #                        professions and the prices, the heat pump by state, the
-#                        expected prices, the barriers and the customers' criteria
+#                        expected prices (also by state), the barriers and the
+#                        customers' criteria
 # Inputs : CLEAN_DATA_DIR/experts.rds, vignettes.rds, sample.rds, answers.rds,
 #          reference_values.rds; REPORT_DIR/price_rule.rds; the sampling frame
 #          (load_frame()) and the dispatch log (load_versand())
@@ -13,10 +14,13 @@
 #          tab_completers_vignettes.tex, tab_duration.tex, tab_draw.tex,
 #          tab_draw_balance.tex, tab_availability.tex,
 #          tab_cleaning_professions.tex, tab_cleaning_prices.tex;
-#          figures/fig_survival.pdf, fig_vignette_time.pdf, fig_draw.pdf,
-#          fig_position.pdf, fig_price_expectations.pdf, fig_barriers.pdf,
-#          fig_customer_criteria.pdf; maps/map_response.pdf, map_heat_pump.pdf;
-#          the list of exhibits
+#          figures/fig_first_vignette.pdf, fig_survival.pdf,
+#          fig_vignette_time.pdf, fig_draw.pdf, fig_position.pdf,
+#          fig_price_expectations.pdf, fig_barriers.pdf,
+#          fig_customer_criteria.pdf; maps/map_response.pdf, map_heat_pump.pdf,
+#          map_heat_pump_weighted.pdf, map_expectation_fall.pdf,
+#          map_expectation_no_change.pdf, map_expectation_small_rise.pdf,
+#          map_expectation_large_rise.pdf; the list of exhibits
 # Checks : an answer that no row of a table knows stops; the professions add up
 #          to the persons; a 0/1 term of the balance test that only one expert
 #          has, or lacks, stops if it was asked before the vignettes, and is left
@@ -337,7 +341,11 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # 5. Completers against break-offs ---------------------------------------------
 # On what was asked before the vignettes (plan of the paper, section 8.5), among
 # those who reached each question: its position at most the last question they
-# answered. Completers submitted the questionnaire, break-offs never did.
+# answered. Completers submitted the questionnaire, break-offs never did. The
+# raw numbers only, without the normalised difference of the two groups (Max,
+# 2026-12-14): the break-offs ended at different questions, so each row
+# compares those who reached it, and a difference across rows mixes who stayed
+# with what they answered.
 experts <- experts %>%
   mutate(q2_other_text = case_when(is.na(firm_cat_hvac) ~ NA_character_,
                                    !is.na(firm_cat_other) ~ "Ja",
@@ -438,29 +446,13 @@ for (k in seq_len(nrow(completer_rows))) {
       row_cells[[paste0(side, "_sd")]] <- fmt_num(sd(x), completer_rows$digits[k])
     }
   }
-  # The normalised difference: the difference of the means over the root of the
-  # mean of the two variances, for a share p(1 - p) (Imbens and Wooldridge 2009)
-  normalised <- NA_real_
-  if (length(completer_values) > 1 && length(breakoff_values) > 1) {
-    if (is_number) {
-      pooled_variance <- (var(completer_values) + var(breakoff_values)) / 2
-    } else {
-      pooled_variance <- (mean(completer_values) * (1 - mean(completer_values)) +
-                            mean(breakoff_values) * (1 - mean(breakoff_values))) / 2
-    }
-    if (pooled_variance > 0) {
-      normalised <- (mean(completer_values) - mean(breakoff_values)) /
-        sqrt(pooled_variance)
-    }
-  }
-  row_cells$difference <- fmt_num(normalised, 2)
   completer_cells <- bind_rows(completer_cells, row_cells)
 }
 completer_cells <- bind_rows(completer_cells, tibble(
   label = "Persons", completers_n = fmt_int(sum(experts$is_complete)),
   completers_mean = "", completers_sd = "",
   breakoffs_n = fmt_int(sum(!experts$is_complete)), breakoffs_mean = "",
-  breakoffs_sd = "", difference = ""
+  breakoffs_sd = ""
 ))
 # rle(): the runs of equal panels, in their order, as the sizes of the panels
 panel_runs <- rle(completer_rows$panel)
@@ -477,17 +469,20 @@ table_custom(
   # root of the mean of the two variances, for a share p(1 - p); above 0.25 in
   # absolute value is a large difference (Imbens and Wooldridge 2009). -- means no
   # answers in a group, or in the last column a single answer in a group or no
-  # variation. In the soft launch Q6 had no answer "nationwide"."
+  # variation. In the soft launch Q6 had no answer "nationwide"." Until
+  # 2026-12-14 it said: "[started_sentence] Asked before the vignettes, and the
+  # invitation. Completers submitted; break-offs never did. Only those who
+  # reached a question count; N: those who answered it. Normalised difference:
+  # completers minus break-offs, over the root of the mean variance; above 0.25
+  # in absolute value is large. --: no answers, one answer or no variation."
   notes = latex_text(paste(
     started_sentence, "Asked before the vignettes, and the invitation. Completers",
     "submitted; break-offs never did. Only those who reached a question count; N:",
-    "those who answered it. Normalised difference: completers minus break-offs, over",
-    "the root of the mean variance; above 0.25 in absolute value is large. --: no",
-    "answers, one answer or no variation."
+    "those who answered it. The break-offs stopped at different questions, so each",
+    "row compares only those who reached it. --: no answers."
   )),
-  col_names = c("", "N", "Mean", "SD", "N", "Mean", "SD",
-                "\\makecell{Normalised\\\\difference}"),
-  header = c(" " = 1, "Completers" = 3, "Break-offs" = 3, " " = 1),
+  col_names = c("", "N", "Mean", "SD", "N", "Mean", "SD"),
+  header = c(" " = 1, "Completers" = 3, "Break-offs" = 3),
   panels = completer_panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
@@ -550,6 +545,35 @@ table_custom(
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "table",
   "Did those who broke off answer the vignettes they saw differently?", "appendix"
+))
+
+# The first vignette alone, the first an expert saw, so that the two groups are
+# compared at the same position: as the figure of the recommendations, with no
+# intervals and no test (Max, 2026-12-14). An expert who left the first
+# vignette blank is not in it.
+# The houses were drawn at random, and an expert who started again saw the same
+# vignettes, so no check of the first house is needed (Max, 2026-12-14).
+completion_labels <- c("TRUE" = "Completers", "FALSE" = "Break-offs")
+first_answers <- started_answers %>%
+  filter(vig_num == 1) %>%
+  transmute(resp_uid,
+            panel = factor(ARM_LABELS[as.character(vig_arm)], levels = ARM_LABELS),
+            bar = factor(completion_labels[as.character(is_complete)],
+                         levels = completion_labels),
+            segment = factor(label_of(vig_rec, TECHNOLOGY_LABELS, "recommendation"),
+                             levels = technology_order))
+plot <- plot_stacked_shares(stack_answers(first_answers), TECHNOLOGY_COLOURS,
+                            "Share of the answers to the first vignette")
+id <- "fig_first_vignette"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "figure",
+  "Did those who broke off answer the first vignette differently?", "appendix",
+  note = paste(
+    started_sentence, "Their answers to the first vignette, per arm; n:",
+    "experts. Break-offs never submitted the questionnaire. No test, and no",
+    "intervals. District heating is no option in the arm without it."
+  )
 ))
 
 # 6. How long the questionnaire took -------------------------------------------
@@ -1032,7 +1056,9 @@ regressors <- regressors[is_varying]
 # Two tests per level. First the terms asked before the vignettes, which no
 # vignette can have shaped: the profession, Q0a, Q3, Q6, the degree days of the
 # district and the arm. This is the test of the draw (Claude's recommendation
-# after the r-reviewer, agreed by Max, 2026-12-04). Then every characteristic,
+# after the r-reviewer, agreed by Max, 2026-12-04). Since 2026-12-14 also the
+# dummy for the energy advisers whom Q2 did not route to Q10a, as Q2 decides it
+# (Claude's recommendation, agreed by Max, 2026-12-14). Then every characteristic,
 # most of them asked after the vignettes, where a level that predicts an answer
 # may show a vignette that shaped a later answer (anchoring) rather than a draw
 # that failed. The F distribution with G - 1 degrees of freedom rejects too
@@ -1046,6 +1072,7 @@ regressors <- regressors[is_varying]
 # (project profile).
 before_terms <- c(CHARACTERISTIC_TERMS$profession, CHARACTERISTIC_TERMS$owner,
                   CHARACTERISTIC_TERMS$employees, CHARACTERISTIC_TERMS$service_area,
+                  CHARACTERISTIC_TERMS$households_not_asked,
                   CHARACTERISTIC_TERMS$hdd, "is_fw")
 test_terms <- list(before = intersect(before_terms, regressors), all = regressors)
 BALANCE_PERMUTATIONS <- AGREEMENT_REPLICATES
@@ -1234,7 +1261,10 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # 9. The availability of the characteristics -----------------------------------
 # The rule of 95% (02_define_sample.R): a characteristic enters the main model if
 # it was asked of every expert, not routed, and answered by at least 95% of the
-# completers in each arm. Next to it the share answered in the sample.
+# completers in each arm. Next to it the share answered in the sample. The
+# households advised (Q10a), routed, are in Model 2 by argument (Max,
+# 2026-12-14): their shares are among the energy advisers and chimney sweeps
+# whom Q2 routed to Q10a (02_define_sample.R, section 7).
 availability <- reference_values$availability
 invisible(label_of(availability$candidate, AVAILABILITY_LABELS,
                   "candidate of the rule of 95%"))
@@ -1272,9 +1302,12 @@ table_custom(
   # rule decides; the others are in or out by argument. A blank in the models:
   # what the models do with it. Having heard of the carbon price passes the rule
   # but is in no model of the paper, as its coefficients would rest on the few who
-  # have not heard of it (README, "Changes to the protocol")."
+  # have not heard of it (README, "Changes to the protocol")." Until 2026-12-14
+  # it began: "[note_start] Characteristics asked of every expert. Completers:"
+  # The row of Q10a says among whom it is taken (AVAILABILITY_LABELS), as the
+  # note has no room for it (60 words, tests/test_note_length.R)
   notes = latex_text(paste0(
-    note_start(sample), " Characteristics asked of every expert. Completers: share ",
+    note_start(sample), " Characteristics asked of every expert, and Q10a. Completers: share ",
     "answered among the arm's completers, judged by the rule of ",
     fmt_num(100 * reference_values$availability_share, 0), "%; sample: among the ",
     "paper's experts. Rule: its verdict; others are in or out by argument. Heard of ",
@@ -1488,6 +1521,110 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "(census 2022), mean over experts. Grey and \"–\": no expert."
   )
 ))
+
+# The heat pump's share of the firm's recommendations of the last year (Q10b),
+# each firm once, beside the same shares weighted by the households the firm
+# advised in that year (Q10a, as answered, without the cut of the tails), so
+# that the right map is the share among the households advised (Max,
+# 2026-12-14). On one colour scale. Every expert who gave shares answered Q10a
+# with at least one household, as Q10b was routed so; an answer that the
+# cleaning found impossible has no weight and drops out of the right map. No
+# weighted map of the installations: the questionnaire did not ask for their
+# number (Max, 2026-12-14).
+recommended_share <- sample$adv_share_hp_filled / 100
+households_weight <- sample$adv_households_valid
+weighted_states <- state_means(sample, recommended_share, digits = 0,
+                               percent = TRUE, weights = households_weight)
+weighted_limits <- range(c(recommended_states$value, weighted_states$value))
+map_each_firm <- plot_state_map(recommended_states, "Share",
+                                legend_labels = label_percent(accuracy = 1),
+                                limits = weighted_limits) +
+  labs(title = "Each firm once") +
+  map_titles
+map_by_households <- plot_state_map(weighted_states, "Share",
+                                    legend_labels = label_percent(accuracy = 1),
+                                    limits = weighted_limits) +
+  labs(title = "Weighted by households advised (Q10a)") +
+  map_titles
+# patchwork: the two maps side by side, with one legend at the right, as in
+# map_heat_pump (the theme of the figures would put it below the maps and
+# squeeze them, so that labels at the edge were cut). &: the theme for every
+# part of the figure, the collected legend included.
+plot <- (map_each_firm | map_by_households) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "right")
+id <- "map_heat_pump_weighted"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "map_pair")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "map",
+  "Where do the experts recommend heat pumps, counting each household advised?",
+  "appendix",
+  note = paste(
+    note_start(sample), "By the state of the firm's postcode. The heat pump's",
+    "share of the firm's recommendations last year (Q10b), among the experts who",
+    "gave shares: left each firm once, right weighted by the households it advised",
+    "(Q10a). One colour scale. Grey and \"–\": no expert."
+  )
+))
+
+# 12b. The expected price changes by federal state -----------------------------
+# One figure per category of Q17 as the models take it, the two falls together:
+# four maps each, one per energy carrier of the models (not oil). Each state:
+# the share of the sample's experts who answered for the carrier and chose the
+# category, both arms together; on one colour scale per figure (Max,
+# 2026-12-14).
+expectation_maps <- tribble(
+  ~category,     ~id_suffix,     ~title,
+  "fall",        "fall",         "Where do the experts expect prices to fall?",
+  "no change",   "no_change",    "Where do the experts expect prices to stay about the same?",
+  "small rise",  "small_rise",   "Where do the experts expect prices to rise by up to 10%?",
+  "large rise",  "large_rise",   "Where do the experts expect prices to rise by more than 10%?"
+)
+expectation_category_labels <- c(
+  "fall" = "fall (by up to 10% or by more)", "no change" = "stay about the same",
+  "small rise" = "rise by up to 10%", "large rise" = "rise by more than 10%"
+)
+map_fuels <- c("gas", "hpelec", "dh", "pellet")
+for (m in seq_len(nrow(expectation_maps))) {
+  category_name <- expectation_maps$category[m]
+  fuel_states <- list()
+  for (fuel in map_fuels) {
+    answer <- as.character(sample[[paste0("pexp_", fuel)]])
+    category <- unname(EXPECTATION_CATEGORY[answer])
+    # NA where the expert left the carrier blank, so that the share is among
+    # those who answered for it
+    chose_category <- if_else(is.na(category), NA_real_,
+                              as.numeric(category == category_name))
+    fuel_states[[fuel]] <- state_means(sample, chose_category, digits = 0,
+                                       percent = TRUE)
+  }
+  # bind_rows(): the values of the four maps, for their common scale
+  category_limits <- range(bind_rows(fuel_states)$value)
+  fuel_maps <- list()
+  for (fuel in map_fuels) {
+    fuel_maps[[fuel]] <- plot_state_map(fuel_states[[fuel]], "Share",
+                                        legend_labels = label_percent(accuracy = 1),
+                                        limits = category_limits) +
+      labs(title = FUEL_LABELS[[fuel]]) +
+      map_titles
+  }
+  # patchwork: two maps side by side, twice, with one legend at the right, as
+  # for map_heat_pump_weighted
+  plot <- ((fuel_maps$gas | fuel_maps$hpelec) / (fuel_maps$dh | fuel_maps$pellet)) +
+    plot_layout(guides = "collect") &
+    theme(legend.position = "right")
+  id <- paste0("map_expectation_", expectation_maps$id_suffix[m])
+  save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "tall")
+  exhibits <- bind_rows(exhibits, exhibit_row(
+    "data", id, "map", expectation_maps$title[m], "appendix",
+    note = paste(
+      note_start(sample), "By the state of the firm's postcode, both arms. Share of",
+      "the experts who answered Q17 for the carrier and expect its price to",
+      expectation_category_labels[[category_name]], "in five years. One colour",
+      "scale. Asked after the vignettes. Grey and \"–\": no expert."
+    )
+  ))
+}
 
 # 13. The expected prices ------------------------------------------------------
 # Q17 by energy carrier, a panel for all experts and one per profession. One row

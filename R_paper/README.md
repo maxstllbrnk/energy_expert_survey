@@ -48,7 +48,7 @@ The characteristics of the main model are those of the protocol in the project R
 | `10_build_deck.R` | a deck of every exhibit that exists, one per slide, in the order of the paper, each after a slide on how to read it (from `docs/exhibit_guide.csv`, which it needs), to review the results | `deck/paper_exhibits.pdf` |
 | `11_replicate_draws.R` | for both arms, one after the other, or one arm named: the check of the draws (below). Each of the five fits of the two models is maximised again on four sets of draws of the same kind and number, its Halton points shifted at random, each from the reported maximum; at each maximum the measures that the check compares. With `EES_IMPORTANCE_PILOT=1`, the pilot of importance sampling in their place (below): the five fits maximised with importance sampling on the run's draws and on those four sets | `models/<arm>/replicates.rds`; in the pilot `models/<arm>/replicates_importance.rds` (aggregates) |
 | `check_results.R` | a text summary of the run with aggregates only, for someone without access to the secure drive | `check_results.txt` |
-| `12_report_numbers.R` | in the final run with importance sampling only: every number of the data that the econometrics report quotes (`\rn{Name}`), from what 03 and 06 to 11 saved and from the run on the plain draws it started from (`REPORT_PLAIN_RUN_DIR` in `config.R`), with the values that do not fit their sentence listed in its log, after which it ends with an error once the report is compiled; the table of the jackknife's against the sandwich's standard errors by fit and kind of coefficient; the sentences that left the notes of 09 with the short notes (Max, 2026-12-09): how the coverage check chose the interval of (a), the rows marked c or d, and the sentence on the taste of arm fw that the check of 06 looks at, from `thin_taste_sentence()`; for the final run of 10 December (decisions 37), the numbers above the bar of the check of the draws, the draws its rule asks for, and where the reported estimate of each lies among the estimates of the check, the test of the heating at home in arm nofw with its band, the fewest experts in effect behind a jackknife variance, and the band's change of the log price in standard errors; then the report and its short version compiled with them, and a summary of the "Report warning" lines of LaTeX's log. It estimates nothing, deletes its earlier outputs first, and stops where a median of the experts' effective draws would rest on fewer than 10 experts | `report/`: `report_numbers.tex`, `exhibits/` (`tab_se_comparison.tex`, and copies of `tab_pair_choosers.tex`, `tab_explained_fw.tex` and `tab_explained_nofw.tex`), `exhibits.csv` (the script, time, commit and state of the code of each table), a copy of the report's source and bibliography, `empirical_strategy.pdf` and `empirical_strategy_short.pdf`; on the synthetic data also `report_numbers.tex` and `exhibits/` in `docs/econometrics/synthetic/`, which the tracked build reads |
+| `12_report_numbers.R` | in the final run with importance sampling only: every number of the data that the econometrics report quotes (`\rn{Name}`), from what 03 and 06 to 11 saved and from the run on the plain draws it started from (`REPORT_PLAIN_RUN_DIR` in `config.R`) and from the pilot of importance sampling of 8 December (`REPORT_PILOT_RUN_DIR`), with the values that do not fit their sentence listed in its log, after which it ends with an error once the report is compiled; the table of the jackknife's against the sandwich's standard errors by fit and kind of coefficient; the sentences that left the notes of 09 with the short notes (Max, 2026-12-09): how the coverage check chose the interval of (a), the rows marked c or d, and the sentence on the taste of arm fw that the check of 06 looks at, from `thin_taste_sentence()`; for the final run of 10 December (decisions 37), the numbers above the bar of the check of the draws, the draws its rule asks for, and where the reported estimate of each lies among the estimates of the check, the test of the heating at home in arm nofw with its band, the fewest experts in effect behind a jackknife variance, and the band's change of the log price in standard errors; then the report and its short version compiled with them, and a summary of the "Report warning" lines of LaTeX's log. It estimates nothing, deletes its earlier outputs first, and stops where a median of the experts' effective draws would rest on fewer than 10 experts | `report/`: `report_numbers.tex`, `exhibits/` (`tab_se_comparison.tex`, and copies of `tab_pair_choosers.tex`, `tab_explained_fw.tex` and `tab_explained_nofw.tex`), `exhibits.csv` (the script, time, commit and state of the code of each table), a copy of the report's source and bibliography, `empirical_strategy.pdf` and `empirical_strategy_short.pdf`; on the synthetic data also `report_numbers.tex` and `exhibits/` in `docs/econometrics/synthetic/`, which the tracked build reads |
 
 `03_describe_sample.R`, `04_validate_survey.R` and `05_model_free.R` need only the cleaned data and the sample, not the models, so they can run while `06_estimate_models.R` does; among themselves one after another, as each adds its rows to the same list of exhibits. `07_house_effects.R`, `08_heterogeneity.R` and `09_explained.R` need both arms of `06_estimate_models.R`, and 09 also needs 05 and 08; they estimate no model again. `11_replicate_draws.R` needs only 06 of its arm, but runs after 10, so that an error in it cannot stop the exhibits; the check file compares its measures with those of 08 and 09.
 
@@ -79,6 +79,7 @@ Each script that writes a table, a figure or a map adds one row per file to `exh
 | main text | The data and the survey | `tab_response` | table | 03 | Who responded? Invited, started and completed by profession |
 | main text | Question 1: how advice depends on the house | `fig_recommendations_attributes` | figure | 03 | How do the recommendations change with each attribute of the house? |
 | main text | Question 1: how advice depends on the house | `fig_house_effects` | figure | 07 | How does each attribute of the house change the advice? |
+| main text | Question 2: how heterogeneous the advice is | `fig_probability_spread` | figure | 08 | How differently would experts advise on the same house? |
 | main text | Question 2: how heterogeneous the advice is | `fig_spread` | figure | 08 | How much do the experts differ, against how much the houses do? |
 | main text | Question 2: how heterogeneous the advice is | `fig_mor_heat_demand` | figure | 08 | Do two experts at one house differ more than the house at 200 and at 120 kWh/m²? |
 | main text | Question 2: how heterogeneous the advice is | `fig_median_taste` | figure | 08 | Which share would each option have if every expert had the median taste? |
@@ -96,6 +97,7 @@ Each script that writes a table, a figure or a map adds one row per file to `exh
 | appendix | The data and the survey | `fig_survival` | figure | 04 | Where did those who started leave the questionnaire? |
 | appendix | The data and the survey | `tab_completers` | table | 04 | Do those who completed differ from those who broke off, before the vignettes? |
 | appendix | The data and the survey | `tab_completers_vignettes` | table | 04 | Did those who broke off answer the vignettes they saw differently? |
+| appendix | The data and the survey | `fig_first_vignette` | figure | 04 | Did those who broke off answer the first vignette differently? |
 | appendix | The data and the survey | `tab_duration` | table | 04 | How long did the questionnaire take? (minutes) |
 | appendix | The data and the survey | `fig_vignette_time` | figure | 04 | How long did the experts take for a vignette? |
 | appendix | The data and the survey | `tab_draw` | table | 04 | Was each vignette drawn equally often and none twice, and do experts stop at particular houses? |
@@ -106,6 +108,11 @@ Each script that writes a table, a figure or a map adds one row per file to `exh
 | appendix | The data and the survey | `tab_cleaning_professions` | table | 04 | How is the profession assigned? |
 | appendix | The data and the survey | `tab_cleaning_prices` | table | 04 | How were the stated prices cleaned? |
 | appendix | The data and the survey | `map_heat_pump` | map | 04 | Where do the experts recommend and install heat pumps? |
+| appendix | The data and the survey | `map_heat_pump_weighted` | map | 04 | Where do the experts recommend heat pumps, counting each household advised? |
+| appendix | The data and the survey | `map_expectation_fall` | map | 04 | Where do the experts expect prices to fall? |
+| appendix | The data and the survey | `map_expectation_no_change` | map | 04 | Where do the experts expect prices to stay about the same? |
+| appendix | The data and the survey | `map_expectation_small_rise` | map | 04 | Where do the experts expect prices to rise by up to 10%? |
+| appendix | The data and the survey | `map_expectation_large_rise` | map | 04 | Where do the experts expect prices to rise by more than 10%? |
 | appendix | The data and the survey | `fig_price_expectations` | figure | 04 | Which price changes do the experts expect? |
 | appendix | The data and the survey | `fig_barriers` | figure | 04 | Which barriers do the experts see for each kind of heating? |
 | appendix | The data and the survey | `fig_customer_criteria` | figure | 04 | What matters most to the experts' customers? |
@@ -242,9 +249,22 @@ Rscript R_paper/run_all.R 03    # 03 to 11, the check file and 12, in paper/impo
 
 A fit that exists and whose data, formula and settings have not changed is loaded, not estimated again, so a run can be repeated or continued. A script is never edited while a run reads it.
 
+**The runs after the changes of 14 December 2026** (Max). The households advised enter Model 2, so every fit is estimated again, in `SECURE_DIR/paper_updated/`, the three runs in the order of December, in one window, each started after the one before has finished:
+
+```powershell
+$env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
+Rscript R_paper/run_all.R          # 1. the drafts on 1,000 draws, from the cleaning on
+$env:EES_FINAL_DRAWS = "5000"
+Rscript R_paper/run_all.R 03       # 2. the run on 5,000 plain draws, in paper_updated/draws_5000/
+$env:EES_FINAL_DRAWS = "12000"; $env:EES_IMPORTANCE = "1"; $env:EES_PLAIN_DRAWS = "5000"
+Rscript R_paper/run_all.R 03       # 3. the paper's run, in paper_updated/importance_12000_from_5000/
+```
+
+The pilot of importance sampling is not run again: it settled the number of draws on the run of 8 December, and the report quotes it from `paper/draws_5000/`.
+
 ## Where the output goes
 
-Nothing is written into the project folder. Everything goes to `SECURE_DIR/paper/`; `docs/data_contract.md` describes each file, its unit, key and contents, and which files hold data of the experts:
+Nothing is written into the project folder. Everything goes to `SECURE_DIR/paper_updated/` (`PAPER_FOLDER` in `config.R`), since the changes of 14 December 2026 (Max), which add the households advised to Model 2, so that every fit is estimated again; the runs until then stay in `SECURE_DIR/paper/`, which no script writes to any more, and only 12 reads its `draws_5000/`, whose pilot of importance sampling the report quotes (`REPORT_PILOT_RUN_DIR`). Below, `paper/` stands for `paper_updated/`. `docs/data_contract.md` describes each file, its unit, key and contents, and which files hold data of the experts:
 
 ```
 paper/

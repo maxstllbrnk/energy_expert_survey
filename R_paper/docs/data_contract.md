@@ -6,6 +6,8 @@ What the scripts of `R_paper/` write on the secure drive, one file at a time: it
 
 ## Where
 
+`<secure drive>/paper/` below is the folder `PAPER_FOLDER` of `config.R`: `paper_updated/` since 14 December 2026 (Max), so that the runs until then stay in `paper/` as they are.
+
 | Folder | In `config.R` | Written by |
 |---|---|---|
 | `<secure drive>/paper/data/` | `CLEAN_DATA_DIR` | 01, 02 |
@@ -27,6 +29,9 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 - **`survey_main.rds`, `vignettes_long.rds`**, each also as `.csv` and `.xlsx`: one row per started questionnaire, and per started questionnaire × vignette; the answers as given, nothing decided yet. As in December.
 - **`experts.rds`**: one row per person, key `resp_uid`, break-offs included; every data decision that does not depend on the sample. The columns of December's contract, with the paper's changes (Max, 2026-12-03 and 2026-12-04):
   - the term of the firm's size is log(1 + employees) of every possible answer, without the cut of the 0.5% tails (`log_employees`);
+  - `adv_households_valid`: the households advised in the last year (Q10a) as answered, `NA` only where the answer is impossible, below 0, or blank; without the cut of the 0.5% tails, which stays in `adv_households_clean` (Max, 2026-12-14);
+  - `log_households`: log(1 + `adv_households_valid`) of the energy advisers and chimney sweeps whom Q2 routed to Q10a (a tick of energy advice or chimney sweeping); `NA` for the HVAC installers, for the energy advisers not routed to it, and for a blank (Max, 2026-12-14);
+  - `households_not_asked`: 1 for an energy adviser whom Q2 did not route to Q10a, 0 for one who was routed to it, `NA` for the other professions (Max, 2026-12-14). Step 06 stops if anyone not routed answered Q10a;
   - `bundesland` is the state of the lookup of postcodes, kept for the response rates; the sample's state is set in 02;
   - `n_vignettes_answered` is counted again from the final rows of `vignettes.rds` (`cleaning/06_experts_vignettes.R`, section 16);
   - no new rule reads free text; the rules that existed stay.
@@ -42,9 +47,9 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 - **`reference_values.rds`**: a list of aggregates over the sample, each resting on at least 10 answers, or 02 stops:
   - `prices`: per fuel, the number of stated prices, their mean, and their 25th and 75th percentiles;
   - `hdd`: the same for the heating degree days;
-  - `covariates`: the same for each continuous characteristic;
+  - `covariates`: the same for each continuous characteristic; for `log_households`, over the energy advisers and chimney sweeps who answered;
   - `arm_values`: per arm, what fills a blank of each characteristic whose blank a model fills (a mean, a share, or the shares of a category's levels);
-  - `availability`: the rule of 95%, per characteristic and arm: the completers, the share of them who answered, the verdict, and the share answered in the sample next to it; `availability_share` is the bar, 0.95;
+  - `availability`: the rule of 95%, per characteristic and arm: the completers, the share of them who answered, the verdict, and the share answered in the sample next to it; for the households advised (Q10a), routed and outside the rule, the completers and experts are those who were asked, the energy advisers and chimney sweeps whom Q2 routed to it; `availability_share` is the bar, 0.95;
   - `n_experts`, `n_experts_by_arm`, and `sample_hash`, a short code of who is in each arm's sample;
   - `date`.
 

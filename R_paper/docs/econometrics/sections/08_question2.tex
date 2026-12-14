@@ -4,10 +4,12 @@ The second question asks how much the experts differ in their advice for
 the same house. Model~1 measures it through its random constants:
 $\eta_{gj}$ is expert $g$'s taste for option $j$ against the heat pump, net
 of the house, and $\Omega = LL^\top$ is their covariance matrix
-(\cref{sec:model}). The figures of the spread, of the median odds ratio against
-one change of the house, and of the shares with the median taste go into the
-main part; the figures of the correlations and of the shares of the latent
-variance, and every table, into the backup (Max, 9 and 10 December 2026).
+(\cref{sec:model}). The figures of the probabilities of simulated experts, of
+the spread, of the median odds ratio against one change of the house, and of
+the shares with the median taste go into the main part, the first of them
+first (Max, 14 December 2026); the figures of the correlations and of the
+shares of the latent variance, and every table, into the backup (Max, 9 and 10
+December 2026).
 
 \subsection{What the Measures of Questions 2 and 3 Share}\label{sec:q2-common}
 
@@ -81,8 +83,9 @@ The house's spread (\cref{sec:q2-house}) & Taken off: once at the estimate,
 The ICC and the shares of the latent variance (\cref{sec:q2-latent}) & The
   ICC and the expert's share: $\sigma_j^2$ as estimated; the house's share: its
   noise taken off as above & Percentiles \\ \addlinespace
-The shares with the median taste (\cref{sec:q2-median}) & None: no variance
-  of coefficients & Percentiles \\ \addlinespace
+The shares with the median taste (\cref{sec:q2-median}) and the
+  probabilities of simulated experts (\cref{sec:q2-simulated}) & None: no
+  variance of coefficients & Percentiles \\ \addlinespace
 Share explained, (a) (\cref{sec:q3-a}) & The two models' variances as estimated; the
   noise that the added terms fit taken off as the noise part & BC or
   percentiles, as a simulation in the run chooses; unbounded near a 0
@@ -95,6 +98,61 @@ The effects of the characteristics (\cref{sec:q3-effects}) & None & Percentiles
 \bottomrule
 \end{tabular}
 \end{table}
+
+\subsection{The Probabilities of Simulated Experts}\label{sec:q2-simulated}
+
+The measures below are in log-odds or odds ratios. The first figure of the
+question shows the same spread as probabilities, at one house (Max, 14 December
+2026, after an idea of his supervisor). Draw experts from the distribution of
+the tastes that Model~1 estimates, $\eta_r \sim N(0, \hat\Omega)$, and give each
+the probabilities that Model~1 assigns at the reference house $h_0$:
+\[
+  P_j(\eta_r) = \frac{\exp(x_{h_0}^\top\hat\beta_j + \hat\alpha_j + \eta_{rj})}
+                     {1 + \sum_k \exp(x_{h_0}^\top\hat\beta_k + \hat\alpha_k + \eta_{rk})},
+\]
+with the heat pump's utility 0. The draws are the $R$ Halton draws of the tastes
+of the shares with the median taste (\cref{sec:q2-median}). For each option, the
+figure shows a box from the 25th to the 75th percentile of $P_j(\eta_r)$ over
+the draws, a line at the median, whiskers from the 10th to the 90th percentile,
+and a dot at the mean, which is the share averaged over the tastes at the
+reference house of \cref{sec:q2-median}. Beside each box stands the width from
+the 10th to the 90th percentile, in percentage points.
+
+\paragraph{How to read it.} A box shows how differently the experts of an arm
+would advise on one and the same house, on the scale of the answer itself. A
+wide box means that some experts would name the option at that house almost
+always and others almost never. It mixes nothing of the houses, as all
+simulated experts see one house, and the noise of a single answer is not in it:
+each expert's probability is the average over that noise.
+
+\paragraph{The median expert is not the expert at the median taste.} The line
+in the box is the median of $P_j(\eta_r)$ over the experts. The share with the
+median taste of \cref{sec:q2-median} is $P_j(0)$, every taste at its median at
+once. With a single option besides the heat pump, $P_j$ rises with the one
+taste, so its median is $P_j(0)$. With more options it depends on all tastes,
+and the two differ.
+
+\begin{example}[The median expert]\label{ex:median-expert}
+Take three options, the heat pump, pellets and gas, with both constants and
+every term of the house 0, and independent tastes with a standard deviation of
+2 (made-up numbers). With every taste at its median, each option has a
+probability of $1/3$. Over simulated experts, the heat pump's probability has a
+10th percentile of 3\%, a 25th of 9\%, a median of 21\%, a 75th of 44\% and a
+90th of 66\%; its mean is 28\%. So the median expert gives the heat pump 21\%,
+not 33\%: the heat pump wins only if both other tastes are low, and an expert
+low in one taste is rarely low in both. The width from the 10th to the 90th
+percentile is 63 points. With a standard deviation near 0 the box would shrink
+to a line at $1/3$.
+\end{example}
+
+\paragraph{The uncertainty of the estimate.} The boxes are at the estimate.
+Each percentile and the width are computed again at every Krinsky--Robb draw of
+the coefficients, with the same draws of the tastes, and their 95\% intervals
+are the percentiles of these draws (\cref{sec:q2-common}); the figure prints
+the width's interval beside each box, and
+\texttt{tab\_probability\_spread} every percentile's. A box carries no
+interval, as its edges are percentiles of the experts, not of the estimate.
+The tastes' $\hat\Omega$ is used as estimated (\cref{sec:q2-common}).
 
 \subsection{The Spread of the Tastes}\label{sec:q2-sd}
 

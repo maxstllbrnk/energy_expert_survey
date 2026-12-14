@@ -518,6 +518,17 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
     reference_inverse <- 1 / (1 + rowSums(exp_reference_taste))
     reference_average <- c(mean(reference_inverse),
                            colMeans(exp_reference_taste * reference_inverse))
+    # (iv) How the experts' probabilities spread at the reference house (Max,
+    # 2026-12-14, his supervisor's idea): each draw of the tastes is an expert,
+    # and each option's probability over these experts has percentiles; their
+    # mean is reference_average. The 10th to 90th percentile, in percentage
+    # points as the figure shows it, is the width the text quotes. The 50th
+    # percentile is the median expert's probability of that option, which is
+    # not the share at the median taste (reference_median), where every taste
+    # is 0 at once. probability: draws x options, the heat pump first.
+    probability <- cbind(reference_inverse, exp_reference_taste * reference_inverse)
+    probability_levels <- c(p10 = 0.10, p25 = 0.25, p50 = 0.50, p75 = 0.75,
+                            p90 = 0.90)
     all_options <- c(reference, technologies)
     for (k in seq_along(all_options)) {
       key <- paste0("|", all_options[k], "|", reference)
@@ -528,6 +539,13 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       values[paste0("share_average_reference", key)] <- reference_average[k]
       values[paste0("share_difference_reference", key)] <- reference_median[k] -
         reference_average[k]
+      percentiles <- quantile(probability[, k], probability_levels, names = FALSE)
+      for (level in seq_along(probability_levels)) {
+        values[paste0("prob_", names(probability_levels)[level], "_reference", key)] <-
+          percentiles[level]
+      }
+      values[paste0("prob_range_reference", key)] <- 100 * (percentiles[5] -
+                                                              percentiles[1])
     }
     values
   }

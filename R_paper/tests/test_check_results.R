@@ -693,11 +693,21 @@ rows_3 <- matched_rows(section_text(printed, "3"), paste0(
 availability <- reference_values$availability
 row_of <- match(paste(rows_3[, 2], rows_3[, 4]),
                 paste(availability$variable, availability$arm))
+# The households advised (Q10a, since 2026-12-14) count among the experts whom
+# Q2 routed to it, as 02 saved them, fewer than the arm's experts
+is_households_row <- rows_3[, 2] == "log_households"
 outcomes <- c(outcomes, check(
-  paste0("3: completers and experts in the sample in all ", nrow(rows_3), " rows"),
+  paste0("3: completers and experts in the sample in all ", nrow(rows_3), " rows, ",
+         "those of the households advised among the experts asked"),
   nrow(rows_3) >= 10 && !anyNA(row_of) &&
     all(as.numeric(rows_3[, 5]) == availability$completers[row_of]) &&
-    all(as.numeric(rows_3[, 6]) == experts_of_arm[rows_3[, 4]])
+    all(as.numeric(rows_3[!is_households_row, 6]) ==
+          experts_of_arm[rows_3[!is_households_row, 4]]) &&
+    sum(is_households_row) == length(ARMS) &&
+    all(as.numeric(rows_3[is_households_row, 6]) ==
+          availability$in_sample[row_of[is_households_row]]) &&
+    all(as.numeric(rows_3[is_households_row, 6]) <
+          experts_of_arm[rows_3[is_households_row, 4]])
 ))
 
 # Section 4: the experts of the sample, counted here; the answers behind each
@@ -2154,10 +2164,18 @@ marks_here <- explained_run$explained %>%
   mutate(is_shown = measure %in% SHARE_MEASURES & is.finite(ci_low),
          c_here = is_shown & (is.na(coverage_here) | coverage_here < 0.9),
          d_here = is_shown & !is.na(below) & (below < 0.025 | below > 0.975))
+# Until 2026-12-14 the check also required a row marked c on the synthetic
+# data, so that 09's rule was seen to mark one. Since the households advised
+# entered Model 2 (Max, 2026-12-14) the smallest coverage of a shown row lies
+# just above 90% there, so no row is marked; the check prints that coverage, so
+# that the margin is visible, and test_explained_branches.R forces the marks c
+# and d through 09's tables.
+smallest_shown <- min(marks_here$coverage_here[marks_here$is_shown], na.rm = TRUE)
 outcomes <- c(outcomes, check(
   paste0("19: the choice follows its criterion, recomputed from the saved coverage (",
          choice_here, ", over ", nrow(judged_run), " rows), and so do the marks (c: ",
-         sum(marks_here$c_here), ", d: ", sum(marks_here$d_here), ")"),
+         sum(marks_here$c_here), ", d: ", sum(marks_here$d_here),
+         "; the smallest coverage of a shown row ", sprintf("%.3f", smallest_shown), ")"),
   isTRUE(all.equal(explained_run$coverage_distance, distance_here)) &&
     identical(explained_run$share_interval, choice_here) &&
     identical(as.numeric(explained_run$judged),
@@ -2168,7 +2186,7 @@ outcomes <- c(outcomes, check(
     identical(marks_here$one_sided, marks_here$d_here) &&
     isTRUE(all.equal(marks_here$coverage[marks_here$is_shown],
                      marks_here$coverage_here[marks_here$is_shown])) &&
-    sum(marks_here$c_here) > 0
+    (sum(marks_here$c_here) > 0) == (smallest_shown < 0.9)
 ))
 
 # Section 20: df of the pooled test of year x demand, per arm the coefficients

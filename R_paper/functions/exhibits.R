@@ -478,9 +478,11 @@ MAP_LABEL_NUDGES <- tribble(
 #' @param legend_title title of the colour legend, plain text
 #' @param low,high     ends of the colour ramp
 #' @param legend_labels how the legend shows the values, e.g. label_percent()
+#' @param limits       NULL, or the two ends of the colour scale, so that several
+#'                     maps share one scale (Max, 2026-12-14)
 #' @return ggplot; save it with save_figure(plot, file, size = "map")
 plot_state_map <- function(state_values, legend_title, low = MAP_LOW, high = MAP_HIGH,
-                           legend_labels = label_comma()) {
+                           legend_labels = label_comma(), limits = NULL) {
   # GF 9: the land area of the states, one polygon each
   map_states <- st_read(BUNDESLAND_SHP, quiet = TRUE) %>%
     filter(GF == 9)
@@ -521,7 +523,8 @@ plot_state_map <- function(state_values, legend_title, low = MAP_LOW, high = MAP
                fill = "white", alpha = 0.85, linewidth = 0,
                label.padding = unit(0.1, "lines")) +
     scale_fill_gradient(low = low, high = high, labels = legend_labels,
-                        na.value = COLOUR_NOT_SHOWN, name = legend_title) +
+                        limits = limits, na.value = COLOUR_NOT_SHOWN,
+                        name = legend_title) +
     # datum = NA: no graticule. The x and y of the labels and the limits are in the
     # map's projection, as coord_sf() expects of layers that are not sf.
     coord_sf(xlim = map_xlim, ylim = map_ylim, expand = FALSE, datum = NA) +
@@ -542,12 +545,19 @@ plot_state_map <- function(state_values, legend_title, low = MAP_LOW, high = MAP
 #' @param values  numeric vector, one per row of data; the mean per state is taken
 #' @param digits  decimals of the label
 #' @param percent TRUE: the values are shares, shown as percent
+#' @param weights NULL, or one weight per row of data: the weighted mean, sum of
+#'                weight x value over sum of weight, over the rows with both a
+#'                value and a weight above 0 (Max, 2026-12-14)
 #' @return tibble: state, n, value, label
-state_means <- function(data, values, digits = 1, percent = FALSE) {
-  by_state <- tibble(state = as.character(data$bundesland), value = values) %>%
-    filter(!is.na(state), !is.na(value)) %>%
+state_means <- function(data, values, digits = 1, percent = FALSE, weights = NULL) {
+  if (is.null(weights)) {
+    weights <- rep(1, nrow(data))
+  }
+  by_state <- tibble(state = as.character(data$bundesland), value = values,
+                     weight = weights) %>%
+    filter(!is.na(state), !is.na(value), !is.na(weight), weight > 0) %>%
     group_by(state) %>%
-    summarise(n = n(), value = mean(value)) %>%
+    summarise(n = n(), value = sum(weight * value) / sum(weight)) %>%
     ungroup()
   if (percent) {
     by_state$label <- paste0(formatC(100 * by_state$value, format = "f", digits = digits), "%")

@@ -157,6 +157,11 @@ if (USE_SYNTHETIC_DATA) {
 }
 
 # 3. Everything the paper's scripts write --------------------------------------
+# The folder of the paper's runs on the secure drive: paper_updated since the
+# changes of 14 December (Max, 2026-12-14), which add the households advised to
+# Model 2, so every fit is estimated again; the runs until then stay in paper/,
+# which no script writes to any more. Below, paper/ stands for this folder.
+PAPER_FOLDER <- "paper_updated"
 # SECURE_DIR/paper/
 #   data/        survey_main.rds (one row per started questionnaire) and
 #                vignettes_long.rds (its vignettes); experts.rds (one row per
@@ -193,7 +198,7 @@ if (USE_SYNTHETIC_DATA) {
 # drafts' fits there first, from DRAFTS_MODELS_DIR, which it only reads, so
 # that mlogit's fits and their results load where nothing changed (their
 # fingerprints decide).
-PAPER_DIR <- file.path(SECURE_DIR, "paper")
+PAPER_DIR <- file.path(SECURE_DIR, PAPER_FOLDER)
 CLEAN_DATA_DIR <- file.path(PAPER_DIR, "data")
 REPORT_DIR <- file.path(PAPER_DIR, "cleaning")
 CODEBOOK_FILE <- file.path(REPORT_DIR, "codebook.csv")
@@ -237,16 +242,23 @@ LOGS_DIR <- file.path(RUN_DIR, "logs")
 CHECK_FILE <- file.path(RUN_DIR, "check_results.txt")
 # The report on the empirical strategy with the numbers of the run
 # (12_report_numbers.R): compiled in REPORT_BUILD_DIR, from its copy of the
-# report's source. The report quotes the check of the draws and the pilot of
-# importance sampling of the run on the plain draws: on the real data
-# paper/draws_5000/, the run of 8 December that the final run starts from; on
-# the synthetic data paper/draws_500/, the run that the synthetic final run
-# started from. Named here, as the folder of a run with importance sampling
-# does not name it where EES_PLAIN_DRAWS is unset.
+# report's source. The report quotes the check of the draws of the run on the
+# plain draws that the final run started from, REPORT_PLAIN_RUN_DIR: on the
+# real data draws_5000/ of the run's folder, on the synthetic data draws_500/.
+# Named here, as the folder of a run with importance sampling does not name it
+# where EES_PLAIN_DRAWS is unset. The pilot of importance sampling, which
+# settled the final run's draws (decisions 32.3), is not run again (Max,
+# 2026-12-14): on the real data the report quotes it from the run of 8
+# December in the old folder paper/, read only, on the models before the
+# households advised entered Model 2, REPORT_PILOT_RUN_DIR; on the synthetic
+# data from draws_500/, where the synthetic pilot runs. Read by
+# 12_report_numbers.R and tests/test_report_numbers.R only.
 REPORT_BUILD_DIR <- file.path(RUN_DIR, "report")
 REPORT_PLAIN_RUN_DIR <- file.path(PAPER_DIR, "draws_5000")
+REPORT_PILOT_RUN_DIR <- file.path(SECURE_DIR, "paper", "draws_5000")
 if (USE_SYNTHETIC_DATA) {
   REPORT_PLAIN_RUN_DIR <- file.path(PAPER_DIR, "draws_500")
+  REPORT_PILOT_RUN_DIR <- REPORT_PLAIN_RUN_DIR
 }
 
 # 4. Public inputs (read only) -------------------------------------------------

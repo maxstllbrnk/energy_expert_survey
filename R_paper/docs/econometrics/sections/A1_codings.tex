@@ -34,6 +34,11 @@ Owner or managing director (Q0a) & owner or managing director & blank: the
   arm's share \\
 Employees (Q3) & $\log(1 + \text{employees})$, 0 at the sample mean &
   blank: the arm's mean \\
+Households advised in the last year (Q10a), routed & $\log(1 +
+  \text{households})$, 0 at the mean of the advisers and sweeps who answered &
+  the HVAC installers and a blank: the arm's mean of those who answered \\
+Energy adviser not asked Q10a & an energy adviser whose firm ticked neither
+  energy advice nor chimney sweeping in Q2 & every other expert \\
 Service area (Q6) & up to 50 km; up to 100 km or nationwide & up to 20 km;
   blank: the arm's share of each level \\
 Main customers (Q7) & another group than private households ranked first &
@@ -109,7 +114,8 @@ model by itself. Q18 passes but is in no model of the paper
 Other questions enter or stay out by argument. The profession enters, as the
 sample requires it, and so do the stated prices, the expected changes, the
 heating at home, and the course on heat pumps, each with a rule of its own for a
-blank (below). The revenue (Q4) stays out as a second measure of the firm's
+blank (below). The households advised (Q10a) enter Model~2 by argument since 14
+December 2026, though Q10a was routed (below and \cref{app:deviations}). The revenue (Q4) stays out as a second measure of the firm's
 size, and the time and risk preferences until their staircases are checked on
 the data. The barriers (Q19), the customers' criteria (Q28), and the heat pump
 share of the expert's own practice stay out, as they restate the taste that the
@@ -129,6 +135,38 @@ few experts with a blank. If the experts with a blank differ in their tastes
 from those at the arm's mean, the fill biases the coefficient; by the rule, at
 most 5\% of an arm's completers left the term blank, and the fit on the complete
 cases is its check, promised as check 3.3 of the robustness list.
+
+\paragraph{The households advised.} Q10a, the number of households the firm
+advised in the last year, was shown only to firms that ticked energy advice or
+chimney sweeping in Q2. Its term is $\log(1 + \text{households})$ as answered,
+without a cut of the largest answers, as for the employees; 0 households is a
+valid answer. Three groups have no answer of their own. The HVAC installers,
+those who ticked energy advice and were asked among them, take the arm's mean of
+the advisers and sweeps who answered. An installer's term is then the same for
+every installer of an arm, so their profession's coefficient of each option
+takes it up, and the coefficient of the households rests on the advisers and
+sweeps alone. The energy advisers whose firm ticked only engineering or
+``other'' were never shown Q10a; they take the same value and a dummy of their
+own, one coefficient per option. Without it they would count as advisers at the
+mean, and the coefficient of the households would mix the count with whatever
+sets these offices apart. A blank of an expert who was asked takes the arm's
+mean, without a dummy, as for every characteristic of the rule.
+
+\begin{example}[An installer's households]\label{ex:households}
+Let the mean of $\log(1 + \text{households})$ over the sample's advisers and
+sweeps who answered be 3.4, the arm's mean 3.5, and the coefficient of the
+households for pellets 0.2 (made-up numbers). Every installer of the arm has the
+term $3.5 - 3.4 = 0.1$, so each installer's taste for pellets gains
+$0.2 \times 0.1 = 0.02$. The installers' coefficient for pellets is estimated
+0.02 lower than it would be with the term at 0, and no probability changes:
+for the fit and the probabilities, the value given to the installers does not
+matter, only that it is the same for all of them. It decides what the
+installers' coefficients compare: an installer with an energy adviser at that
+value. The chimney sweeps' coefficients compare a sweep with an adviser who
+advised as many households, so the part of the difference between sweeps and
+advisers that goes with how many households they advise moves from the sweeps'
+coefficients to the households'.
+\end{example}
 
 Four blanks keep rules of their own. A blank course on heat pumps (Q24) counts
 as no course. A heating at home ``not stated'' (Q20) joins the base. A blank

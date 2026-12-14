@@ -456,6 +456,12 @@ for (k in seq_along(OUTLIER_VARIABLES)) {
 # (c) cuts from the tails. The term of the models is built from it (section 13;
 # Max, 2026-12-03).
 experts$firm_employees_valid <- possible$firm_employees
+# adv_households_valid: the households advised in the last year (Q10a) after (a)
+# alone, as for the employees. The term of Model 2 is built from it (section
+# 13), and 04 weights the map of the heat pump's share of the recommendations
+# by it (Max, 2026-12-14: no cut of the tails, decided before the run). The cut
+# stays in adv_households_clean.
+experts$adv_households_valid <- possible$adv_households
 # (d) A training completed before the age of TRAINING_MIN_AGE cannot be read: the
 # year of training goes (Max, 2026-11-14). After (a) to (c), so between valid years
 # only; without a valid year of birth the year of training stays.
@@ -551,6 +557,31 @@ experts <- experts %>%
 #   heard_carbon_price     Q18: 1 if the expert has heard of the carbon price on
 #                          heating fuels, 0 if not
 #   education_group        Q22 in two groups (EDUCATION_GROUPS)
+#   log_households         Q10a: log(1 + households advised in the last year),
+#                          from the answer as given (adv_households_valid), of the
+#                          energy advisers and chimney sweeps whom Q2 routed to
+#                          Q10a; NA for the HVAC installers, also those who
+#                          ticked energy advice and were asked, as their profession
+#                          puts them with the installers; NA for the advisers
+#                          whom Q2 did not route to it; NA for a blank (Max,
+#                          2026-12-14)
+#   households_not_asked   1 for an energy adviser whom Q2 did not route to Q10a
+#                          (an office that ticked only engineering, or only
+#                          "other"), 0 for an energy adviser who was routed to
+#                          it; NA for the other professions, so that the effect
+#                          of the dummy averages over the energy advisers (Max,
+#                          2026-12-14; the models' term is 0 there,
+#                          functions/regressors.R)
+# Q2 routed Q10a to the firms that ticked energy advice or chimney sweeping (the
+# logic file; docs/data_contract.md). An answer from anyone else would mean that
+# the routing differs, and the dummy would be wrong, so it stops.
+routed_to_q10a <- experts$firm_cat_energyadvice %in% "Ja" |
+  experts$firm_cat_chimney %in% "Ja"
+n_unrouted_answers <- sum(!routed_to_q10a & !is.na(experts$adv_households))
+if (n_unrouted_answers > 0) {
+  stop(n_unrouted_answers, " experts answered Q10a although Q2 did not route ",
+       "them to it: the coding of households_not_asked assumes the routing")
+}
 # A level that the codings do not know would count as a blank, so it stops.
 known_answers <- list(
   resp_is_owner = c("Ja", "Nein"),
@@ -581,8 +612,22 @@ experts <- experts %>%
     heard_carbon_price = case_when(co2_heard == "Ja" ~ 1,
                                    co2_heard == "Nein" ~ 0,
                                    TRUE ~ NA_real_),
-    education_group = unname(EDUCATION_GROUPS[as.character(dem_education_recoded)])
+    education_group = unname(EDUCATION_GROUPS[as.character(dem_education_recoded)]),
+    log_households = if_else(
+      expert_group %in% c("Energy advisers", "Chimney sweeps") & routed_to_q10a,
+      log(1 + adv_households_valid), NA_real_
+    ),
+    households_not_asked = case_when(
+      expert_group %in% "Energy advisers" & !routed_to_q10a ~ 1,
+      expert_group %in% "Energy advisers" ~ 0,
+      TRUE ~ NA_real_
+    )
   )
+message("log_households: ", sum(!is.na(experts$log_households)), " answers, ",
+        sum(!is.na(experts$log_households) & is.na(experts$adv_households_clean)),
+        " of them in the tails that adv_households_clean cuts; ",
+        sum(experts$households_not_asked, na.rm = TRUE),
+        " energy advisers not asked Q10a")
 # What leaving out the cut does: the answers on employees that the cut of the
 # tails removes and that the term of the models now holds
 message("log_employees: ", sum(!is.na(experts$log_employees)), " answers, ",

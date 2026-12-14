@@ -2450,10 +2450,16 @@ for (technology in technologies) {
 }
 median_reference_hand <- exp(utility_reference) / sum(exp(utility_reference))
 average_reference_hand <- setNames(numeric(length(all_options)), all_options)
+# probability_hand: each draw of the tastes, an expert, and the probability of
+# each option at the reference house, for the percentiles of
+# fig_probability_spread (Max, 2026-12-14)
+probability_hand <- matrix(NA_real_, N_DRAWS_PREDICTION, length(all_options),
+                           dimnames = list(NULL, all_options))
 for (r in seq_len(N_DRAWS_PREDICTION)) {
   taste <- as.numeric(L_hand %*% z_hand[r, ])
   with_taste <- utility_reference
   with_taste[random$technology] <- with_taste[random$technology] + taste
+  probability_hand[r, ] <- exp(with_taste) / sum(exp(with_taste))
   average_reference_hand <- average_reference_hand + exp(with_taste) / sum(exp(with_taste))
 }
 average_reference_hand <- average_reference_hand / N_DRAWS_PREDICTION
@@ -2467,6 +2473,58 @@ outcomes <- c(outcomes, check(
               average_reference_hand)) < 1e-12 &&
     max(abs(share_of(spread_shares$measures, "share_difference_reference") -
               (median_reference_hand - average_reference_hand))) < 1e-12
+))
+# The percentiles of each option's probability over the simulated experts at the
+# reference house (fig_probability_spread, Max, 2026-12-14), by hand from the
+# loop above; their mean is the share averaged over the tastes, so the table's
+# column of the mean takes share_average_reference; the width is the 90th less
+# the 10th percentile, in percentage points; and the percentiles are in order
+# in every Krinsky-Robb draw, as 08 stops otherwise
+# share_keys(): the columns of the draws of a measure, one per option
+share_keys <- function(measure_name) {
+  paste0(measure_name, "|", all_options, "|", REFERENCE_OPTION)
+}
+probability_levels_hand <- c(p10 = 0.10, p25 = 0.25, p50 = 0.50, p75 = 0.75,
+                             p90 = 0.90)
+percentiles_match <- TRUE
+percentiles_ordered <- TRUE
+for (level in names(probability_levels_hand)) {
+  percentile_hand <- numeric(0)
+  for (option in all_options) {
+    percentile_hand[option] <- quantile(probability_hand[, option],
+                                        probability_levels_hand[[level]], names = FALSE)
+  }
+  measure_name <- paste0("prob_", level, "_reference")
+  percentiles_match <- percentiles_match &&
+    max(abs(share_of(spread_shares$measures, measure_name) - percentile_hand)) < 1e-12
+}
+for (level_position in 2:length(probability_levels_hand)) {
+  lower_keys <- share_keys(paste0("prob_", names(probability_levels_hand)[level_position - 1],
+                                  "_reference"))
+  upper_keys <- share_keys(paste0("prob_", names(probability_levels_hand)[level_position],
+                                  "_reference"))
+  percentiles_ordered <- percentiles_ordered &&
+    all(spread_shares$draws[, upper_keys] >= spread_shares$draws[, lower_keys])
+}
+outcomes <- c(outcomes, check(
+  paste0("at the reference house, the 10th to 90th percentiles of each option's ",
+         "probability over the simulated experts, against a loop by hand"),
+  percentiles_match
+))
+outcomes <- c(outcomes, check(
+  paste0("their mean is the share averaged over the tastes, the width is 100 times ",
+         "the 90th less the 10th percentile, at the estimate and in every draw"),
+  max(abs(colMeans(probability_hand) - average_reference_hand)) < 1e-12 &&
+    max(abs(share_of(spread_shares$measures, "prob_range_reference") -
+              100 * (share_of(spread_shares$measures, "prob_p90_reference") -
+                       share_of(spread_shares$measures, "prob_p10_reference")))) < 1e-10 &&
+    max(abs(spread_shares$draws[, share_keys("prob_range_reference")] -
+              100 * (spread_shares$draws[, share_keys("prob_p90_reference")] -
+                       spread_shares$draws[, share_keys("prob_p10_reference")]))) < 1e-10
+))
+outcomes <- c(outcomes, check(
+  "the percentiles are in order in every Krinsky-Robb draw, every option",
+  percentiles_ordered
 ))
 # The same share by another code path: averaged over the tastes, it is the
 # probability at the reference vignette that compute_ames() gives for Model 1,
@@ -2488,9 +2546,6 @@ outcomes <- c(outcomes, check(
     max(abs(reference_rows$ci_low - baseline_07$ci_low_kr[baseline_rows])) < 1e-10 &&
     max(abs(reference_rows$ci_high - baseline_07$ci_high_kr[baseline_rows])) < 1e-10
 ))
-share_keys <- function(measure_name) {
-  paste0(measure_name, "|", all_options, "|", REFERENCE_OPTION)
-}
 outcomes <- c(outcomes, check(
   "the shares add up to 1, at the estimate and in every draw, also at the reference house",
   abs(sum(median_hand) - 1) < 1e-12 && abs(sum(average_hand) - 1) < 1e-12 &&

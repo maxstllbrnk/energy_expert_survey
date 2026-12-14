@@ -160,6 +160,123 @@ outcomes <- c(outcomes, check(
     !anyNA(test_experts$log_employees[in_tails])
 ))
 
+# 3b. The households advised (Q10a) in Model 2 --------------------------------
+# (Max, 2026-12-14.) Q2 routed Q10a to the firms that ticked energy advice or
+# chimney sweeping. The model's term is log(1 + households) of the advisers and
+# sweeps who were asked, without the cut of the tails; an installer takes the
+# arm's mean, which the profession's constants absorb, even where the installer
+# ticked energy advice too and answered; an energy adviser whom Q2 did not route
+# to Q10a (an engineering office, or "other" only) gets the dummy
+# households_not_asked. The simulator plants each case (tests/simulate_data.R,
+# section 5).
+is_installer <- test_experts$expert_group %in% "HVAC installers"
+is_adviser <- test_experts$expert_group %in% "Energy advisers"
+is_sweep <- test_experts$expert_group %in% "Chimney sweeps"
+is_routed <- test_experts$firm_cat_energyadvice %in% "Ja" |
+  test_experts$firm_cat_chimney %in% "Ja"
+installer_answered <- is_installer & !is.na(test_experts$adv_households)
+adviser_unrouted <- is_adviser & !is_routed
+households_tails <- !is.na(test_experts$adv_households_valid) &
+  is.na(test_experts$adv_households_clean)
+asked_blank <- (is_adviser | is_sweep) & is_routed &
+  test_experts$is_complete & is.na(test_experts$adv_households)
+outcomes <- c(outcomes, check(
+  paste0("Planted: installers who answered Q10a (", sum(installer_answered),
+         "), advisers not routed (", sum(adviser_unrouted), "), tails (",
+         sum(households_tails), "), blanks of the asked (", sum(asked_blank), ")"),
+  sum(installer_answered) > 0 && sum(adviser_unrouted) > 0 &&
+    sum(households_tails) > 0 && sum(asked_blank) > 0
+))
+has_households_answer <- !is.na(test_experts$adv_households)
+outcomes <- c(outcomes, check(
+  "adv_households_valid is every answer to Q10a as given, the tails included",
+  isTRUE(all.equal(test_experts$adv_households_valid[has_households_answer],
+                   as.numeric(test_experts$adv_households[has_households_answer]),
+                   check.attributes = FALSE)) &&
+    all(is.na(test_experts$adv_households_valid[!has_households_answer]))
+))
+outcomes <- c(outcomes, check(
+  "log_households is a blank for every installer, those who answered Q10a included",
+  all(is.na(test_experts$log_households[is_installer]))
+))
+is_asked_answer <- (is_adviser | is_sweep) & is_routed
+outcomes <- c(outcomes, check(
+  "log_households is log(1 + households) for the advisers and sweeps asked, tails too",
+  isTRUE(all.equal(test_experts$log_households[is_asked_answer],
+                   log(1 + test_experts$adv_households_valid[is_asked_answer]))) &&
+    !anyNA(test_experts$log_households[is_asked_answer & households_tails])
+))
+outcomes <- c(outcomes, check(
+  "households_not_asked: 1 for the advisers not routed, 0 for the others, else a blank",
+  all(test_experts$households_not_asked[adviser_unrouted] == 1) &&
+    all(test_experts$households_not_asked[is_adviser & is_routed] == 0) &&
+    all(is.na(test_experts$households_not_asked[!is_adviser]))
+))
+# The coding of the models, in each arm: the blank of an installer, of an adviser
+# not asked and of an expert asked who left it blank takes the mean of the arm's
+# experts in the sample who answered; the term is centred at the mean over both
+# arms; the models' dummy is 0 for everyone but the advisers not asked.
+households_coded <- logical(0)
+for (arm_code in ARMS) {
+  arm_sample <- test_sample[as.character(test_sample$arm) == arm_code, ]
+  arm_coded <- code_characteristics(arm_sample, test_reference, arm_code)
+  arm_mean <- mean(arm_sample$log_households, na.rm = TRUE)
+  centre <- test_reference$covariates$log_households$mean
+  is_blank <- is.na(arm_sample$log_households)
+  households_coded[arm_code] <-
+    isTRUE(all.equal(test_reference$arm_values[[arm_code]]$log_households, arm_mean)) &&
+    isTRUE(all.equal(arm_coded$log_households_c[is_blank], rep(arm_mean - centre, sum(is_blank)))) &&
+    isTRUE(all.equal(arm_coded$log_households_c[!is_blank],
+                     arm_sample$log_households[!is_blank] - centre)) &&
+    all(arm_coded$adviser_not_asked == coalesce(arm_sample$households_not_asked, 0)) &&
+    any(arm_coded$adviser_not_asked == 1) &&
+    any(is_blank & arm_sample$expert_group %in% "HVAC installers") &&
+    any(is_blank & (arm_sample$expert_group %in% "Chimney sweeps" |
+                      arm_sample$households_not_asked %in% 0))
+}
+outcomes <- c(outcomes, check(
+  "The models fill each blank of the households with the arm's mean, in both arms",
+  all(households_coded)
+))
+outcomes <- c(outcomes, check(
+  "The households are centred at the mean of the sample's experts who answered",
+  isTRUE(all.equal(test_reference$covariates$log_households$mean,
+                   mean(test_sample$log_households, na.rm = TRUE)))
+))
+# The stop of step 06 where an expert answered Q10a whom Q2 did not route to it:
+# a copy of the raw stage's data in which one adviser not routed answers. Step 06
+# stops at section 13, before it reads BAFA's files and the census, so the copy
+# needs only the two files of the raw stage. setup.R reads the folders of the
+# copy, as 01_clean_data.R would, and is read again afterwards, as the next
+# sections read the folders of the synthetic run.
+stressed_dir <- file.path(synthetic_dir, "test_pipeline", "households_routing")
+stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
+unlink(stressed_dir, recursive = TRUE)
+dir.create(stressed_data_dir, recursive = TRUE)
+unrouted_uid <- test_experts$resp_uid[adviser_unrouted & test_experts$is_complete][1]
+stressed_main <- test_main
+stressed_main$adv_households[stressed_main$resp_uid == unrouted_uid] <- 30
+saveRDS(stressed_main, file.path(stressed_data_dir, "survey_main.rds"))
+saveRDS(test_long, file.path(stressed_data_dir, "vignettes_long.rds"))
+Sys.setenv(EES_SYNTHETIC_DIR = stressed_dir)
+stop_message <- tryCatch({
+  source(file.path("R_paper", "setup.R"))
+  cleaning_env <- new.env()
+  source(file.path("R_paper", "cleaning", "00_preferences.R"), encoding = "UTF-8",
+         local = cleaning_env)
+  source(file.path("R_paper", "cleaning", "06_experts_vignettes.R"), encoding = "UTF-8",
+         local = cleaning_env)
+  "no stop"
+}, error = function(e) conditionMessage(e))
+Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+source(file.path("R_paper", "setup.R"))
+outcomes <- c(outcomes, check(
+  "Step 06 stops where an expert answered Q10a whom Q2 did not route to it",
+  sum(stressed_main$resp_uid == unrouted_uid) >= 1 &&
+    grepl("did not route", stop_message, fixed = TRUE) &&
+    !file.exists(file.path(stressed_data_dir, "experts.rds"))
+))
+
 # 4. The sample ----------------------------------------------------------------
 answered_of_sample <- test_vignettes %>%
   filter(!is.na(vig_rec)) %>%
@@ -394,7 +511,7 @@ outcomes <- c(outcomes, check(
 # the folder of the synthetic data from it. local = new.env(): the objects of
 # the script stay out of this test.
 stressed_dir <- file.path(synthetic_dir, "test_pipeline", "rule_of_95")
-stressed_data_dir <- file.path(stressed_dir, "paper", "data")
+stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
 unlink(stressed_dir, recursive = TRUE)
 dir.create(stressed_data_dir, recursive = TRUE)
 saveRDS(test_main, file.path(stressed_data_dir, "survey_main.rds"))
@@ -429,7 +546,7 @@ outcomes <- c(outcomes, check(
 # has no answered vignette: 02_define_sample.R loses one more at each of the two
 # steps, and neither expert is in sample.rds.
 stressed_dir <- file.path(synthetic_dir, "test_pipeline", "sample_conditions")
-stressed_data_dir <- file.path(stressed_dir, "paper", "data")
+stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
 unlink(stressed_dir, recursive = TRUE)
 dir.create(stressed_data_dir, recursive = TRUE)
 saveRDS(test_main, file.path(stressed_data_dir, "survey_main.rds"))
@@ -449,7 +566,7 @@ stop_message <- tryCatch({
   "no stop"
 }, error = function(e) conditionMessage(e))
 Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
-stressed_flow_file <- file.path(stressed_dir, "paper", "cleaning", "sample_flow.rds")
+stressed_flow_file <- file.path(stressed_dir, PAPER_FOLDER, "cleaning", "sample_flow.rds")
 stressed_sample_file <- file.path(stressed_data_dir, "sample.rds")
 outcomes <- c(outcomes, check(
   "02_define_sample.R runs on a copy with an expert without an arm, one without an answer",
@@ -485,16 +602,16 @@ if (file.exists(stressed_flow_file) && file.exists(stressed_sample_file)) {
 # no recommendation: as the models count them with the conventional heating
 # (Max, 2026-12-06), that is no empty cell, and the run names only the first.
 stressed_dir <- file.path(synthetic_dir, "test_pipeline", "empty_cell")
-stressed_data_dir <- file.path(stressed_dir, "paper", "data")
+stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
 unlink(stressed_dir, recursive = TRUE)
 dir.create(stressed_data_dir, recursive = TRUE)
 saveRDS(test_sample, file.path(stressed_data_dir, "sample.rds"))
 saveRDS(test_reference, file.path(stressed_data_dir, "reference_values.rds"))
 # 06 reads the cleaning's median of each price, for main_band (17.6 (iv)),
 # before it counts the cells
-dir.create(file.path(stressed_dir, "paper", "cleaning"), recursive = TRUE)
+dir.create(file.path(stressed_dir, PAPER_FOLDER, "cleaning"), recursive = TRUE)
 stopifnot(file.copy(run_price_rule_file,
-                    file.path(stressed_dir, "paper", "cleaning", "price_rule.rds")))
+                    file.path(stressed_dir, PAPER_FOLDER, "cleaning", "price_rule.rds")))
 with_renewable <-test_sample$resp_uid[test_sample$arm == "nofw" &
                                          test_sample$own_heating_group ==
                                            "Other renewable"]
@@ -534,7 +651,7 @@ outcomes <- c(outcomes, check(
   grepl("heating_at_home = Other renewable x Pelletheizung", stop_message,
         fixed = TRUE)
 ))
-stressed_cells <- readRDS(file.path(stressed_dir, "paper", "models", "nofw",
+stressed_cells <- readRDS(file.path(stressed_dir, PAPER_FOLDER, "models", "nofw",
                                     "cells.rds"))
 outcomes <- c(outcomes, check(
   "cells.rds of that run has exactly one empty cell",
@@ -552,7 +669,7 @@ outcomes <- c(outcomes, check(
 ))
 outcomes <- c(outcomes, check(
   "It stops before any model is estimated",
-  length(list.dirs(file.path(stressed_dir, "paper", "models", "nofw"),
+  length(list.dirs(file.path(stressed_dir, PAPER_FOLDER, "models", "nofw"),
                    recursive = FALSE)) == 0
 ))
 # A second copy, for a 0/1 term with one coefficient for all options: every
@@ -562,13 +679,13 @@ outcomes <- c(outcomes, check(
 # options; 06_estimate_models.R counts the two sides of the term before it
 # estimates, stops and names the empty side.
 generic_dir <- file.path(synthetic_dir, "test_pipeline", "empty_generic_cell")
-generic_data_dir <- file.path(generic_dir, "paper", "data")
+generic_data_dir <- file.path(generic_dir, PAPER_FOLDER, "data")
 unlink(generic_dir, recursive = TRUE)
 dir.create(generic_data_dir, recursive = TRUE)
 saveRDS(test_reference, file.path(generic_data_dir, "reference_values.rds"))
-dir.create(file.path(generic_dir, "paper", "cleaning"), recursive = TRUE)
+dir.create(file.path(generic_dir, PAPER_FOLDER, "cleaning"), recursive = TRUE)
 stopifnot(file.copy(run_price_rule_file,
-                    file.path(generic_dir, "paper", "cleaning", "price_rule.rds")))
+                    file.path(generic_dir, PAPER_FOLDER, "cleaning", "price_rule.rds")))
 nofw_six_uids <- sort(as.character(
   test_sample$resp_uid[test_sample$arm == "nofw" & test_sample$n_answered == N_VIGNETTES]
 ))
@@ -603,11 +720,11 @@ outcomes <- c(outcomes, check(
   "06_estimate_models.R stops at the empty side of a term with one coefficient, and names it",
   grepl("hpelec_price_na = 1 x its options", generic_message, fixed = TRUE)
 ))
-generic_cells <- readRDS(file.path(generic_dir, "paper", "models", "nofw", "cells.rds"))
+generic_cells <- readRDS(file.path(generic_dir, PAPER_FOLDER, "models", "nofw", "cells.rds"))
 outcomes <- c(outcomes, check(
   "cells.rds of that run has exactly one empty cell, and no model was estimated",
   sum(generic_cells$experts_choosing == 0) == 1 &&
-    length(list.dirs(file.path(generic_dir, "paper", "models", "nofw"),
+    length(list.dirs(file.path(generic_dir, PAPER_FOLDER, "models", "nofw"),
                      recursive = FALSE)) == 0
 ))
 
@@ -664,7 +781,11 @@ expected_exhibits <- list(
     "tab_completers_vignettes", "tab_duration", "fig_vignette_time", "tab_draw",
     "fig_draw", "tab_draw_balance", "fig_position", "tab_availability",
     "tab_cleaning_professions", "tab_cleaning_prices", "map_heat_pump",
-    "fig_price_expectations", "fig_barriers", "fig_customer_criteria"
+    "fig_price_expectations", "fig_barriers", "fig_customer_criteria",
+    # Max, 2026-12-14
+    "fig_first_vignette", "map_heat_pump_weighted", "map_expectation_fall",
+    "map_expectation_no_change", "map_expectation_small_rise",
+    "map_expectation_large_rise"
   ),
   "05_model_free.R" = c(
     # Tables only since 2026-12-10 (Max: no figure of an estimate without a model)
@@ -781,18 +902,18 @@ outcomes <- c(outcomes, check(
 # expert who answered a house twice would pair with themselves. Run last, as the
 # scripts set the paths of the copy in this session.
 stressed_dir <- file.path(synthetic_dir, "test_pipeline", "draw")
-stressed_data_dir <- file.path(stressed_dir, "paper", "data")
+stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
 # What 04 reads besides the data: the rule of the prices and the sampling frame,
 # in the folders that config.R gives them
 stressed_frame_dir <- file.path(stressed_dir, basename(dirname(FRAME_FILE)))
 unlink(stressed_dir, recursive = TRUE)
 dir.create(stressed_data_dir, recursive = TRUE)
-dir.create(file.path(stressed_dir, "paper", "cleaning"), recursive = TRUE)
+dir.create(file.path(stressed_dir, PAPER_FOLDER, "cleaning"), recursive = TRUE)
 dir.create(stressed_frame_dir, recursive = TRUE)
 stopifnot(
   file.copy(FRAME_FILE, file.path(stressed_frame_dir, basename(FRAME_FILE))),
   file.copy(file.path(REPORT_DIR, "price_rule.rds"),
-            file.path(stressed_dir, "paper", "cleaning", "price_rule.rds"))
+            file.path(stressed_dir, PAPER_FOLDER, "cleaning", "price_rule.rds"))
 )
 for (file_name in c("experts.rds", "reference_values.rds")) {
   stopifnot(file.copy(file.path(data_dir, file_name),
@@ -913,16 +1034,16 @@ outcomes <- c(outcomes, check(
 # varies and drops out), a term asked before the vignettes. 04 stops before the
 # test and names that term.
 lone_dir <- file.path(synthetic_dir, "test_pipeline", "lone_term")
-lone_data_dir <- file.path(lone_dir, "paper", "data")
+lone_data_dir <- file.path(lone_dir, PAPER_FOLDER, "data")
 lone_frame_dir <- file.path(lone_dir, basename(dirname(FRAME_FILE)))
 unlink(lone_dir, recursive = TRUE)
 dir.create(lone_data_dir, recursive = TRUE)
-dir.create(file.path(lone_dir, "paper", "cleaning"), recursive = TRUE)
+dir.create(file.path(lone_dir, PAPER_FOLDER, "cleaning"), recursive = TRUE)
 dir.create(lone_frame_dir, recursive = TRUE)
 stopifnot(
   file.copy(FRAME_FILE, file.path(lone_frame_dir, basename(FRAME_FILE))),
   file.copy(file.path(REPORT_DIR, "price_rule.rds"),
-            file.path(lone_dir, "paper", "cleaning", "price_rule.rds"))
+            file.path(lone_dir, PAPER_FOLDER, "cleaning", "price_rule.rds"))
 )
 for (file_name in c("experts.rds", "reference_values.rds")) {
   stopifnot(file.copy(file.path(data_dir, file_name),
@@ -1024,7 +1145,7 @@ table_row_cells <- function(lines, label) {
   cells <- strsplit(sub("\\\\\\\\$", "", line), " & ", fixed = TRUE)[[1]]
   trimws(cells[-1])
 }
-stressed_draw_file <- file.path(stressed_dir, "paper", "exhibits", "tables",
+stressed_draw_file <- file.path(stressed_dir, PAPER_FOLDER, "exhibits", "tables",
                                 "tab_draw.tex")
 draw_lines <- character(0)
 if (file.exists(stressed_draw_file)) {
@@ -1086,7 +1207,7 @@ cat("    nofw: pairs p", pairs_p[2], "| shared more often p", more_p[2],
 # split every attribute evenly: the test of levels shared less often gives the
 # smallest p its draws allow, the test over all pairs and that of levels shared
 # more often do not reject at 5%
-lone_draw_file <- file.path(lone_dir, "paper", "exhibits", "tables", "tab_draw.tex")
+lone_draw_file <- file.path(lone_dir, PAPER_FOLDER, "exhibits", "tables", "tab_draw.tex")
 lone_draw_lines <- character(0)
 if (file.exists(lone_draw_file)) {
   lone_draw_lines <- readLines(lone_draw_file, encoding = "UTF-8")
@@ -1105,7 +1226,7 @@ cat("    nofw: pairs p", lone_pairs_p[2], "| shared more often p", lone_more_p[2
 # The same rows on the data without a plant, from the run of 04 in section 11,
 # so that the log shows how far each plant in arm nofw moves the tests it must
 # not set off (r-reviewer, 2026-12-05)
-base_draw_file <- file.path(synthetic_dir, "paper", "exhibits",
+base_draw_file <- file.path(synthetic_dir, PAPER_FOLDER, "exhibits",
                             exhibit_path("tab_draw", "table"))
 base_draw_lines <- character(0)
 if (file.exists(base_draw_file)) {
@@ -1130,10 +1251,10 @@ all_terms_count <- function(text) {
   as.integer(sub(".*All characteristics \\(([0-9]+) terms\\).*", "\\1", text))
 }
 balance_path <- exhibit_path("tab_draw_balance", "table")
-balance_copy <- table_text(file.path(stressed_dir, "paper", "exhibits", balance_path))
+balance_copy <- table_text(file.path(stressed_dir, PAPER_FOLDER, "exhibits", balance_path))
 # Not EXHIBITS_DIR, which now names the last copy's folder, as each script the
 # test sources runs setup.R again
-balance_base <- table_text(file.path(synthetic_dir, "paper", "exhibits", balance_path))
+balance_base <- table_text(file.path(synthetic_dir, PAPER_FOLDER, "exhibits", balance_path))
 outcomes <- c(outcomes, check(
   "On the copy, 04 leaves the term one expert alone has out of the test on all characteristics",
   grepl(paste("Left out of all characteristics (one expert has or lacks it):",

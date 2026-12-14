@@ -11,8 +11,11 @@
 #          fits on the plain draws the run started from); in
 #          REPORT_PLAIN_RUN_DIR (config.R), the run on the plain draws:
 #          results/spread.rds and explained.rds, models/<arm>/replicates.rds
-#          and replicates_importance.rds (its check of the draws and its pilot)
-#          and <fit>/results.rds and jackknife.rds; CLEAN_DATA_DIR/sample.rds,
+#          (its check of the draws) and <fit>/results.rds and jackknife.rds; in
+#          REPORT_PILOT_RUN_DIR, the run on the plain draws of 8 December
+#          (models without the households advised): results/spread.rds and
+#          explained.rds, models/<arm>/replicates_importance.rds (the pilot of
+#          importance sampling); CLEAN_DATA_DIR/sample.rds,
 #          answers.rds and reference_values.rds; EXHIBITS_DIR/tables/
 #          tab_pair_choosers.tex, tab_explained_fw.tex and tab_explained_nofw.tex;
 #          the report's source in
@@ -540,7 +543,7 @@ for (arm_code in ARMS) {
 # 5. The check of the draws (11, check file sections 22 and 22b) -----------------
 check_final <- draws_check(RUN_DIR, "final")
 check_plain <- draws_check(REPORT_PLAIN_RUN_DIR, "plain")
-check_pilot <- draws_check(REPORT_PLAIN_RUN_DIR, "pilot")
+check_pilot <- draws_check(REPORT_PILOT_RUN_DIR, "pilot")
 if (nrow(check_plain$rows) != nrow(check_final$rows) ||
     nrow(check_pilot$rows) != nrow(check_final$rows)) {
   text_problems <- c(text_problems, paste0(
@@ -684,7 +687,8 @@ if (nrow(plain_effective) != 1) {
     filter(arm == "fw", fit == "main")
 }
 if (nrow(plain_effective) != 1) {
-  stop("Neither the check of the draws nor the pilot of ", REPORT_PLAIN_RUN_DIR, " recorded ",
+  stop("Neither the check of the draws of ", REPORT_PLAIN_RUN_DIR, " nor the pilot of ",
+       REPORT_PILOT_RUN_DIR, " recorded ",
        "the effective draws of Model 2 in arm fw")
 }
 if (plain_effective$experts < MIN_N) {

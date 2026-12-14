@@ -78,6 +78,12 @@ YEAR_X_DEMAND <- "built_2000_x_demand_70"
 # completers in each arm, fixed by availability and argument, not by tests (Max,
 # 2026-11-28; README). Heating degree days are a control. The stated prices and
 # the expected changes have one coefficient for all options (generic_terms()).
+# The households advised in the last year (Q10a) were routed, and are in by
+# argument since 14 December 2026 (Max; README, "Changes to the protocol"):
+# log(1 + households) of the energy advisers and chimney sweeps who were asked,
+# and a dummy for the energy advisers whom Q2 did not route to Q10a. The HVAC
+# installers' term is the arm's value, so their profession's coefficients absorb
+# it, and the coefficients of the households rest on the advisers and sweeps.
 CHARACTERISTIC_TERMS <- list(
   profession = c("is_hvac", "is_sweep"),
   hdd = "hdd_c",
@@ -88,6 +94,8 @@ CHARACTERISTIC_TERMS <- list(
   heating_at_home = c("own_heat_pump", "own_renewable"),
   owner = "owner_or_manager",
   employees = "log_employees_c",
+  households = "log_households_c",
+  households_not_asked = "adviser_not_asked",
   service_area = c("area_50km", "area_100km"),
   main_customers = "other_main_customer"
 )
@@ -112,6 +120,8 @@ CHARACTERISTIC_BLOCKS <- c(
   heating_at_home = "Person",
   owner = "Firm",
   employees = "Firm",
+  households = "Firm",
+  households_not_asked = "Firm",
   service_area = "Firm",
   main_customers = "Firm"
 )
@@ -119,18 +129,23 @@ BLOCK_ORDER <- c("Profession", "Prices", "Heating degree days", "Person", "Firm"
 # The characteristics that take a few values, each with the variable whose
 # answered values 06_estimate_models.R counts the experts by, before any
 # estimation, as code_characteristics() returns it: the answer, or for the
-# heating at home the groups of the models; and the continuous ones, which have
-# no such count
+# heating at home the groups of the models, or for the advisers not asked Q10a
+# the model's term, 0 for every other expert, so that its base cell is the
+# model's base (its source column is a blank outside the energy advisers, for
+# the effects of 09; r-reviewer, 2026-12-14); and the continuous ones, which
+# have no such count
 DISCRETE_CHARACTERISTICS <- c(
   profession = "expert_group",
   education = "education_group",
   hp_course = "hp_course",
   heating_at_home = "own_heating_model",
   owner = "is_owner",
+  households_not_asked = "adviser_not_asked",
   service_area = "service_area",
   main_customers = "private_main_customer"
 )
-CONTINUOUS_CHARACTERISTICS <- c("hdd", "age", "years_since_training", "employees")
+CONTINUOUS_CHARACTERISTICS <- c("hdd", "age", "years_since_training", "employees",
+                                "households")
 # A characteristic without a block would drop out of the fit `facts`, and one
 # without a kind out of the count, both without a message. setdiff(): the
 # elements of the first that are not in the second.
@@ -196,8 +211,9 @@ generic_terms <- function(arm_name) {
 characteristic_sources <- function(arm_name) {
   fuels <- ARM_FUELS[[arm_name]]
   c("expert_group", "hdd", "own_heating_group", "years_since_training", "age",
-    "hp_course", "is_owner", "log_employees", "service_area",
-    "private_main_customer", "education_group",
+    "hp_course", "is_owner", "log_employees", "log_households",
+    "households_not_asked", "service_area", "private_main_customer",
+    "education_group",
     paste0("price_", fuels, "_kwh"), paste0("pexp_", fuels))
 }
 
@@ -256,6 +272,13 @@ code_attributes <- function(states) {
 #'                           course (Max, 2026-11-14 and 2026-11-16)
 #'   Age, years since        0 at the mean of the sample, in tens of years; the
 #'   training, employees     employees as log(1 + employees), 0 at its mean
+#'   Households advised      log(1 + households advised in the last year, Q10a),
+#'                           0 at the mean of the advisers and sweeps of the
+#'                           sample who answered; the HVAC installers, the
+#'                           advisers not asked and a blank take the arm's mean
+#'                           of those who answered, the advisers not asked with
+#'                           the dummy adviser_not_asked, 0 for the other
+#'                           professions (Max, 2026-12-14)
 #'   Degree, owner, service  0 or 1; the service area against "up to 20 km";
 #'   area, main customers    the main customers 1 if another group than the
 #'                           private households is ranked first, against the
@@ -350,6 +373,9 @@ code_characteristics <- function(states, reference_values, arm_name, band = NULL
       owner_or_manager = coalesce(is_owner, fill$is_owner),
       log_employees_c = coalesce(log_employees, fill$log_employees) -
         covariates$log_employees$mean,
+      log_households_c = coalesce(log_households, fill$log_households) -
+        covariates$log_households$mean,
+      adviser_not_asked = coalesce(households_not_asked, 0),
       area_50km = coalesce(if_else(service_area == "Up to 50 km", 1, 0),
                            fill$service_area[["Up to 50 km"]]),
       area_100km = coalesce(

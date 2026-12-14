@@ -5,7 +5,8 @@
 #                         no median over fewer than 10 experts is written
 # Inputs : a synthetic final run with importance sampling, from 03 through 11
 #          and its check file, and the run on the plain draws it started from
-#          with its check of the draws and its pilot (REPORT_PLAIN_RUN_DIR);
+#          with its check of the draws (REPORT_PLAIN_RUN_DIR) and its pilot
+#          (REPORT_PILOT_RUN_DIR, the same folder on the synthetic data);
 #          the report's source in R_paper/docs/econometrics/
 # Outputs: one line per check in the log; in the synthetic folder, the logs of
 #          12 (test_report_numbers*.log) and a copy of the files 12 reads, with
@@ -112,7 +113,8 @@ unlink(plant_dir, recursive = TRUE)
 in_plant <- function(path) {
   file.path(plant_dir, substring(path, nchar(synthetic_dir) + 2))
 }
-for (folder in c(CLEAN_DATA_DIR, RUN_DIR, REPORT_PLAIN_RUN_DIR)) {
+for (folder in unique(c(CLEAN_DATA_DIR, RUN_DIR, REPORT_PLAIN_RUN_DIR,
+                        REPORT_PILOT_RUN_DIR))) {
   dir.create(dirname(in_plant(folder)), recursive = TRUE, showWarnings = FALSE)
   stopifnot(file.copy(folder, dirname(in_plant(folder)), recursive = TRUE))
 }
@@ -135,25 +137,34 @@ check("(1a) ... and says why",
                 plant_a$log, fixed = TRUE)))
 stopifnot(file.copy(results_file, in_plant(results_file), overwrite = TRUE))
 
-# (b) The run on the plain draws: its pilot's record of Model 2 in arm fw at
-# the reported maximum on 9 experts (the synthetic check of the draws on the
-# plain draws records no effective draws, so 12 reads the pilot's)
-pilot_file <- file.path(REPORT_PLAIN_RUN_DIR, "models", "fw", "replicates_importance.rds")
+# (b) The run on the plain draws: its record of Model 2 in arm fw at the
+# reported maximum on 9 experts. 12 reads the check of the plain draws where
+# it recorded the effective draws (11 does since 4141d5b, 2026-12-08, so a
+# plain run made since, as that of paper_updated/), and else its pilot's (the
+# run on 5,000 plain draws in paper/ was made before); the plant goes into the
+# record 12 reads, and the test says which
+pilot_file <- file.path(REPORT_PILOT_RUN_DIR, "models", "fw", "replicates_importance.rds")
 plain_file <- file.path(REPORT_PLAIN_RUN_DIR, "models", "fw", "replicates.rds")
 plain_effective <- readRDS(plain_file)$effective
-check("(1b) the plant reaches the pilot's record: the check of the plain draws records none",
-      is.null(plain_effective) || nrow(plain_effective) == 0)
-planted <- readRDS(pilot_file)
+plain_records <- !is.null(plain_effective) &&
+  sum(plain_effective$fit == "main" & plain_effective$replicate == -1) == 1
+read_file <- pilot_file
+if (plain_records) {
+  read_file <- plain_file
+}
+cat("\n(1b) 12 reads the effective draws of the plain draws from",
+    if (plain_records) "the check of the plain draws" else "the pilot", "\n")
+planted <- readRDS(read_file)
 at_reported <- planted$effective$fit == "main" & planted$effective$replicate == -1
 planted$effective$experts[at_reported] <- MIN_N - 1
-saveRDS(planted, in_plant(pilot_file))
+saveRDS(planted, in_plant(read_file))
 plant_b <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_b.log"))
 check("(1b) the plain run's Model 2 on 9 experts: 12 stops before it writes a number",
       plant_b$status != 0 && !file.exists(plant_numbers_file) && sum(at_reported) == 1)
 check("(1b) ... and says why",
       any(grepl("A median of the effective draws would rest on fewer than 10 experts",
                 plant_b$log, fixed = TRUE)))
-stopifnot(file.copy(pilot_file, in_plant(pilot_file), overwrite = TRUE))
+stopifnot(file.copy(read_file, in_plant(read_file), overwrite = TRUE))
 
 # (d) A spread.rds of 08 from before the shares at the reference house (Max,
 # 2026-12-09), as 08 of a run on the earlier code writes it: 12 stops before

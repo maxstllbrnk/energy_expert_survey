@@ -338,7 +338,10 @@ tryCatch({
   })
 
   section(paste0("3. The rule of 95%: answered, in % of the completers of each ",
-                 "arm and of the arm's experts in the sample"), {
+                 "arm and of the arm's experts in the sample; the households ",
+                 "advised (Q10a, routed, in Model 2 by argument since ",
+                 "2026-12-14) in % of the energy advisers and chimney sweeps ",
+                 "whom Q2 routed to it"), {
     # The shares as they are (Max, 2026-12-04; until then NA below MIN_N)
     availability <- reference_values$availability %>%
       mutate(pct_of_completers = round(100 * share_answered, 1),
@@ -1610,11 +1613,13 @@ tryCatch({
       section(paste0("18. The spread of the tastes (08): Model 1, per option against ",
                      "the heat pump, with the median odds ratio over the odds ratio ",
                      "of the house at 200 against 120 kWh/m² (mor_over_demand_200, ",
-                     "that ratio or its inverse, whichever is at least 1), and the ",
+                     "that ratio or its inverse, whichever is at least 1), the ",
                      "share of each option with the median ",
                      "taste, over the houses of the design and at the reference ",
-                     "house, estimate [95% interval over the Krinsky-Robb draws of ",
-                     "the jackknife]"), {
+                     "house, and the percentiles of each option's probability at ",
+                     "the reference house over simulated experts (since ",
+                     "2026-12-14), estimate [95% interval over the Krinsky-Robb ",
+                     "draws of the jackknife]"), {
         if (is.null(aggregates$spread)) {
           stop("08 has not run")
         }
@@ -1717,6 +1722,30 @@ tryCatch({
                         select(technology_1, measure, value) %>%
                         pivot_wider(names_from = measure, values_from = value))
         }
+        # The probabilities of simulated experts at the reference house (Max,
+        # 2026-12-14): a file of 08 from before them has none, which reads as
+        # missing (project profile)
+        probability_levels <- c("prob_range_reference", "prob_p10_reference",
+                                "prob_p25_reference", "prob_p50_reference",
+                                "prob_p75_reference", "prob_p90_reference")
+        probabilities <- measures %>%
+          filter(model == "house", measure %in% probability_levels)
+        if (nrow(probabilities) == 0) {
+          cat("   Model 1, the percentiles of each option's probability at the ",
+              "reference house: not computed, as 08 ran before they were built\n",
+              sep = "")
+        } else {
+          cat("   Model 1, each option's probability at the reference house over ",
+              "simulated experts: the width from the 10th to the 90th percentile, ",
+              "in points, and the percentiles, as shares ",
+              "(tab_probability_spread, fig_probability_spread):\n", sep = "")
+          print_table(probabilities %>%
+                        mutate(measure = factor(measure, levels = probability_levels),
+                               value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+                        arrange(measure) %>%
+                        select(technology_1, measure, value) %>%
+                        pivot_wider(names_from = measure, values_from = value))
+        }
         print_note(
           "var_house: the variance of the house's part of the log-odds over the",
           "128 houses less the noise of the coefficients, once at the estimate and",
@@ -1735,7 +1764,13 @@ tryCatch({
           "in percent (Max, 2026-12-07).",
           "share_average_reference, share_median_reference,",
           "share_difference_reference: the same at the reference house alone, every",
-          "attribute at its reference level (Max, 2026-12-09)."
+          "attribute at its reference level (Max, 2026-12-09).",
+          "prob_p10_reference to prob_p90_reference: the percentiles of each",
+          "option's probability at the reference house over the Halton draws of the",
+          "tastes, each draw a simulated expert; prob_range_reference the 90th less",
+          "the 10th, in percentage points; their mean is share_average_reference.",
+          "The 50th is the median expert's probability, not share_median_reference",
+          "(Max, 2026-12-14)."
         )
       })
 

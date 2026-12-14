@@ -499,6 +499,8 @@ reference_expert <- function(reference_values, arm_name) {
     hp_course = 0,
     is_owner = 0,
     log_employees = reference_values$covariates$log_employees$mean,
+    log_households = reference_values$covariates$log_households$mean,
+    households_not_asked = 0,
     service_area = "Up to 20 km",
     private_main_customer = 1,
     education_group = "Vocational training"
@@ -623,6 +625,15 @@ effect_changes <- function(arm_name, reference_values) {
     owner = list(from = list(is_owner = 0), to = list(is_owner = 1)),
     log_employees = list(from = list(log_employees = covariates$log_employees$q25),
                          to = list(log_employees = covariates$log_employees$q75)),
+    # Over the energy advisers and chimney sweeps who answered Q10a, as the
+    # term is blank for the others (Max, 2026-12-14)
+    log_households = list(
+      from = list(log_households = covariates$log_households$q25),
+      to = list(log_households = covariates$log_households$q75)
+    ),
+    # Over the energy advisers, as the source is blank for the other professions
+    adviser_not_asked = list(from = list(households_not_asked = 0),
+                             to = list(households_not_asked = 1)),
     area_50km = list(from = list(service_area = "Up to 20 km"),
                      to = list(service_area = "Up to 50 km")),
     area_100km = list(from = list(service_area = "Up to 20 km"),
@@ -635,8 +646,8 @@ effect_changes <- function(arm_name, reference_values) {
     effect = names(more),
     characteristic = c("hdd", "age", "years_since_training", "education",
                        "hp_course", "heating_at_home", "heating_at_home",
-                       "owner", "employees", "service_area", "service_area",
-                       "main_customers")
+                       "owner", "employees", "households", "households_not_asked",
+                       "service_area", "service_area", "main_customers")
   ))
   # Every characteristic of the main model has its effect
   missing_characteristics <- setdiff(c(names(CHARACTERISTIC_TERMS), "prices",

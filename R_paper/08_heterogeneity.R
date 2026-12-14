@@ -1,17 +1,20 @@
 ################################################################################
 # 08_heterogeneity.R — question 2: how much the experts differ, from Model 1
-#                      (`house`): the spread of the tastes against that of the
-#                      houses, in log-odds and on the scale of the odds, the
+#                      (`house`): how the probabilities of simulated experts
+#                      spread at the reference house, the spread of the tastes
+#                      against that of the houses, in log-odds and on the
+#                      scale of the odds, the
 #                      share of each option if every expert had the median
 #                      taste, every pair of options, the correlations of the
 #                      tastes, and the split of the latent variance
 # Inputs : MODELS_DIR/<arm>/house/ and house_without_yd/: results.rds and
 #          jackknife.rds (06_estimate_models.R); CLEAN_DATA_DIR/sample.rds and
 #          reference_values.rds
-# Outputs: EXHIBITS_DIR/figures/fig_spread.pdf, fig_mor_heat_demand.pdf,
-#          fig_median_taste.pdf, fig_correlations.pdf,
+# Outputs: EXHIBITS_DIR/figures/fig_probability_spread.pdf, fig_spread.pdf,
+#          fig_mor_heat_demand.pdf, fig_median_taste.pdf, fig_correlations.pdf,
 #          fig_variance_shares.pdf;
-#          tables/tab_spread.tex, tab_median_taste.tex, tab_pairs.tex,
+#          tables/tab_probability_spread.tex, tab_spread.tex,
+#          tab_median_taste.tex, tab_pairs.tex,
 #          tab_correlations.tex, tab_variance_shares.tex; numbers.tex; the list
 #          of exhibits; RESULTS_DIR/spread.rds (the measures of both fits in
 #          both arms, and the check of 14.5, aggregates, which 09_explained.R,
@@ -175,7 +178,183 @@ figure_theme <- theme(panel.grid.major.y = element_blank(),
                       legend.key.size = unit(8, "pt"))
 text_size <- (figure_font_size - 2) / .pt
 
-# 3. The spread of the tastes against that of the houses -----------------------
+# 3. How the experts' probabilities spread at the reference house --------------
+# fig_probability_spread (main, the first figure of question 2) and
+# tab_probability_spread (backup); Max, 2026-12-14, after his supervisor's idea:
+# draw experts' tastes from the estimated distribution and compute each one's
+# probabilities at the reference vignette. Each of the N_DRAWS_PREDICTION
+# Halton draws of the tastes is one simulated expert; the box of an option
+# spans the 25th to the 75th percentile of its probability over these
+# experts, the line inside it is the median expert's, the whiskers reach the
+# 10th and the 90th percentile, and the dot is the mean, the share averaged
+# over the tastes of tab_median_taste. The median expert's probability is not
+# the share with the median taste: there every taste is 0 at once. The boxes
+# are at the estimate; the uncertainty of the estimate is in the width from the
+# 10th to the 90th percentile, in percentage points, with its 95% interval
+# beside each box, and in the table, every percentile with its interval, from
+# the Krinsky-Robb draws of the jackknife's covariance matrix, the tastes'
+# draws the same in each (spread_measures(); D4 (a), agreed by Max on
+# 2026-12-14).
+probability_measures <- c("prob_p10_reference", "prob_p25_reference",
+                          "prob_p50_reference", "prob_p75_reference",
+                          "prob_p90_reference", "share_average_reference",
+                          "prob_range_reference")
+probability_points <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure %in% probability_measures) %>%
+  select(arm, technology_1, measure, estimate, ci_low, ci_high)
+probability_boxes <- probability_points %>%
+  filter(measure != "prob_range_reference") %>%
+  select(arm, technology_1, measure, estimate) %>%
+  pivot_wider(names_from = measure, values_from = estimate) %>%
+  left_join(probability_points %>%
+              filter(measure == "prob_range_reference") %>%
+              select(arm, technology_1, range = estimate, range_low = ci_low,
+                     range_high = ci_high),
+            by = c("arm", "technology_1"), relationship = "one-to-one") %>%
+  mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = option_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         range_text = paste0(fmt_num(range, 0), " [", fmt_num(range_low, 0), ", ",
+                             fmt_num(range_high, 0), "]"))
+# The percentiles of one option and arm in their order, as a box needs them; a
+# box whose percentiles were out of order would be drawn wrong without a message
+is_ordered <- with(probability_boxes,
+                   prob_p10_reference <= prob_p25_reference &
+                     prob_p25_reference <= prob_p50_reference &
+                     prob_p50_reference <= prob_p75_reference &
+                     prob_p75_reference <= prob_p90_reference)
+if (!all(is_ordered)) {
+  stop("The percentiles of the probabilities are out of order for ",
+       sum(!is_ordered), " options")
+}
+# In percent, as the axis shows them; the width already is in points
+for (column in c("prob_p10_reference", "prob_p25_reference", "prob_p50_reference",
+                 "prob_p75_reference", "prob_p90_reference",
+                 "share_average_reference")) {
+  probability_boxes[[column]] <- 100 * probability_boxes[[column]]
+}
+# geom_crossbar(): the box from the 25th to the 75th percentile with a line at
+# the median; geom_linerange(): the whiskers; the text right of each whisker
+plot <- ggplot(probability_boxes, aes(y = option_label, group = arm_label)) +
+  geom_linerange(aes(xmin = prob_p10_reference, xmax = prob_p90_reference,
+                     colour = arm_label),
+                 position = beside, linewidth = 0.4) +
+  geom_crossbar(aes(x = prob_p50_reference, xmin = prob_p25_reference,
+                    xmax = prob_p75_reference, colour = arm_label, fill = arm_label),
+                position = beside, width = 0.5, linewidth = 0.35, alpha = 0.35,
+                orientation = "y") +
+  geom_point(aes(x = share_average_reference, shape = arm_label), position = beside,
+             colour = COLOUR_INK, fill = "white", size = 1.2, stroke = 0.35) +
+  geom_text(aes(x = prob_p90_reference, label = range_text), position = beside,
+            hjust = -0.12, size = text_size, colour = COLOUR_INK) +
+  scale_colour_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+  scale_fill_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+  scale_shape_manual(values = SERIES_SHAPES[1:2], limits = arm_levels) +
+  scale_y_discrete(limits = rev(option_levels)) +
+  # Room right of 100 for the widths
+  scale_x_continuous(limits = c(0, 118), breaks = seq(0, 100, 20),
+                     expand = expansion(mult = c(0, 0))) +
+  labs(x = "Probability of the recommendation at the reference house (%)", y = NULL,
+       colour = NULL, fill = NULL, shape = NULL) +
+  figure_theme
+id <- "fig_probability_spread"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "figure",
+  "How differently would experts advise on the same house?", "main",
+  note = paste(
+    note_start(sample, "Model 1"), "Each option's probability at the reference",
+    "house over experts drawn from the estimated distribution of tastes: box, 25th",
+    "to 75th percentile; line, the median expert; whiskers, 10th to 90th; dot, the",
+    "mean. Beside: 10th to 90th in points, 95% interval (jackknife).",
+    ARMS_NOT_RANDOM_SENTENCE
+  )
+))
+
+# The table: every percentile with its 95% interval, the width in points
+probability_columns <- tribble(
+  ~column,   ~measure,                  ~kind,    ~macro,
+  "range",   "prob_range_reference",    "range",  "ProbRange",
+  "p10",     "prob_p10_reference",      "pct",    "ProbTen",
+  "p25",     "prob_p25_reference",      "pct",    "ProbTwentyFive",
+  "p50",     "prob_p50_reference",      "pct",    "ProbMedian",
+  "p75",     "prob_p75_reference",      "pct",    "ProbSeventyFive",
+  "p90",     "prob_p90_reference",      "pct",    "ProbNinety",
+  "mean",    "share_average_reference", "pct",    "ProbMean"
+)
+#' The two cells of a width in percentage points, which spread_cells() does not
+#' know: the estimate and its interval, one decimal
+range_cells <- function(arm_code, option) {
+  row <- measures %>%
+    filter(arm == arm_code, model == "house", measure == "prob_range_reference",
+           technology_1 == option, technology_2 == REFERENCE_OPTION)
+  if (nrow(row) != 1) {
+    stop("prob_range_reference of ", option, " in arm ", arm_code, ": ", nrow(row),
+         " rows")
+  }
+  c(fmt_num(row$estimate, 1), interval_text(row$ci_low, row$ci_high, 1))
+}
+cells <- tibble()
+panels <- c()
+for (arm_code in ARMS) {
+  options_of_arm <- c(REFERENCE_OPTION, technologies[[arm_code]])
+  for (option in options_of_arm) {
+    row_estimate <- tibble(label = latex_text(OUTCOME_LABELS[[option]]))
+    row_interval <- tibble(label = "")
+    for (k in seq_len(nrow(probability_columns))) {
+      if (probability_columns$kind[k] == "range") {
+        values <- range_cells(arm_code, option)
+      } else {
+        values <- spread_cells(arm_code, probability_columns$measure[k], option,
+                               REFERENCE_OPTION, probability_columns$kind[k])
+      }
+      row_estimate[[probability_columns$column[k]]] <- values[1]
+      row_interval[[probability_columns$column[k]]] <- values[2]
+    }
+    cells <- bind_rows(cells, row_estimate, row_interval)
+  }
+  panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(options_of_arm)
+}
+id <- "tab_probability_spread"
+table_custom(
+  cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    note_start(sample, "Model 1"), "Each option's probability at the reference",
+    "house over experts drawn from the estimated distribution of tastes: its",
+    "percentiles and mean. The median expert is not the share with the median",
+    "taste. Width: 10th to 90th percentile, in points. 95% intervals in brackets",
+    "(jackknife).", ARMS_NOT_RANDOM_SENTENCE
+  )),
+  col_names = c("", "Width, 10th to 90th (points)", "10th", "25th",
+                "50th: the median expert", "75th", "90th", "Mean") %>%
+    multiline_header(width = 12),
+  header = c(" " = 2, "Percentile of the probability" = 5, " " = 1),
+  panels = panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "table",
+  "How the experts' probabilities spread at the reference house", "appendix"
+))
+for (arm_code in ARMS) {
+  arm_macro <- str_to_title(arm_code)
+  for (option in c(REFERENCE_OPTION, technologies[[arm_code]])) {
+    option_macro <- OUTCOME_MACRO_NAMES[[option]]
+    for (k in seq_len(nrow(probability_columns))) {
+      if (probability_columns$kind[k] == "range") {
+        values <- range_cells(arm_code, option)
+      } else {
+        values <- spread_cells(arm_code, probability_columns$measure[k], option,
+                               REFERENCE_OPTION, probability_columns$kind[k])
+      }
+      name <- paste0("spread", probability_columns$macro[k], option_macro, arm_macro)
+      numbers[name] <- values[1]
+      numbers[paste0(name, "Interval")] <- values[2]
+    }
+  }
+}
+
+# 4. The spread of the tastes against that of the houses -----------------------
 # fig_spread (main) and tab_spread (backup). What the note of the table said
 # until 2026-12-09: SD of the taste: the standard deviation over the experts of
 # their random constant, the taste for the option against the heat pump, in
@@ -322,7 +501,7 @@ for (arm_code in ARMS) {
   }
 }
 
-# 4. The median odds ratio against the house at 200 kWh/m² ---------------------
+# 5. The median odds ratio against the house at 200 kWh/m² ---------------------
 # fig_mor_heat_demand (main; Max, 2026-12-10, after his look at the deck of the
 # run on 5,000 draws: "comparing the MOR with the attribute 200kWh house since
 # both are on the odds scale"). Per option against the heat pump, two odds
@@ -390,7 +569,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   )
 ))
 
-# 5. The shares of the options with the median taste ---------------------------
+# 6. The shares of the options with the median taste ---------------------------
 # Max, 2026-12-07: the heat pump's share if every expert had the median taste,
 # with its caveats; the definition, Model 1 over the houses of the design, is
 # Claude's proposal, open (decisions of 3 December, 26.6). Max, 2026-12-09: the
@@ -534,7 +713,7 @@ for (arm_code in ARMS) {
   }
 }
 
-# 6. Every pair of options -----------------------------------------------------
+# 7. Every pair of options -----------------------------------------------------
 # What the note said until 2026-12-09: per pair of options, SD, the standard
 # deviation over the experts of their taste for the first option against the
 # second, from the variance of the difference of the two random constants,
@@ -585,7 +764,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "How much do the experts differ between any two options?", "appendix"
 ))
 
-# 7. The correlations of the tastes --------------------------------------------
+# 8. The correlations of the tastes --------------------------------------------
 # fig_correlations and tab_correlations (both in the backup). What the note
 # said until 2026-12-09: the correlation over the experts of their tastes for
 # two options, each against the heat pump: positive where the experts who
@@ -675,7 +854,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "appendix"
 ))
 
-# 8. The split of the latent variance ------------------------------------------
+# 9. The split of the latent variance ------------------------------------------
 # fig_variance_shares and tab_variance_shares (both in the backup). What the
 # note of the table said until 2026-12-09: per option, against the heat pump:
 # the variance of the latent log-odds over the houses of the design and the
@@ -814,7 +993,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "The split of the latent variance, with intervals", "appendix"
 ))
 
-# 9. The list of exhibits and the numbers --------------------------------------
+# 10. The list of exhibits and the numbers --------------------------------------
 register_exhibits(exhibits, SCRIPT_NAME)
 register_numbers(numbers, SCRIPT_NAME)
 message(SCRIPT_NAME, ": done; the measures in ", file.path(RESULTS_DIR, "spread.rds"))
