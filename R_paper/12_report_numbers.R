@@ -5,7 +5,8 @@
 # Inputs : RESULTS_DIR/pair_choosers.rds (03), house.rds (07), spread.rds
 #          (08), explained.rds (09); MODELS_DIR/<arm>/cells.rds,
 #          replicates.rds (11), band.rds of main_band, <fit>/results.rds and
-#          jackknife.rds of each fit, model.rds of Model 2 (the experts'
+#          jackknife.rds of each fit, thin_check.rds of Model 2 in arm fw (the
+#          taste that rests on few experts), model.rds of Model 2 (the experts'
 #          effective draws that 06 recorded), plain/<fit>/results.rds (the
 #          fits on the plain draws the run started from); in
 #          REPORT_PLAIN_RUN_DIR (config.R), the run on the plain draws:
@@ -13,11 +14,13 @@
 #          and replicates_importance.rds (its check of the draws and its pilot)
 #          and <fit>/results.rds and jackknife.rds; CLEAN_DATA_DIR/sample.rds,
 #          answers.rds and reference_values.rds; EXHIBITS_DIR/tables/
-#          tab_pair_choosers.tex and tab_explained.tex; the report's source in
+#          tab_pair_choosers.tex, tab_explained_fw.tex and tab_explained_nofw.tex;
+#          the report's source in
 #          R_paper/docs/econometrics/; library/energy-experts.bib
 # Outputs: REPORT_BUILD_DIR (<RUN_DIR>/report/): report_numbers.tex, one
 #          \setrn{Name}{value} per number; exhibits/tab_se_comparison.tex and
-#          copies of tab_pair_choosers.tex and tab_explained.tex; exhibits.csv,
+#          copies of tab_pair_choosers.tex, tab_explained_fw.tex and
+#          tab_explained_nofw.tex; exhibits.csv,
 #          the state of the code that wrote each table; a copy of the report's
 #          source and of the bibliography; empirical_strategy.pdf (the full
 #          report) and empirical_strategy_short.pdf (the main text), with their
@@ -61,7 +64,9 @@ REPORT_SOURCE_DIR <- file.path("R_paper", "docs", "econometrics")
 REPORT_FILE <- "empirical_strategy"
 # The tables of the data that the report shows (\reportexhibit), by the script
 # that writes them
-COPIED_EXHIBITS <- c("tab_pair_choosers", "tab_explained")
+# tab_explained one table per arm since the short notes (Max, 2026-12-09, Q4
+# (a) of the plan of the exhibits)
+COPIED_EXHIBITS <- c("tab_pair_choosers", "tab_explained_fw", "tab_explained_nofw")
 NEW_EXHIBIT <- "tab_se_comparison"
 # The measures of 08 and 09 that the tables show with an interval (08: tab_spread,
 # tab_pairs, tab_correlations, tab_variance_shares, tab_median_taste of Model 1,
@@ -699,7 +704,7 @@ if (alone_cells == 1) {
 
 # (c) The numbers that the tables of 09 show with an interval, and those of them
 # whose interval is unbounded: each measure once, also where two tables show
-# it; 08's, for the log. 09: tab_explained (share (a), its noise part and (a) less it of both
+# it; 08's, for the log. 09: tab_explained_<arm> (share (a), its noise part and (a) less it of both
 # comparisons against the heat pump), tab_explained_pairs (share (a), (a) less
 # its noise part and (b') of Models 1 and 2 for every pair),
 # tab_year_demand_measures ((a) less its noise part with and without year x
@@ -841,7 +846,7 @@ numbers["HouseVarianceNegative"] <- paste(fmt_int(sum(house_variance$estimate < 
 for (arm_code in ARMS) {
   arm_suffix <- str_to_title(arm_code)
   # (a) less its noise part of Models 2 and 1, over the options against the
-  # heat pump, each of which tab_explained shows
+  # heat pump, each of which tab_explained_<arm> shows
   adjusted <- explained$explained %>%
     filter(arm == arm_code, comparison == "house_main", measure == "share_adjusted",
            technology_2 == REFERENCE_OPTION)
@@ -906,6 +911,99 @@ if (numbers[["ShareRowsMarked"]] == "1") {
   text_problems <- c(text_problems,
                      "ShareRowsMarked: 1, which the text writes as \"1 rows are marked\"")
 }
+# The sentences that leave the notes of 09 with the short notes, for the report
+# to state with the run's numbers (Max, 2026-12-09, Q3 (a) of
+# ToDos/exhibits_plan_261209.md): how the coverage check chose the interval of
+# (a), each marked row with its coverage, and the taste that rests on few
+# experts. (i) The coverage of each method over the rows the check judged,
+# rebuilt as 09 builds them: the rows of the options other than no
+# recommendation against the heat pump whose share is shown with an interval
+# (bounded at the estimate, as percentile_low keeps the percentile interval
+# before the choice), bounded in at least one simulated estimate. 09 saved
+# their number, which the rebuilt rows must match.
+coverage_keys <- c("arm", "comparison", "measure", "technology_1", "technology_2")
+shown_share_keys <- explained$explained %>%
+  filter(measure %in% SHARE_MEASURES, is.finite(percentile_low)) %>%
+  select(all_of(coverage_keys))
+judged <- explained$coverage %>%
+  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION) %>%
+  inner_join(shown_share_keys, by = coverage_keys, relationship = "one-to-one") %>%
+  filter(!is.na(bounded_covered_bc))
+if (nrow(judged) != explained$judged[["rows"]]) {
+  stop("The rows of the coverage check rebuilt here (", nrow(judged), ") are not the ",
+       explained$judged[["rows"]], " that 09 judged: 09 and 12 select them differently")
+}
+numbers["CoverageRows"] <- fmt_int(nrow(judged))
+numbers["CoverageEstimates"] <- fmt_int(explained$judged[["estimates"]])
+numbers["CoverageUnjudged"] <- fmt_int(explained$judged[["unjudged_rows"]])
+if (nrow(judged) == 0) {
+  text_problems <- c(text_problems, paste(
+    "CoverageRows: the coverage check judged no row, so the sentence on the",
+    "coverage of each method has no numbers"
+  ))
+  for (name in c("CoverageBcLow", "CoverageBcHigh", "CoveragePercentileLow",
+                 "CoveragePercentileHigh", "CoverageDistanceBc",
+                 "CoverageDistancePercentile")) {
+    numbers[name] <- "--"
+  }
+} else {
+  numbers["CoverageBcLow"] <- fmt_pct(min(judged$bounded_covered_bc))
+  numbers["CoverageBcHigh"] <- fmt_pct(max(judged$bounded_covered_bc))
+  numbers["CoveragePercentileLow"] <- fmt_pct(min(judged$bounded_covered_percentile))
+  numbers["CoveragePercentileHigh"] <- fmt_pct(max(judged$bounded_covered_percentile))
+  # The mean distance from 95%, in percentage points, by which 09 chose
+  numbers["CoverageDistanceBc"] <- fmt_num(100 * explained$coverage_distance[["bc"]], 2)
+  numbers["CoverageDistancePercentile"] <-
+    fmt_num(100 * explained$coverage_distance[["percentile"]], 2)
+}
+# (ii) Each row the tables show marked c (the chosen interval covered less than
+# LOW_COVERAGE of its bounded simulated estimates, or none is bounded) with its
+# coverage, or d (fewer than 2.5% of the draws on one side of the estimate); as
+# 09's notes listed the rows marked c until the short notes
+comparison_words <- c(house_main = "Model 2 against Model 1",
+                      house_facts = "the facts against Model 1",
+                      without_yd = "Model 2 against Model 1 without year $\\times$ demand")
+measure_words <- c(share_residual = "(a)", noise_part = "its noise part",
+                   share_adjusted = "(a) less noise")
+marked <- shown_09 %>%
+  filter(low_coverage %in% TRUE | one_sided %in% TRUE)
+marked_texts <- character(0)
+for (k in seq_len(nrow(marked))) {
+  row <- marked[k, ]
+  if (!row$comparison %in% names(comparison_words) ||
+      !row$measure %in% names(measure_words)) {
+    stop("No words for the marked row of comparison ", row$comparison, " and measure ",
+         row$measure)
+  }
+  marks <- character(0)
+  if (row$low_coverage %in% TRUE) {
+    coverage_text <- "no simulated estimate bounded"
+    if (!is.na(row$coverage)) {
+      coverage_text <- paste("coverage", fmt_pct(row$coverage))
+    }
+    marks <- c(marks, paste0("c, ", coverage_text))
+  }
+  if (row$one_sided %in% TRUE) {
+    marks <- c(marks, "d")
+  }
+  marked_texts <- c(marked_texts, paste0(
+    latex_text(option_in_text(row$technology_1)), " against ",
+    latex_text(option_in_text(row$technology_2)), " in arm ", row$arm, ", ",
+    comparison_words[[row$comparison]], ", ", measure_words[[row$measure]],
+    " (", paste(marks, collapse = "; "), ")"
+  ))
+}
+numbers["ShareRowsMarkedList"] <- if_else(length(marked_texts) == 0, "none",
+                                          paste(marked_texts, collapse = "; "))
+# (iii) The taste for the gas or oil heating in arm fw's Model 2 rests in effect
+# on few experts, and how far it moves without those who carry the element of L
+# (Max, 2026-12-06 and 07, decisions 17.6 (iii), 20.3.1 (c), 21.4 (d)): the
+# sentence 09's notes carried, from the same function, which stops where the
+# check of 06 is not the one the jackknife holds. Its test is section 14 of
+# test_model_measures.R. Plain text, so escaped here.
+numbers["ThinTasteSentence"] <- latex_text(thin_taste_sentence(
+  fits[[THIN_CHECK$arm]][[THIN_CHECK$fit]]$jackknife
+))
 
 # 10. The band of the stated prices (06, main_band) ------------------------------
 for (arm_code in ARMS) {

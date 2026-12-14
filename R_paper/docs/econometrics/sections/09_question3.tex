@@ -8,9 +8,9 @@ with common coefficients $\delta$ (\cref{sec:model}). Three comparisons of a
 larger model with a smaller one answer it, each in both arms:
 \begin{itemize}
 \item Model~2 against Model~1;
-\item the facts against Model~1, where the facts are Model~2 without the stated
-  prices and the expected changes, which were asked after the vignettes and
-  could restate the taste;
+\item all but prices and expectations against Model~1: Model~2 without the
+  stated prices and the expected changes (the fit \texttt{facts}), which were
+  asked after the vignettes and could restate the taste;
 \item Model~2 against Model~1, both without year $\times$ demand.
 \end{itemize}
 The characteristics vary only between experts, so every number of this section
@@ -41,12 +41,17 @@ experts of the arm is
 This is the house's variance of \cref{eq:house-variance} with the experts in
 place of the houses.
 
-\subsection{Share (a) and Its Noise Part}\label{sec:q3-a}
+\subsection{The Share Explained, (a), and Its Noise Part}\label{sec:q3-a}
 
 The variance of the tastes that the characteristics explain can be measured in
 two ways: as how much smaller the larger model's variance of the tastes is
-than Model~1's, share (a); or, inside the larger model, as the variance of the
-shift that its terms predict, (b$'$) of \cref{sec:q3-b}.
+than Model~1's, the share explained, (a); or, inside the larger model, as the
+variance of the shift that its terms predict, the share within Model~2, (b$'$)
+of \cref{sec:q3-b}. The tables name the measures in words, and the formulas
+keep the symbols (agreed by Max on 10 December 2026): ``Share explained'' is
+(a), ``Noise part'' its noise part, ``Net of noise'' (a) less its noise part,
+``Within Model~2'' (b$'$), and ``All but prices and expectations'' the second
+comparison above.
 
 Let $v^{(1)}_{jl}$ be the variance of the tastes for $j$ against $l$ in Model~1,
 $\Omega_{jj} + \Omega_{ll} - 2\Omega_{jl}$ as in \cref{sec:q2-pairs}, and
@@ -76,7 +81,7 @@ much, and (a) is about
   n_{jl} = \frac{\tr(S_{jl} V_\psi)}{v^{(1)}_{jl}},
 \end{equation}
 the noise part. The text quotes $(a)_{jl} - n_{jl}$, (a) less its noise part,
-the counterpart of an adjusted $R^2$: in a linear regression on $n$
+the share explained net of noise, the counterpart of an adjusted $R^2$: in a linear regression on $n$
 observations, $k$ regressors of pure noise have an expected $R^2$ of
 $k/(n - 1)$. Written out,
 \[
@@ -109,14 +114,18 @@ noise that the added terms fit only once, as the estimate does, and the noise
 part is taken off once.
 This differs from the variance of the shift in (b$'$), which is computed from
 drawn coefficients and so gains that noise once more in a draw
-(\cref{sec:q2-house}). In Model~2 against Model~1, (a) less its noise part lies between
+(\cref{sec:q2-house}). In Model~2 against Model~1, the share explained net of noise lies between
 \rn{ShareALowestFw} and \rn{ShareAHighestFw} over the options against the heat
 pump in arm fw, and between \rn{ShareALowestNofw} and \rn{ShareAHighestNofw} in
-arm nofw (\cref{tab:explained}).
+arm nofw (\cref{tab:explained-fw,tab:explained-nofw}).
 
-\reportexhibit{tab:explained}{tab_explained}{How much of the experts'
-differences the characteristics predict: share (a), its noise part and (a)
-less it}
+\reportexhibit{tab:explained-fw}{tab_explained_fw}{How much of the experts'
+differences the characteristics predict, with the district-heating option:
+the share explained, (a), its noise part, and the share net of noise}
+
+\reportexhibit{tab:explained-nofw}{tab_explained_nofw}{How much of the
+experts' differences the characteristics predict, without the district-heating
+option: the share explained, (a), its noise part, and the share net of noise}
 
 \subsection{(b\texorpdfstring{$'$}{'}) and the Variance of the Shift}\label{sec:q3-b}
 
@@ -128,7 +137,8 @@ twice in a draw (\cref{sec:q2-house}):
 \]
 \Cref{ex:noise} carries over with the four houses read as four experts with
 two 0/1 characteristics: the variance of the shift is $0.40 - 0.05 = 0.35$.
-Share (b$'$) puts it against the variance that the larger model leaves:
+Share (b$'$), the share within Model~2, puts it against the variance that the
+larger model leaves:
 \begin{equation}\label{eq:share-b}
   (b')_{jl} = \frac{\widehat{\Var}(\varsigma_j - \varsigma_l)}{\widehat{\Var}(\varsigma_j - \varsigma_l) + v^{(2)}_{jl}}.
 \end{equation}
@@ -141,8 +151,8 @@ model sets the covariance to 0, and with it (a) equals (b$'$). The data need not
 agree. The two also differ because Model~1's normal taste cannot equal a shift
 that is not normal plus a normal residual, and through noise. A small gap says
 that the two models tell one story; a large gap points to the form of the
-larger model. The paper's appendix shows (a), (a) less its noise part and
-(b$'$) for every pair of options.
+larger model. The paper's appendix shows the share explained, the share net
+of noise and the share within Model~2 for every pair of options.
 
 \subsection{The Parts of the Shift}\label{sec:q3-parts}
 
@@ -300,8 +310,8 @@ at home of 6 December 2026 moved its test in arm nofw across 5\% on the drafts
 (\cref{app:deviations}), so the text names that test as borderline too, with its
 p-value under the registered coding from check 8.1 of the robustness list. In the
 smaller arm the tests of characteristics with a rare level can reject too often
-at their nominal level (\cref{sec:inference-jackknife}); the table's note says
-so.
+at their nominal level (\cref{sec:inference-jackknife}); the deck's reading
+guide of the table says so.
 
 \subsection{The Effects of the Characteristics at the Same House}\label{sec:q3-effects}
 
@@ -329,7 +339,10 @@ $0.10 + 0.10 \cdot 0.2 = 0.12$, 9 points apart: 5 from the profession and 4 from
 the installers being owners more often.
 \end{example}
 
-The notes of both tables say what the numbers are: ``The characteristics vary
-only between experts: each number compares experts who differ in it, all else
-held fixed, and is not an effect of the characteristic. The stated prices and
-the expected changes were asked after the vignettes.''
+The notes of both tables say in short what the numbers are, ``Associations,
+not effects: characteristics vary only between experts, most asked after the
+vignettes'', and the deck's slide on what the notes leave out says it in full
+(agreed by Max on 5 December 2026): ``The characteristics vary only between
+experts: each number compares experts who differ in it, all else held fixed,
+and is not an effect of the characteristic. The stated prices and the expected
+changes were asked after the vignettes.''

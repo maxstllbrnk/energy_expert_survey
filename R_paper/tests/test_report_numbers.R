@@ -17,10 +17,11 @@
 #          results) and (b) of the run on the plain draws (its pilot's record):
 #          12 stops, says why, and leaves no report_numbers.tex nor the report
 #          of the earlier run that the copy holds. (c) Two cells that one
-#          expert alone fills, a negative variance of the house and a failed
-#          main_band planted: 12 counts the first two, writes "not available"
-#          for the band, compiles the report and ends with an error, as a value
-#          does not fit its sentence. (d), run before (c): a spread.rds of 08
+#          expert alone fills, a negative variance of the house, a failed
+#          main_band and two rows of tab_explained_<arm> marked c and d planted: 12
+#          counts the first two, writes "not available" for the band, lists
+#          the marked rows, the one c with its coverage, compiles the report
+#          and ends with an error, as a value does not fit its sentence. (d), run before (c): a spread.rds of 08
 #          without the shares at the reference house: 12 stops before it
 #          writes a number, and says why.
 #          (2) 12 on the run ends without an error; both reports compiled, both
@@ -36,8 +37,10 @@
 #          the experts and answers of each arm, the share of answers naming the
 #          heat pump, the pair of options that the fewest experts named both, the
 #          tests of the attributes that reject after Holm (Holm's correction
-#          computed here from the raw p-values), and the rows of the check of the
-#          draws that lie below the bar.
+#          computed here from the raw p-values), the rows of the check of the
+#          draws that lie below the bar, the rows of the coverage check of (a)
+#          with 09's own criterion and each method's range, and the sentence on
+#          the taste that rests on few experts.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 and the variables
 # of the synthetic final run with importance sampling, after its check file
@@ -179,6 +182,20 @@ band_file <- file.path(MODELS_DIR, "nofw", "main_band", "band.rds")
 planted <- readRDS(band_file)
 planted$error <- "an error planted by the test"
 saveRDS(planted, in_plant(band_file))
+# Two rows of tab_explained_<arm> marked, which the synthetic run never marks: one c,
+# with a coverage of 87.3%, one d (the list of the marked rows, which left 09's
+# notes with the short notes, Max, 2026-12-09)
+explained_file <- file.path(RESULTS_DIR, "explained.rds")
+planted <- readRDS(explained_file)
+shown_rows <- which(planted$explained$comparison == "house_main" &
+                      planted$explained$measure == "share_adjusted" &
+                      planted$explained$technology_2 == REFERENCE_OPTION &
+                      is.finite(planted$explained$ci_low))
+stopifnot(length(shown_rows) >= 2)
+planted$explained$low_coverage[shown_rows[1]] <- TRUE
+planted$explained$coverage[shown_rows[1]] <- 0.873
+planted$explained$one_sided[shown_rows[2]] <- TRUE
+saveRDS(planted, in_plant(explained_file))
 plant_c <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_c.log"))
 numbers_c <- c()
 if (file.exists(plant_numbers_file)) {
@@ -191,6 +208,12 @@ check("(1c) one negative variance of the house: HouseVarianceNegative is 1 of 9"
 check("(1c) main_band failed in arm nofw: its numbers are not available",
       identical(unname(numbers_c[c("LogPriceBandNofw", "BandBlanksNofw")]),
                 c("not available", "not available")))
+marked_list <- unname(numbers_c["ShareRowsMarkedList"])
+check("(1c) two rows marked: ShareRowsMarked is 2, and the list names one c with its coverage and one d",
+      identical(unname(numbers_c["ShareRowsMarked"]), "2") && !is.na(marked_list) &&
+        str_count(marked_list, fixed("(c, coverage 87.3\\%)")) == 1 &&
+        str_count(marked_list, fixed("(d)")) == 1 &&
+        str_count(marked_list, fixed("(a) less noise")) == 2)
 check("(1c) ... and 12 compiles the report, then ends with an error that says why",
       plant_c$status != 0 && file.exists(plant_pdf_file) &&
         any(grepl("1 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
@@ -342,6 +365,40 @@ check("(3) ReplicateRows and ReplicateBelow: the rows of the check of the draws 
       numbers[["ReplicateRows"]] == fmt_int(length(ratios)) &&
         numbers[["ReplicateBelow"]] == fmt_int(sum(ratios < REPLICATE_BAR)) &&
         numbers[["ReplicateWorst"]] == fmt_num(max(ratios), 2))
+
+# The sentences that left the notes of 09 with the short notes (Max,
+# 2026-12-09). The coverage of the intervals of (a): the rows 09 judged,
+# selected here with a semi-join, must give 09's own criterion, the mean
+# distance of each method's coverage from 95%, and the range of each method
+shown_share <- explained$explained %>%
+  filter(measure %in% c("share_residual", "noise_part", "share_adjusted"),
+         is.finite(percentile_low))
+# semi_join(): the rows of the first table that have a match in the second
+rows_judged <- explained$coverage %>%
+  semi_join(shown_share, by = c("arm", "comparison", "measure", "technology_1",
+                                "technology_2")) %>%
+  filter(technology_2 == REFERENCE_OPTION, technology_1 != NONE_OPTION,
+         !is.na(bounded_covered_bc))
+check("(3) CoverageRows and each method's coverage: the rows 09 judged, by its own criterion",
+      nrow(rows_judged) == explained$judged[["rows"]] && nrow(rows_judged) > 0 &&
+        isTRUE(all.equal(mean(abs(rows_judged$bounded_covered_bc - 0.95)),
+                         explained$coverage_distance[["bc"]])) &&
+        isTRUE(all.equal(mean(abs(rows_judged$bounded_covered_percentile - 0.95)),
+                         explained$coverage_distance[["percentile"]])) &&
+        numbers[["CoverageRows"]] == fmt_int(nrow(rows_judged)) &&
+        numbers[["CoverageBcLow"]] == fmt_pct(min(rows_judged$bounded_covered_bc)) &&
+        numbers[["CoverageBcHigh"]] == fmt_pct(max(rows_judged$bounded_covered_bc)) &&
+        numbers[["CoveragePercentileLow"]] ==
+          fmt_pct(min(rows_judged$bounded_covered_percentile)) &&
+        numbers[["CoveragePercentileHigh"]] ==
+          fmt_pct(max(rows_judged$bounded_covered_percentile)))
+# The taste that rests on few experts: the sentence of thin_taste_sentence()
+# for the jackknife on the drive, whose wording section 14 of
+# test_model_measures.R tests
+thin_jackknife <- readRDS(file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
+                                    "jackknife.rds"))
+check("(3) ThinTasteSentence: the sentence of thin_taste_sentence() on the run",
+      numbers[["ThinTasteSentence"]] == latex_text(thin_taste_sentence(thin_jackknife)))
 
 # 4. Verdict ----------------------------------------------------------------------
 if (length(failures) > 0) {
