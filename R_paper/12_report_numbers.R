@@ -76,7 +76,8 @@ SHOWN_SPREAD_MEASURES <- c("sd", "mor", "var_house", "or_demand_70", "or_demand_
                            "pair_sd", "pair_mor", "correlation", "share_house",
                            "share_expert", "share_noise", "icc", "share_median",
                            "share_average", "share_difference", "share_median_reference",
-                           "share_average_reference", "share_difference_reference")
+                           "share_average_reference", "share_difference_reference",
+                           "mor_over_demand_200")
 SHARE_MEASURES <- c("share_residual", "noise_part", "share_adjusted")
 # The state of the code, taken before this script changes any file: on
 # synthetic data it deletes and writes the tracked copies in synthetic/, which

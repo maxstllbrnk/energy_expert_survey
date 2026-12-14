@@ -72,8 +72,9 @@ what it does about the noise and how its interval is made.
 \toprule
 Measure & The noise of the coefficients & The interval \\
 \midrule
-$\sigma_j$, the median odds ratio, the pairs, the correlations
-  (\cref{sec:q2-sd,sec:q2-mor,sec:q2-pairs}) & Not taken off: $\Omega$ as
+$\sigma_j$, the median odds ratio and its comparison with the house, the
+  pairs, the correlations
+  (\cref{sec:q2-sd,sec:q2-mor,sec:q2-yardstick,sec:q2-pairs}) & Not taken off: $\Omega$ as
   estimated; the share of its excess printed & Percentiles of the draws \\ \addlinespace
 The house's spread (\cref{sec:q2-house}) & Taken off: once at the estimate,
   twice in a draw & Percentiles; a negative variance shown as 0 with a dagger \\ \addlinespace
@@ -288,7 +289,17 @@ are odds ratios, not their logs; only the axis is logarithmic, so that 0.5
 lies as far from 1 as 2. Where the MOR lies further from 1 than the house's
 odds ratio, two experts at the same house differ by more than one expert's
 odds move between the house at 120 and at 200~kWh/m$^2$. The table of the
-spread shows both, and the odds ratio of the house at 70~kWh/m$^2$. Until 10
+spread shows both, and the odds ratio of the house at 70~kWh/m$^2$. Its last
+column compares the two directly: the MOR over the house's odds ratio taken as
+its distance from 1,
+\[
+  \frac{\mathrm{MOR}_j}{\max\big(\mathrm{OR}_{j,200},\, 1/\mathrm{OR}_{j,200}\big)}
+    = \exp\big(0.954\,\sigma_j - |\beta_{j,200}|\big),
+\]
+with its interval from the Krinsky--Robb draws, as every measure here (Max, 14
+December 2026). Above 1, two experts at the same house differ by more than one
+expert's odds move between the two houses; an interval above 1 says so at 95\%,
+and one that holds 1 does not tell the two apart. Until 10
 December 2026 a figure set every change of the house against a band from
 $1/\mathrm{MOR}_j$ to $\mathrm{MOR}_j$; Max replaced it with this one, which
 sets the MOR against the house at 200~kWh/m$^2$, both on the scale of the odds.
@@ -299,7 +310,8 @@ change with $\beta_{j,200} = 1.2$ has the odds ratio $e^{1.2} = 3.32$, and one
 with $\beta_{j,200} = -1.2$ the odds ratio $e^{-1.2} = 0.30$; on the
 logarithmic axis both lie at the same distance from 1, closer to it than
 6.74. Either way, the median pair of experts differs more at the same house
-than this change of the house moves one expert.
+than this change of the house moves one expert, and the last column of the
+table shows $6.74 / 3.32 = 2.03$.
 \end{example}
 
 
