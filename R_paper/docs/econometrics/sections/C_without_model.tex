@@ -249,8 +249,8 @@ Fieller's interval covered the truth in 89\% of 100 data sets with the
 correction held fixed, and in 99\% with it computed anew (\texttt{test\_coverage.R},
 run once on the code before the change). As built, the shares that the
 attributes and all characteristics explain are covered in 98.0\% to 99.8\% of
-400 data sets per check, so their intervals err on the wide side, as the notes
-of 05 say; the share of the profession in 94.5\% to 99.8\%.
+400 data sets per check, so their intervals err on the wide side; the share
+of the profession in 94.5\% to 99.8\%.
 
 \subsection{Checks of the Draw}
 \label{sec:mf-draw}
@@ -276,7 +276,10 @@ or an unanswered vignette before an answered one, and tests (\texttt{tab\_draw})
   \item \emph{shared levels} of an attribute among the vignettes of one expert,
     in two one-sided tests on the same simulated draws. Per attribute, the
     pairs of one expert's vignettes that share its level are counted against
-    their expected number; one statistic sums over the attributes the squared
+    their expected number: two different vignettes of a uniform draw share the
+    level as often as the pairs within its levels make up the 8,128 pairs of
+    the design, $\sum_l \binom{n_l}{2} / \binom{128}{2}$ with $n_l$ the
+    vignettes at level $l$; one statistic sums over the attributes the squared
     excesses, each over its standard deviation in the draws, a shortfall
     counting 0, and the other the squared shortfalls in the same way. Houses
     alike more often than a uniform draw implies

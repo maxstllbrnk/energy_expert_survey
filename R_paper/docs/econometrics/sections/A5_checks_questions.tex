@@ -37,9 +37,18 @@ show, in both arms and the three comparisons (agreed by Max on 6 December 2026).
 No recommendation is not judged, as its shares are too uncertain to be read; a
 shown row bounded in no simulated estimate cannot be judged, and is counted.
 With 3,000 estimates, a coverage near 95\% has a Monte Carlo standard error of
-$\sqrt{0.95 \cdot 0.05/3{,}000} = 0.4$ points. Section 19 of the check file
-prints the method, each row's coverage, the marks, and the share of the draws
-below the estimate.
+$\sqrt{0.95 \cdot 0.05/3{,}000} = 0.4$ points. In this run the check judged
+\rn{CoverageRows} rows, on \rn{CoverageEstimates} simulated estimates where the
+interval is bounded; \rn{CoverageUnjudged} rows shown were bounded in none and
+were not judged. There the 95\% intervals of BC covered \rn{CoverageBcLow} to
+\rn{CoverageBcHigh}, at a mean distance of \rn{CoverageDistanceBc} points from
+95\%, and the percentile intervals \rn{CoveragePercentileLow} to
+\rn{CoveragePercentileHigh}, at \rn{CoverageDistancePercentile} points, so the
+tables show \rn{ShareIntervalMethod}. The rows marked c, with their coverage,
+or d: \rn{ShareRowsMarkedList}. The notes of the tables give the marks in a
+clause each and leave these numbers to the report (agreed by Max on 9 December
+2026). Section 19 of the check file prints the method, each row's coverage, the
+marks, and the share of the draws below the estimate.
 
 \begin{example}[Choosing the interval]\label{ex:coverage}
 Three rows are judged. BC covers 94.1\%, 95.6\% and 93.0\%, at a mean distance
