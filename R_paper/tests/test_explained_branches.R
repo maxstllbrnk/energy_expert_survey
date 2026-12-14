@@ -15,9 +15,10 @@
 #            series with every coefficient only. 09 then draws the figure and
 #            registers it; the figure shows the planted options alone, each with
 #            both series and every block, the series without the screened
-#            coefficients unbounded; and the note names the options left out,
-#            in the order of the tables, with their arms, and says where their
-#            parts are.
+#            coefficients unbounded; and the note says in one sentence that
+#            options are left out (since 2026-12-10), within NOTE_MAX_WORDS
+#            words, and their columns stay in the tables of the parts of their
+#            arms.
 #          - the marks of the intervals of (a), its noise part and (a) less it
 #            (Max, 2026-12-06, decisions of 3 December, 17.4 (b) and 17.5 (b)):
 #            d, fewer than 2.5% of the draws on one side of the estimate, which
@@ -25,18 +26,21 @@
 #            coverage check, which they have in a few rows of arm nofw. With BC
 #            shown, the marks of the run are cleared and eight bounded rows
 #            planted, just before the tables, four marked d and four marked c
-#            with a coverage of 85.3%: of each, two that only tab_explained
-#            shows, one pair that only tab_explained_pairs shows, and one that
-#            all three tables show. Each table marks the rows it shows, 3, 2
-#            and 1 of each kind, its note lists its c rows with their coverage
-#            and explains d, and BC is kept where the draws lie on one side
-#            (17.5 (b)); the numbers of the text carry each row's marks as
-#            letters, "none" where it has none, and the coverage of a c row.
-#            One more shown row is planted bounded in none of its simulated
-#            estimates, just before the coverage check chooses: it is not
-#            judged and is counted, marked c, "not measured" in the note of
-#            tab_explained, the only table that shows it, and "--" as its
-#            coverage in the numbers (Claude's reading, open; r-reviewer,
+#            with a coverage of 85.3%: of each, two that only the table of
+#            their arm (tab_explained_<arm>) shows, one pair that only
+#            tab_explained_pairs shows, and one that three tables show. Each
+#            table marks the rows it shows, its note explains c and d in a
+#            clause each (short since 2026-12-09, Max, ToDos/
+#            exhibits_plan_261209.md, Q3 (a): the coverage of each row is in
+#            the numbers and in section 19 of the check file), and BC is kept
+#            where the draws lie on one side (17.5 (b)); the numbers of the
+#            text carry each row's marks as letters, "none" where it has none,
+#            and the coverage of a c row. One more shown row is planted bounded
+#            in none of its simulated estimates, just before the coverage check
+#            chooses: it is not judged and is counted, marked c, "or not
+#            measured" in the note of tab_explained_nofw, the only table that
+#            shows it, and "--" as its coverage in the numbers (Claude's
+#            reading, agreed by Max on 2026-12-07, 19.3 (b); r-reviewer,
 #            2026-12-06).
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
@@ -73,12 +77,14 @@ invisible(file.copy(PAPER_DIR, copy_dir, recursive = TRUE))
 # From the run's measures, which 09 computes again on the copy: the intervals
 # do not depend on the number of simulated estimates of the coverage check.
 # Each planted row is bounded and a share of 09's tables:
-# - only tab_explained: the noise part (fw) and (a) (nofw) of the facts against
-#   Model 1, an option against the heat pump;
+# - only the table of its arm, tab_explained_<arm>: the noise part (fw) and (a)
+#   (nofw) of the facts against Model 1, an option against the heat pump;
 # - only tab_explained_pairs: (a) of Model 2 against Model 1 for a pair without
 #   the heat pump (fw);
-# - all three tables: (a) less its noise of Model 2 against Model 1, an option
-#   against the heat pump (nofw).
+# - three tables, tab_explained_<arm>, tab_explained_pairs and
+#   tab_year_demand_measures: (a) less its noise of Model 2 against Model 1, an
+#   option against the heat pump (nofw).
+# The rows marked c fall in the same tables, with the arms swapped.
 measures_run <- readRDS(file.path(RESULTS_DIR, "explained.rds"))$explained
 first_bounded <- function(arm_name, comparison_name, measure_name, against_reference) {
   rows <- measures_run %>%
@@ -105,17 +111,20 @@ planted_low <- bind_rows(
   first_bounded("nofw", "house_main", "share_residual", FALSE),
   first_bounded("fw", "house_main", "share_adjusted", TRUE)
 )
-expected_counts <- c(tab_explained = 3, tab_explained_pairs = 2,
-                     tab_year_demand_measures = 1)
+# The rows each table shows, marked d (planted_one_sided) and c (planted_low)
+expected_d <- c(tab_explained_fw = 1, tab_explained_nofw = 2, tab_explained_pairs = 2,
+                tab_year_demand_measures = 1)
+expected_c <- c(tab_explained_fw = 2, tab_explained_nofw = 1, tab_explained_pairs = 2,
+                tab_year_demand_measures = 1)
 # And a row bounded in none of its simulated estimates, which cannot be judged
 # and is marked c, "not measured": (a) less its noise of the facts against
-# Model 1, an option against the heat pump (nofw), which only tab_explained
-# shows
+# Model 1, an option against the heat pump (nofw), which only
+# tab_explained_nofw shows
 planted_unmeasured <- first_bounded("nofw", "house_facts", "share_adjusted", TRUE)
 stopifnot(nrow(semi_join(planted_unmeasured, bind_rows(planted_one_sided, planted_low),
                          by = names(planted_unmeasured))) == 0)
-unmeasured_counts <- c(tab_explained = 1, tab_explained_pairs = 0,
-                       tab_year_demand_measures = 0)
+unmeasured_counts <- c(tab_explained_fw = 0, tab_explained_nofw = 1,
+                       tab_explained_pairs = 0, tab_year_demand_measures = 0)
 
 # 3. Sections 1 to 11 of 09, with the plants -----------------------------------
 # The lines of 09 up to its section 12, the effects, with four insertions:
@@ -210,7 +219,7 @@ source(sliced_file, encoding = "UTF-8", local = run_09)
 copy_exhibits_dir <- EXHIBITS_DIR
 figure_file <- file.path(EXHIBITS_DIR, exhibit_path("fig_explained_blocks", "figure"))
 table_files <- c()
-for (id in names(expected_counts)) {
+for (id in c(names(expected_d), paste0("tab_explained_parts_", ARMS))) {
   table_files[[id]] <- file.path(EXHIBITS_DIR, exhibit_path(id, "table"))
 }
 registry <- read_csv(file.path(EXHIBITS_DIR, "exhibits.csv"), show_col_types = FALSE,
@@ -244,30 +253,39 @@ outcomes <- c(outcomes, check(
   all(block_parts$interval[!block_parts$screened] == "bounded") &&
     all(block_parts$interval[block_parts$screened] == "unbounded")
 ))
-# The note: the options left out in the order of the tables (OUTCOME_LABELS),
-# pellet heating with the arm without district heating, no recommendation in
-# both arms
-in_order <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in% c("Pelletheizung", NONE_OPTION)]
-descriptions <- c(
-  "Pelletheizung" = paste(tolower(label_of("Pelletheizung", OUTCOME_LABELS, "outcome")),
-                          tolower(label_of("nofw", ARM_LABELS, "arm"))),
-  paste(tolower(label_of(NONE_OPTION, OUTCOME_LABELS, "outcome")), "in both arms")
-)
-names(descriptions)[2] <- NONE_OPTION
-expected_sentence <- paste0("Not shown: ", paste(descriptions[in_order], collapse = "; "),
-                            ". Every interval of the parts of an option left out is ",
-                            "unbounded")
+# The note: one sentence, whichever options are left out (since 2026-12-10, so
+# that the note stays within NOTE_MAX_WORDS words); here pellet heating in the
+# arm without district heating and no recommendation in both arms. This is the
+# one run in which the figure has options left out and others shown, so its
+# words are counted here too (a note is plain text, every word between spaces)
 note <- run_09$exhibits$note[run_09$exhibits$id == "fig_explained_blocks"]
+note_words <- length(strsplit(trimws(note), "\\s+")[[1]])
 outcomes <- c(outcomes, check(
-  "the note names the options left out, in the order of the tables, with their arms",
-  length(note) == 1 && grepl(expected_sentence, note, fixed = TRUE)
+  "the note says that options are left out, in at most NOTE_MAX_WORDS words",
+  length(note) == 1 &&
+    grepl("Left out: an option of an arm whose parts are all unbounded.", note,
+          fixed = TRUE) &&
+    note_words <= NOTE_MAX_WORDS
 ))
+# Their columns stay in the tables of the parts of their arms (15.5 (b)): the
+# short label of each in the header row, where every column follows " & "
+parts_text <- c()
+for (arm_code in ARMS) {
+  parts_text[[arm_code]] <- paste(
+    readLines(table_files[[paste0("tab_explained_parts_", arm_code)]], encoding = "UTF-8"),
+    collapse = " "
+  )
+}
+column_of <- function(option) {
+  paste0("& ", latex_text(label_of(option, OUTCOME_LABELS_SHORT, "outcome")))
+}
 outcomes <- c(outcomes, check(
-  "and says that their parts by characteristic are in their column of the table",
-  grepl("its column in the table of the parts of its arm shows its parts by characteristic",
-        note, fixed = TRUE)
+  "the options left out keep their columns in the tables of the parts of their arms",
+  grepl(column_of("Pelletheizung"), parts_text[["nofw"]], fixed = TRUE) &&
+    grepl(column_of(NONE_OPTION), parts_text[["fw"]], fixed = TRUE) &&
+    grepl(column_of(NONE_OPTION), parts_text[["nofw"]], fixed = TRUE)
 ))
-cat("    the note's sentence:", str_extract(note, "Not shown: [^.]+\\."), "\n")
+cat("    the note, ", note_words, " words: ", note, "\n", sep = "")
 
 # 5. The marks c and d, per table ----------------------------------------------
 # Each table read from its file, without LaTeX's backslashes and with its lines
@@ -293,36 +311,33 @@ outcomes <- c(outcomes, check(
     nrow(semi_join(run_09$judged, planted_unmeasured, by = keys)) == 0
 ))
 found_marks <- tibble()
-for (id in names(expected_counts)) {
+for (id in names(expected_d)) {
   text <- str_squish(paste(readLines(table_files[[id]], encoding = "UTF-8"), collapse = " "))
   text <- gsub("\\", "", text, fixed = TRUE)
   found_marks <- bind_rows(found_marks, tibble(
     id = id,
     d_marks = str_count(text, fixed(MARK_ONE_SIDED)),
     c_marks = str_count(text, fixed(MARK_LOW_COVERAGE)),
-    c_rows_in_note = str_count(text, fixed(": 85.3%")),
-    not_measured_in_note = str_count(text, fixed(
-      ": not measured, as none of its simulated estimates is bounded")),
-    d_sentence = str_detect(text, fixed(paste(
-      "d: fewer than 2.5% of the draws lie on one side of the estimate, so the",
-      "interval does not contain it"))),
-    c_sentence = str_detect(text, fixed(paste(
-      "c: in that check the interval covered less than 90% of the estimates where",
-      "it is bounded")))
+    d_sentence = str_detect(text, fixed("d: draws all on one side.")),
+    c_sentence = str_detect(text, fixed(paste0("c: coverage under ", 100 * LOW_COVERAGE,
+                                               "%"))),
+    not_measured_in_note = str_detect(text, fixed(paste0("coverage under ",
+                                                         100 * LOW_COVERAGE,
+                                                         "%, or not measured.")))
   ))
 }
 outcomes <- c(outcomes, check(
-  paste0("each table marks the rows it shows, d and c: ",
-         paste(names(expected_counts), expected_counts, sep = " ", collapse = ", ")),
-  identical(found_marks$id, names(expected_counts)) &&
-    all(found_marks$d_marks == expected_counts) &&
-    all(found_marks$c_marks == expected_counts + unmeasured_counts)
+  paste0("each table marks the rows it shows: d ", paste(expected_d, collapse = ", "),
+         ", c ", paste(expected_c + unmeasured_counts, collapse = ", "), " (",
+         paste(names(expected_d), collapse = ", "), ")"),
+  identical(found_marks$id, names(expected_d)) &&
+    all(found_marks$d_marks == expected_d) &&
+    all(found_marks$c_marks == expected_c + unmeasured_counts)
 ))
 outcomes <- c(outcomes, check(
-  "each note lists its c rows with their coverage or \"not measured\", and explains c and d",
-  all(found_marks$c_rows_in_note == expected_counts) &&
-    all(found_marks$not_measured_in_note == unmeasured_counts) &&
-    all(found_marks$d_sentence) && all(found_marks$c_sentence)
+  "each note explains c and d, \"or not measured\" only where it shows that row",
+  all(found_marks$d_sentence) && all(found_marks$c_sentence) &&
+    all(found_marks$not_measured_in_note == (unmeasured_counts > 0))
 ))
 # BC is kept where the draws lie on one side (17.5 (b)): the planted rows show
 # BC, which lies away from the percentile interval where the draws are skewed

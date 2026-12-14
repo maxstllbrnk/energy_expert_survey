@@ -1,21 +1,24 @@
 ################################################################################
 # 08_heterogeneity.R — question 2: how much the experts differ, from Model 1
-#                      (`house`): the spread of their tastes against that of the
-#                      houses, every pair of options, the correlations of the
-#                      tastes, the split of the latent variance, and the share
-#                      of each option if every expert had the median taste
+#                      (`house`): the spread of the tastes against that of the
+#                      houses, in log-odds and on the scale of the odds, the
+#                      share of each option if every expert had the median
+#                      taste, every pair of options, the correlations of the
+#                      tastes, and the split of the latent variance
 # Inputs : MODELS_DIR/<arm>/house/ and house_without_yd/: results.rds and
 #          jackknife.rds (06_estimate_models.R); CLEAN_DATA_DIR/sample.rds and
 #          reference_values.rds
-# Outputs: EXHIBITS_DIR/tables/tab_spread.tex, tab_pairs.tex,
-#          tab_correlations.tex, tab_variance_shares.tex, tab_median_taste.tex;
-#          figures/fig_spread_yardstick.pdf; numbers.tex; the list of exhibits;
-#          RESULTS_DIR/spread.rds (the measures of both fits in both arms,
-#          and the check of 14.5, aggregates, which 09_explained.R and
-#          check_results.R read)
+# Outputs: EXHIBITS_DIR/figures/fig_spread.pdf, fig_mor_heat_demand.pdf,
+#          fig_median_taste.pdf, fig_correlations.pdf,
+#          fig_variance_shares.pdf;
+#          tables/tab_spread.tex, tab_median_taste.tex, tab_pairs.tex,
+#          tab_correlations.tex, tab_variance_shares.tex; numbers.tex; the list
+#          of exhibits; RESULTS_DIR/spread.rds (the measures of both fits in
+#          both arms, and the check of 14.5, aggregates, which 09_explained.R,
+#          12_report_numbers.R and check_results.R read)
 # Checks : the fits are of the sample of the reference values, and each
-#          jackknife is of its fit's results (load_fit()). No minimum cell (Max,
-#          2026-11-24 and 2026-12-04, project profile)
+#          jackknife is of its fit's results (load_fit()). No minimum cell
+#          (Max, 2026-11-24 and 2026-12-04, project profile)
 ################################################################################
 # The measures are those of December as the paper keeps them
 # (functions/model_measures.R, spread_measures(); decisions of 3 December, 8.4
@@ -29,6 +32,17 @@
 # expert had the median taste, next to the share averaged over the tastes; the
 # definition is Claude's proposal, open (decisions of 3 December, 26.6). Max,
 # 2026-12-09: the same at the reference house alone, in the same table.
+# Max, 2026-12-09 (ToDos/exhibits_plan_261209.md, Q1 (b), Q3 (a), Q4 (a)): the
+# figures go in the main part and every table in the backup; a note holds at
+# most NOTE_MAX_WORDS words. What the notes said until then is in the comments
+# of each section, on the deck's reading slides (docs/exhibit_guide.csv) and in
+# the econometrics report. Max, 2026-12-10, after his look at the deck of the
+# run on 5,000 draws: fig_one_house, new on 2026-12-09 (each option's
+# probability at the reference house over the tastes, against over the houses
+# at the median taste), went again, as it did not read; fig_mor_heat_demand,
+# the median odds ratio against the odds ratio of the house at 200 kWh/m², both
+# on the scale of the odds, took the place of fig_spread_yardstick (every
+# change of the house against a band from 1/MOR to the MOR).
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -53,7 +67,6 @@ SPREAD_FITS <- c("house", "house_without_yd")
 sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
 reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 check_unique(sample, "resp_uid")
-sample_sentence <- paper_sample_note(sample)
 
 # 2. The measures of each fit in each arm --------------------------------------
 houses <- design_houses()
@@ -83,12 +96,12 @@ for (arm_code in ARMS) {
             " measures, ", fit$copy$n_draws_kr, " draws")
   }
 }
-# The notes quote one number of draws for all fits
+# The deck and the report quote one number of draws for all fits, and
+# spread.rds saves one number of Krinsky-Robb draws, which check_results.R reads
 if (length(unique(n_draws_model)) != 1 || length(unique(n_draws_kr)) != 1) {
-  stop("The fits differ in their number of draws, which the notes quote once")
+  stop("The fits differ in their number of draws, which the deck and the report ",
+       "quote once")
 }
-model_sentence <- fits_sentence("house", n_draws_model[1])
-interval_sentence <- draws_sentence(n_draws_kr[1])
 
 # Aggregates only, with the fingerprints of the results they were computed
 # from (project profile) and the state of the code (record_code_state())
@@ -143,10 +156,96 @@ exhibits <- tibble()
 numbers <- character(0)
 all_technologies <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
                                             unlist(technologies)]
+# The labels of the figures: the options in the order of the tables, the heat
+# pump first where it has a row, and the arms in the order of ARMS
+option_levels <- label_of(c(REFERENCE_OPTION, all_technologies), OUTCOME_LABELS, "outcome")
+technology_levels <- label_of(all_technologies, OUTCOME_LABELS, "outcome")
+arm_levels <- unname(ARM_LABELS[ARMS])
+# Side by side within a row, the first arm or series at the top, as in the
+# figures of the effects (effect_figures())
+beside <- position_dodge(width = 0.6, orientation = "y", reverse = TRUE)
+# The size of the text of the figures, and of the text in a figure (in mm, as
+# geom_text() takes it: .pt is ggplot2's number of points per mm)
+figure_theme <- theme(panel.grid.major.y = element_blank(),
+                      strip.text = element_text(size = figure_font_size - 1),
+                      axis.text = element_text(size = figure_font_size - 2),
+                      legend.key.size = unit(8, "pt"))
+text_size <- (figure_font_size - 2) / .pt
 
 # 3. The spread of the tastes against that of the houses -----------------------
-# One panel per arm, as the options differ; the interval below each estimate
-# macro: the measure in the names of the numbers of the text
+# fig_spread (main) and tab_spread (backup). What the note of the table said
+# until 2026-12-09: SD of the taste: the standard deviation over the experts of
+# their random constant, the taste for the option against the heat pump, in
+# log-odds. Median odds ratio: exp(√2 × 0.674 × SD); of two experts drawn at
+# random, at the same house, the one who favours the option more has odds of
+# naming it rather than the heat pump this many times the other's, in the
+# median pair (Larsen and Merlo 2005); at least 1 by construction. SD over the
+# houses: the standard deviation of the house's part of the log-odds over the
+# 128 houses of the design, less the noise of the estimated coefficients
+# (Kline, Saggio and Sølvsten 2020); †: the corrected variance is below 0,
+# shown as 0. Heat demand: one expert's odds of naming the option rather than
+# the heat pump at 70 or 200 kWh/m² over those at 120 kWh/m², at the reference
+# house; unlike the median odds ratio it has a direction, so the two compare as
+# distances from 1. The houses are those of the design, each with equal weight,
+# not the building stock. A standard deviation of the tastes is in units of the
+# arm's own noise, so its level cannot be compared across arms; set against
+# the houses' standard deviation it can. In a draw, the house's variance loses
+# the noise of the coefficients twice, as the draw adds it once more.
+# The figure: per arm, the experts' standard deviation and the houses' as two
+# series, the houses' hollow where the corrected variance is below 0.
+spread_series <- c(sd = "The experts' tastes", var_house = "The 128 houses")
+spread_points <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure %in% names(spread_series)) %>%
+  mutate(below_zero = measure == "var_house" & estimate < 0,
+         # The houses: the root of the corrected variance, a value below 0
+         # shown as 0, as in the table
+         estimate = if_else(measure == "var_house", sqrt(pmax(estimate, 0)), estimate),
+         ci_low = if_else(measure == "var_house", sqrt(pmax(ci_low, 0)), ci_low),
+         ci_high = if_else(measure == "var_house", sqrt(pmax(ci_high, 0)), ci_high),
+         option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = technology_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         series = factor(unname(spread_series[measure]), levels = unname(spread_series)),
+         fill_key = if_else(below_zero, "none", as.character(series)))
+series_colours <- c(COLOUR_BAR, COLOUR_INK)
+names(series_colours) <- spread_series
+plot <- ggplot(spread_points, aes(x = estimate, y = option_label, colour = series)) +
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series), position = beside,
+                 linewidth = 0.45) +
+  geom_point(aes(shape = series, fill = fill_key, group = series), position = beside,
+             size = 1.4, stroke = 0.4) +
+  scale_colour_manual(values = series_colours) +
+  scale_shape_manual(values = SERIES_SHAPES[1:2]) +
+  scale_fill_manual(values = c(series_colours, none = "white"), guide = "none") +
+  scale_y_discrete(limits = rev(technology_levels)) +
+  # expansion(): no room left of 0, a little right of the largest value
+  scale_x_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.04))) +
+  facet_wrap(~arm_label, ncol = length(ARMS)) +
+  # override.aes: the symbols of the legend filled in their colour
+  guides(shape = guide_legend(override.aes = list(fill = unname(series_colours)))) +
+  labs(x = "Standard deviation, log-odds against the heat pump", y = NULL,
+       colour = NULL, shape = NULL) +
+  figure_theme
+id <- "fig_spread"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+hollow_sentence <- ""
+if (any(spread_points$below_zero)) {
+  hollow_sentence <- "Hollow: below 0 after the correction, shown as 0."
+}
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "figure",
+  "How much do the experts differ, against how much the houses do?", "main",
+  note = paste(
+    note_start(sample, "Model 1"), "Per option against the heat pump, in log-odds:",
+    "the SD of the experts' tastes, and of the house's part over the 128 houses,",
+    "net of noise. 95% intervals (jackknife).", hollow_sentence,
+    "Levels compare across arms only against the houses."
+  )
+))
+
+# The table: one panel per arm, as the options differ; the interval below each
+# estimate. macro: the measure in the names of the numbers of the text
 spread_columns <- tribble(
   ~column,      ~measure,        ~kind,      ~macro,
   "sd",         "sd",            "sd",       "Sd",
@@ -171,36 +270,15 @@ for (arm_code in ARMS) {
   }
   panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(technologies[[arm_code]])
 }
-house_sentence <- paste(
-  "The reference house: a couple in their mid-40s with €65,000 gross a year, a",
-  "gas heating due in the next few years, built in 1970, 120 kWh/m², radiators."
-)
-yardstick_sentence <- paste(
-  "The houses are those of the design, each with equal weight, not the",
-  "building stock. A standard deviation of the tastes is in units of the arm's",
-  "own noise, so its level cannot be compared across arms; set against the",
-  "houses' standard deviation it can."
-)
 id <- "tab_spread"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, model_sentence, "Per option, against the heat pump. SD of",
-    "the taste: the standard deviation over the experts of their random",
-    "constant, the taste for the option against the heat pump, in log-odds.",
-    "Median odds ratio: exp(√2 × 0.674 × SD); of two experts drawn at random,",
-    "at the same house, the one who favours the option more has odds of naming",
-    "it rather than the heat pump this many times the other's, in the median",
-    "pair (Larsen and Merlo 2005); at least 1 by construction. SD over the",
-    "houses: the standard deviation of the house's part of the log-odds over",
-    "the 128 houses of the design, less the noise of the estimated coefficients",
-    "(Kline, Saggio and Sølvsten 2020); †: the corrected variance is below 0,",
-    "shown as 0. Heat demand: one expert's odds of naming the option rather than",
-    "the heat pump at 70 or 200 kWh/m² over those at 120 kWh/m², at the",
-    "reference house; unlike the median odds ratio it has a direction, so the",
-    "two compare as distances from 1.", house_sentence, yardstick_sentence,
-    interval_sentence, "In a draw, the house's variance loses the noise of the",
-    "coefficients twice, as the draw adds it once more."
+    note_start(sample, "Model 1"), "Per option against the heat pump, in log-odds.",
+    "Median odds ratio: exp(√2 × 0.674 × SD). SD over the houses: net of noise;",
+    "†: below 0, shown as 0. Heat demand: odds ratio against 120 kWh/m², at the",
+    "reference house. 95% intervals in brackets (jackknife). Levels compare across",
+    "arms only against the houses."
   )),
   col_names = c("", "SD of the taste", "Median odds ratio", "SD over the houses",
                 "70 kWh/m²", "200 kWh/m²") %>%
@@ -211,7 +289,7 @@ table_custom(
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "table",
-  "How much do the experts differ, against how much the houses do?", "main"
+  "The spread of the tastes and of the houses, with the heat demand", "appendix"
 ))
 
 # The numbers of the text: per arm and option
@@ -229,70 +307,225 @@ for (arm_code in ARMS) {
   }
 }
 
-# 4. The yardstick: every change of the house against the MOR ------------------
-term_labels <- setNames(TERM_LABELS$label, TERM_LABELS$term)
-# The short names of the options, as five columns of panels must fit a slide
+# 4. The median odds ratio against the house at 200 kWh/m² ---------------------
+# fig_mor_heat_demand (main; Max, 2026-12-10, after his look at the deck of the
+# run on 5,000 draws: "comparing the MOR with the attribute 200kWh house since
+# both are on the odds scale"). Per option against the heat pump, two odds
+# ratios: the experts' median odds ratio (MOR, as in tab_spread), of two experts
+# drawn at random at the same house, the one who favours the option more over
+# the other; and the odds ratio of one change of the house, the reference house
+# at 200 kWh/m² in place of 120 kWh/m², as one expert sees it (or_demand_200, as
+# in tab_spread). The MOR is at least 1 by construction; the house's ratio has a
+# direction, below 1 where the change moves the expert towards the heat pump. The
+# numbers are odds ratios, not their logs; only the axis is logarithmic, so that
+# a ratio of 1/2 lies as far from 1 as one of 2 and the two compare as distances
+# from 1 ("logarithmic axis" since 2026-12-10, as "log scale" read as though the
+# numbers were logs: Claude's proposal after Max's question, agreed by Max on
+# 2026-12-10).
+# Until 2026-12-10 this section drew
+# fig_spread_yardstick: every change of the reference house as a point, against
+# a band from 1 over the MOR to the MOR, in a panel per option and arm.
+# The short names of the options, for the correlations below
 outcome_levels <- unname(OUTCOME_LABELS_SHORT[all_technologies])
-arm_levels <- unname(ARM_LABELS[ARMS])
-odds_ratio_measures <- paste0("or_", ATTRIBUTE_TERMS)
-yardstick <- measures %>%
-  filter(model == "house", measure %in% odds_ratio_measures,
-         technology_2 == REFERENCE_OPTION) %>%
-  mutate(term = ATTRIBUTE_TERMS[match(measure, odds_ratio_measures)]) %>%
-  mutate(term_label = factor(label_of(term, term_labels, "term"),
-                             levels = rev(label_of(ATTRIBUTE_TERMS, term_labels, "term"))),
-         outcome = factor(label_of(technology_1, OUTCOME_LABELS_SHORT, "outcome"),
-                          levels = outcome_levels),
-         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels))
-bands <- measures %>%
-  filter(model == "house", measure == "mor", technology_2 == REFERENCE_OPTION) %>%
-  mutate(outcome = factor(label_of(technology_1, OUTCOME_LABELS_SHORT, "outcome"),
-                          levels = outcome_levels),
-         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels))
-# geom_rect(): the band from 1/MOR to MOR in each panel; geom_linerange(): the
-# interval as a line. scales = "free_x": each column of panels its own range.
-plot <- ggplot(yardstick, aes(x = estimate, y = term_label)) +
-  geom_rect(data = bands, aes(xmin = 1 / estimate, xmax = estimate),
-            ymin = -Inf, ymax = Inf, inherit.aes = FALSE,
-            fill = COLOUR_BAR_LIGHT, alpha = 0.7) +
+mor_series <- c(mor = "Two experts at the same house: median odds ratio",
+                or_demand_200 = "One expert, the house at 200 against 120 kWh/m²")
+mor_points <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure %in% names(mor_series)) %>%
+  mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = technology_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         series = factor(unname(mor_series[measure]), levels = unname(mor_series)))
+mor_colours <- c(COLOUR_BAR, COLOUR_INK)
+names(mor_colours) <- mor_series
+# The ticks of the axis at 1, 2 and 5 times each power of 10, the same either
+# side of 1 (0.5 and 2, 0.2 and 5); ggplot2 shows those within the figure's range
+odds_breaks <- c(0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100)
+odds_labels <- c("0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10",
+                 "20", "50", "100")
+# Colour, shape and fill all by the series, so that the legend is one
+plot <- ggplot(mor_points, aes(x = estimate, y = option_label, colour = series)) +
   geom_vline(xintercept = 1, colour = COLOUR_INK, linewidth = 0.3) +
-  geom_linerange(aes(xmin = ci_low, xmax = ci_high), colour = COLOUR_INK,
-                 linewidth = 0.4) +
-  geom_point(colour = COLOUR_BAR, size = 1.1) +
-  scale_x_log10(breaks = c(0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100),
-                labels = c("0.01", "0.03", "0.1", "0.3", "1", "3", "10", "30", "100")) +
-  facet_grid(arm_label ~ outcome, scales = "free_x",
-             labeller = labeller(arm_label = label_wrap_gen(width = 18),
-                                 outcome = label_wrap_gen(width = 12))) +
-  labs(x = "Odds ratio against the reference house (log scale)", y = NULL) +
-  theme(strip.text.x = element_text(size = figure_font_size - 1.5),
-        strip.text.y = element_text(size = figure_font_size - 2, angle = 0,
-                                    hjust = 0),
-        axis.text.y = element_text(size = figure_font_size - 2),
-        axis.text.x = element_text(size = figure_font_size - 2.5),
-        panel.grid.major.y = element_blank(),
-        panel.spacing.x = unit(8, "pt"))
-id <- "fig_spread_yardstick"
-save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "tall")
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series), position = beside,
+                 linewidth = 0.45) +
+  geom_point(aes(shape = series, fill = series, group = series), position = beside,
+             size = 1.4, stroke = 0.4) +
+  scale_colour_manual(values = mor_colours) +
+  scale_shape_manual(values = SERIES_SHAPES[1:2]) +
+  scale_fill_manual(values = mor_colours) +
+  scale_y_discrete(limits = rev(technology_levels)) +
+  scale_x_log10(breaks = odds_breaks, labels = odds_labels) +
+  facet_wrap(~arm_label, ncol = length(ARMS)) +
+  labs(x = "Odds ratio, option against the heat pump (logarithmic axis)", y = NULL,
+       colour = NULL, shape = NULL, fill = NULL) +
+  figure_theme +
+  # The legend's two entries one below the other, as each is long
+  theme(legend.direction = "vertical")
+id <- "fig_mor_heat_demand"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "figure",
-  "Which changes of the house move the odds as much as two experts differ?",
+  "Do two experts at one house differ more than the house at 200 and at 120 kWh/m²?",
   "main",
   note = paste(
-    sample_sentence, model_sentence, "Points: one expert's odds of naming the",
-    "option rather than the heat pump after one change of the reference house,",
-    "over those at the reference house, with their 95% interval.",
-    house_sentence, "Band: from 1 over the median odds ratio to the median",
-    "odds ratio of the experts, the ratio of the odds of two experts drawn at",
-    "random at the same house, in the median pair (its interval in the table of",
-    "the spread). A change of the house whose point lies outside the band moves",
-    "the odds by more than the median pair of experts differs.",
-    yardstick_sentence, interval_sentence,
-    sub("In the columns", "In the panels", short_columns_note(all_technologies))
+    note_start(sample, "Model 1"), "Odds of naming the option rather than the heat",
+    "pump: the median odds ratio of two experts at the same house, and one expert's",
+    "odds ratio of the reference house at 200 against 120 kWh/m². Logarithmic axis: 0.5",
+    "lies as far from 1 as 2. 95% intervals (jackknife)."
   )
 ))
 
-# 5. Every pair of options -----------------------------------------------------
+# 5. The shares of the options with the median taste ---------------------------
+# Max, 2026-12-07: the heat pump's share if every expert had the median taste,
+# with its caveats; the definition, Model 1 over the houses of the design, is
+# Claude's proposal, open (decisions of 3 December, 26.6). Max, 2026-12-09: the
+# same at the reference house, next to it (comment on the econometrics report).
+# fig_median_taste (main) and tab_median_taste (backup). What the note of the
+# table said until 2026-12-09: per option, its share of the recommendations as
+# Model 1 predicts it, over the 128 houses of the design, each with equal
+# weight, and at the reference house alone. Averaged over the tastes: over the
+# distribution of the experts' tastes that the model estimates, normal with the
+# estimated covariance matrix, over N_DRAWS_PREDICTION Halton draws of the
+# tastes, the same in every draw of the coefficients. With the median taste:
+# every expert has the median of each taste, which is its mean, as the tastes
+# are normal. Each answer keeps the noise of the logit, so that experts with the
+# same taste still differ at the same house. Difference: the share with the
+# median taste less the share averaged over the tastes, in percentage points. A
+# thought experiment of the model, not a forecast: the median is that of the
+# normal distribution the model assumes; the taste holds everything about an
+# expert that moves the advice, the characteristics included; and the houses
+# are those of the design, not the building stock. The reference house is one
+# of them, and its shares can lie far from those over the houses, so a
+# difference between the two blocks mixes how widely the tastes spread with
+# which house is chosen. At the reference house the share averaged over the
+# tastes is the probability at the reference vignette of the table of the
+# effects of the house.
+# The figure: per option and arm, the share averaged over the tastes (hollow)
+# and the share with the median taste (filled), joined by a line, each with its
+# 95% interval as a light band behind it
+median_measures <- tribble(
+  ~measure,                  ~where,      ~taste,
+  "share_average",           "houses",    "average",
+  "share_median",            "houses",    "median",
+  "share_average_reference", "reference", "average",
+  "share_median_reference",  "reference", "median"
+)
+where_labels <- c(houses = "Over the 128 houses", reference = "At the reference house")
+median_points <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure %in% median_measures$measure) %>%
+  left_join(median_measures, by = "measure", relationship = "many-to-one") %>%
+  mutate(estimate = 100 * estimate,
+         ci_low = 100 * ci_low,
+         ci_high = 100 * ci_high,
+         option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = option_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         where_label = factor(unname(where_labels[where]), levels = unname(where_labels)),
+         fill_key = if_else(taste == "average", "none", as.character(arm_label)))
+# The line from one share to the other: one row per arm, option and block
+median_lines <- median_points %>%
+  select(arm_label, option_label, where_label, taste, estimate) %>%
+  pivot_wider(names_from = taste, values_from = estimate)
+plot <- ggplot(median_points, aes(y = option_label, group = arm_label)) +
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, colour = arm_label),
+                 position = beside, linewidth = 2.4, alpha = 0.25, show.legend = FALSE) +
+  geom_linerange(data = median_lines,
+                 aes(xmin = pmin(average, median), xmax = pmax(average, median),
+                     colour = arm_label),
+                 position = beside, linewidth = 0.6) +
+  geom_point(aes(x = estimate, shape = arm_label, fill = fill_key), position = beside,
+             colour = COLOUR_INK, size = 1.4, stroke = 0.35) +
+  scale_colour_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+  scale_shape_manual(values = SERIES_SHAPES[1:2], limits = arm_levels) +
+  scale_fill_manual(values = c(ARM_COLOURS[arm_levels], none = "white"), guide = "none") +
+  scale_y_discrete(limits = rev(option_levels)) +
+  scale_x_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.04))) +
+  facet_wrap(~where_label, ncol = 2) +
+  guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
+  labs(x = "Share of the recommendations (%)", y = NULL, colour = NULL, shape = NULL) +
+  figure_theme
+id <- "fig_median_taste"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "figure",
+  "Which share would each option have if every expert had the median taste?",
+  "main",
+  note = paste(
+    note_start(sample, "Model 1"), "Each option's share, over the 128 houses and",
+    "at the reference house: hollow, averaged over the experts' tastes; filled,",
+    "every taste at its median. Bands: 95% intervals (jackknife). A thought",
+    "experiment of the model, not a forecast.", ARMS_NOT_RANDOM_SENTENCE
+  )
+))
+
+taste_columns <- tribble(
+  ~column,                ~measure,                     ~kind,    ~macro,
+  "average",              "share_average",              "pct",    "ShareAverage",
+  "median",               "share_median",               "pct",    "ShareMedian",
+  "difference",           "share_difference",           "points", "ShareDifference",
+  "average_reference",    "share_average_reference",    "pct",    "ShareAverageReference",
+  "median_reference",     "share_median_reference",     "pct",    "ShareMedianReference",
+  "difference_reference", "share_difference_reference", "points", "ShareDifferenceReference"
+)
+cells <- tibble()
+panels <- c()
+for (arm_code in ARMS) {
+  options_of_arm <- c(REFERENCE_OPTION, technologies[[arm_code]])
+  for (option in options_of_arm) {
+    row_estimate <- tibble(label = latex_text(OUTCOME_LABELS[[option]]))
+    row_interval <- tibble(label = "")
+    for (k in seq_len(nrow(taste_columns))) {
+      values <- spread_cells(arm_code, taste_columns$measure[k], option,
+                             REFERENCE_OPTION, taste_columns$kind[k])
+      row_estimate[[taste_columns$column[k]]] <- values[1]
+      row_interval[[taste_columns$column[k]]] <- values[2]
+    }
+    cells <- bind_rows(cells, row_estimate, row_interval)
+  }
+  panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(options_of_arm)
+}
+id <- "tab_median_taste"
+table_custom(
+  cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    note_start(sample, "Model 1"), "Each option's share: over the 128 houses and",
+    "at the reference house, averaged over the experts' tastes and with every",
+    "taste at its median. 95% intervals in brackets (jackknife). A thought",
+    "experiment of the model, not a forecast.", ARMS_NOT_RANDOM_SENTENCE
+  )),
+  col_names = c("", rep(c("Averaged over the tastes", "With the median taste",
+                          "Difference (points)"), 2)) %>%
+    multiline_header(width = 12),
+  header = c(" " = 1, "Over the 128 houses of the design" = 3,
+             "At the reference house" = 3),
+  panels = panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "table",
+  "The shares of the options with the median taste", "appendix"
+))
+for (arm_code in ARMS) {
+  arm_macro <- str_to_title(arm_code)
+  for (option in c(REFERENCE_OPTION, technologies[[arm_code]])) {
+    option_macro <- OUTCOME_MACRO_NAMES[[option]]
+    for (k in seq_len(nrow(taste_columns))) {
+      values <- spread_cells(arm_code, taste_columns$measure[k], option,
+                             REFERENCE_OPTION, taste_columns$kind[k])
+      name <- paste0("spread", taste_columns$macro[k], option_macro, arm_macro)
+      numbers[name] <- values[1]
+      numbers[paste0(name, "Interval")] <- values[2]
+    }
+  }
+}
+
+# 6. Every pair of options -----------------------------------------------------
+# What the note said until 2026-12-09: per pair of options, SD, the standard
+# deviation over the experts of their taste for the first option against the
+# second, from the variance of the difference of the two random constants,
+# which does not depend on which option is the reference; median odds ratio,
+# exp(√2 × 0.674 × SD), as in the table of the spread. The pairs with the heat
+# pump repeat that table.
 pairs <- outcome_pairs(c(REFERENCE_OPTION, all_technologies))
 pair_columns <- tribble(
   ~column, ~measure,   ~kind,
@@ -324,12 +557,10 @@ id <- "tab_pairs"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, model_sentence, "Per pair of options: SD, the standard",
-    "deviation over the experts of their taste for the first option against the",
-    "second, from the variance of the difference of the two random constants,",
-    "which does not depend on which option is the reference; median odds ratio,",
-    "exp(√2 × 0.674 × SD), as in the table of the spread. The pairs with the",
-    "heat pump repeat that table.", interval_sentence, ARMS_NOT_RANDOM_SENTENCE
+    note_start(sample, "Model 1"), "Per pair of options, the taste for the first",
+    "against the second: SD in log-odds, and its median odds ratio,",
+    "exp(√2 × 0.674 × SD). The pairs with the heat pump repeat the table of the",
+    "spread. 95% intervals in brackets (jackknife).", ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", rep(c("SD", "Median odds ratio"), length(ARMS))),
   header = c(" " = 1, arm_header)
@@ -339,7 +570,64 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "How much do the experts differ between any two options?", "appendix"
 ))
 
-# 6. The correlations of the tastes --------------------------------------------
+# 7. The correlations of the tastes --------------------------------------------
+# fig_correlations and tab_correlations (both in the backup). What the note
+# said until 2026-12-09: the correlation over the experts of their tastes for
+# two options, each against the heat pump: positive where the experts who
+# favour one option over the heat pump also favour the other. Unlike the pairs,
+# the correlations depend on the heat pump being the reference.
+# The figure: per arm, the lower triangle of the options other than the heat
+# pump, the option earlier in the order of the tables in the columns; the
+# numbers in the tiles, their intervals in the table. The text is white on the
+# darker tiles.
+correlation_tiles <- measures %>%
+  filter(model == "house", measure == "correlation") %>%
+  mutate(position_1 = match(technology_1, all_technologies),
+         position_2 = match(technology_2, all_technologies),
+         column_option = if_else(position_1 < position_2, technology_1, technology_2),
+         row_option = if_else(position_1 < position_2, technology_2, technology_1),
+         column_label = factor(label_of(column_option, OUTCOME_LABELS_SHORT, "outcome"),
+                               levels = outcome_levels),
+         row_label = factor(label_of(row_option, OUTCOME_LABELS_SHORT, "outcome"),
+                            levels = rev(outcome_levels)),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         # formatC(): two decimals; sub(): a minus sign in place of the hyphen
+         text = sub("^-", "−", formatC(estimate, format = "f", digits = 2)),
+         text_shade = if_else(abs(estimate) > 0.6, "dark", "light"))
+# geom_tile(): one square per pair; scale_fill_gradient2(): from blue at -1
+# through white at 0 to red at 1; scales = "free": each arm only its options
+plot <- ggplot(correlation_tiles, aes(x = column_label, y = row_label)) +
+  geom_tile(aes(fill = estimate), colour = "white", linewidth = 0.6) +
+  geom_text(aes(label = text, colour = text_shade), size = text_size) +
+  scale_fill_gradient2(low = DIVERGING_LOW, mid = "white", high = DIVERGING_HIGH,
+                       midpoint = 0, limits = c(-1, 1), name = "Correlation") +
+  scale_colour_manual(values = c(dark = "white", light = COLOUR_INK), guide = "none") +
+  facet_wrap(~arm_label, ncol = length(ARMS), scales = "free") +
+  labs(x = NULL, y = NULL) +
+  theme(panel.grid = element_blank(),
+        axis.line = element_blank(),
+        axis.ticks = element_blank(),
+        axis.text = element_text(size = figure_font_size - 2),
+        strip.text = element_text(size = figure_font_size - 1),
+        legend.position = "right",
+        legend.title = element_text(size = figure_font_size - 1),
+        legend.key.height = unit(14, "pt"),
+        legend.key.width = unit(6, "pt"))
+id <- "fig_correlations"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+correlation_sentence <- paste(
+  "The correlation over the experts of their tastes for two options, each",
+  "against the heat pump: positive where the experts who favour one over the",
+  "heat pump also favour the other."
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "figure", "Which tastes go together?", "appendix",
+  note = paste(
+    note_start(sample, "Model 1"), correlation_sentence, "Intervals in the table.",
+    short_columns_note(all_technologies), ARMS_NOT_RANDOM_SENTENCE
+  )
+))
+
 # The pairs without the heat pump, whose taste is 0
 pairs_without_reference <- pairs %>%
   filter(technology_2 != REFERENCE_OPTION)
@@ -362,19 +650,104 @@ id <- "tab_correlations"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, model_sentence, "The correlation over the experts of their",
-    "tastes for two options, each against the heat pump: positive where the",
-    "experts who favour one option over the heat pump also favour the other.",
-    "Unlike the pairs, the correlations depend on the heat pump being the",
-    "reference.", interval_sentence, ARMS_NOT_RANDOM_SENTENCE
+    note_start(sample, "Model 1"), correlation_sentence,
+    "95% intervals in brackets (jackknife).", ARMS_NOT_RANDOM_SENTENCE
   )),
   col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 22))
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
-  "heterogeneity", id, "table", "Which tastes go together?", "appendix"
+  "heterogeneity", id, "table", "The correlations of the tastes, with intervals",
+  "appendix"
 ))
 
-# 7. The split of the latent variance ------------------------------------------
+# 8. The split of the latent variance ------------------------------------------
+# fig_variance_shares and tab_variance_shares (both in the backup). What the
+# note of the table said until 2026-12-09: per option, against the heat pump:
+# the variance of the latent log-odds over the houses of the design and the
+# experts, split into the house's part (its variance over the 128 houses, less
+# the noise of the estimated coefficients, as in the table of the spread; †:
+# below 0), the expert's (the variance of the random constant) and the noise of
+# one answer, π²/3 in a logit (McKelvey and Zavoina 1975). The noise also holds
+# every stable reaction of an expert to a particular house, which six different
+# houses per expert cannot tell apart, and its size rests on the logit's
+# normalisation, so the split is an accounting of the model, not a finding of
+# its own. Intraclass correlation: the expert's variance over the expert's and
+# the noise's, the correlation of two latent answers of one expert at the same
+# house.
+# The figure: per arm, a bar per option, the house's part first. A house's
+# corrected variance below 0 is shown as 0 and marked †, the other two parts
+# then as shares of their sum, so that the bar ends at 100%; the table shows
+# the shares as estimated. The share in each part where it is at least 8%.
+variance_parts <- c(share_house = "The house", share_expert = "The expert",
+                    share_noise = "The noise")
+variance_bars <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure %in% names(variance_parts)) %>%
+  select(arm, technology_1, measure, estimate) %>%
+  pivot_wider(names_from = measure, values_from = estimate) %>%
+  mutate(below_zero = share_house < 0,
+         rest = if_else(below_zero, share_expert + share_noise, 1),
+         share_house = pmax(share_house, 0),
+         share_expert = share_expert / rest,
+         share_noise = share_noise / rest)
+daggers <- variance_bars %>%
+  filter(below_zero) %>%
+  mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = technology_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels))
+variance_bars <- variance_bars %>%
+  # pivot_longer(): one row per part
+  pivot_longer(cols = all_of(names(variance_parts)), names_to = "measure",
+               values_to = "share") %>%
+  mutate(percent = 100 * share,
+         option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = technology_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         part = factor(unname(variance_parts[measure]), levels = unname(variance_parts)),
+         text = if_else(percent >= 8, formatC(percent, format = "f", digits = 0), ""))
+# geom_col(): the bars, the parts stacked along x; position_stack(reverse =
+# TRUE): the first part, the house, at 0; vjust = 0.5: the text in the middle
+# of its part
+plot <- ggplot(variance_bars, aes(x = percent, y = option_label)) +
+  geom_col(aes(fill = part), width = 0.7, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = text, colour = part, group = part), size = text_size,
+            position = position_stack(vjust = 0.5, reverse = TRUE), show.legend = FALSE) +
+  # The mark of a house's part below 0, white at the start of the bar
+  geom_text(data = daggers, aes(x = 0, y = option_label), label = "†",
+            hjust = -0.6, colour = "white", size = text_size) +
+  scale_fill_manual(values = VARIANCE_PART_COLOURS) +
+  scale_colour_manual(values = c("The house" = "white", "The expert" = "white",
+                                 "The noise" = COLOUR_INK)) +
+  scale_y_discrete(limits = rev(technology_levels)) +
+  # oob_keep: a part that ends a rounding error above 100 is drawn, where the
+  # default of the limits dropped it, so that the noise of some bars was blank
+  # (Max, 2026-12-10)
+  scale_x_continuous(limits = c(0, 100), oob = oob_keep,
+                     expand = expansion(mult = c(0.02, 0.01))) +
+  facet_wrap(~arm_label, ncol = length(ARMS)) +
+  labs(x = "Share of the latent variance (%)", y = NULL, fill = NULL) +
+  figure_theme +
+  # Space between the panels, so that the 100 of the first and the 0 of the
+  # second do not run into each other
+  theme(panel.spacing.x = unit(14, "pt"))
+id <- "fig_variance_shares"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+dagger_sentence <- ""
+if (nrow(daggers) > 0) {
+  dagger_sentence <- "†: the house's part below 0, shown as 0."
+}
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "heterogeneity", id, "figure",
+  "The split of the latent variance: the house, the expert and the noise",
+  "appendix",
+  note = paste(
+    note_start(sample, "Model 1"), "Per option against the heat pump: the shares",
+    "of the house (net of noise), the expert and the logit's noise, π²/3, in the",
+    "latent variance. An accounting of the model, not a finding of its own.",
+    dagger_sentence, "Intervals in the table."
+  )
+))
+
 share_columns <- tribble(
   ~column,   ~measure,       ~kind,
   "house",   "share_house",  "pct",
@@ -410,18 +783,11 @@ id <- "tab_variance_shares"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, model_sentence, "Per option, against the heat pump: the",
-    "variance of the latent log-odds over the houses of the design and the",
-    "experts, split into the house's part (its variance over the 128 houses,",
-    "less the noise of the estimated coefficients, as in the table of the",
-    "spread; †: below 0), the expert's (the variance of the random constant)",
-    "and the noise of one answer, π²/3 in a logit (McKelvey and Zavoina 1975).",
-    "The noise also holds every stable reaction of an expert to a particular",
-    "house, which six different houses per expert cannot tell apart, and its",
-    "size rests on the logit's normalisation, so the split is an accounting of",
-    "the model, not a finding of its own. Intraclass correlation: the expert's",
-    "variance over the expert's and the noise's, the correlation of two latent",
-    "answers of one expert at the same house.", interval_sentence
+    note_start(sample, "Model 1"), "Per option against the heat pump: the shares",
+    "of the house (net of noise; †: below 0), the expert and the logit's noise,",
+    "π²/3, in the latent variance. Intraclass correlation: the expert's variance",
+    "over the expert's and the noise's. 95% intervals in brackets (jackknife). An",
+    "accounting of the model."
   )),
   col_names = c("", "House", "Expert", "Noise", "Intraclass correlation") %>%
     multiline_header(width = 12),
@@ -430,92 +796,8 @@ table_custom(
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "table",
-  "The split of the latent variance: the house, the expert and the noise",
-  "appendix"
+  "The split of the latent variance, with intervals", "appendix"
 ))
-
-# 8. The shares of the options with the median taste ---------------------------
-# Max, 2026-12-07: the heat pump's share if every expert had the median taste,
-# with its caveats; the definition, Model 1 over the houses of the design, is
-# Claude's proposal, open (decisions of 3 December, 26.6). Max, 2026-12-09: the
-# same at the reference house, next to it (comment on the econometrics report)
-taste_columns <- tribble(
-  ~column,                ~measure,                     ~kind,    ~macro,
-  "average",              "share_average",              "pct",    "ShareAverage",
-  "median",               "share_median",               "pct",    "ShareMedian",
-  "difference",           "share_difference",           "points", "ShareDifference",
-  "average_reference",    "share_average_reference",    "pct",    "ShareAverageReference",
-  "median_reference",     "share_median_reference",     "pct",    "ShareMedianReference",
-  "difference_reference", "share_difference_reference", "points", "ShareDifferenceReference"
-)
-cells <- tibble()
-panels <- c()
-for (arm_code in ARMS) {
-  options_of_arm <- c(REFERENCE_OPTION, technologies[[arm_code]])
-  for (option in options_of_arm) {
-    row_estimate <- tibble(label = latex_text(OUTCOME_LABELS[[option]]))
-    row_interval <- tibble(label = "")
-    for (k in seq_len(nrow(taste_columns))) {
-      values <- spread_cells(arm_code, taste_columns$measure[k], option,
-                             REFERENCE_OPTION, taste_columns$kind[k])
-      row_estimate[[taste_columns$column[k]]] <- values[1]
-      row_interval[[taste_columns$column[k]]] <- values[2]
-    }
-    cells <- bind_rows(cells, row_estimate, row_interval)
-  }
-  panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(options_of_arm)
-}
-id <- "tab_median_taste"
-table_custom(
-  cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
-  notes = latex_text(paste(
-    sample_sentence, model_sentence, "Per option: its share of the",
-    "recommendations as Model 1 predicts it, over the 128 houses of the design,",
-    "each with equal weight, and at the reference house alone.",
-    house_sentence, "Averaged over the tastes: over the distribution of",
-    "the experts' tastes that the model estimates, normal with the estimated",
-    "covariance matrix, over", fmt_int(N_DRAWS_PREDICTION), "Halton draws of the",
-    "tastes, the same in every draw of the coefficients. With the median taste: every expert",
-    "has the median of each taste, which is its mean, as the tastes are normal.",
-    "Each answer keeps the noise of the logit, so that experts with the same",
-    "taste still differ at the same house. Difference: the share with the median",
-    "taste less the share averaged over the tastes, in percentage points. A",
-    "thought experiment of the model, not a forecast: the median is that of the",
-    "normal distribution the model assumes; the taste holds everything about an",
-    "expert that moves the advice, the characteristics included; and the houses",
-    "are those of the design, not the building stock. The reference house is",
-    "one of them, and its shares can lie far from those over the houses, so a",
-    "difference between the two blocks mixes how widely the tastes spread with",
-    "which house is chosen. At the reference house the share averaged over the",
-    "tastes is the probability at the reference vignette of the table of the",
-    "effects of the house.", interval_sentence,
-    ARMS_NOT_RANDOM_SENTENCE
-  )),
-  col_names = c("", rep(c("Averaged over the tastes", "With the median taste",
-                          "Difference (points)"), 2)) %>%
-    multiline_header(width = 12),
-  header = c(" " = 1, "Over the 128 houses of the design" = 3,
-             "At the reference house" = 3),
-  panels = panels
-)
-exhibits <- bind_rows(exhibits, exhibit_row(
-  "heterogeneity", id, "table",
-  "Which share would each option have if every expert had the median taste?",
-  "main"
-))
-for (arm_code in ARMS) {
-  arm_macro <- str_to_title(arm_code)
-  for (option in c(REFERENCE_OPTION, technologies[[arm_code]])) {
-    option_macro <- OUTCOME_MACRO_NAMES[[option]]
-    for (k in seq_len(nrow(taste_columns))) {
-      values <- spread_cells(arm_code, taste_columns$measure[k], option,
-                             REFERENCE_OPTION, taste_columns$kind[k])
-      name <- paste0("spread", taste_columns$macro[k], option_macro, arm_macro)
-      numbers[name] <- values[1]
-      numbers[paste0(name, "Interval")] <- values[2]
-    }
-  }
-}
 
 # 9. The list of exhibits and the numbers --------------------------------------
 register_exhibits(exhibits, SCRIPT_NAME)

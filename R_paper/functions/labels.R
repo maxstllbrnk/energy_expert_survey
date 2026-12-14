@@ -349,6 +349,16 @@ MAP_LOW <- "#cde2fb"
 MAP_HIGH <- "#0d366b"
 MAP_BREAKOFF_LOW <- "#fde3d5"
 MAP_BREAKOFF_HIGH <- "#8c2d0a"
+# The split of the latent variance (fig_variance_shares, 08), from the palette
+VARIANCE_PART_COLOURS <- c(
+  "The house" = "#1baf7a",
+  "The expert" = "#2a78d6",
+  "The noise" = "#c3c2b7"
+)
+# A number either side of 0, white at 0: a correlation (fig_correlations, 08);
+# the two ends of EXPECTATION_COLOURS
+DIVERGING_LOW <- "#256abf"
+DIVERGING_HIGH <- "#e34948"
 
 # 6. The exhibits of the models ------------------------------------------------
 # Read by the output script (R/run_output.R). A term, effect, set or model
@@ -757,12 +767,10 @@ OUTCOME_LABELS_SHORT <- c(
   "Keine Empfehlung" = "None"
 )
 # What a short name stands for, where a reader could not guess it from the word,
-# for the note of a table with these columns (short_columns_note())
+# for the note of an exhibit with these columns or panels (short_columns_note()).
+# Since 2026-12-09 only "None": Gas/oil, Gas, Oil and District read as what
+# they are, and the notes are short (Max, ToDos/exhibits_plan_261209.md, Q3 (a))
 OUTCOME_SHORT_MEANINGS <- c(
-  "Gas- oder Ölheizung" = "the gas or oil heating",
-  "Gasheizung" = "the gas heating",
-  "Ölheizung" = "the oil heating",
-  "Fernwärme" = "district heating",
   "Keine Empfehlung" = "no recommendation"
 )
 # The bands of age of the check of the staircases (Claude's proposal, agreed by

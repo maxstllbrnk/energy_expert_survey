@@ -39,8 +39,9 @@
 #          taste_se_ratio() gives 1 for the same matrix twice and moves only
 #          the standard deviations and correlations of the option whose element
 #          of L is wider (14.16.2 (c)); that figure_parts() leaves out exactly
-#          the options of an arm whose parts are all unbounded there and names
-#          them, in the order of the tables (15.5 (b)); and, for the intervals
+#          the options of an arm whose parts are all unbounded there, and that
+#          its note says so in one sentence (15.5 (b); since 2026-12-10); and,
+#          for the intervals
 #          of (a) (15.4 (b)), pair_variances() against constants_covariance(),
 #          draw_intervals() against quantile(), the BC columns of
 #          explained_measures(), no unbounded row marked one-sided (the planted
@@ -747,9 +748,10 @@ cat("    the ratios that move:",
 # unbounded, in both series, and the hybrid heating a bounded interval in one
 # series only; in nofw, no recommendation is bounded. figure_parts() leaves out
 # no recommendation in fw alone, keeps the hybrid heating in fw with both series
-# and no recommendation in nofw, and names the option and its arm in the
-# sentence; unbounded in both arms, the sentence says so. A row of another
-# comparison or of a characteristic never enters the figure.
+# and no recommendation in nofw, and its note says so in one sentence, the same
+# whichever options are left out (since 2026-12-10, so that the note stays
+# within NOTE_MAX_WORDS words). A row of another comparison or of a
+# characteristic never enters the figure.
 cat("\nThe figure of the parts of the shift (15.5 (b)):\n")
 part_rows <- function(arm, technology, screened, bounded) {
   tibble(arm = arm, comparison = "house_main", technology = technology,
@@ -782,13 +784,12 @@ outcomes <- c(outcomes, check(
     sum(figure$shown$technology == "Hybridheizung") == 2 * length(BLOCK_ORDER) &&
     all(figure$shown$comparison == "house_main" & figure$shown$kind == "block")
 ))
+left_out_sentence <- "Left out: an option of an arm whose parts are all unbounded."
 outcomes <- c(outcomes, check(
-  "the note names the option and its arm",
-  grepl("Not shown: no recommendation with the district-heating option. Every",
-        figure$sentence, fixed = TRUE)
+  "the note says that an option is left out",
+  figure$sentence == left_out_sentence
 ))
-# Unbounded in both arms, and a second option left out in fw, which the note
-# names after no recommendation in the order of the tables
+# Unbounded in both arms, and a second option left out in fw
 both_arms <- planted_parts %>%
   mutate(ci_low = if_else(arm == "nofw" & technology == NONE_OPTION, -Inf, ci_low),
          ci_high = if_else(arm == "nofw" & technology == NONE_OPTION, Inf, ci_high)) %>%
@@ -796,12 +797,13 @@ both_arms <- planted_parts %>%
             part_rows("fw", "Pelletheizung", TRUE, FALSE))
 figure_both <- figure_parts(both_arms)
 outcomes <- c(outcomes, check(
-  paste0("unbounded in both arms: left out of both, and the note says so; two ",
-         "options in the order of the tables"),
+  paste0("unbounded in both arms: left out of both, a second option left out in ",
+         "fw, and the same sentence"),
   nrow(figure_both$left_out) == 3 &&
-    grepl(paste0("Not shown: pellet heating with the district-heating option; no ",
-                 "recommendation in both arms. Every interval"),
-          figure_both$sentence, fixed = TRUE)
+    setequal(paste(figure_both$left_out$arm, figure_both$left_out$technology),
+             c(paste("fw", NONE_OPTION), paste("nofw", NONE_OPTION),
+               "fw Pelletheizung")) &&
+    figure_both$sentence == left_out_sentence
 ))
 outcomes <- c(outcomes, check(
   "nothing unbounded: nothing left out, and no sentence",
@@ -816,7 +818,7 @@ outcomes <- c(outcomes, check(
 outcomes <- c(outcomes, check(
   paste0("the sentence on the option priced like the heat pump names the hybrid ",
          "heating, and is empty without it"),
-  grepl("The hybrid heating is priced by the same energy carrier as the heat pump",
+  grepl("Hybrid: priced like the heat pump, so 0 in the prices.",
         same_carrier_sentence(technologies), fixed = TRUE) &&
     same_carrier_sentence(setdiff(technologies, "Hybridheizung")) == ""
 ))

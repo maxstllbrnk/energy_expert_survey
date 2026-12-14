@@ -79,6 +79,19 @@ exhibits <- exhibits %>%
   left_join(guide %>%
               rename(guide_what = what, guide_read = read, guide_report = report),
             by = "id", relationship = "many-to-one")
+# A figure of effects that effect_figures() spreads over several pages (07,
+# 09) has the ids <id>, <id>_2, <id>_3: a later page without a row of its own
+# takes the row of the first page and no slide of the guide, as it follows that
+# page, so the guide needs no row for a number of pages that the data decide.
+# str_remove(): the text without the part the pattern matches; "_[0-9]+$": an
+# underscore and digits at the end
+first_page_id <- str_remove(exhibits$id, "_[0-9]+$")
+first_page <- match(first_page_id, exhibits$id)
+exhibits$continued <- is.na(exhibits$guide_what) & first_page_id != exhibits$id &
+  !is.na(first_page)
+exhibits$guide_what[exhibits$continued] <- exhibits$guide_what[first_page[exhibits$continued]]
+exhibits$guide_read[exhibits$continued] <- exhibits$guide_read[first_page[exhibits$continued]]
+exhibits$guide_report[exhibits$continued] <- exhibits$guide_report[first_page[exhibits$continued]]
 without_guide <- exhibits$id[is.na(exhibits$guide_what)]
 # Rows of the guide for an exhibit this run did not list, such as a figure a
 # script draws only where the data allow it
@@ -90,14 +103,16 @@ parts_unknown <- setdiff(guide$id[startsWith(guide$id, "part:")],
                          paste0("part:", names(PAPER_PARTS)))
 
 #' The lines of a slide of the reading guide: three paragraphs, each with its
-#' heading, the texts escaped for LaTeX (latex_text())
+#' heading, the texts escaped for LaTeX (latex_text()). allowframebreaks: since
+#' the notes became short (2026-12-09), the guide holds the definitions they
+#' left, and a long text goes on to a second slide.
 #'
 #' @param title    the title of the slide, as LaTeX
 #' @param headings the three headings
 #' @param texts    the three texts; an empty one is left out
 #' @return character vector, the lines of the frame
 guide_frame <- function(title, headings, texts) {
-  frame <- c(paste0("\\begin{frame}{", title, "}"), "\\small")
+  frame <- c(paste0("\\begin{frame}[allowframebreaks]{", title, "}"), "\\small")
   for (k in seq_along(texts)) {
     if (texts[k] != "") {
       frame <- c(frame, paste0("\\textbf{\\textcolor{oiblue}{", headings[k], "}} ",
@@ -158,6 +173,7 @@ lines <- c(
   "\\footnotesize",
   "\\begin{itemize}",
   "\\item \\hyperlink{reading}{\\textcolor{oiblue}{How to read this deck}}",
+  "\\item \\hyperlink{shared}{\\textcolor{oiblue}{What the notes leave out}}",
   "\\item \\hyperlink{code}{\\textcolor{oiblue}{The code behind the exhibits}}"
 )
 for (k in seq_along(sections)) {
@@ -187,6 +203,119 @@ lines <- c(
          "synthetic numbers."),
   paste0("\\item The main text comes first, part by part, then the appendix in the ",
          "same order."),
+  paste0("\\item The notes of the exhibits are short; what they all share is on ",
+         "the next slide."),
+  "\\end{itemize}",
+  "\\end{frame}"
+)
+# What the notes leave out, as every note repeated it (Max, 2026-12-09,
+# ToDos/exhibits_plan_261209.md, Q3 (a), and 3.2 of that plan: said once, on
+# the deck's slides and in the report): the sample, the five fits and how they
+# were estimated, the draws of this run, the reference vignette, how the
+# standard errors and intervals are made, the marks in full, and Max's two
+# sentences of 5 December in full (decisions of 3 December, 14.16.3 and
+# 14.16.4), whose short forms the notes keep. No number of the data but the
+# sample's counts, as on the title page. The numbers of draws are the settings
+# of this run (config.R), which the name of its folder holds; the slide on the
+# code says whether every exhibit comes from that code.
+models_text <- paste0(paste(label_of(names(FIT_DESCRIPTIONS), FIT_DESCRIPTIONS, "fit"),
+                            collapse = ". "),
+                      ". The options of the models, and of the analysis without a ",
+                      "model, take the gas and the oil heating as one.")
+estimation_text <- paste0("Each fit is estimated per arm by simulated maximum likelihood, ",
+                          "with ", fmt_int(N_DRAWS_MODEL), " Halton draws per expert.")
+if (!is.na(N_DRAWS_FINAL)) {
+  estimation_text <- paste0("Each fit is estimated per arm by simulated maximum likelihood, ",
+                            "with ", fmt_int(N_DRAWS_FINAL), " Halton draws per expert.")
+}
+if (IMPORTANCE_FINAL) {
+  estimation_text <- paste0(
+    "Each fit is estimated per arm by simulated maximum likelihood, with ",
+    fmt_int(N_DRAWS_FINAL), " draws per expert by importance sampling: ",
+    fmt_num(100 * (1 - IMPORTANCE_SHARE_PRIOR), 0), "% of them around the expert's ",
+    "most likely tastes at the fit's maximum on ", fmt_int(N_DRAWS_PLAIN),
+    " Halton draws (for a fit without year × demand, at that of the same model ",
+    "with it), ", fmt_num(100 * IMPORTANCE_SHARE_PRIOR, 0), "% from the model's own ",
+    "distribution, each draw weighted by the model's density over that of the mixture."
+  )
+}
+draws_text <- paste0(
+  "The other draws of this run: ", fmt_int(N_DRAWS_PREDICTION), " Halton draws of the ",
+  "tastes for the probabilities, effects and shares; ", fmt_int(N_DRAWS_KR),
+  " Krinsky-Robb draws for their standard errors and intervals; ",
+  fmt_int(AGREEMENT_REPLICATES), " bootstrap replicates over experts in the analysis ",
+  "without a model, and as many permutations or uniform draws in the tests of the ",
+  "draw of the vignettes; ", fmt_int(N_COVERAGE_ESTIMATES), " simulated estimates in ",
+  "the coverage check of question 3; ", fmt_int(ROBUST_DRAWS), " draws for the ",
+  "robust likelihood-ratio test."
+)
+intervals_text <- paste(
+  "Standard errors and 95% intervals of the models: Krinsky-Robb draws of the",
+  "coefficients from the covariance matrix of the jackknife over experts (CV3),",
+  "each expert left out once; an interval runs from the 2.5th to the 97.5th",
+  "percentile of the draws, unless the exhibit names another method. The",
+  "sandwich, the second standard error of the tables of coefficients and of the",
+  "tests, is the cluster-robust sandwich, clustered by expert."
+)
+# The intervals of the ratios of question 3 (09), in full as the notes gave
+# them until 2026-12-09 (decisions of 3 December, 14.16.1 (b), 14.17, 15.4 (b),
+# 17.3 (b), 17.4 (b), 17.5 (b), 19.3 (b)); the notes keep "BC for shares",
+# "c: coverage under 90%" and "d: draws all on one side"
+ratio_text <- paste(
+  "Intervals of the share explained, its noise part and the share net of noise",
+  "(question 3): the",
+  "percentile interval or Efron's bias-corrected one (BC), whose levels move",
+  "with the share of the draws below the estimate, as the draws of these",
+  "ratios lie off the estimate; where half of them lie below it, BC is the",
+  "percentile interval. One method for every row, the one whose coverage lies",
+  "nearer 95% on average in a check that takes the estimates as the truth,",
+  "draws simulated estimates of both models from the jackknife's variance,",
+  "each with its own draws, and counts how often each interval covers, among",
+  "the simulated estimates where it is bounded and over the rows against the",
+  "heat pump whose intervals the tables show. The check sees the curvature of",
+  "the ratios, not the simulation error of the fits, a distribution of the",
+  "estimates that is not normal, or a variance that rests on a few experts.",
+  "c: the interval covered less than 90% of the simulated estimates where it",
+  "is bounded, or was bounded in none of them, so it is less reliable than",
+  "its level says. d: fewer than 2.5% of the draws lie on one side of the",
+  "estimate, so the interval does not contain it, a sign that a variance is",
+  "near 0; no interval can be trusted there. The interval of a ratio is shown",
+  "only where what it divides by lies more than 1.96 standard errors of its",
+  "draws above 0; otherwise it is unbounded, as Fieller's interval would be."
+)
+model_free_text <- paste(
+  "Intervals without a model: plus or minus 1.96 standard errors of a",
+  "bootstrap over experts with the vignettes held fixed (for a standard",
+  "deviation, the root of the interval of the variance); for a share or a",
+  "ratio, Fieller's interval, the values a test at 5% does not reject,",
+  "unbounded where what it divides by cannot be told from 0."
+)
+arms_text <- paste(
+  "The arms were not drawn at random: an expert saw the district-heating option",
+  "if district heating exists in their service area (Q6a), so a difference",
+  "between the arms mixes the options offered with who the experts are."
+)
+association_text <- paste(
+  "The characteristics vary only between experts: each number compares experts",
+  "who differ in it, all else held fixed, and is not an effect of the",
+  "characteristic. The stated prices and the expected changes were asked after",
+  "the vignettes."
+)
+lines <- c(
+  lines,
+  "\\begin{frame}[label=shared, allowframebreaks]{What the notes leave out}",
+  "\\footnotesize",
+  "\\begin{itemize}",
+  paste0("\\item ", sample_line),
+  paste0("\\item ", latex_text(models_text)),
+  paste0("\\item ", latex_text(estimation_text), " ", latex_text(draws_text)),
+  paste0("\\item ", latex_text(REFERENCE_VIGNETTE_SENTENCE)),
+  paste0("\\item ", latex_text(intervals_text)),
+  paste0("\\item ", latex_text(ratio_text)),
+  paste0("\\item ", latex_text(model_free_text)),
+  paste0("\\item Marks of the tables of the models: ", latex_text(MARKS_IN_FULL)),
+  paste0("\\item ", latex_text(arms_text)),
+  paste0("\\item ", latex_text(association_text)),
   "\\end{itemize}",
   "\\end{frame}"
 )
@@ -267,12 +396,13 @@ for (k in seq_along(sections)) {
   for (i in seq_len(nrow(section_exhibits))) {
     exhibit <- section_exhibits[i, ]
     frame_title <- latex_text(exhibit$caption)
-    # The slide of the reading guide before the exhibit
+    # The slide of the reading guide before the exhibit; none before a later
+    # page of a figure, which follows the first page's
     if (is.na(exhibit$guide_what)) {
       lines <- c(lines, paste0("\\begin{frame}{How to read: ", frame_title, "}"),
                  "\\small", "\\textit{No reading guide for this exhibit yet.}",
                  "\\end{frame}")
-    } else {
+    } else if (!exhibit$continued) {
       lines <- c(lines, guide_frame(
         paste("How to read:", frame_title),
         c("What it shows.", "How to read it.", "In the report:"),

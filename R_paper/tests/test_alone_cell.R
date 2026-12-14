@@ -15,7 +15,8 @@
 #          one degree of freedom fewer, marked b (tab_characteristics_tests);
 #          the effects of being an HVAC installer, held fixed and as they are,
 #          marked b and without a standard error, with the note's sentence on b
-#          (tab_profession_effects, tab_characteristics_effects_nofw). The
+#          (tab_profession_effects, tab_characteristics_effects_nofw), and the
+#          note of their figure on the hollow point (fig_profession_effects). The
 #          effects of the chimney sweeps, every other effect and arm fw keep
 #          their standard errors. In the run itself, without the plant, no
 #          effect is marked. And the fits that 09 loads from the copy point to
@@ -199,7 +200,19 @@ outcomes <- c(outcomes, check(
 ))
 outcomes <- c(outcomes, check(
   "tab_profession_effects: the note explains b",
-  any(str_detect(lines, fixed("b: the change moves a coefficient that one expert")))
+  any(str_detect(lines, fixed("b: one expert alone in a cell, so no standard error.")))
+))
+# The figure of the same effects (Max, 2026-12-09, 2.3 of the plan): the note
+# explains the hollow point without an interval; the figures of the other
+# characteristics, which hold no such effect, do not
+figure_rows <- run_09$exhibits %>%
+  filter(str_starts(id, "fig_profession_effects") | str_starts(id, "fig_characteristics_"))
+is_profession <- str_starts(figure_rows$id, "fig_profession_effects")
+outcomes <- c(outcomes, check(
+  "fig_profession_effects: the note explains the hollow point; the other figures do not",
+  any(is_profession) && any(!is_profession) &&
+    all(str_detect(figure_rows$note[is_profession], fixed("Hollow: no interval (b)."))) &&
+    !any(str_detect(figure_rows$note[!is_profession], fixed("Hollow: no interval (b).")))
 ))
 
 # Every characteristic: one row without its standard errors in arm nofw, none
@@ -211,7 +224,7 @@ outcomes <- c(outcomes, check(
   is_blanked(table_row(lines, latex_text(effect_labels[["profession_hvac"]]))) &&
     sum(str_detect(body, fixed(MARK_ALONE))) == 1 &&
     sum(str_detect(body, fixed("(--)"))) == 1 &&
-    any(str_detect(lines, fixed("b: the change moves a coefficient that one expert")))
+    any(str_detect(lines, fixed("b: one expert alone in a cell, so no standard error.")))
 ))
 lines <- table_lines(copy_exhibits_dir, "tab_characteristics_effects_fw")
 outcomes <- c(outcomes, check(

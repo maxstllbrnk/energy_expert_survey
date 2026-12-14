@@ -35,7 +35,9 @@ FIT_DESCRIPTIONS <- c(
 FIT_LABELS_SHORT <- c(
   house = "Model 1",
   main = "Model 2",
-  facts = "Model 2 without the prices",
+  # Until 2026-12-10 "Model 2 without the prices"; it also drops the expected
+  # changes, and the tables of 09 call it "All but prices and expectations"
+  facts = "Model 2 without prices and expectations",
   house_without_yd = "Model 1 without year × demand",
   main_without_yd = "Model 2 without year × demand"
 )
@@ -213,17 +215,6 @@ fits_sentence <- function(fit_names, n_draws) {
          "per expert.")
 }
 
-#' The sentence of a note on intervals from the jackknife's Krinsky-Robb draws
-#'
-#' @param n_draws the Krinsky-Robb draws
-#' @return plain text
-draws_sentence <- function(n_draws) {
-  paste0("In brackets, 95% intervals: the 2.5th and 97.5th percentiles over ",
-         fmt_int(n_draws), " Krinsky-Robb draws of the coefficients from the ",
-         "covariance matrix of the jackknife over experts (CV3), each expert left ",
-         "out once.")
-}
-
 #' An interval as the text of a table cell, "[low, high]"; "unbounded" where a
 #' bound is infinite (Fieller's interval of 03 and 05, and a ratio of 09 whose
 #' denominator cannot be told from 0); empty where a bound is missing
@@ -237,34 +228,39 @@ interval_text <- function(low, high, digits) {
   text
 }
 
+# The sentences Max agreed for the notes, in their short forms since 2026-12-09
+# (ToDos/exhibits_plan_261209.md, Q3 (a), table 3.4: a note at most
+# NOTE_MAX_WORDS words); the full sentences are on the deck's reading slides
+# (docs/exhibit_guide.csv) and in the report.
 # The interval of a ratio in the notes of 09: for (b') and the parts of the
 # shift, Max, 2026-12-05, decisions of 3 December, 14.16.1 (b); for share (a),
 # its noise part and (a) less it, Claude's reading of the rule agreed with it,
-# agreed by Max on 2026-12-05 (14.17)
-RATIO_INTERVAL_SENTENCE <- paste(
-  "The interval of a ratio is shown only where what it divides by lies more",
-  "than 1.96 standard errors of its draws above 0; otherwise it is unbounded,",
-  "as Fieller's interval would be."
-)
+# agreed by Max on 2026-12-05 (14.17). Shown only where what the ratio divides
+# by lies more than 1.96 standard errors of its draws above 0, otherwise
+# unbounded, as Fieller's interval would be. Until 2026-12-09: "Unbounded:
+# what the ratio divides by cannot be told from 0." (shortened for Q3 (a))
+RATIO_INTERVAL_SENTENCE <- "Unbounded: its denominator cannot be told from 0."
 # The arms side by side, in the notes of 08 and 09 (Max, 2026-12-05, decisions
-# of 3 December, 14.16.4)
-ARMS_NOT_RANDOM_SENTENCE <- paste(
-  "The arms were not drawn at random: an expert saw the district-heating option",
-  "if district heating exists in their service area (Q6a), so a difference",
-  "between the arms mixes the options offered with who the experts are."
-)
+# of 3 December, 14.16.4): an expert saw the district-heating option if
+# district heating exists in their service area (Q6a), so a difference between
+# the arms mixes the options offered with who the experts are
+ARMS_NOT_RANDOM_SENTENCE <- "The arms were not drawn at random (Q6a)."
 # What the block of the prices and expectations holds, in the notes of 09 (Max,
-# 2026-12-06, decisions of 3 December, 15.5 (b))
+# 2026-12-06, decisions of 3 December, 15.5 (b)); in its short form since
+# 2026-12-09 (Q3 (a)), until then "Prices and expectations: the stated prices,
+# their expected changes, and dummies for blanks."
 PRICES_BLOCK_SENTENCE <- paste(
-  "The block of the prices and expectations holds the price the expert states",
-  "for each energy carrier, the expected change of that price, and a dummy for",
-  "a blank of either."
+  "Prices and expectations: stated prices, expected changes, dummies for blanks."
 )
 
 #' The sentence of a note of 09 on the options priced by the same energy carrier
 #' as the heat pump (FUEL_OF_OPTION, regressors.R): the stated prices and the
 #' expected changes move such an option and the heat pump alike, so their part
-#' of the predicted shift is 0 by construction (decisions of 3 December, 15.5)
+#' of the predicted shift is 0 by construction (decisions of 3 December, 15.5).
+#' Shorter since 2026-12-09 (Q3 (a)), with the short name of the option, as
+#' the two exhibits that carry it (fig_explained_blocks, tab_explained_parts_*)
+#' label their columns with the short names; until then "The hybrid heating is
+#' priced like the heat pump, so its part of the prices is 0."
 #'
 #' @param technologies the options of the exhibit, without the heat pump
 #' @return plain text; "" if none of them shares the heat pump's carrier
@@ -276,11 +272,8 @@ same_carrier_sentence <- function(technologies) {
     return("")
   }
   paste0(
-    "The ", paste(tolower(label_of(same_carrier, OUTCOME_LABELS, "outcome")),
-                  collapse = " and the "),
-    " is priced by the same energy carrier as the heat pump, so the stated",
-    " prices and the expected changes move both alike and cannot shift the",
-    " taste for it against the heat pump: their part is 0."
+    paste(label_of(same_carrier, OUTCOME_LABELS_SHORT, "outcome"), collapse = " and "),
+    ": priced like the heat pump, so 0 in the prices."
   )
 }
 
@@ -293,8 +286,8 @@ same_carrier_sentence <- function(technologies) {
 #'
 #' @param parts the parts of explained_measures(), with the column arm
 #' @return list: shown (the rows the figure plots), left_out (tibble: arm,
-#'   technology), sentence (for the note: what is left out and why; "" if
-#'   nothing)
+#'   technology), sentence (for the note: that options are left out, and why;
+#'   "" if nothing)
 figure_parts <- function(parts) {
   blocks <- parts %>%
     filter(comparison == "house_main", kind == "block") %>%
@@ -311,30 +304,19 @@ figure_parts <- function(parts) {
     anti_join(left_out, by = c("arm", "technology")) %>%
     select(-bounded)
 
-  # The options left out in the order of the tables (OUTCOME_LABELS), each with
-  # its arm, or "in both arms"
+  # Every interval of the parts of an option left out is unbounded, as the
+  # variance of its predicted shift does not lie more than 1.96 standard
+  # errors of its draws above 0; its column in the table of the parts of its
+  # arm shows its parts by characteristic, which add up to those of the
+  # blocks. One sentence since 2026-12-10, whichever options are left out, so
+  # that the note stays within NOTE_MAX_WORDS words (Max, 2026-12-09, Q3 (a));
+  # the figure's empty panels and missing columns show which. Until then the
+  # sentence named each option left out with its arm ("Not shown, every part
+  # unbounded: pellet heating in both arms; ..."), up to about 35 words, which
+  # took the note past 60 where several options were left out.
   sentence <- ""
   if (nrow(left_out) > 0) {
-    descriptions <- c()
-    options_left_out <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
-                                                left_out$technology]
-    for (option in options_left_out) {
-      arms_of_option <- left_out$arm[left_out$technology == option]
-      where <- "in both arms"
-      if (length(arms_of_option) < length(ARMS)) {
-        where <- tolower(label_of(arms_of_option, ARM_LABELS, "arm"))
-      }
-      descriptions <- c(descriptions, paste(
-        tolower(label_of(option, OUTCOME_LABELS, "outcome")), where
-      ))
-    }
-    sentence <- paste0(
-      "Not shown: ", paste(descriptions, collapse = "; "), ". Every interval ",
-      "of the parts of an option left out is unbounded, as the variance of its ",
-      "predicted shift does not lie more than 1.96 standard errors of its draws ",
-      "above 0; its column in the table of the parts of its arm shows its parts ",
-      "by characteristic, which add up to those of the blocks."
-    )
+    sentence <- "Left out: an option of an arm whose parts are all unbounded."
   }
   list(shown = shown, left_out = left_out, sentence = sentence)
 }
@@ -458,13 +440,20 @@ thin_taste_sentence <- function(jackknife,
     "power). ", without
   )
 }
+# The marks in a note, short since 2026-12-09 (Q3 (a)); in full, as the notes
+# gave them until then (14.4), on the deck's slide of what the notes leave out
 MARKS_NOTE <- paste(
+  "a: under 10 experts in a cell. b: one expert alone in a cell; no jackknife",
+  "standard error (--)."
+)
+MARKS_IN_FULL <- paste(
   "a: the coefficient rests on fewer than 10 experts, in a cell that it",
   "compares (the experts with a value who chose the option, or the heat pump)",
-  "or in the count of December (the experts with the term in the option's rows,",
-  "and those of them who chose it). b: one expert alone fills such a cell, so",
-  "the coefficient has no estimate without that expert and no jackknife",
-  "standard error (--)."
+  "or in the count of December (the experts with the term in the option's",
+  "rows, and those of them who chose it). b: one expert alone fills such a",
+  "cell, so the coefficient has no estimate without that expert and no",
+  "jackknife standard error (--); in the tables of the effects, b marks a",
+  "change that moves such a coefficient."
 )
 
 #' The reference vignette: every attribute at its reference level
@@ -706,4 +695,135 @@ coefficient_table_cells <- function(fits, terms, technologies) {
     panels[latex_text(panel)] <- n_rows
   }
   list(cells = cells, panels = panels)
+}
+
+# The figures of the changes in probability (Max, 2026-12-09,
+# ToDos/exhibits_plan_261209.md, section 2): the effects of 07 and 09 as figures
+# in the main part, their tables in the backup. The first row of each panel, as
+# the first row of the tables
+BASELINE_ROW <- "Reference vignette, % (SE)"
+
+#' The figures of a set of changes in probability (07, 09), in the design of
+#' December's talk decks: a panel per option, a row per change, the two arms in
+#' their colours and symbols, each point with its 95% interval. Each panel opens
+#' with the probability of the option at the reference vignette in each arm,
+#' with its standard error, as the first row of the tables does (Max,
+#' 2026-12-09: so that a reader sees what the baseline probability of each
+#' recommendation is). As many figures as the rows need, each saved, with its
+#' row of the list of exhibits.
+#'
+#' @param points    tibble, one row per arm x option x change: arm ("fw" or
+#'                  "nofw"), option (a key of OUTCOME_LABELS), change (its label,
+#'                  plain text; the rows keep the order of their first
+#'                  appearance), estimate, ci_low and ci_high, in percentage
+#'                  points; ci_low and ci_high NA where the change has no
+#'                  standard error (mark b), drawn as a hollow point without an
+#'                  interval
+#' @param baselines tibble, one row per arm x option: arm, option, probability
+#'                  and se, in percent
+#' @param id        the exhibit's id; a second figure adds "_2", and so on
+#' @param part, caption, placement, note as in exhibit_row()
+#' @return the exhibit_row()s of the figures written
+effect_figures <- function(points, baselines, id, part, caption, placement, note) {
+  # 1. Labels, levels and the parts. The options in the order of the tables
+  # (OUTCOME_LABELS), the arms in that of ARMS, the changes in the order given.
+  options <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in% points$option]
+  option_levels <- label_of(options, OUTCOME_LABELS, "outcome")
+  arm_levels <- label_of(ARMS, ARM_LABELS, "arm")
+  change_levels <- unique(points$change)
+  # A change without a standard error keeps its point and has a line of length 0
+  points <- points %>%
+    mutate(alone = is.na(ci_low) | is.na(ci_high),
+           ci_low = if_else(alone, estimate, ci_low),
+           ci_high = if_else(alone, estimate, ci_high),
+           option_label = factor(label_of(option, OUTCOME_LABELS, "outcome"),
+                                 levels = option_levels),
+           arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+           fill_key = if_else(alone, "none", as.character(arm_label)))
+  baselines <- baselines %>%
+    filter(option %in% options) %>%
+    mutate(option_label = factor(label_of(option, OUTCOME_LABELS, "outcome"),
+                                 levels = option_levels),
+           arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+           text = paste0(fmt_num(probability, 1), " (", fmt_num(se, 1), ")"))
+  if (anyNA(points$estimate) || anyNA(baselines$probability)) {
+    stop(id, ": a change or a probability at the reference vignette is blank")
+  }
+  # The rows a panel holds at the tall size, two arms side by side: December's
+  # height of a row (R/model_output/estimate_exhibits.R) in the room of each row
+  # of panels, less the row of the reference vignette; the changes then spread
+  # evenly over the parts, so that no part is left with a row or two
+  n_panel_rows <- ceiling(length(options) / 3)
+  room <- (figure_sizes$tall[["height"]] - 0.75) / n_panel_rows
+  rows_per_figure <- floor(room / 0.17) - 1
+  n_parts <- ceiling(length(change_levels) / rows_per_figure)
+  rows_per_part <- ceiling(length(change_levels) / n_parts)
+  # The axis: the same in every panel and part, and the same distance on either
+  # side of 0, so that a rise and a fall of one size look alike and the two
+  # probabilities at the reference vignette fit on either side of 0
+  limit <- 1.08 * max(abs(c(points$ci_low, points$ci_high)))
+  fill_values <- c(ARM_COLOURS[arm_levels], none = "white")
+  # Side by side within a row, the first arm at the top
+  beside <- position_dodge(width = 0.6, orientation = "y", reverse = TRUE)
+
+  # 2. One figure per part
+  exhibits <- tibble()
+  for (part_index in seq_len(n_parts)) {
+    first <- (part_index - 1) * rows_per_part + 1
+    last <- min(part_index * rows_per_part, length(change_levels))
+    part_changes <- change_levels[first:last]
+    row_levels <- c(BASELINE_ROW, part_changes)
+    part_points <- points %>%
+      filter(change %in% part_changes) %>%
+      mutate(row = factor(change, levels = row_levels))
+    # The probabilities at the reference vignette: the first arm left of 0, the
+    # second right of it
+    part_text <- baselines %>%
+      mutate(row = factor(BASELINE_ROW, levels = row_levels),
+             x = if_else(arm == ARMS[1], -0.04 * limit, 0.04 * limit),
+             hjust = if_else(arm == ARMS[1], 1, 0))
+    n_changes <- length(part_changes)
+    # limits = rev: the first row at the top, so that the changes sit at the
+    # positions 1 to n_changes; annotate("segment"): the line at 0 across them
+    # only, and a thin line under the row of the reference vignette.
+    # label_wrap_gen(): long labels on several lines.
+    plot <- ggplot(part_points, aes(x = estimate, y = row)) +
+      annotate("segment", x = 0, xend = 0, y = 0.5, yend = n_changes + 0.5,
+               colour = COLOUR_INK, linewidth = 0.3) +
+      geom_hline(yintercept = n_changes + 0.5, colour = COLOUR_GRID, linewidth = 0.4) +
+      geom_linerange(aes(xmin = ci_low, xmax = ci_high, colour = arm_label,
+                         group = arm_label),
+                     position = beside, linewidth = 0.45) +
+      geom_point(aes(shape = arm_label, fill = fill_key, group = arm_label),
+                 position = beside, colour = COLOUR_INK, size = 1.4, stroke = 0.3) +
+      geom_text(data = part_text,
+                aes(x = x, y = row, label = text, colour = arm_label, hjust = hjust),
+                size = (figure_font_size - 2.5) / .pt, show.legend = FALSE) +
+      scale_colour_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+      scale_shape_manual(values = c(21, 24), limits = arm_levels) +
+      scale_fill_manual(values = fill_values, guide = "none") +
+      scale_y_discrete(limits = rev(row_levels), labels = label_wrap_gen(width = 30)) +
+      scale_x_continuous(limits = c(-limit, limit)) +
+      facet_wrap(~option_label, ncol = 3) +
+      # override.aes: the symbols of the legend filled in the arm's colour
+      guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
+      labs(x = "Change in probability (percentage points)", y = NULL,
+           colour = NULL, shape = NULL) +
+      theme(panel.grid.major.y = element_blank(),
+            strip.text = element_text(size = figure_font_size - 1),
+            axis.text.y = element_text(size = figure_font_size - 2),
+            axis.text.x = element_text(size = figure_font_size - 2),
+            legend.key.size = unit(8, "pt"))
+    part_id <- id
+    part_caption <- caption
+    if (n_parts > 1) {
+      part_id <- if (part_index == 1) id else paste0(id, "_", part_index)
+      part_caption <- paste0(caption, " (", part_index, " of ", n_parts, ")")
+    }
+    save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(part_id, "figure")),
+                size = "tall")
+    exhibits <- bind_rows(exhibits, exhibit_row(part, part_id, "figure", part_caption,
+                                                placement, note = note))
+  }
+  exhibits
 }

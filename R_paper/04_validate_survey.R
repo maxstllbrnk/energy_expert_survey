@@ -35,6 +35,11 @@
 # barriers and the customers' criteria by profession, as figures, and BAFA as a
 # fourth map of the heat pump (Max, 2026-12-03). The twelve mailings are what the
 # code calls waves (Max, 2026-12-03).
+# Max, 2026-12-09 (ToDos/exhibits_plan_261209.md, Q3 (a)): a note holds at most
+# NOTE_MAX_WORDS words. A note that was cut keeps its old text in a comment beside
+# it, or points to the comments of its section, which say the same; the
+# definitions are also on the deck's reading slides (docs/exhibit_guide.csv) and
+# in the econometrics report.
 
 source(file.path("R_paper", "setup.R"))
 SCRIPT_NAME <- "04_validate_survey.R"
@@ -70,10 +75,9 @@ answered <- answers %>%
   mutate(arm_label = factor(ARM_LABELS[arm], levels = ARM_LABELS),
          profession = as.character(expert_group),
          technology = label_of(vig_rec, TECHNOLOGY_LABELS, "recommendation"))
-sample_sentence <- paper_sample_note(sample)
 started_sentence <- paste0(
-  "Everyone who started: ", fmt_int(nrow(experts)), " persons, one attempt per ",
-  "person, ", fmt_int(sum(experts$is_complete)), " of whom completed."
+  "Everyone who started: ", fmt_int(nrow(experts)), " persons, ",
+  fmt_int(sum(experts$is_complete)), " completed."
 )
 groups <- c(ALL_EXPERTS, EXPERT_GROUPS)
 design_attributes <- unique(DESIGN_LEVELS$attribute)
@@ -188,17 +192,21 @@ table_custom(
   bind_rows(mailing_cells, total_cells, check_cells) %>%
     mutate(mailing = latex_text(mailing)),
   file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Mailings in the order they were first sent.
+  # Started and completed: persons. Rates per invitation of the dispatch log, as
+  # the frame does not say who was invited in which mailing, so they do not
+  # compare with the rates per person of the table of the response. A mailing has
+  # one target group, so its rate needs no answer to Q2. -- means a mailing that
+  # is not in the log. The cross-check compares the log with the frame: a large
+  # gap would mean that the frame is not what was mailed. [n] batches of the log
+  # are marked as only partly sent, so its count is an upper bound. Reminders went
+  # out on different days and not always to t-online addresses, so the rates of
+  # the mailings differ for that reason too."
   notes = latex_text(paste(
-    started_sentence, "Mailings in the order they were first sent. Started and",
-    "completed: persons. Rates per invitation of the dispatch log, as the frame",
-    "does not say who was invited in which mailing, so they do not compare with",
-    "the rates per person of the table of the response. A mailing has one target",
-    "group, so its rate needs no answer to Q2. -- means a mailing that is not in",
-    "the log. The cross-check compares the log with the frame: a large gap would",
-    "mean that the frame is not what was mailed.", sum(dispatch$n_partly_sent),
-    "batches of the log are marked as only partly sent, so its count is an upper",
-    "bound. Reminders went out on different days and not always to t-online",
-    "addresses, so the rates of the mailings differ for that reason too."
+    started_sentence, "Started, completed: persons. Rates: per invitation of the",
+    "dispatch log, not per person; one target group per mailing. --: not in the",
+    "log.", sum(dispatch$n_partly_sent), "batches marked as partly sent: the log's",
+    "count is an upper bound. Reminders: different days, not always to t-online."
   )),
   col_names = c("Mailing", "Target group", "First sent", "Invitations", "Started",
                 "Completed", "\\makecell{Started\\\\per invitation}",
@@ -231,7 +239,8 @@ response_by_state <- tibble(state = names(STATE_LABELS)) %>%
   mutate(invited = coalesce(invited, 0L),
          completed = coalesce(completed, 0L),
          value = if_else(invited > 0, completed / invited, NA_real_),
-         label = paste0(fmt_num(100 * value, 1), "%"))
+         # no label where nobody was invited: the map shows "–" there
+         label = if_else(is.na(value), NA_character_, paste0(fmt_num(100 * value, 1), "%")))
 plot <- plot_state_map(response_by_state, "Completed\nper invited",
                        legend_labels = label_percent(accuracy = 0.1))
 id <- "map_response"
@@ -311,14 +320,17 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "Where did those who started leave the questionnaire?",
   "appendix",
+  # Until 2026-12-09 the note said: "Still in the survey: the last question
+  # answered lies at this question or later, also if routing hid it. The last
+  # question answered: the last whose page has a response time, which LimeSurvey
+  # records when a page is submitted. A profession comes from Q2, so its line
+  # starts there. Questions as in the questionnaire: V the vignettes, T and R the
+  # decisions on time and risk, FB the feedback; grey lines separate its sections."
   note = paste(
-    started_sentence, "Still in the survey: the last question answered lies at",
-    "this question or later, also if routing hid it. The last question answered:",
-    "the last whose page has a response time, which LimeSurvey records when a",
-    "page is submitted. A profession comes from",
-    "Q2, so its line starts there. Questions as in the questionnaire: V the",
-    "vignettes, T and R the decisions on time and risk, FB the feedback; grey",
-    "lines separate its sections."
+    started_sentence, "Still in the survey: the last answered question, the last",
+    "page with a response time, at this question or later, routed or not. Lines of",
+    "a profession start at Q2. V: vignettes; T, R: decisions on time and risk; FB:",
+    "feedback; grey lines: sections."
   )
 ))
 
@@ -457,16 +469,21 @@ completer_panels <- c(setNames(panel_runs$lengths, latex_text(panel_runs$values)
 id <- "tab_completers"
 table_custom(
   completer_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "What was asked before the vignettes, and the
+  # invitation. Completers submitted the questionnaire; break-offs never did. Only
+  # those who reached a question count, by the last question they answered; N:
+  # those of them who answered it. Mean, or the share among those who answered; SD
+  # for a number. Normalised difference: completers minus break-offs, over the
+  # root of the mean of the two variances, for a share p(1 - p); above 0.25 in
+  # absolute value is a large difference (Imbens and Wooldridge 2009). -- means no
+  # answers in a group, or in the last column a single answer in a group or no
+  # variation. In the soft launch Q6 had no answer "nationwide"."
   notes = latex_text(paste(
-    started_sentence, "What was asked before the vignettes, and the invitation.",
-    "Completers submitted the questionnaire; break-offs never did. Only those who",
-    "reached a question count, by the last question they answered; N: those of",
-    "them who answered it. Mean, or the share among those who answered; SD for a",
-    "number. Normalised difference: completers minus break-offs, over the root of",
-    "the mean of the two variances, for a share p(1 - p); above 0.25 in absolute",
-    "value is a large difference (Imbens and Wooldridge 2009). -- means no answers",
-    "in a group, or in the last column a single answer in a group or no variation.",
-    "In the soft launch Q6 had no answer \"nationwide\"."
+    started_sentence, "Asked before the vignettes, and the invitation. Completers",
+    "submitted; break-offs never did. Only those who reached a question count; N:",
+    "those who answered it. Normalised difference: completers minus break-offs, over",
+    "the root of the mean variance; above 0.25 in absolute value is large. --: no",
+    "answers, one answer or no variation."
   )),
   col_names = c("", "N", "Mean", "SD", "N", "Mean", "SD",
                 "\\makecell{Normalised\\\\difference}"),
@@ -521,11 +538,10 @@ table_custom(
   bind_rows(recommendation_cells, experts_row, vignettes_row),
   file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    started_sentence, "The shares of the recommendations in their answered",
-    "vignettes. Completers submitted the questionnaire; break-offs never did, so",
-    "they answered fewer vignettes, and the early positions only. No test, as",
-    "the answers of one expert are not independent. The arm follows from Q6a; it",
-    "is not randomised. -- means no answered vignette."
+    started_sentence, "Shares of the recommendations in their answered vignettes.",
+    "Break-offs never submitted, so they answered fewer vignettes, the early",
+    "positions only. No test: one expert's answers are not independent. Arm: by",
+    "Q6a, not randomised. --: no answered vignette."
   )),
   col_names = c("", "Completers", "Break-offs", "Completers", "Break-offs"),
   header = arm_header,
@@ -562,10 +578,10 @@ id <- "tab_duration"
 is_written <- summary_table(
   duration_data, duration_rows, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = paste(
-    sample_sentence, "Minutes, not trimmed: a questionnaire left open moves the",
-    "mean and the standard deviation, not the quartiles. A section: the sum of the",
-    "times of its questions, among the experts who answered at least one; some",
-    "sections were shown to some firms only.", cell_note()
+    note_start(sample), "Minutes, not trimmed: a questionnaire left open moves the",
+    "mean and SD, not the quartiles. Section: the sum of its questions' times, among",
+    "the experts who answered one; some sections were for some firms only.",
+    cell_note()
   )
 )
 stopifnot(is_written)
@@ -610,7 +626,7 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "How long did the experts take for a vignette?", "appendix",
   note = paste(
-    sample_sentence, "The median seconds on the question of a vignette, by its",
+    note_start(sample), "The median seconds on the question of a vignette, by its",
     "position in the questionnaire, over their answered vignettes. Not trimmed."
   )
 ))
@@ -831,11 +847,6 @@ pair_check <- function(rows) {
 
 attribute_labels <- DESIGN_LEVELS$attribute_label[match(design_attributes,
                                                         DESIGN_LEVELS$attribute)]
-# Houses can share a level only a little less often than by chance: six houses
-# share the level of an attribute with two levels in at least 6 of their 15
-# pairs (three houses of each level), against this many under a uniform draw
-# where both levels are equally common, as those of the income
-even_shared <- choose(N_VIGNETTES, 2) * share_chance[["att_income"]]
 shared_rows <- c(paste0("Same ", tolower(attribute_labels), ", observed over expected"),
                  "Levels shared no more often than a uniform draw implies, p",
                  "Levels shared no less often than a uniform draw implies, p")
@@ -925,50 +936,20 @@ table_custom(
   draw_cells %>%
     mutate(label = latex_text(label)),
   file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note defined every row and test at length; the comments
+  # of this section say the same. The test of levels shared less often has little
+  # power: six houses share the level of an attribute with two levels in at least
+  # 6 of their 15 pairs (three houses of each level), against 15 times its
+  # share_chance (above) under a uniform draw, nearly half of them where both
+  # levels are equally common, as those of the income, so it sees a departure only
+  # in many experts.
   notes = latex_text(paste(
-    "Everyone with an arm. Drawn: the six vignettes of every expert, also of",
-    "those who stopped before them; answered: those with a recommendation. Each",
-    "questionnaire should show six different vignettes, drawn uniformly without",
-    "replacement from the", n_design, "of the design: no expert with a vignette",
-    "twice, and an equal count per vignette up to chance. Equal draws: Pearson's",
-    "chi-squared test of the counts per vignette against an equal count, scaled",
-    "for the draw without replacement, under which an expert's vignettes are not",
-    "independent draws. SD: of the counts over the vignettes. Pairs: how often",
-    "two vignettes were drawn for the same expert, over the",
-    fmt_int(n_design * (n_design - 1) / 2), "pairs of the design; Pearson's",
-    "statistic against its distribution in", PAIR_DRAWS, "draws of the same",
-    "numbers of different vignettes per expert, uniformly without replacement,",
-    "as the expected counts are too small for the chi-squared; p: the share of",
-    "these draws with a statistic at least as large. Same attribute: the pairs",
-    "of vignettes of one expert that share its level, over their number under a",
-    "uniform draw, by which two vignettes share the level as often as the pairs",
-    "within its levels make up the pairs of the design. No more often, p: the",
-    "share of the same draws in which the sum over the attributes of the squared",
-    "excesses, each over its standard deviation in the draws and a shortfall",
-    "counting 0, is at least as large, as houses alike more often than by chance",
-    "would inflate the variance of the expert effects. No less often, p: the",
-    "same with the shortfalls, an excess counting 0, as houses alike less often",
-    "than by chance would shrink that variance, so that the share of it that the",
-    "characteristics explain would come out too large. This test has little",
-    "power: six houses share the level of an attribute with two levels in at",
-    "least 6 of their 15 pairs, against", fmt_num(even_shared, 1), "under a",
-    "uniform draw where both levels are equally common, so it sees a departure",
-    "only in many experts. The two rows of the shared levels ask one question,",
-    "one direction each; they and the other p-values of the table are not",
-    "corrected for multiple tests, as the table checks the survey and no result",
-    "of the paper rests on its tests. The",
-    "agreement of the same expert, behind the variance of the expert effects,",
-    "needs the pairs of houses to be drawn at random: an expert whose houses are",
-    "alike would agree with themselves more for that reason alone. An unanswered",
-    "vignette before an answered one: a skipped vignette, which the measures",
-    "without a model do not expect. Stopping at a house: an expert left on the",
-    "page after the last question answered, the last whose page has a response",
-    "time; one row per expert and vignette the",
-    "expert got to, whether the expert stopped there, on the attributes of that",
-    "vignette and its position, clustered by expert; F test of all attributes",
-    "with G - 1 degrees of freedom of the denominator. If experts stop because of",
-    "what they see, the answered vignettes are no random draw among those who",
-    "answer. -- : no expert stopped at a vignette."
+    "Everyone with an arm. Drawn: all six, reached or not; answered: with a",
+    "recommendation. Equal draws: scaled chi-squared; pairs and shared levels: p",
+    "from", fmt_int(PAIR_DRAWS), "uniform draws; little power against levels shared",
+    "less often. P-values not corrected for multiple tests, as the table checks the",
+    "survey. Stopping on the attributes: F test, clustered by expert; --: nobody",
+    "stopped."
   )),
   col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 24)),
   panels = c("Drawn" = 9 + length(shared_rows), "Answered" = 7,
@@ -1148,9 +1129,8 @@ lone_note <- ""
 if (length(lone_terms) > 0) {
   # coalesce(): the column's name where a term has no label
   lone_names <- coalesce(unname(term_names[lone_terms]), lone_terms)
-  lone_note <- paste0("Left out of the test on all characteristics, as only one ",
-                      "expert has or lacks it: ", paste(lone_names, collapse = "; "),
-                      ".")
+  lone_note <- paste0("Left out of all characteristics (one expert has or lacks it): ",
+                      paste(lone_names, collapse = "; "), ".")
 }
 f_observed <- list()
 expert_terms <- list()
@@ -1214,26 +1194,13 @@ names(test_header)[2:3] <- c(
 id <- "tab_draw_balance"
 table_custom(
   balance_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note defined the test at length; the comments above
+  # before_terms and lone_terms say the same.
   notes = latex_text(paste(
-    sample_sentence, "Their answered vignettes, both arms together. Each level of",
-    "an attribute, as a 0/1 variable, regressed on characteristics of the expert",
-    "and the firm, clustered by expert; F: the Wald statistic that none of them",
-    "predicts the level, over the number of terms. Asked before the vignettes:",
-    "the profession, Q0a, Q3, Q6, the degree days of the district and the arm,",
-    "which no vignette can have shaped, so this tests the draw. All",
-    "characteristics: every characteristic of the main model, coded as the",
-    "models code them (a blank set to the arm's mean or share, a blank price or",
-    "expected change with a dummy, each fuel's price and expected change as",
-    "terms of their own), and the arm; the price and the expected change of",
-    "district heating are 0 in the arm without the option. Most of them were",
-    "asked after the vignettes, so a level that predicts them may show a",
-    "vignette that shaped a later answer rather than a draw that failed. p: the",
-    "share of", BALANCE_PERMUTATIONS, "permutations of the characteristics",
-    "across the experts, each expert's vignettes held, with an F at least as",
-    "large, the observed F counted among them, as the F distribution rejects",
-    "too often with many terms clustered by expert; Holm: adjusted for testing",
-    nrow(dummy_levels), "levels. Balanced, as the draw makes it, means a large",
-    "p. Share: of the answered vignettes with the level.", lone_note
+    note_start(sample), "Both arms. Each level, as 0/1, on the header's terms,",
+    "clustered by expert; those asked before the vignettes test the draw. F: Wald",
+    "per term; p:", fmt_int(BALANCE_PERMUTATIONS), "permutations, Holm over levels.",
+    lone_note
   )),
   col_names = c("Level", "Share", "F", "p", "Holm", "F", "p", "Holm"),
   header = test_header,
@@ -1258,7 +1225,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "Do the recommendations change with the position of the vignette?",
   "appendix",
   note = paste(
-    sample_sentence, "Their answered vignettes by position, per arm; n:",
+    note_start(sample), "Their answered vignettes by position, per arm; n:",
     "vignettes. The experts answer the six vignettes in this order, each drawn",
     "anew, so a change with the position would show fatigue or learning."
   )
@@ -1297,18 +1264,21 @@ names(availability_header) <- c(" ", multiline_header(ARM_LABELS[ARMS], width = 
 id <- "tab_availability"
 table_custom(
   availability_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Every characteristic that was asked of every
+  # expert. Completers: the share who answered among all completers of the arm, on
+  # which the rule of 95% judges whether a characteristic that was not routed
+  # enters the main model (README, "How models are compared"); sample: the share
+  # among the experts of the paper. Rule: the verdict, for the characteristics the
+  # rule decides; the others are in or out by argument. A blank in the models:
+  # what the models do with it. Having heard of the carbon price passes the rule
+  # but is in no model of the paper, as its coefficients would rest on the few who
+  # have not heard of it (README, "Changes to the protocol")."
   notes = latex_text(paste0(
-    sample_sentence, " Every characteristic that was asked of every expert. ",
-    "Completers: the share ",
-    "who answered among all completers of the arm, on which the rule of ",
-    fmt_num(100 * reference_values$availability_share, 0), "% judges whether a ",
-    "characteristic that was not routed enters the main model (README, \"How ",
-    "models are compared\"); sample: the share among the experts of the paper. ",
-    "Rule: the verdict, for the characteristics the rule decides; the others are ",
-    "in or out by argument. A blank in the models: what the models do with it. ",
-    "Having heard of the carbon price passes the rule but is in no model of the ",
-    "paper, as its coefficients would rest on the few who have not heard of it ",
-    "(README, \"Changes to the protocol\")."
+    note_start(sample), " Characteristics asked of every expert. Completers: share ",
+    "answered among the arm's completers, judged by the rule of ",
+    fmt_num(100 * reference_values$availability_share, 0), "%; sample: among the ",
+    "paper's experts. Rule: its verdict; others are in or out by argument. Heard of ",
+    "the carbon price passes but is in no model, as few have not."
   )),
   col_names = c("", "Completers", "Sample", "Completers", "Sample", "Rule",
                 "A blank in the models"),
@@ -1373,16 +1343,21 @@ profession_cells <- bind_rows(profession_cells, tibble(
 id <- "tab_cleaning_professions"
 table_custom(
   profession_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Q2 asks for the categories of the firm and
+  # allows several ticks; "other" with a text counts as a category. Each person
+  # gets one profession, by this priority: HVAC installers if they ticked
+  # "sanitary, heating, air conditioning"; then chimney sweeps if they ticked
+  # "chimney sweep"; then energy advisers if they ticked "energy advice office" or
+  # "architecture or engineering office", or wrote a text under "other" (project
+  # team, September 2026). A person who did not answer Q2, or submitted it without
+  # a category, has none and is not in the sample. Sample: the experts of the
+  # paper."
   notes = latex_text(paste(
-    started_sentence, "Q2 asks for the categories of the firm and allows several",
-    "ticks; \"other\" with a text counts as a category. Each person gets one",
-    "profession, by this priority: HVAC installers if they ticked \"sanitary,",
-    "heating, air conditioning\"; then chimney sweeps if they ticked \"chimney",
-    "sweep\"; then energy advisers if they ticked \"energy advice office\" or",
-    "\"architecture or engineering office\", or wrote a text under \"other\" (project",
-    "team, September 2026). A person who did not answer Q2, or submitted it",
-    "without a category, has none and is not in the sample. Sample: the experts",
-    "of the paper."
+    started_sentence, "Q2 allows several ticks. One profession each: HVAC",
+    "installers if \"sanitary, heating, air conditioning\"; else chimney sweeps if",
+    "\"chimney sweep\"; else energy advisers if \"energy advice office\",",
+    "\"architecture or engineering office\" or a text under \"other\". None: Q2",
+    "unanswered or empty. Sample: the paper's experts."
   )),
   col_names = c("", "Persons", "Completed", "Sample"),
   panels = c("Categories ticked in Q2" = 5, "How many" = 4,
@@ -1438,20 +1413,24 @@ for (fuel in fuels) {
 id <- "tab_cleaning_prices"
 table_custom(
   price_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Q15 asks for the price per kWh that
+  # households among the expert's customers paid for the energy carrier in January
+  # and February 2026, in cent, with the rules of thumb that 1 litre of heating oil
+  # is about 10 kWh and 1 kg of pellets about 5 kWh. The rules of the cleaning, in
+  # this order: below [euro_below] read as euro, times 100, and for heating oil up
+  # to [oil_euro_up_to] (euro per litre); oil from [oil_per_litre] read as cent per
+  # litre, divided by 10; pellets from [pellets_per_kg] read as cent per kg,
+  # divided by 5; more than [valid_factor] times above or below the median: not
+  # usable, counts as not stated. The median is that of all completers with a
+  # profession, after the conversions; the models take the log of the usable price
+  # as the price the expert states for the energy carrier. Prices in cent per kWh."
   notes = latex_text(paste0(
-    sample_sentence, " Q15 asks for the price per kWh that households among the ",
-    "expert's customers paid for the energy carrier in January and February 2026, ",
-    "in cent, with the rules of thumb that 1 litre of heating oil is about 10 kWh ",
-    "and 1 kg of pellets about 5 kWh. The rules of the cleaning, in this order: ",
-    "below ", settings$euro_below, " read as euro, times 100, and for heating oil ",
-    "up to ", settings$oil_euro_up_to, " (euro per litre); oil from ",
-    settings$oil_per_litre[1], " to ", settings$oil_per_litre[2], " read as cent ",
-    "per litre, divided by 10; pellets from ", settings$pellets_per_kg[1], " to ",
-    settings$pellets_per_kg[2], " read as cent per kg, divided by 5; more than ",
-    settings$valid_factor, " times above or below the median: not usable, counts ",
-    "as not stated. The median is that of all completers with a profession, after ",
-    "the conversions; the models take the log of the usable price as the price ",
-    "the expert states for the energy carrier. Prices in cent per kWh."
+    note_start(sample), " Q15: price per kWh paid by the expert's customers, January ",
+    "and February 2026, in cent. Below ", settings$euro_below, ": read as euro (oil ",
+    "up to ", settings$oil_euro_up_to, "); oil ", settings$oil_per_litre[1], " to ",
+    settings$oil_per_litre[2], ": cent per litre, divided by 10; pellets ",
+    settings$pellets_per_kg[1], " to ", settings$pellets_per_kg[2], ": cent per kg, ",
+    "divided by 5; outside the bounds: not usable."
   )),
   col_names = c("", multiline_header(FUEL_LABELS[fuels], width = 12)),
   panels = c("The experts' answers" = 9, "The rule" = 2)
@@ -1503,14 +1482,10 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "map", "Where do the experts recommend and install heat pumps?",
   "appendix",
   note = paste(
-    sample_sentence, "By the federal state of the firm's postcode. Top left: the",
-    "share of their answered vignettes that recommend a heat pump. Top right and",
-    "bottom left: the mean share of heat pumps among the heating systems the firm",
-    "recommended in the last year (Q10b, energy advice and chimney sweeping) and",
-    "installed in 2025 (Q11b, HVAC firms), over the experts who gave shares, each",
-    "firm once, not weighted by its size. Bottom right: the heat pumps funded by",
-    "BAFA up to 2023 per 1,000 buildings of the expert's district (census 2022),",
-    "the mean over the experts. Grey and \"–\": no expert of the state."
+    note_start(sample), "By the state of the firm's postcode. Heat pump shares, the",
+    "vignettes' and the firm's own (Q10b, Q11b: experts who gave shares, each firm",
+    "once); BAFA: funded heat pumps per 1,000 buildings of the expert's district",
+    "(census 2022), mean over experts. Grey and \"–\": no expert."
   )
 ))
 
@@ -1545,11 +1520,10 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "t
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "Which price changes do the experts expect?", "appendix",
   note = paste(
-    sample_sentence, "Q17: the price of the energy carrier in five years,",
-    "against the start of 2026, among the experts who answered for it, which",
-    "they were to leave blank if it is not available in their area; n: experts.",
-    "The models take the expected change of each technology's own energy carrier",
-    "(not heating oil); asked after the vignettes."
+    note_start(sample), "Q17: the price in five years against the start of 2026,",
+    "among the experts who answered for the carrier (blank if not available",
+    "locally); n: experts. The models take each technology's own carrier (not oil).",
+    "Asked after the vignettes."
   )
 ))
 
@@ -1616,13 +1590,11 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure",
   "Which barriers do the experts see for each kind of heating?", "appendix",
   note = paste0(
-    sample_sentence, " Q19a to Q19c: thinking of the development of the demand ",
-    "for renewable heating (heat pumps included), district heating and ",
-    "conventional heating in existing buildings among your customers, which ",
-    "barriers do you see for a positive development? Several answers possible. ",
-    "The share of the experts of each profession who answered the question, ",
-    "of ", paste(fmt_int(n_answered_barriers$n), collapse = ", "),
-    " for the three questions. Asked after the vignettes."
+    note_start(sample), " Q19a to Q19c: which barriers do you see for the demand for ",
+    "renewable heating (heat pumps included), district heating and conventional ",
+    "heating in existing buildings among your customers? Several answers. Share of ",
+    "each profession's experts who answered (all: ",
+    paste(fmt_int(n_answered_barriers$n), collapse = ", "), "). Asked after the vignettes."
   )
 ))
 
@@ -1685,16 +1657,16 @@ n_naming <- criterion_weights %>%
   filter(criterion == CRITERION_LABELS[1])
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "What matters most to the experts' customers?", "appendix",
+  # Until 2026-12-09 the note gave the weights as a formula: of k criteria named,
+  # the one on place r among them gets (k + 1 - r) / (k (k + 1) / 2) (section 15).
   note = paste0(
-    sample_sentence, " Q28: which three of the following criteria matter most to ",
-    "your customers? The ranking of each expert in weights that sum to 100: of k ",
-    "criteria named, the one on place r among them gets (k + 1 - r) / (k (k + 1) ",
-    "/ 2), so 3/6, 2/6 and 1/6 for three; a criterion not named gets 0. The mean ",
-    "over the experts of each profession who named at least one (",
+    note_start(sample), " Q28: the three criteria that matter most to your ",
+    "customers. Weights sum to 100 per expert: 3/6, 2/6, 1/6 for three named, by ",
+    "rank; not named: 0. Mean over each profession's experts who named one (",
     paste(paste0(GROUP_LABELS_SHORT[EXPERT_GROUPS], " ",
                  fmt_int(n_naming$n[match(EXPERT_GROUPS, n_naming$group)])),
           collapse = ", "),
-    "), so the weights of a profession sum to 100. Asked after the vignettes."
+    "). Asked after the vignettes."
   )
 ))
 

@@ -8,17 +8,20 @@
 # Inputs : MODELS_DIR/<arm>/<fit>/results.rds, jackknife.rds and
 #          jackknife_moves.rds of the five fits, and model.rds of main, facts
 #          and main_without_yd; MODELS_DIR/<arm>/cells.rds and
-#          likelihood_noise.rds, and MODELS_DIR/fw/main/thin_check.rds for a
-#          sentence of the notes (06_estimate_models.R); RESULTS_DIR/spread.rds
+#          likelihood_noise.rds (06_estimate_models.R); RESULTS_DIR/spread.rds
 #          (08_heterogeneity.R) and model_free.rds (05_model_free.R);
 #          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
-# Outputs: EXHIBITS_DIR/tables/tab_explained.tex, tab_characteristics_tests.tex,
-#          tab_explained_parts_<arm>.tex, tab_explained_pairs.tex,
-#          tab_main_coefficients_<arm>.tex, tab_main_prices.tex,
-#          tab_year_demand.tex, tab_year_demand_measures.tex,
-#          tab_profession_effects.tex, tab_characteristics_effects_<arm>.tex;
-#          figures/fig_explained_blocks.pdf (where an option has a bounded
-#          part); numbers.tex; the list of exhibits;
+# Outputs: EXHIBITS_DIR/figures/fig_explained.pdf, fig_explained_blocks.pdf
+#          (where an option has a bounded part), fig_profession_effects.pdf,
+#          fig_characteristics_<block>.pdf (prices, person, firm; a block
+#          with more rows than a figure holds in parts, _2, _3);
+#          EXHIBITS_DIR/tables/tab_explained_<arm>.tex,
+#          tab_characteristics_tests.tex, tab_explained_parts_<arm>.tex,
+#          tab_explained_pairs.tex, tab_main_coefficients_<arm>.tex,
+#          tab_main_prices.tex, tab_year_demand.tex,
+#          tab_year_demand_measures.tex, tab_profession_effects.tex,
+#          tab_characteristics_effects_<arm>.tex; numbers.tex; the list of
+#          exhibits;
 #          RESULTS_DIR/explained.rds (aggregates, with the check of 14.5,
 #          which check_results.R reads);
 #          the effects in MODELS_DIR/<arm>/main/jackknife/results.rds
@@ -84,7 +87,6 @@ answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
 reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 check_unique(sample, "resp_uid")
 check_unique(answers, c("resp_uid", "vig_num"))
-sample_sentence <- paper_sample_note(sample)
 spread <- readRDS(file.path(RESULTS_DIR, "spread.rds"))
 model_free <- readRDS(file.path(RESULTS_DIR, "model_free.rds"))
 if (!identical(spread$sample_hash, reference_values$sample_hash) ||
@@ -298,7 +300,7 @@ for (arm_code in ARMS) {
   for (fit_name in FITS) {
     if (fits[[arm_code]][[fit_name]]$results$fit$n_draws_per_expert != n_draws_model ||
         fits[[arm_code]][[fit_name]]$copy$n_draws_kr != n_draws_kr) {
-      stop("The fits differ in their number of draws, which the notes quote once")
+      stop("The fits differ in their number of draws, which the deck and the report quote once")
     }
   }
 }
@@ -324,104 +326,65 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
 # 4. What the tables share -----------------------------------------------------
 all_technologies <- names(OUTCOME_LABELS)[names(OUTCOME_LABELS) %in%
                                             unlist(technologies)]
-interval_sentence <- draws_sentence(n_draws_kr)
-# The taste for the gas or oil heating in arm fw's Model 2 rests in effect on
-# few experts (17.6 (iii)), and how far it moves without those who carry the
-# element of L (20.3.1 (c)), in the notes of the tables that show it
-thin_sentence <- thin_taste_sentence(fits[[THIN_CHECK$arm]][[THIN_CHECK$fit]]$jackknife)
-# Which interval (a), its noise part and (a) less it show, why, and which rows
-# are marked (Max, 2026-12-06, decisions of 3 December, 15.4 (b), 17.3 (b) to
-# 17.5 (b)); the coverages in plain text, as latex_text() escapes the % sign
-percent_text <- function(x) {
-  text <- paste0(formatC(100 * x, format = "f", digits = 1), "%")
-  text[is.na(x)] <- "not measured, as none of its simulated estimates is bounded"
-  text
-}
-coverage_range <- function(column) {
-  paste(percent_text(min(judged[[column]])), "to", percent_text(max(judged[[column]])))
-}
-COMPARISON_LABELS <- c(
-  house_main = "Model 2 against Model 1",
-  house_facts = "the facts against Model 1",
-  without_yd = "Model 2 against Model 1, both without the term for a house built in 2000 at 70 kWh/m²"
-)
-SHARE_MEASURE_LABELS <- c(share_residual = "(a)", noise_part = "noise part",
-                          share_adjusted = "(a) less noise")
-#' The sentences on the interval of (a), its noise part and (a) less it, for a
-#' table that shows the rows `shown` of explained: the method and how it was
-#' chosen, and the marks of the rows this table shows, c with each row's
-#' coverage and d, as the tables show different rows (r-reviewer of 2026-12-06)
-share_interval_text <- function(shown) {
+# The notes are short since 2026-12-09 (Max, ToDos/exhibits_plan_261209.md, Q3
+# (a): at most NOTE_MAX_WORDS words): the model and the experts
+# (note_start()), the units, the marks, the interval in a word. The rest is
+# said once, on the deck's reading slides (docs/exhibit_guide.csv) and in the
+# report: the intervals of the effects and the measures are percentiles over
+# the Krinsky-Robb draws of the jackknife's covariance matrix (CV3); share (a)
+# is 1 less the variance of the taste for the option against the heat pump in
+# the larger model over that in Model 1, its noise part the part that terms
+# explaining nothing would produce (tr(S V) over the variance in Model 1, S the
+# covariance of the terms over the experts, V that of the coefficients), and
+# (a) less it the counterpart of an adjusted R². Since 2026-12-09 the notes no
+# longer carry the sentence of 17.6 (iii) on the taste for the gas or oil
+# heating in arm fw (thin_taste_sentence()), which section 14 of the check
+# file and the report hold (Max, Q3 (a), table 3.4 of the plan).
+interval_sentence <- "95% intervals in brackets."
+#' The sentence of a note on the intervals of an exhibit that shows the rows
+#' `shown` of explained: the method in a word, BC for (a), its noise part and
+#' (a) less it where 09 chose it (15.4 (b), 17.3 (b)), and the marks c and d of
+#' the rows it shows, a clause each (17.4 (b), 17.5 (b)). How the interval was
+#' chosen, and the coverage of each marked row, are in section 19 of the check
+#' file and in the report (Max, 2026-12-09, Q3 (a), table 3.4 of the plan).
+#'
+#' @param shown the rows of explained that the exhibit shows
+#' @param kind  "table": intervals in brackets, marks as letters; "figure":
+#'              intervals as lines, a marked row as a hollow point
+#' @return plain text
+share_interval_text <- function(shown, kind = "table") {
   shown_share <- shown %>%
     filter(measure %in% SHARE_MEASURES, is.finite(ci_low))
-  low <- shown_share %>%
-    filter(low_coverage)
-  n_one_sided <- sum(shown_share$one_sided)
-  method_text <- "the percentiles, as above."
-  if (share_interval == "bc") {
-    method_text <- paste("Efron's bias-corrected percentiles (BC), as the draws of these",
-                         "ratios lie off the estimate: the levels of BC move with the",
-                         "share of the draws below the estimate, so that BC is the",
-                         "percentile interval where half of them lie below it, and moves",
-                         "up where more do.")
+  # Shorter since 2026-12-09 (Q3 (a)): the jackknife, the intervals' default,
+  # is named on the deck's slide of what the notes leave out; until then
+  # "95% intervals in brackets (jackknife; BC for the shares)", "c: under 90%
+  # coverage in its check" and "Hollow: marked c or d in the table."
+  method <- ""
+  if (share_interval == "bc" && nrow(shown_share) > 0) {
+    method <- " (BC for shares)"
   }
-  choice_text <- paste("No row of the technologies against the heat pump shows an",
-                       "interval, so the percentile interval stays.")
-  if (nrow(judged) > 0) {
-    choice_text <- paste(
-      "The method was chosen by a check that takes the estimates as the truth and",
-      "draws", fmt_int(N_COVERAGE_ESTIMATES), "estimates of the covariance matrices",
-      "of the tastes in both models from the jackknife's variance, each with its",
-      "own draws: the method whose coverage lies nearer 95% on average among the",
-      "estimates where its interval is bounded, over the", fmt_int(nrow(judged)),
-      "rows of the technologies against the heat pump whose interval the tables",
-      "show, in both arms and the three comparisons. There the 95% intervals of BC",
-      "covered", coverage_range("bounded_covered_bc"), "and the percentiles",
-      paste0(coverage_range("bounded_covered_percentile"), ".")
-    )
+  if (kind == "figure") {
+    text <- paste0("Lines: 95% intervals", method, "; dashed: unbounded.")
+    if (any(shown_share$low_coverage | shown_share$one_sided)) {
+      text <- paste(text, "Hollow: c or d in the tables.")
+    }
+    return(text)
   }
-  low_text <- ""
-  if (nrow(low) > 0) {
-    rows_text <- paste0(
-      label_of(low$technology_1, OUTCOME_LABELS, "outcome"), " against ",
-      str_to_lower(label_of(low$technology_2, OUTCOME_LABELS, "outcome")), ", ",
-      label_of(low$arm, ARM_LABELS, "arm"), ", ",
-      label_of(low$comparison, COMPARISON_LABELS, "comparison"), ", ",
-      label_of(low$measure, SHARE_MEASURE_LABELS, "measure"), ": ",
-      percent_text(low$coverage)
-    )
-    low_text <- paste0(
-      "c: in that check the interval covered less than ", 100 * LOW_COVERAGE,
-      "% of the estimates where it is bounded, so it is less reliable than its ",
-      "level says: ", paste(rows_text, collapse = "; "), "."
-    )
+  text <- paste0("95% intervals", method, ".")
+  if (any(shown_share$low_coverage)) {
+    text <- paste0(text, " c: coverage under ", 100 * LOW_COVERAGE, "%")
+    # A shown row bounded in none of its simulated estimates is marked c too,
+    # "not measured" (Claude's reading, agreed by Max on 2026-12-07, 19.3 (b))
+    if (any(shown_share$low_coverage & is.na(shown_share$coverage))) {
+      text <- paste0(text, ", or not measured")
+    }
+    text <- paste0(text, ".")
   }
-  one_sided_text <- ""
-  if (n_one_sided > 0) {
-    one_sided_text <- paste(
-      "d: fewer than 2.5% of the draws lie on one side of the estimate, so the",
-      "interval does not contain it, a sign that a variance is near 0; no interval",
-      "can be trusted there."
-    )
+  if (any(shown_share$one_sided)) {
+    text <- paste(text, "d: draws all on one side.")
   }
-  paste(
-    "The intervals of (a), its noise part and (a) less it are", method_text,
-    choice_text, low_text, one_sided_text,
-    "The check sees the curvature of the ratios; it cannot see the simulation",
-    "error of the fits, a distribution of the estimates that is not normal, or a",
-    "variance that rests on a few experts."
-  )
+  text
 }
-comparison_sentence <- paste(
-  "Share (a): the share of the variance of the tastes in Model 1 that the",
-  "larger model's terms take up, 1 less the variance of the taste for the",
-  "option against the heat pump in the larger model over that in Model 1.",
-  "Noise part: the part of (a) that terms which explain nothing would produce,",
-  "as the variance of the tastes falls by the noise of their estimated",
-  "coefficients, tr(S V) over the variance in Model 1 (S the covariance of the",
-  "terms over the experts, V that of the coefficients); (a) less it is the",
-  "counterpart of an adjusted R²."
-)
 #' One row of explained, or none. explained holds a pair in the order of the
 #' model's options, the tables in that of OUTCOME_LABELS; a measure of a pair
 #' does not depend on its order, so either order is the pair (until 2026-12-06
@@ -467,18 +430,26 @@ exhibits <- tibble()
 numbers <- character(0)
 
 # 5. How much the characteristics explain --------------------------------------
+# In words since 2026-12-10 (Max, after his look at the deck of the run on 5,000
+# draws: "nobody knows what is meant by (a)"; "The facts" says nothing): share
+# (a) is "Share explained", the share of the variance of the experts' tastes in
+# Model 1 that the characteristics explain; its noise part "Noise part"; (a)
+# less it "Net of noise"; the facts "All but prices and expectations", after
+# all characteristics, which the figure shows
 explained_columns <- tribble(
   ~column,             ~comparison,   ~measure,
-  "facts_a",           "house_facts", "share_residual",
-  "facts_noise",       "house_facts", "noise_part",
-  "facts_adjusted",    "house_facts", "share_adjusted",
   "all_a",             "house_main",  "share_residual",
   "all_noise",         "house_main",  "noise_part",
-  "all_adjusted",      "house_main",  "share_adjusted"
+  "all_adjusted",      "house_main",  "share_adjusted",
+  "facts_a",           "house_facts", "share_residual",
+  "facts_noise",       "house_facts", "noise_part",
+  "facts_adjusted",    "house_facts", "share_adjusted"
 )
-cells <- tibble()
-panels <- c()
+# One table per arm, in the backup (decisions 34.3 (c); Max, 2026-12-09,
+# ToDos/exhibits_plan_261209.md, Q4 (a)); the heat pump's row holds only the
+# shares without a model, as the tastes are against it
 for (arm_code in ARMS) {
+  cells <- tibble()
   options_of_arm <- c(REFERENCE_OPTION, technologies[[arm_code]])
   intervals <- model_free$arms[[arm_code]]$share_intervals
   for (option in options_of_arm) {
@@ -503,40 +474,110 @@ for (arm_code in ARMS) {
     }
     cells <- bind_rows(cells, row_estimate, row_interval)
   }
-  panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(options_of_arm)
+  # The rows of explained that the table shows, for the sentence on the
+  # intervals. The share without a model is that of the variance of the expert
+  # effects, each expert's probability of naming the option over the houses,
+  # from the regression of the answers on the characteristics with expert and
+  # house effects, on the scale of probabilities, where the models' share
+  # explained is on that of log-odds (the table of the parts without a model, 05)
+  shown_rows <- explained %>%
+    filter(arm == arm_code, comparison %in% explained_columns$comparison,
+           measure %in% explained_columns$measure, technology_2 == REFERENCE_OPTION)
+  id <- paste0("tab_explained_", arm_code)
+  table_custom(
+    cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+    notes = latex_text(paste(
+      note_start(sample, "Models 1 and 2", arm_code), "In percent; noise part:",
+      "what random characteristics would explain.",
+      share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE,
+      "Without a model: Fieller's interval.", ARMS_NOT_RANDOM_SENTENCE
+    )),
+    col_names = c("", rep(c("Share explained", "Noise part", "Net of noise"), 2),
+                  "All", "Profession") %>%
+      multiline_header(width = 10),
+    header = c(" " = 1, "All characteristics" = 3,
+               "All but prices and expectations" = 3, "Without a model" = 2)
+  )
+  exhibits <- bind_rows(exhibits, exhibit_row(
+    "characteristics", id, "table",
+    paste0("How much of the experts' differences do their characteristics predict? ",
+           ARM_LABELS[[arm_code]]),
+    "appendix"
+  ))
 }
-# The rows of explained that the table shows, for the sentence on the interval
+
+# The figure of the share explained net of noise, in the main part (Max,
+# 2026-12-09, 2.3 of the plan): per option, all characteristics against Model 1,
+# with the interval the tables show; a row marked c or d as a hollow point, an
+# unbounded interval as a dashed line across the panel, as in
+# fig_explained_blocks. Since 2026-12-10 all characteristics only, the arms in
+# one panel in their two colours, as the figures of the effects, and the axis in
+# words (Max, after his look at the deck of the run on 5,000 draws: "The facts"
+# says nothing, and fig_explained_blocks splits all characteristics into their
+# parts; "nobody knows what is meant by (a)"). Until then a panel per arm with
+# two series, the facts and all characteristics, the axis "(a) less noise".
+figure_rows <- tibble()
+for (arm_code in ARMS) {
+  for (option in technologies[[arm_code]]) {
+    row <- explained_row(arm_code, "house_main", "share_adjusted", option,
+                         REFERENCE_OPTION)
+    if (nrow(row) != 1) {
+      stop("No share explained net of noise of ", option, " in arm ", arm_code)
+    }
+    figure_rows <- bind_rows(figure_rows, tibble(
+      arm = arm_code,
+      option = option,
+      estimate = 100 * row$estimate,
+      ci_low = 100 * row$ci_low,
+      ci_high = 100 * row$ci_high,
+      marked = isTRUE(row$low_coverage) || isTRUE(row$one_sided)
+    ))
+  }
+}
+option_levels <- rev(label_of(all_technologies, OUTCOME_LABELS, "outcome"))
+arm_levels <- unname(ARM_LABELS[ARMS])
+figure_rows <- figure_rows %>%
+  mutate(option_label = factor(label_of(option, OUTCOME_LABELS, "outcome"),
+                               levels = option_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
+                            "unbounded"),
+         fill_key = if_else(marked, "none", as.character(arm_label)))
+# Side by side within an option, the first arm above; an unbounded interval,
+# from -Inf to Inf, runs dashed across the whole panel
+beside <- position_dodge(width = 0.6, orientation = "y", reverse = TRUE)
+plot <- ggplot(figure_rows, aes(x = estimate, y = option_label)) +
+  geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, colour = arm_label,
+                     group = arm_label, linetype = interval),
+                 position = beside, linewidth = 0.45) +
+  geom_point(aes(shape = arm_label, fill = fill_key, group = arm_label),
+             position = beside, colour = COLOUR_INK, size = 1.4, stroke = 0.3) +
+  scale_colour_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+  scale_shape_manual(values = c(21, 24), limits = arm_levels) +
+  scale_fill_manual(values = c(ARM_COLOURS[arm_levels], none = "white"), guide = "none") +
+  scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"), guide = "none") +
+  # override.aes: the symbols of the legend filled in the arm's colour
+  guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
+  labs(x = "Expert variance explained by the characteristics, net of noise (%)",
+       y = NULL, colour = NULL, shape = NULL) +
+  theme(panel.grid.major.y = element_blank(),
+        axis.text = element_text(size = figure_font_size - 2),
+        legend.key.size = unit(8, "pt"))
+id <- "fig_explained"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
 shown_rows <- explained %>%
-  filter(comparison %in% explained_columns$comparison,
-         measure %in% explained_columns$measure, technology_2 == REFERENCE_OPTION)
-id <- "tab_explained"
-table_custom(
-  cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
-  notes = latex_text(paste(
-    sample_sentence, fits_sentence(c("house", "main", "facts"), n_draws_model),
-    "The facts: the characteristics of Model 2 without the stated prices and",
-    "the expected changes. Per option against the heat pump, the heat pump",
-    "being the reference of the tastes.", comparison_sentence, interval_sentence,
-    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, thin_sentence,
-    ARMS_NOT_RANDOM_SENTENCE,
-    "Without a model: the share of the variance of the expert effects, each",
-    "expert's probability of naming the option over the houses, that all",
-    "characteristics or the profession alone explain, from the regression of",
-    "the answers on the characteristics with expert and house effects; with",
-    "Fieller's interval from the bootstrap over experts (the table of the",
-    "parts without a model). It is on the scale of probabilities, (a) on that",
-    "of log-odds, so the two are not the same number."
-  )),
-  col_names = c("", "(a)", "Noise part", "(a) less noise", "(a)", "Noise part",
-                "(a) less noise", "All", "Profession") %>%
-    multiline_header(width = 10),
-  header = c(" " = 1, "The facts" = 3, "All characteristics" = 3,
-             "Without a model" = 2),
-  panels = panels
-)
+  filter(comparison == "house_main", measure == "share_adjusted",
+         technology_2 == REFERENCE_OPTION)
 exhibits <- bind_rows(exhibits, exhibit_row(
-  "characteristics", id, "table",
-  "How much of the experts' differences do their characteristics predict?", "main"
+  "characteristics", id, "figure",
+  "How much of the experts' differences do their characteristics predict?", "main",
+  note = paste(
+    note_start(sample, "Models 1 and 2"), "Per option against the heat pump: the",
+    "share of Model 1's taste variance that Model 2's characteristics explain, net",
+    "of what random characteristics would explain.",
+    share_interval_text(shown_rows, "figure"), ARMS_NOT_RANDOM_SENTENCE
+  )
 ))
 for (arm_code in ARMS) {
   for (option in technologies[[arm_code]]) {
@@ -613,8 +654,8 @@ if (nrow(figure$shown) == 0) {
                           guide = "none") +
     facet_grid(arm_label ~ outcome, scales = "free_x",
                labeller = labeller(arm_label = label_wrap_gen(width = 18))) +
-    labs(x = "Part of the variance of the predicted shift", y = NULL,
-         colour = NULL, shape = NULL) +
+    labs(x = "Part of the variance of the predicted shift, taste against the heat pump",
+         y = NULL, colour = NULL, shape = NULL) +
     theme(strip.text.x = element_text(size = figure_font_size - 1.5),
           strip.text.y = element_text(size = figure_font_size - 2, angle = 0,
                                       hjust = 0),
@@ -629,28 +670,24 @@ if (nrow(figure$shown) == 0) {
   exhibits <- bind_rows(exhibits, exhibit_row(
     "characteristics", id, "figure",
     "Which characteristics carry the prediction of Model 2?", "main",
+    # In full (the reading guide, the report): the variance of the shift that
+    # the characteristics of Model 2 predict for each expert's taste, split
+    # into the five blocks, each block's part its covariance with the whole
+    # shift, less its noise, over the shift's variance, so that the parts add
+    # to 100% and do not depend on the order of the blocks; a part says which
+    # characteristics carry the prediction, not how much of the experts'
+    # differences each explains. Without the barely identified coefficients:
+    # those of a 0/1 term whose jackknife standard error is above SCREEN_SE or
+    # whose estimate is above SCREEN_ESTIMATE in absolute value set to 0
+    # (review of the measures, 4.7); those of a continuous term stay. The
+    # intervals: percentiles over joint Krinsky-Robb draws of both models from
+    # the jackknife; unbounded where the variance of the predicted shift does
+    # not lie more than 1.96 standard errors of its draws above 0.
     note = paste(
-      sample_sentence, fits_sentence(c("house", "main"), n_draws_model),
-      "Per option against the heat pump: the variance of the shift that the",
-      "characteristics of Model 2 predict for each expert's taste, split into",
-      "the five blocks, each block's part its covariance with the whole shift,",
-      "less its noise, over the shift's variance, so that the parts add to 100%",
-      "and do not depend on the order of the blocks. A part says which",
-      "characteristics carry the prediction, not how much of the experts'",
-      "differences each explains. Without the barely identified coefficients:",
-      "the same, with the coefficients of a 0/1 term whose jackknife standard",
-      "error is above", SCREEN_SE, "or whose estimate is above", SCREEN_ESTIMATE,
-      "in absolute value set to 0 (review of the measures, 4.7); the",
-      "coefficients of a continuous term are on the scale of its unit and stay.",
-      "Lines: 95% intervals,",
-      "percentiles over joint Krinsky-Robb draws of both models from the",
-      "jackknife over experts. A dashed line across the whole panel: the",
-      "interval is unbounded, as the variance of the predicted shift does not lie",
-      "more than 1.96 standard errors of its draws above 0, where Fieller's",
-      "interval would be unbounded too.", figure$sentence, PRICES_BLOCK_SENTENCE,
-      same_carrier_sentence(shown_technologies),
-      sub("In the columns", "In the panels",
-          short_columns_note(shown_technologies))
+      note_start(sample, "Model 2"), "Parts of the predicted shift's variance,",
+      "net of noise. Dashed: unbounded.",
+      figure$sentence, PRICES_BLOCK_SENTENCE, same_carrier_sentence(shown_technologies),
+      short_columns_note(shown_technologies)
     )
   ))
 }
@@ -705,29 +742,22 @@ names(arm_header) <- multiline_header(ARM_LABELS[ARMS], width = 40)
 id <- "tab_characteristics_tests"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # In full (the reading guide, the report): the Wald test against chi-squared
+  # with df degrees of freedom; the families of the protocol (README, "How
+  # models are compared"): the characteristics; the stated prices and the
+  # expected changes; the attributes of the house, in tab_house_tests. Having
+  # heard of the carbon price, a test of the first family in December, is in
+  # no model of the paper; the heating degree days are a control, without a
+  # test. b: the differences across the direction left out stay in the test,
+  # and the sandwich's test keeps every coefficient. In the smaller arm the
+  # tests of characteristics with a rare level reject too often at their
+  # nominal level (review of the measures, 6.6).
   notes = latex_text(paste(
-    sample_sentence, fits_sentence("main", n_draws_model), "Per characteristic,",
-    "the Wald test that all its coefficients are 0, across the options, against",
-    "chi-squared with df degrees of freedom; the stated prices and the expected",
-    "changes, with one coefficient for all options, as two blocks. W and p with",
-    "the covariance matrix of the jackknife over experts (CV3); the last column",
-    "with the cluster-robust sandwich, as a check. p after Holm's correction",
-    "within each panel, the protocol's families (README, \"How models are",
-    "compared\"): the characteristics; the stated prices and the expected",
-    "changes; the attributes of the house, in the table of the tests of the",
-    "house: in Model 1, which the text quotes, and in Model 2, the protocol's,",
-    "as the check.",
-    "These are not the paper's three questions. Having heard of the carbon",
-    "price, a test of the first family in December, is in no model of the",
-    "paper, so that family has one test fewer. The heating degree days are a",
-    "control, without a test.",
-    "b: where one expert alone fills a cell of the characteristic (who with a",
-    "value ever chose an option), the coefficients have no estimate without",
-    "that expert in one direction, which the jackknife's test leaves out, so df",
-    "counts fewer; the differences across it stay in the test, and the",
-    "sandwich's test keeps every coefficient. In the smaller arm the tests of",
-    "characteristics with a rare level reject too often at their nominal level",
-    "(review of the measures, 6.6)."
+    note_start(sample, "Model 2"), "Wald test that all coefficients of a",
+    "characteristic are 0; prices and expectations as two blocks. Jackknife",
+    "variance, the sandwich as a check; p after Holm within each panel, the",
+    "protocol's families. b: one expert alone fills a cell, and df leaves out",
+    "that direction."
   )),
   col_names = c("", rep(c("df", "W", "p", "p, sandwich"), length(ARMS))),
   header = c(" " = 1, arm_header),
@@ -735,7 +765,7 @@ table_custom(
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "table",
-  "Do the characteristics predict the tastes? The protocol's tests", "main"
+  "Do the characteristics predict the tastes? The protocol's tests", "appendix"
 ))
 
 # 8. The parts of each characteristic ------------------------------------------
@@ -766,17 +796,11 @@ for (arm_code in ARMS) {
   table_custom(
     cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
     notes = latex_text(paste(
-      sample_sentence, ARM_LABELS[[arm_code]], "only.",
-      fits_sentence(c("house", "main"), n_draws_model), "Per option against the",
-      "heat pump: each characteristic's part of the variance of the shift that",
-      "Model 2 predicts for each expert's taste, its covariance with the whole",
-      "shift less its noise, over the shift's variance; the parts add to 100%.",
-      "A part says which characteristics carry the prediction, not how much of",
-      "the experts' differences each explains. Without the barely identified",
-      "coefficients: the", n_screened, "coefficients of a 0/1 term whose",
-      "jackknife standard error is above", SCREEN_SE, "or whose estimate is",
-      "above", SCREEN_ESTIMATE, "in absolute value set to 0.", interval_sentence,
-      RATIO_INTERVAL_SENTENCE, same_carrier_sentence(technologies[[arm_code]]),
+      note_start(sample, "Model 2", arm_code), "Each characteristic's part of the",
+      "predicted shift's variance, net of noise. Lower panel:", n_screened,
+      "barely identified coefficients set to 0.",
+      interval_sentence, RATIO_INTERVAL_SENTENCE,
+      same_carrier_sentence(technologies[[arm_code]]),
       short_columns_note(technologies[[arm_code]])
     )),
     col_names = c("", label_of(technologies[[arm_code]], OUTCOME_LABELS_SHORT, "outcome")),
@@ -822,17 +846,20 @@ shown_rows <- explained %>%
 id <- "tab_explained_pairs"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # In full: the taste for the first option against the second does not
+  # depend on which option is the reference; (b'), "Within Model 2" since
+  # 2026-12-10, is the variance of the shift that Model 2's characteristics
+  # predict for the pair, less its noise, over itself plus the variance of the
+  # tastes that Model 2 leaves, both from Model 2. The columns in words since
+  # 2026-12-10 (Max: "nobody knows what is meant by (a)"), until then "(a)", "(a)
+  # less noise" and "(b')"
   notes = latex_text(paste(
-    sample_sentence, fits_sentence(c("house", "main"), n_draws_model),
-    "Per pair of options, the taste for the first against the second, which does",
-    "not depend on which option is the reference.", comparison_sentence,
-    "(b'): the variance of the shift that Model 2's characteristics predict",
-    "for the pair, less its noise, over itself plus the variance of the tastes",
-    "that Model 2 leaves, both from Model 2.", interval_sentence,
-    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, thin_sentence,
-    ARMS_NOT_RANDOM_SENTENCE
+    note_start(sample, "Models 1 and 2"), "Within Model 2: predicted shift's",
+    "variance net of noise, over it plus the residual variance.",
+    share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE, ARMS_NOT_RANDOM_SENTENCE
   )),
-  col_names = c("", rep(c("(a)", "(a) less noise", "(b')"), length(ARMS))) %>%
+  col_names = c("", rep(c("Share explained", "Net of noise", "Within Model 2"),
+                        length(ARMS))) %>%
     multiline_header(width = 10),
   header = c(" " = 1, arm_header)
 )
@@ -855,9 +882,7 @@ coefficient_panels <- list(
     CHARACTERISTIC_BLOCKS == "Firm"]], use.names = FALSE)
 )
 coefficient_note <- paste(
-  "Below each coefficient, in parentheses: its standard error from the",
-  "jackknife over experts (CV3), then that of the cluster-robust sandwich,",
-  "clustered by expert.", MARKS_NOTE
+  "Standard errors in parentheses: jackknife, then sandwich.", MARKS_NOTE
 )
 for (arm_code in ARMS) {
   main <- fits[[arm_code]]$main
@@ -877,17 +902,16 @@ for (arm_code in ARMS) {
   id <- paste0("tab_main_coefficients_", arm_code)
   table_custom(
     cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+    # In full: the stated prices and the expected changes, with one
+    # coefficient for all options, are in tab_main_prices; the continuous
+    # characteristics are centred at their means over the sample, so the
+    # constant is that of an energy adviser at the means, with a gas or oil
+    # heating at home, another heating or none stated, private households the
+    # main customers, and the base level of every other characteristic
     notes = latex_text(paste(
-      sample_sentence, ARM_LABELS[[arm_code]], "only.",
-      fits_sentence("main", n_draws_model), "Per option, the coefficients of",
-      "the log-odds of the option against the heat pump; the stated prices and",
-      "the expected changes, with one coefficient for all options, in the table",
-      "of the prices. The continuous characteristics are centred at their means",
-      "over the sample, so the constant is that of an energy adviser at the",
-      "means, with a gas or oil heating at home, another heating or none stated,",
-      "private households the main customers, and the base level of every",
-      "other characteristic.", coefficient_note,
-      short_columns_note(technologies[[arm_code]])
+      note_start(sample, "Model 2", arm_code), "Per option against the heat pump,",
+      "in log-odds. Constant: an energy adviser at the means and base levels.",
+      coefficient_note, short_columns_note(technologies[[arm_code]])
     )),
     col_names = c("", label_of(technologies[[arm_code]], OUTCOME_LABELS_SHORT, "outcome")),
     panels = panels
@@ -933,14 +957,15 @@ for (term in generic_order) {
 id <- "tab_main_prices"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # In full: the log of the price the expert states for the energy carrier of
+  # each option, 0 at its mean and for no recommendation; a dummy per energy
+  # carrier for a price not stated, which counts as the mean; the expected
+  # change of that carrier's price against "about the same", and a dummy per
+  # carrier for no answer. District heating is an option in one arm only.
   notes = latex_text(paste(
-    sample_sentence, fits_sentence("main", n_draws_model), "The terms with one",
-    "coefficient for all options: the log of the price the expert states for the",
-    "energy carrier of each option, 0 at its mean and for no recommendation; a",
-    "dummy per energy carrier for a price not stated, which counts as the mean;",
-    "the expected change of that carrier's price against \"about the same\", and",
-    "a dummy per carrier for no answer. District heating is an option in one",
-    "arm only.", coefficient_note
+    note_start(sample, "Model 2"), "One coefficient for all options: the log",
+    "stated price, 0 at its mean; the expected change against \"about the",
+    "same\"; dummies for blanks.", coefficient_note
   )),
   col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 22))
 )
@@ -974,19 +999,19 @@ pooled <- year_demand %>%
 id <- "tab_year_demand"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # In full: LR is twice the difference of the two log-likelihoods, against
+  # the weighted sum of chi-squared(1) whose weights come from the
+  # cluster-robust sandwich (Kent 1982); the critical value at 5% and the
+  # robust p from 1,000,000 draws; the classical p against chi-squared(df);
+  # valid: both fits are maxima (scaled gradient, condition number, the larger
+  # fit at least as high). The term was adopted by the pooled test of 30
+  # November 2026 on the sample of then (README, "How models are compared").
   notes = latex_text(paste(
-    sample_sentence, fits_sentence(c("main_without_yd", "main"), n_draws_model),
-    "The robust likelihood-ratio test of the term for a house built in 2000 at",
-    "70 kWh/m²: LR, twice the difference of the two log-likelihoods, against the",
-    "weighted sum of chi-squared(1) whose weights come from the cluster-robust",
-    "sandwich (Kent 1982); pooled, the sum of both arms' LR against both arms'",
-    "weights. Critical value at 5% and the robust p from 1,000,000 draws;",
-    "classical p against chi-squared(df). Noise: the standard deviation of the",
-    "LR over 12 sets of fresh draws of the random constants. Valid: both fits",
-    "are maxima (scaled gradient, condition number, and the larger fit at least",
-    "as high). The term was adopted by the pooled test of 30 November 2026 on",
-    "the sample of then (README, \"How models are compared\"); this test on the",
-    "paper's sample is reported and decides nothing."
+    note_start(sample, "Model 2 with and without year × demand"), "Robust",
+    "likelihood-ratio test (Kent 1982); pooled: both arms' LR against both arms'",
+    "weights. Noise: the SD of LR over 12 sets of fresh draws. Valid: both fits",
+    "are maxima. Adopted by the test of 30 November on that sample; this one",
+    "decides nothing."
   )),
   col_names = c("", "LR", "df", "Critical value", "p, robust", "p, classical",
                 "Noise SD", "Valid") %>%
@@ -1046,16 +1071,14 @@ id <- "tab_year_demand_measures"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, "With: Models 1 and 2 as in the paper; without: both",
-    "without the term for a house built in 2000 at 70 kWh/m². SD of the taste",
-    "and median odds ratio as in the table of the spread, from Model 1;",
-    "(a) less noise as in the table of what the characteristics explain, Model",
-    "2 against Model 1.", interval_sentence, share_interval_text(shown_rows),
-    RATIO_INTERVAL_SENTENCE, thin_sentence
+    note_start(sample), "Without: Models 1 and 2 without year × demand. SD and",
+    "median odds ratio: Model 1; share explained: Model 2 against 1.",
+    share_interval_text(shown_rows),
+    RATIO_INTERVAL_SENTENCE
   )),
   col_names = c("", rep(c("With", "Without"), 3)),
   header = c(" " = 1, "SD of the taste" = 2, "Median odds ratio" = 2,
-             "(a) less noise, all characteristics" = 2),
+             "Share explained net of noise, all characteristics" = 2),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
@@ -1111,11 +1134,46 @@ for (arm_code in ARMS) {
   }
   effects[[arm_code]]$alone <- effects_alone
 }
-ALONE_EFFECTS_NOTE <- paste(
-  "b: the change moves a coefficient that one expert alone holds up (the only",
-  "expert with a value who ever chose an option, or the heat pump), so the",
-  "jackknife over experts has no standard error for it (--)."
+# b in the tables and in the figures: the change moves a coefficient that one
+# expert alone holds up (the only expert with a value who ever chose an
+# option, or the heat pump), so the jackknife over experts has no standard
+# error for it (--); a figure draws it as a hollow point without an interval
+ALONE_EFFECTS_NOTE <- "b: one expert alone in a cell, so no standard error."
+ALONE_FIGURE_NOTE <- "Hollow: no interval (b)."
+# What the effects of the characteristics are (Max, 2026-12-05, decisions of 3
+# December, 14.16.3): the characteristics vary only between experts, each
+# number compares experts who differ in it, all else held fixed, and is not
+# an effect of the characteristic; the stated prices and the expected changes
+# were asked after the vignettes. In its short form since 2026-12-09 (Max, Q3
+# (a), table 3.4 of the plan)
+ASSOCIATION_SENTENCE <- paste(
+  "Associations, not effects: characteristics vary only between experts, most",
+  "asked after the vignettes."
 )
+# The effects are over the experts of the arm, each at the reference vignette
+# with their own characteristics, the change in the probability of naming each
+# option averaged over the experts and over the random constants; the standard
+# errors and intervals over the Krinsky-Robb draws of the jackknife's
+# covariance matrix. The probability at the reference vignette in the first
+# row of each panel of the figures is that of the experts as they are (Max,
+# 2026-12-09: on every figure of effects); each change starts from its own
+# setting, which the notes say.
+#' The probabilities at the reference vignette of the arm's experts as they
+#' are, for the first row of the figures, in percent
+reference_probabilities <- function() {
+  baselines <- tibble()
+  for (arm_code in ARMS) {
+    baseline <- effects[[arm_code]]$baseline %>%
+      filter(profile == ALL_EXPERTS)
+    baselines <- bind_rows(baselines, tibble(
+      arm = arm_code,
+      option = baseline$outcome,
+      probability = 100 * baseline$probability,
+      se = 100 * baseline$se
+    ))
+  }
+  baselines
+}
 
 # 13. The profession: held fixed, and as the professions are -------------------
 effect_labels <- setNames(EFFECT_LABELS$label, EFFECT_LABELS$effect)
@@ -1123,6 +1181,9 @@ all_options <- c(REFERENCE_OPTION, all_technologies)
 cells <- tibble()
 panels <- c()
 any_alone <- FALSE
+# The figure's points, with the interval of each row: the effects' percentiles,
+# and for the professions as they are those of the difference of the draws
+profession_points <- tibble()
 for (arm_code in ARMS) {
   table <- effects[[arm_code]]$table
   draws <- effects[[arm_code]]$draws
@@ -1159,6 +1220,7 @@ for (arm_code in ARMS) {
           filter(profile == ALL_EXPERTS, effect == row_name, outcome == option)
         estimate <- effect_row$ame
         se <- effect_row$se
+        interval <- c(effect_row$ci_low_kr, effect_row$ci_high_kr)
       } else {
         # The difference between the professions' probabilities at the
         # reference vignette, each with their own characteristics: from the
@@ -1171,58 +1233,76 @@ for (arm_code in ARMS) {
           baseline$probability[baseline$profile == "Energy advisers" &
                                  baseline$outcome == option]
         se <- sd(difference_draws)
+        interval <- quantile(difference_draws, c(0.025, 0.975), names = FALSE)
       }
       row_estimate[[option]] <- fmt_num(100 * estimate, 1)
       row_se[[option]] <- paste0("(", fmt_num(100 * se, 1), ")")
       if (is_alone) {
         row_se[[option]] <- "(--)"
+        interval <- c(NA_real_, NA_real_)
       }
+      profession_points <- bind_rows(profession_points, tibble(
+        arm = arm_code,
+        option = option,
+        change = label,
+        estimate = 100 * estimate,
+        ci_low = 100 * interval[1],
+        ci_high = 100 * interval[2]
+      ))
     }
     cells <- bind_rows(cells, row_estimate, row_se)
   }
   panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(rows)
 }
-effects_note <- paste(
-  "Over the experts of the arm, each at the reference vignette with their own",
-  "characteristics: the change in the probability of naming each option, in",
-  "percentage points, averaged over the experts and over the random constants.",
-  "In parentheses, the standard error over", fmt_int(n_draws_kr), "Krinsky-Robb",
-  "draws of the coefficients from the covariance matrix of the jackknife over",
-  "experts (CV3)."
-)
-# What the effects of the characteristics are (Max, 2026-12-05, decisions of 3
-# December, 14.16.3)
-ASSOCIATION_SENTENCE <- paste(
-  "The characteristics vary only between experts: each number compares experts",
-  "who differ in it, all else held fixed, and is not an effect of the",
-  "characteristic. The stated prices and the expected changes were asked after",
-  "the vignettes."
+# Every expert once as an energy adviser and once in the other profession; as
+# they are: the probability of the experts of the profession less that of the
+# energy advisers, each with their own characteristics, so that it also holds
+# how the professions differ in every other characteristic
+profession_sentence <- paste(
+  "Percentage points against an energy adviser: held fixed, every expert as",
+  "either; as they are, each profession's own experts."
 )
 id <- "tab_profession_effects"
 notes_text <- paste(
-  sample_sentence, fits_sentence("main", n_draws_model), effects_note,
-  "All else held fixed: every expert once as an energy adviser and once in",
-  "the other profession. As they are: the probability of the experts of the",
-  "profession less that of the energy advisers, each with their own",
-  "characteristics, so that it also holds how the professions differ in every",
-  "other characteristic.", ASSOCIATION_SENTENCE, REFERENCE_VIGNETTE_SENTENCE,
-  short_columns_note(all_options)
+  note_start(sample, "Model 2"), profession_sentence,
+  "Standard errors in parentheses."
 )
 if (any_alone) {
   notes_text <- paste(notes_text, ALONE_EFFECTS_NOTE)
 }
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
-  notes = latex_text(notes_text),
+  notes = latex_text(paste(notes_text, ASSOCIATION_SENTENCE,
+                           short_columns_note(all_options))),
   col_names = c("", label_of(all_options, OUTCOME_LABELS_SHORT, "outcome")),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "table",
-  "How the advice differs by profession, at the same house", "main"
+  "The changes in probability by profession, at the same house", "appendix"
+))
+# The same as a figure, in the main part (Max, 2026-12-09, 2.3 of the plan),
+# with Max's title of the table (14.16.3)
+figure_note <- paste(note_start(sample, "Model 2"), profession_sentence,
+                     "95% intervals (jackknife).")
+if (any_alone) {
+  figure_note <- paste(figure_note, ALONE_FIGURE_NOTE)
+}
+exhibits <- bind_rows(exhibits, effect_figures(
+  profession_points, reference_probabilities(), "fig_profession_effects",
+  "characteristics", "How the advice differs by profession, at the same house",
+  "main", note = paste(figure_note, ASSOCIATION_SENTENCE)
 ))
 
 # 14. Every characteristic -----------------------------------------------------
+# Where each change starts, all else held fixed: the profession from an energy
+# adviser; the stated price of an energy carrier from its 25th to its 75th
+# percentile over the sample, which moves every option that it prices; a price
+# not stated against the mean; the expected change of a carrier's price from
+# "about the same"; the other continuous characteristics from their 25th to
+# their 75th percentile; the 0/1 characteristics from 0 to 1; a category from
+# its base level. An expert whose own answer to the question a change sets is
+# blank is left out of that change's average.
 for (arm_code in ARMS) {
   table <- effects[[arm_code]]$table
   of_characteristic <- effects[[arm_code]]$of_characteristic %>%
@@ -1258,32 +1338,78 @@ for (arm_code in ARMS) {
   }
   id <- paste0("tab_characteristics_effects_", arm_code)
   notes_text <- paste(
-    sample_sentence, ARM_LABELS[[arm_code]], "only.",
-    fits_sentence("main", n_draws_model), effects_note, REFERENCE_VIGNETTE_SENTENCE,
-    "Each change with all else held fixed: the profession from an energy",
-    "adviser; the stated price of an energy carrier from its 25th to its 75th",
-    "percentile over the sample, which moves every option that it prices; a",
-    "price not stated against the mean; the expected change of a carrier's",
-    "price from \"about the same\"; the other continuous characteristics from",
-    "their 25th to their 75th percentile; the 0/1 characteristics from 0 to 1;",
-    "a category from its base level. An expert whose own answer to the",
-    "question a change sets is blank is left out of that change's average.",
-    ASSOCIATION_SENTENCE, short_columns_note(options_of_arm)
+    note_start(sample, "Model 2", arm_code), "Percentage points, all else held",
+    "fixed: prices, continuous ones P25 to P75; a blank price against the mean;",
+    "others from base. Standard errors in parentheses."
   )
   if (length(effects[[arm_code]]$alone) > 0) {
     notes_text <- paste(notes_text, ALONE_EFFECTS_NOTE)
   }
   table_custom(
     cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
-    notes = latex_text(notes_text),
+    notes = latex_text(paste(notes_text, ASSOCIATION_SENTENCE,
+                             short_columns_note(options_of_arm))),
     col_names = c("", label_of(options_of_arm, OUTCOME_LABELS_SHORT, "outcome")),
     panels = panels
   )
   exhibits <- bind_rows(exhibits, exhibit_row(
     "characteristics", id, "table",
-    paste0("How the advice differs with each characteristic, at the same house. ",
+    paste0("The changes in probability with each characteristic, at the same house. ",
            ARM_LABELS[[arm_code]]),
     "appendix"
+  ))
+}
+
+# The same as figures, both arms in each, in the main part (Max, 2026-12-09,
+# 2.3 of the plan): one per group of blocks, the profession in its own figure
+# above; a group with more rows than a figure holds goes on in parts
+figure_groups <- list(
+  prices = list(blocks = "Prices", title = "prices and expectations",
+                starts = paste("prices from P25 to P75, a blank price against the",
+                               "mean, expectations against \"about the same\".")),
+  person = list(blocks = "Person", title = "the person",
+                starts = paste("continuous characteristics from P25 to P75, the",
+                               "others from their base.")),
+  firm = list(blocks = c("Firm", "Heating degree days"),
+              title = "the firm and the degree days",
+              starts = paste("continuous characteristics from P25 to P75, the",
+                             "others from their base."))
+)
+for (group_name in names(figure_groups)) {
+  group <- figure_groups[[group_name]]
+  points <- tibble()
+  for (arm_code in ARMS) {
+    of_group <- effects[[arm_code]]$of_characteristic %>%
+      mutate(block = CHARACTERISTIC_BLOCKS[characteristic]) %>%
+      filter(block %in% group$blocks)
+    # The rows in the order of BLOCK_ORDER, then of the changes
+    of_group <- of_group[order(match(of_group$block, BLOCK_ORDER)), ]
+    table <- effects[[arm_code]]$table %>%
+      filter(profile == ALL_EXPERTS, effect %in% of_group$effect, !is.na(ame)) %>%
+      mutate(order = match(effect, of_group$effect)) %>%
+      arrange(order)
+    alone <- table$effect %in% effects[[arm_code]]$alone
+    points <- bind_rows(points, tibble(
+      arm = arm_code,
+      option = table$outcome,
+      change = label_of(table$effect, effect_labels, "effect"),
+      estimate = 100 * table$ame,
+      ci_low = if_else(alone, NA_real_, 100 * table$ci_low_kr),
+      ci_high = if_else(alone, NA_real_, 100 * table$ci_high_kr)
+    ))
+  }
+  figure_note <- paste(note_start(sample, "Model 2"), "Changes in percentage points,",
+                       "all else held fixed, with 95% intervals (jackknife):",
+                       group$starts)
+  if (anyNA(points$ci_low)) {
+    figure_note <- paste(figure_note, ALONE_FIGURE_NOTE)
+  }
+  exhibits <- bind_rows(exhibits, effect_figures(
+    points, reference_probabilities(), paste0("fig_characteristics_", group_name),
+    "characteristics",
+    paste0("How the advice differs with each characteristic, at the same house: ",
+           group$title),
+    "main", note = paste(figure_note, ASSOCIATION_SENTENCE)
   ))
 }
 

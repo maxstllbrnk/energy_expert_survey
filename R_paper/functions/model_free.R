@@ -506,7 +506,10 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
     is_varying[k] <- n_distinct(Z_all[in_sample, k]) > 1
   }
   # The blanks that code_characteristics() filled with the arm's value, among
-  # these experts, for the notes (a blank price or expected change has a dummy,
+  # these experts, saved in model_free.rds and shown nowhere (in 05's note until
+  # 2026-12-09; since then 04's table of the availability covers them, Max,
+  # 2026-12-09, as 05's comment on the note says; a blank price or expected
+  # change has a dummy,
   # a blank heating at home is in the group "other or not stated", a blank
   # course counts as no). Counted on the answers, before the coding (r-reviewer,
   # agreed by Max, 2026-12-04).

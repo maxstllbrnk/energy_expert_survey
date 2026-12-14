@@ -17,11 +17,6 @@
 # "nicht t-online". An invitation that never arrived depresses the response rate.
 TONLINE_PATTERN <- "@t-online\\."
 
-GROUP_RATE_NOTE <- paste0(
-  "By group, the denominator is the mailing list and the numerator the answer to ",
-  "Q2: there are no token lists, so a response cannot be matched to its list."
-)
-
 # 2. The frame -----------------------------------------------------------------
 
 #' The sampling frame: one row per contacted person, the denominator of the rates

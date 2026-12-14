@@ -62,14 +62,15 @@ label_of <- function(values, labels, what) {
   unname(labels[values])
 }
 
-#' The sentence of a table's note that says what the short names of its columns
-#' stand for (OUTCOME_LABELS_SHORT), for the outcomes the table has and whose
-#' short name a reader could not guess (OUTCOME_SHORT_MEANINGS), e.g. "In the
-#' columns, District is district heating, and None no recommendation."
+#' The sentence of a note that says what the short names of its columns or
+#' panels stand for (OUTCOME_LABELS_SHORT), for the outcomes it has and whose
+#' short name a reader could not guess (OUTCOME_SHORT_MEANINGS), e.g.
+#' "District: district heating; None: no recommendation." (short since
+#' 2026-12-09, Q3 (a))
 #'
-#' @param outcomes the keys of the outcomes in the table's columns, in their
+#' @param outcomes the keys of the outcomes in the columns or panels, in their
 #'                 order, e.g. c("Wärmepumpe", "Fernwärme")
-#' @return the sentence, or "" if no column needs it
+#' @return the sentence, or "" if none needs it
 short_columns_note <- function(outcomes) {
   # label_of() first, so that an outcome without a short name stops here
   short_names <- label_of(outcomes, OUTCOME_LABELS_SHORT, "outcome")
@@ -77,17 +78,9 @@ short_columns_note <- function(outcomes) {
   if (!any(to_explain)) {
     return("")
   }
-  parts <- paste(short_names[to_explain],
-                 OUTCOME_SHORT_MEANINGS[outcomes[to_explain]])
-  # The first part says "is", the others leave it out
-  parts[1] <- paste(short_names[to_explain][1], "is",
-                    OUTCOME_SHORT_MEANINGS[outcomes[to_explain][1]])
-  text <- parts[1]
-  if (length(parts) > 1) {
-    text <- paste0(paste(parts[-length(parts)], collapse = ", "), ", and ",
-                   parts[length(parts)])
-  }
-  paste0("In the columns, ", text, ".")
+  parts <- paste0(short_names[to_explain], ": ",
+                  OUTCOME_SHORT_MEANINGS[outcomes[to_explain]])
+  paste0(paste(parts, collapse = "; "), ".")
 }
 
 # 2. The list of exhibits and the numbers of the text --------------------------
@@ -287,6 +280,35 @@ paper_sample_note <- function(sample) {
          fmt_int(n_fw), " of them with the district-heating option, ",
          fmt_int(n_nofw), " without.")
 }
+
+#' The opening of a note (Max, 2026-12-09, ToDos/exhibits_plan_261209.md, Q3
+#' (a): at most NOTE_MAX_WORDS words a note): the models, if any, and the
+#' experts in numbers. Who the experts of the sample are, what the models hold,
+#' how they were estimated and how the intervals are made is said once: on the
+#' deck's title page (paper_sample_note()) and its reading slides
+#' (docs/exhibit_guide.csv), and in the report.
+#'
+#' @param sample one row per expert of the sample (sample.rds)
+#' @param models the models of the exhibit, e.g. "Model 1" or "Models 1 and 2";
+#'               "" for an exhibit without a model
+#' @param arm    "fw" or "nofw" for an exhibit of one arm; "" for both arms
+#' @return plain text, e.g. "Model 1; 878 experts, 652 with the
+#'   district-heating option."
+note_start <- function(sample, models = "", arm = "") {
+  experts <- paste0(fmt_int(nrow(sample)), " experts, ",
+                    fmt_int(sum(sample$arm == "fw")), " with the district-heating option")
+  if (arm != "") {
+    experts <- paste(fmt_int(sum(sample$arm == arm)), "experts",
+                     str_to_lower(ARM_LABELS[[arm]]))
+  }
+  if (models == "") {
+    return(paste0(experts, "."))
+  }
+  paste0(models, "; ", experts, ".")
+}
+# The most words a note may hold (Max, 2026-12-09, Q3 (a)), about three lines of
+# the paper; tests/test_note_length.R reads every note of a run against it
+NOTE_MAX_WORDS <- 60
 
 #' The scripts skip what the data do not have: whether all of these columns are
 #' in the data

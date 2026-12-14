@@ -667,9 +667,9 @@ expected_exhibits <- list(
     "fig_price_expectations", "fig_barriers", "fig_customer_criteria"
   ),
   "05_model_free.R" = c(
+    # Tables only since 2026-12-10 (Max: no figure of an estimate without a model)
     "tab_agreement", "tab_answer_variance", "tab_region_part", "tab_house_part",
-    "tab_explained_parts_answers", "fig_answer_counts", "fig_answer_counts_options",
-    "fig_house_ranking", "tab_house_ranking"
+    "tab_explained_parts_answers", "tab_house_ranking"
   )
 )
 registry <- read_csv(file.path(EXHIBITS_DIR, "exhibits.csv"), show_col_types = FALSE,
@@ -1136,8 +1136,8 @@ balance_copy <- table_text(file.path(stressed_dir, "paper", "exhibits", balance_
 balance_base <- table_text(file.path(synthetic_dir, "paper", "exhibits", balance_path))
 outcomes <- c(outcomes, check(
   "On the copy, 04 leaves the term one expert alone has out of the test on all characteristics",
-  grepl(paste("Left out of the test on all characteristics, as only one expert has or",
-              "lacks it: District heating: a fall expected."), balance_copy, fixed = TRUE) &&
+  grepl(paste("Left out of all characteristics (one expert has or lacks it):",
+              "District heating: a fall expected."), balance_copy, fixed = TRUE) &&
     identical(all_terms_count(balance_copy), all_terms_count(balance_base) - 1L)
 ))
 cat("    terms of the test on all characteristics: copy", all_terms_count(balance_copy),

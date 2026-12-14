@@ -26,6 +26,12 @@
 # professions stand side by side in one exhibit (plan of the paper, section 5.1;
 # summary statistics overview, section 3). Ported from the sections of the
 # summary statistics (R/summary_statistics/), 2026-12-04.
+# Max, 2026-12-09 (ToDos/exhibits_plan_261209.md, Q3 (a), Q4 (a)): a note holds at
+# most NOTE_MAX_WORDS words, and the tables of the three questions go to the
+# backup (here tab_within_expert); the data part keeps its tables in the main
+# part. A note that was cut keeps its old text in a comment beside it; the
+# definitions it held are on the deck's reading slides (docs/exhibit_guide.csv)
+# and in the econometrics report.
 
 source(file.path("R_paper", "setup.R"))
 SCRIPT_NAME <- "03_describe_sample.R"
@@ -44,7 +50,6 @@ check_unique(experts, "resp_uid")
 check_unique(answers, c("resp_uid", "vig_num"))
 stopifnot(all(answers$resp_uid %in% sample$resp_uid))
 
-sample_sentence <- paper_sample_note(sample)
 design_attributes <- unique(DESIGN_LEVELS$attribute)
 # The arms and the professions, in their order, as factors of labels
 answered <- answers %>%
@@ -96,14 +101,19 @@ design_cells <- bind_rows(design_cells, tibble(
 id <- "tab_design"
 table_custom(
   design_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Each expert recommends a heating technology
+  # for six vignettes, each a couple and their house, drawn without replacement
+  # from the 128 of the design. Reference: the level of the reference vignette of
+  # the models. The heat demand is the same split as the renovation status; a
+  # picture illustrates the other attributes. The design does not cross all
+  # attributes: no house built in 2000 is heated with oil or was never renovated
+  # (200 kWh/m²). Vignettes: the answered vignettes at each level."
   notes = latex_text(paste(
-    sample_sentence, "Each expert recommends a heating technology for six",
-    "vignettes, each a couple and their house, drawn without replacement from",
-    "the 128 of the design. Reference: the level of the reference vignette of",
-    "the models. The heat demand is the same split as the renovation status; a",
-    "picture illustrates the other attributes. The design does not cross all",
-    "attributes: no house built in 2000 is heated with oil or was never",
-    "renovated (200 kWh/m²). Vignettes: the answered vignettes at each level."
+    note_start(sample), "Six vignettes per expert, drawn without replacement from",
+    "the 128 of the design. Reference: the level of the models' reference vignette.",
+    "Heat demand: the same split as the renovation status. No house built in 2000",
+    "is heated with oil or was never renovated (200 kWh/m²). Vignettes: answered,",
+    "per level."
   )),
   col_names = c("Level", "Reference", "Vignettes", "Share"),
   panels = c(attribute_sizes, "Sample" = 2)
@@ -173,18 +183,25 @@ flow_cells$step <- latex_text(flow_cells$step)
 id <- "tab_sample_flow"
 table_custom(
   flow_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "From the invitation to the sample of the
+  # models. Invited: an e-mail address of the lists once. Questionnaires started:
+  # every attempt; from the next row on, one attempt per person. Profession: by
+  # the mailing list among the invited, by the answer to Q2 from the persons on; a
+  # person who ticks several categories gets one profession, HVAC before chimney
+  # sweeps before energy advice, and a person who left before Q2 or ticked nothing
+  # has none, so the columns of the professions do not add up to all experts
+  # before the row of the profession. Arm: from the answer on district heating in
+  # the area (Q6a), asked before the vignettes and not randomised, so nobody is
+  # invited into an arm, and a person who left before Q6a has none. District: the
+  # NUTS 3 region of the firm's postcode (Q0). By group, the denominator is the
+  # mailing list and the numerator the answer to Q2: there are no token lists, so
+  # a response cannot be matched to its list."
   notes = latex_text(paste(
-    "From the invitation to the sample of the models. Invited: an e-mail address",
-    "of the lists once. Questionnaires started: every attempt; from the next row",
-    "on, one attempt per person. Profession: by the mailing list among the",
-    "invited, by the answer to Q2 from the persons on; a person who ticks several",
-    "categories gets one profession, HVAC before chimney sweeps before energy",
-    "advice, and a person who left before Q2 or ticked nothing has none, so the",
-    "columns of the professions do not add up to all experts before the row of",
-    "the profession. Arm: from the answer on district heating in the area (Q6a),",
-    "asked before the vignettes and not randomised, so nobody is invited into an",
-    "arm, and a person who left before Q6a has none. District: the NUTS 3 region",
-    "of the firm's postcode (Q0).", GROUP_RATE_NOTE
+    "From the invitation to the sample of the models. Invited: each address on the",
+    "lists once. Started: every attempt; below it, one per person. Profession: by",
+    "the mailing list among the invited, by Q2 from there on; several ticked: HVAC,",
+    "then chimney sweeps, then energy advice. Arm: by Q6a, not randomised.",
+    "District: NUTS 3 of the firm's postcode."
   )),
   col_names = c("", "All", multiline_header(GROUP_LABELS_SHORT[EXPERT_GROUPS], 10),
                 multiline_header(c("With the option", "Without the option"), 10)),
@@ -319,24 +336,27 @@ expert_panels <- c(setNames(panel_runs$lengths, latex_text(panel_runs$values)),
                    "Sample" = 1)
 group_header <- rep(3, length(groups))
 names(group_header) <- c("All experts", GROUP_LABELS_SHORT[EXPERT_GROUPS])
+# Until 2026-12-09 the note said: "Every characteristic of the expert and the
+# firm in the main model, before a blank is filled. Mean, or the share among
+# those who answered; SD for a number; Blank: the share of the experts who left
+# the question blank, which the models fill with the arm's mean or share, or code
+# as a dummy (a price, an expected change); a blank course counts as none, and a
+# blank heating at home is in the group 'other or not stated', which the models
+# count with a gas or oil heating. The price the expert states for each energy
+# carrier, in cents per kWh; the models take its log. Expects a rise: the price in
+# five years, against the start of 2026, higher by up to 10% or by more (Q17).
+# Every question but the profession, Q0a, Q3, Q6 and the degree days (of the
+# district of the postcode) was asked after the vignettes."
 characteristics_note <- paste(
-  "Every characteristic of the expert and the firm in the main model, before a",
-  "blank is filled. Mean, or the share among those who answered; SD for a",
-  "number; Blank: the share of the experts who left the question blank, which",
-  "the models fill with the arm's mean or share, or code as a dummy (a price, an",
-  "expected change); a blank course counts as none, and a blank heating at home",
-  "is in the group 'other or not stated', which the models count with a gas or",
-  "oil heating. The price the expert states for each energy carrier,",
-  "in cents per kWh; the models take its log. Expects a rise: the price in five",
-  "years, against the start of 2026, higher by up to 10% or by more (Q17). Every",
-  "question but the profession, Q0a, Q3, Q6 and",
-  "the degree days (of the district of the postcode) was asked after the",
-  "vignettes."
+  "Model 2's characteristics before blanks are filled: mean or share of those who",
+  "answered, SD for a number, and the share blank. Prices in cents per kWh. Expects",
+  "a rise: in five years (Q17). All but the profession, Q0a, Q3, Q6 and the degree",
+  "days were asked after the vignettes."
 )
 id <- "tab_experts"
 table_custom(
   bind_rows(expert_cells, sample_row), file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
-  notes = latex_text(paste(sample_sentence, characteristics_note)),
+  notes = latex_text(paste(note_start(sample), characteristics_note)),
   col_names = c("", rep(c("Mean", "SD", "Blank"), length(groups))),
   header = c(" " = 1, group_header),
   panels = expert_panels
@@ -384,15 +404,18 @@ names(arm_header) <- c(" ", multiline_header(ARM_LABELS[ARMS], width = 30), " ")
 id <- "tab_arms"
 table_custom(
   bind_rows(arm_cells, arm_sample_row), file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "The arm follows from the answer on district
+  # heating in the area (Q6a): district heating available or planned leads to the
+  # arm with the option. It is not randomised, so a difference between the arms
+  # mixes the options with the kind of expert. Normalised difference: the
+  # difference of the means over the root of the mean of the two variances; above
+  # 0.25 in absolute value is a large difference (Imbens and Wooldridge 2009);
+  # -- : no variance in either arm." and the note of tab_experts.
   notes = latex_text(paste(
-    sample_sentence, "The arm follows from the answer on district heating in the",
-    "area (Q6a): district heating available or planned leads to the arm with the",
-    "option. It is not randomised, so a difference between the arms mixes the",
-    "options with the kind of expert. Normalised difference: the difference of",
-    "the means over the root of the mean of the two variances; above 0.25 in",
-    "absolute value is a large difference (Imbens and Wooldridge 2009); -- : no",
-    "variance in either arm.",
-    characteristics_note
+    note_start(sample), "Arm: district heating available or planned in the area",
+    "(Q6a), not randomised. Normalised difference: of the means, over the root of",
+    "the mean variance; above 0.25 in absolute value is large (Imbens and",
+    "Wooldridge 2009); --: no variance. Rows as in the table of the experts."
   )),
   col_names = c("", rep(c("Mean", "SD", "Blank"), length(ARMS)),
                 "\\makecell{Normalised\\\\difference}"),
@@ -422,10 +445,9 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "map_
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "map", "Where are the experts from?", "main",
   note = paste(
-    sample_sentence, "Left: the experts of the sample by the federal state of",
-    "their firm's postcode. Right: the share of them with the district-heating",
-    "option, which follows from their answer on district heating in the area",
-    "(Q6a). Grey and \"–\": no expert from the state."
+    note_start(sample), "By the federal state of the firm's postcode. Left: the",
+    "experts; right: the share with the district-heating option (Q6a). Grey and",
+    "\"–\": no expert."
   )
 ))
 
@@ -447,7 +469,7 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "Which technology do the experts recommend?", "main",
   note = paste(
-    sample_sentence, "Their answered vignettes, per arm and profession; n:",
+    note_start(sample), "Their answered vignettes, per arm and profession; n:",
     "vignettes. District heating is no option in the arm without it. No",
     "recommendation: the seventh option, chosen with a text."
   )
@@ -510,11 +532,10 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "house", id, "figure",
   "How do the recommendations change with each attribute of the house?", "main",
   note = paste(
-    sample_sentence, "Their answered vignettes at each level of each attribute,",
-    "per arm. The raw shares: the design does not cross the current heating, the",
-    "year of construction and the heat demand (no house built in 2000 is heated",
-    "with oil or was never renovated), so a share by one of them also shows the",
-    "others; the models separate them."
+    note_start(sample), "The answered vignettes at each level of each attribute,",
+    "per arm; raw shares. No house built in 2000 is heated with oil or was never",
+    "renovated, so a share by one of these attributes also shows the others; the",
+    "models separate them."
   )
 ))
 
@@ -552,20 +573,24 @@ for (arm_code in ARMS) {
 id <- "tab_within_expert"
 table_custom(
   within_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Those who answered all six vignettes, per
+  # arm. Technologies recommended: how many different ones among the six answers,
+  # of the seven answers (the gas and the oil heating apart, no recommendation one
+  # of them); the shares of the experts with one, two, three, four or more. An
+  # expert with one technology throughout may hold a strong view or may not have
+  # read the vignettes."
   notes = latex_text(paste(
-    sample_sentence, "Those who answered all six vignettes, per arm. Technologies",
-    "recommended: how many different ones among the six answers, of the seven",
-    "answers (the gas and the oil heating apart, no recommendation one of them);",
-    "the shares of the experts with one, two, three, four or more. An expert with",
-    "one technology throughout may hold a strong view or may not have read the",
-    "vignettes."
+    note_start(sample), "Experts who answered all six vignettes, per arm: the share",
+    "with one, two, three, or four or more different technologies among their",
+    "answers, of seven (gas and oil apart, no recommendation one of them). One",
+    "throughout: a strong view, or vignettes not read."
   )),
   col_names = c("", "All experts", GROUP_LABELS_SHORT[EXPERT_GROUPS]),
   panels = panel_sizes
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "table",
-  "How many different technologies does an expert recommend?", "main"
+  "How many different technologies does an expert recommend?", "appendix"
 ))
 numbers["shareOneTechnology"] <- fmt_pct(mean(by_expert$n_technologies == 1))
 numbers["meanTechnologies"] <- fmt_num(mean(by_expert$n_technologies), 2)
@@ -657,16 +682,20 @@ for (arm_code in ARMS) {
 id <- "tab_pair_choosers"
 table_custom(
   choice_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Distinct experts, per arm, among their
+  # answered vignettes; the options of the models, the gas and the oil heating as
+  # one, the heat pump left out. Each option: the experts who named it at least
+  # once, and those who never named it. Each pair of options: the experts who
+  # named both, each at least once; who named only one of the two, and that one
+  # twice or more; who named only one of the two, and that one once; and who named
+  # neither. The four add up to the arm's experts. The coefficients of an option
+  # rest on the experts who named it, and the correlation of two tastes on those
+  # who named both and, less, on those who named one of them repeatedly."
   notes = latex_text(paste(
-    sample_sentence, "Distinct experts, per arm, among their answered vignettes;",
-    "the options of the models, the gas and the oil heating as one, the heat",
-    "pump left out. Each option: the experts who named it at least once, and",
-    "those who never named it. Each pair of options: the experts who named both,",
-    "each at least once; who named only one of the two, and that one twice or",
-    "more; who named only one of the two, and that one once; and who named",
-    "neither. The four add up to the arm's experts. The coefficients of an option",
-    "rest on the experts who named it, and the correlation of two tastes on those",
-    "who named both and, less, on those who named one of them repeatedly."
+    note_start(sample), "Distinct experts per arm; options of the models, the heat",
+    "pump left out. Per option: named at least once, or never. Per pair: named both;",
+    "only one, twice or more; only one, once; neither; the four add up to the arm.",
+    "An option's coefficients rest on those who named it."
   )),
   col_names = c("", multiline_header(c("Named it, or both", "Only one, twice or more",
                                        "Only one, once", "Never, or neither"),
@@ -726,16 +755,21 @@ names(practice_panels) <- latex_text(c(
 id <- "tab_practice"
 table_custom(
   practice_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "The mean share of each technology, in
+  # percent, among the firm's recommendations of heating systems in the last year
+  # (Q10b), asked of firms with energy advice or chimney sweeping that advised at
+  # least one household (Q10a), and among the heating systems the firm installed in
+  # 2025 (Q11b), asked of HVAC firms. Both questions are routed, so not every
+  # expert of a profession was asked: the last two rows give the experts behind
+  # each column and of the profession. A blank counts as 0 for an expert who gave
+  # other shares; as reported, also where the shares do not sum to 100. Each firm
+  # counts once, not weighted by its size. Asked after the vignettes."
   notes = latex_text(paste(
-    sample_sentence, "The mean share of each technology, in percent, among the",
-    "firm's recommendations of heating systems in the last year (Q10b), asked of",
-    "firms with energy advice or chimney sweeping that advised at least one",
-    "household (Q10a), and among the heating systems the firm installed in 2025",
-    "(Q11b), asked of HVAC firms. Both questions are routed, so not every expert",
-    "of a profession was asked: the last two rows give the experts behind each",
-    "column and of the profession. A blank counts as 0 for an expert who gave",
-    "other shares; as reported, also where the shares do not sum to 100. Each",
-    "firm counts once, not weighted by its size. Asked after the vignettes."
+    note_start(sample), "Mean share of each technology, in percent: of the firm's",
+    "recommendations in the last year (Q10b; energy advice or chimney sweeping), of",
+    "its installations in 2025 (Q11b; HVAC). Routed: not every expert of a",
+    "profession was asked. A blank among given shares is 0. Each firm counts once.",
+    "Asked after the vignettes."
   )),
   col_names = c("", multiline_header(c("Energy advisers (Q10b)",
                                        "Chimney sweeps (Q10b)",
@@ -836,13 +870,10 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "Do the experts who recommend heat pumps in the vignettes recommend and install more of them?",
   "main",
   note = paste(
-    sample_sentence, "Those who answered all six vignettes and gave the shares",
-    "of their own systems: the mean share of heat pumps among their",
-    "recommendations of the last year (Q10b, energy advisers and chimney sweeps)",
-    "or installations in 2025 (Q11b, HVAC installers), by how many of the six",
-    "vignettes they answered with a heat pump; lines: 95% intervals of the mean,",
-    "none for a single expert. Associations: the shares were asked after the",
-    "vignettes."
+    note_start(sample), "Experts with all six vignettes and their own shares: the",
+    "mean heat pump share of their recommendations (Q10b) or installations (Q11b),",
+    "by how many of the six vignettes they answered with a heat pump; 95% intervals",
+    "of the mean, none for one expert. The shares were asked after the vignettes."
   )
 ))
 
@@ -902,33 +933,37 @@ for (arm_code in ARMS) {
 id <- "tab_practice_vignettes"
 table_custom(
   validation_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Those who answered all six vignettes and
+  # gave the shares of their own systems: the energy advisers and chimney sweeps
+  # of their recommendations of the last year (Q10b), the HVAC installers of their
+  # installations in 2025 (Q11b); the gas or oil heating sums the two. Own and
+  # vignettes: the mean share of the technology, in percent, among the own systems
+  # and among the six answers. Slope: of the own share on the vignette share, both
+  # in percentage points. Reliability: of the vignette share as a measure of the
+  # expert's taste, the variance of the expert effects (from the agreement of the
+  # expert's own answers) over that of the vignette shares. Corrected: the slope
+  # over the reliability, the correlation over its root; the correction of the
+  # correlation leaves the noise of the own share, so in expectation it is a lower
+  # bound, but the noise of the estimated reliability can take it above 1 in
+  # absolute value (†). -- : no reliability, as the estimated variance of the
+  # expert effects is not positive. Below the estimates the 95% interval of a
+  # bootstrap over these experts, AGREEMENT_REPLICATES replicates: for the slope
+  # plus or minus 1.96 standard errors; for the corrected values, which divide by
+  # the reliability, Fieller's interval, the values that a test at 5% does not
+  # reject, from the bootstrap variances of the slope and the reliability (or of
+  # the correlation and the root of the reliability, 0 where the reliability is
+  # not positive) and their covariance; unbounded where the reliability cannot be
+  # told from 0, and for the corrected correlation wherever it is for the
+  # corrected slope, as the root of a small reliability would narrow it.
+  # Associations: the shares were asked after the vignettes, which may have
+  # shaped them, and only of the experts that Q10a and the profession route to
+  # them."
   notes = latex_text(paste(
-    sample_sentence, "Those who answered all six vignettes and gave the shares of",
-    "their own systems: the energy advisers and chimney sweeps of their",
-    "recommendations of the last year (Q10b), the HVAC installers of their",
-    "installations in 2025 (Q11b); the gas or oil heating sums the two. Own and",
-    "vignettes: the mean share of the technology, in percent, among the own",
-    "systems and among the six answers. Slope: of the own share on the vignette",
-    "share, both in percentage points. Reliability: of the vignette share as a",
-    "measure of the expert's taste, the variance of the expert effects (from the",
-    "agreement of the expert's own answers) over that of the vignette shares.",
-    "Corrected: the slope over the reliability, the correlation over its root;",
-    "the correction of the correlation leaves the noise of the own share, so in",
-    "expectation it is a lower bound, but the noise of the estimated",
-    "reliability can take it above 1 in absolute value (†). -- : no",
-    "reliability, as the estimated variance of the expert effects is not",
-    "positive. Below the estimates the 95% interval of a bootstrap over these",
-    "experts,", AGREEMENT_REPLICATES, "replicates: for the slope plus or minus",
-    "1.96 standard errors; for the corrected values, which divide by the",
-    "reliability, Fieller's interval, the values that a test at 5% does not",
-    "reject, from the bootstrap variances of the slope and the reliability (or",
-    "of the correlation and the root of the reliability, 0 where the",
-    "reliability is not positive) and their covariance; unbounded where the",
-    "reliability cannot be told from 0, and for the corrected correlation",
-    "wherever it is for the corrected slope, as the root of a small reliability",
-    "would narrow it. Associations: the shares were asked",
-    "after the vignettes, which may have shaped them, and only of the experts",
-    "that Q10a and the profession route to them."
+    note_start(sample), "Experts with six vignettes and own shares (Q10b or Q11b).",
+    "Own, vignettes: mean shares in percent. Slope: own share on vignette share.",
+    "Reliability: of the vignette share. Corrected: slope over reliability,",
+    "correlation over its root; †: above 1 in absolute value; --: no reliability.",
+    "95% intervals: bootstrap; Fieller's for the corrected values."
   )),
   col_names = c("", "N", "Own", "Vignettes", "Slope",
                 "\\makecell{Relia-\\\\bility}", "\\makecell{Corrected\\\\slope}",
@@ -985,16 +1020,23 @@ response_cells <- bind_rows(
 id <- "tab_response"
 table_custom(
   response_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note said: "Everyone invited and everyone who started.
+  # Persons: an e-mail address of the lists once, one attempt per person. Rates:
+  # per invited person. By group, the denominator is the mailing list and the
+  # numerator the answer to Q2: there are no token lists, so a response cannot be
+  # matched to its list. By profession the rate therefore mixes response and
+  # classification: a person on the list of energy advisers who
+  # ticks HVAC in Q2 counts as an HVAC installer. A person who ticks several
+  # categories gets one profession, HVAC before chimney sweeps before energy
+  # advice; persons who left before Q2 or ticked nothing have none, so the rates
+  # of the professions do not add up to the total. Share: of the three professions
+  # among the invited and among those who completed."
   notes = latex_text(paste0(
-    "Everyone invited and everyone who started. Persons: an e-mail address of the ",
-    "lists once, one attempt per person. Rates: per invited person. ",
-    GROUP_RATE_NOTE, " By profession the rate therefore mixes response and ",
-    "classification: a person on the list of energy advisers who ticks HVAC in Q2 ",
-    "counts as an HVAC installer. A person who ticks several categories gets one ",
-    "profession, HVAC before chimney sweeps before energy advice; persons who left ",
-    "before Q2 or ticked nothing have none, so the rates of the professions do not ",
-    "add up to the total. Share: of the three professions among the invited and ",
-    "among those who completed. ", fmt_num(100 * mean(frame$is_tonline), 1),
+    "Persons: each address once, one attempt each; rates per invited person. By ",
+    "profession a rate mixes response and classification: the list in the ",
+    "denominator, Q2 in the numerator, as there are no token lists. Share: of the ",
+    "professions among the invited and the completed. ",
+    fmt_num(100 * mean(frame$is_tonline), 1),
     "% of the invited had a t-online address, which Telekom may have blocked."
   )),
   col_names = c("", "Invited", "Started", "Completed",

@@ -10,7 +10,8 @@
 #          fits, MODELS_DIR/<arm>/cells.rds and nesting.rds
 #          (06_estimate_models.R); CLEAN_DATA_DIR/sample.rds, answers.rds and
 #          reference_values.rds
-# Outputs: EXHIBITS_DIR/tables/tab_house_effects.tex,
+# Outputs: EXHIBITS_DIR/figures/fig_house_effects.pdf;
+#          EXHIBITS_DIR/tables/tab_house_effects.tex,
 #          tab_house_coefficients_<arm>.tex, tab_house_tests.tex, tab_fit.tex;
 #          numbers.tex; the list of exhibits; RESULTS_DIR/house.rds
 #          (aggregates, which check_results.R reads); the effects in
@@ -65,7 +66,6 @@ answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
 reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 check_unique(sample, "resp_uid")
 check_unique(answers, c("resp_uid", "vig_num"))
-sample_sentence <- paper_sample_note(sample)
 
 # 2. Per arm: the fits, the cells behind the coefficients, the tests -----------
 fits <- list()
@@ -152,7 +152,7 @@ for (arm_code in ARMS) {
   for (fit_name in FITS) {
     if (fits[[arm_code]][[fit_name]]$results$fit$n_draws_per_expert != n_draws_model ||
         fits[[arm_code]][[fit_name]]$copy$n_draws_kr != n_draws_kr) {
-      stop("The fits differ in their number of draws, which the notes quote once")
+      stop("The fits differ in their number of draws, which the deck and the report quote once")
     }
   }
 }
@@ -252,29 +252,69 @@ for (arm_code in ARMS) {
   }
   panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * (1 + length(effect_names))
 }
-effects_sentence <- paste(
-  "For an expert drawn at random from the arm, at the reference vignette: the",
-  "change in the probability of naming each option, in percentage points, when",
-  "one attribute changes from its reference level, averaged over the experts'",
-  "random constants. Built in 2000 at 70 kWh/m²: both together, from 1970 at",
-  "120 kWh/m², which takes in the term for that combination. In parentheses,",
-  "the standard error over", fmt_int(n_draws_kr), "Krinsky-Robb draws of the",
-  "coefficients from the covariance matrix of the jackknife over experts (CV3)."
-)
+# The effects are for an expert drawn at random from the arm, averaged over the
+# random constants; built in 2000 at 70 kWh/m² is both together, from 1970 at
+# 120 kWh/m², with the term for that combination; the standard errors over the
+# Krinsky-Robb draws of the jackknife's covariance matrix. The notes say it
+# short since 2026-12-09 (Q3 (a)), the reading guide and the report in full.
 id <- "tab_house_effects"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, fits_sentence("house", n_draws_model), effects_sentence,
-    "First row: the probability of each option at the reference vignette, in",
-    "percent.", REFERENCE_VIGNETTE_SENTENCE, short_columns_note(all_options)
+    note_start(sample, "Model 1"), "First row: each option's probability at the",
+    "reference vignette, in percent. Below: its change, in percentage points,",
+    "when one attribute moves from its reference level; built in 2000 at 70",
+    "kWh/m²: both at once. Standard errors in parentheses (jackknife).",
+    short_columns_note(all_options)
   )),
   col_names = c("", label_of(all_options, OUTCOME_LABELS_SHORT, "outcome")),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
-  "house", id, "table", "How does each attribute of the house change the advice?",
-  "main"
+  "house", id, "table", "The changes in probability with each attribute of the house",
+  "appendix"
+))
+
+# The same numbers as a figure, in the main part, the table in the backup (Max,
+# 2026-12-09, ToDos/exhibits_plan_261209.md, 2.1 and Q4 (a)): each change with
+# its 95% interval from the Krinsky-Robb draws, and in the first row of each
+# panel the probability at the reference vignette (Max, 2026-12-09)
+points <- tibble()
+baselines <- tibble()
+for (arm_code in ARMS) {
+  table <- effects[[arm_code]]$table %>%
+    filter(profile == ALL_EXPERTS)
+  points <- bind_rows(points, tibble(
+    arm = arm_code,
+    option = table$outcome,
+    change = label_of(table$effect, effect_labels, "effect"),
+    estimate = 100 * table$ame,
+    ci_low = 100 * table$ci_low_kr,
+    ci_high = 100 * table$ci_high_kr
+  ))
+  baseline <- effects[[arm_code]]$baseline %>%
+    filter(profile == ALL_EXPERTS)
+  baselines <- bind_rows(baselines, tibble(
+    arm = arm_code,
+    option = baseline$outcome,
+    probability = 100 * baseline$probability,
+    se = 100 * baseline$se
+  ))
+}
+# A change without an interval would be drawn as a hollow point; Model 1 has no
+# cell of a characteristic that could leave one without
+if (anyNA(points$ci_low) || anyNA(points$ci_high)) {
+  stop("An effect of the house has no interval")
+}
+exhibits <- bind_rows(exhibits, effect_figures(
+  points, baselines, "fig_house_effects", "house",
+  "How does each attribute of the house change the advice?", "main",
+  note = paste(
+    note_start(sample, "Model 1"), "First row: each option's probability at the",
+    "reference vignette, in percent, with its standard error. Below: its change,",
+    "in percentage points, when one attribute moves from its reference level,",
+    "with 95% intervals (jackknife). Built in 2000 at 70 kWh/m²: both at once."
+  )
 ))
 
 # The numbers of the text: per arm and option, the probability at the reference
@@ -312,15 +352,10 @@ for (arm_code in ARMS) {
   table_custom(
     table_cells$cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
     notes = latex_text(paste(
-      sample_sentence, ARM_LABELS[[arm_code]], "only.",
-      fits_sentence(c("house", "main"), n_draws_model), "Per option, against",
-      "the heat pump: the coefficients of the attributes of the house, in",
-      "log-odds, each against the attribute's reference level. In parentheses,",
-      "the standard errors of the jackknife over experts (CV3) and of the",
-      "cluster-robust sandwich, clustered by expert. As the houses were drawn at",
-      "random, independently of the experts, both models estimate the same",
-      "coefficients.", MARKS_NOTE, REFERENCE_VIGNETTE_SENTENCE,
-      short_columns_note(technologies[[arm_code]])
+      note_start(sample, "Models 1 and 2", arm_code), "Coefficients in log-odds,",
+      "per option against the heat pump and each attribute's reference level. In",
+      "parentheses: jackknife, then sandwich standard errors.",
+      MARKS_NOTE, short_columns_note(technologies[[arm_code]])
     )),
     col_names = c("", label_of(technologies[[arm_code]], OUTCOME_LABELS_SHORT, "outcome")),
     panels = table_cells$panels
@@ -378,17 +413,10 @@ id <- "tab_house_tests"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, fits_sentence(c("house", "main"), n_draws_model),
-    "Per attribute, the Wald test that all its coefficients are 0, across the",
-    "options, against chi-squared with df degrees of freedom: in Model 1, whose",
-    "tests the text quotes for question 1, and in Model 2, where the protocol",
-    "makes them, as the check (README, \"How models are compared\" and \"Changes",
-    "to the protocol\", 2026-12-08). W and p with the covariance matrix of the jackknife",
-    "over experts (CV3); the columns p, sandwich with the cluster-robust",
-    "sandwich, as a check. p after Holm's correction over the attributes of",
-    "each model and arm. b: where one expert alone fills a cell, the",
-    "coefficients have no estimate without that expert in one direction, which",
-    "the jackknife's test leaves out, so df counts fewer."
+    note_start(sample, "Models 1 and 2"), "Wald test that all coefficients of an",
+    "attribute are 0: Model 1's quoted, Model 2's the protocol's check. Jackknife",
+    "variance, the sandwich as a check; p after Holm over the attributes. b: one",
+    "expert alone fills a cell, and df leaves out that direction."
   )),
   col_names = c("", rep(c("df", "W", "p", "p, sandwich"), 2)),
   header = c(" " = 1, "Model 1, quoted" = 4, "Model 2 (the protocol's), check" = 4),
@@ -443,30 +471,30 @@ for (arm_code in ARMS) {
 id <- "tab_fit"
 # With importance sampling, the likelihood the column compares on, and why the
 # log-likelihoods of two fits differ also by their simulations (decisions 34.3
-# (i))
+# (i)): both log-likelihoods of the last column are on the fit's own simulated
+# likelihood, whose draws importance sampling places by the fit's own proposals;
+# the fits without year × demand take those of the same model with it. In
+# short since 2026-12-09 (Q3 (a)), as the report points to it.
 nesting_sentence <- ""
 if (IMPORTANCE_FINAL) {
   nesting_sentence <- paste(
-    "Both log-likelihoods of this comparison are on the fit's own simulated",
-    "likelihood, whose draws importance sampling places by the fit's own",
-    "proposals; the fits without year × demand take those of the same model with",
-    "it. So the log-likelihoods and McFadden's R² of two fits with proposals of",
-    "their own also differ by their simulations; the last column does not."
+    "With importance sampling, two fits' log-likelihoods also differ by their",
+    "simulations; the last column does not."
   )
 }
+# McFadden's R²: 1 less the log-likelihood over that of a model with constants
+# only. Scaled gradient: g'H⁻¹g at the estimate, g the gradient and H the
+# Hessian, close to 0 at a maximum whatever the units of the coefficients
+# (README, "How models are compared"). The last column: whether the fit's
+# log-likelihood at its maximum is at least its log-likelihood at the maximum
+# of every fit it nests, with the coefficients it adds at 0, as a maximum must be
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, fits_sentence(names(FIT_LABELS_SHORT), n_draws_model),
-    "McFadden's R²: 1 less the log-likelihood over that of a model with",
-    "constants only, which predicts the share of each option. Scaled gradient:",
-    "g'H⁻¹g at the estimate, g the gradient and H the Hessian of the",
-    "log-likelihood, close to 0 at a maximum whatever the units of the",
-    "coefficients; the protocol asks for at most", MAX_SCALED_GRADIENT, "(README,",
-    "\"How models are compared\"). At least the fits it nests: whether the fit's",
-    "log-likelihood at its maximum is at least its log-likelihood at the maximum",
-    "of every fit it nests, with the coefficients it adds at 0, as a maximum must",
-    "be.", nesting_sentence
+    note_start(sample, "Five fits"), "McFadden's R²: against constants only.",
+    "Scaled gradient: g'H⁻¹g, at most", MAX_SCALED_GRADIENT, "by the protocol.",
+    "Last column: whether the fit's maximum is at least its value at each nested",
+    "fit's maximum.", nesting_sentence
   )),
   col_names = c("", "Experts", "Answers", "Parameters", "Log-likelihood",
                 "McFadden's R²", "Scaled gradient", "At least the fits it nests") %>%

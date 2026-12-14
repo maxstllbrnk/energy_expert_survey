@@ -8,8 +8,7 @@
 # Inputs : CLEAN_DATA_DIR/sample.rds, answers.rds, reference_values.rds
 # Outputs: EXHIBITS_DIR/tables/tab_agreement.tex, tab_answer_variance.tex,
 #          tab_region_part.tex, tab_house_part.tex, tab_house_ranking.tex,
-#          tab_explained_parts_answers.tex; figures/fig_answer_counts.pdf,
-#          fig_answer_counts_options.pdf, fig_house_ranking.pdf; numbers.tex;
+#          tab_explained_parts_answers.tex; numbers.tex;
 #          the list of exhibits; RESULTS_DIR/model_free.rds (the estimates and
 #          their bootstrap standard errors, aggregates only, which
 #          09_explained.R reads)
@@ -24,6 +23,17 @@
 # review of the measures (ToDos/paper_measures_review.md, section 5): the
 # baseline of the house variance over pairs of houses with equal weights, and no
 # rule that hides a share.
+# Max, 2026-12-09 (ToDos/exhibits_plan_261209.md, Q3 (a)): a note holds at most
+# NOTE_MAX_WORDS words. What the notes said until then is in the comments of
+# each section, on the deck's reading slides (docs/exhibit_guide.csv) and in the
+# econometrics report. Max, 2026-12-10, after his look at the deck of the run
+# on 5,000 draws: no figure of an estimate without a model, so 05 writes tables
+# only. Gone with that: fig_answer_counts and fig_answer_counts_options (section
+# 7), fig_house_ranking (section 8), and the maps of the advice by federal state
+# at the same houses, new on 2026-12-09 (Q2 (a) with (ii)): per option and
+# state, each answer less the option's share among the other experts' answers
+# to the same vignette in its arm, the mean over the state's answers, in
+# percentage points, both arms pooled, a state with fewer than 10 experts grey.
 
 source(file.path("R_paper", "setup.R"))
 SCRIPT_NAME <- "05_model_free.R"
@@ -35,13 +45,11 @@ reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 check_unique(sample, "resp_uid")
 check_unique(answers, c("resp_uid", "vig_num"))
 stopifnot(all(answers$resp_uid %in% sample$resp_uid))
-sample_sentence <- paper_sample_note(sample)
-sample_note <- paste(
-  sample_sentence,
-  "Their answered vignettes, per arm; the arm follows from Q6a, so the arms",
-  "differ in the experts as well as in the options. The options of the models:",
-  "the gas and the oil heating as one."
-)
+# The opening of the notes. Until 2026-12-09 the tables' notes went on: "Their
+# answered vignettes, per arm; the arm follows from Q6a, so the arms differ in
+# the experts as well as in the options. The options of the models: the gas and
+# the oil heating as one."
+sample_note <- paste(note_start(sample), "Without a model.")
 
 # 2. The measures and their bootstrap, per arm ---------------------------------
 results <- list()
@@ -98,55 +106,34 @@ for (arm_code in ARMS) {
 }
 saveRDS(saved, file.path(RESULTS_DIR, "model_free.rds"))
 
-interval_note <- paste(
-  "Next to or below each estimate its 95% interval: plus or minus 1.96 standard",
-  "errors of a bootstrap over experts with the vignettes held fixed,",
-  AGREEMENT_REPLICATES, "replicates; for a standard deviation, the root of the",
-  "interval of the variance."
-)
-wide_note <- paste(
-  "Except for the variance of the expert effects these intervals err on the",
-  "wide side, as each replicate adds the noise of an average of squares a",
-  "second time."
-)
-# The shares of the variance of the house or the expert effects, which can be
-# near 0, have Fieller's interval (fieller_interval() in functions/model_free.R;
-# Claude's recommendation after the r-reviewer, agreed by Max, 2026-12-04). Both
-# parts compute their noise correction anew in each replicate (house_noise(),
-# expert_noise(); Claude's proposal after Max's request of 2026-12-05, agreed by
-# Max the same day).
+# The intervals. Until 2026-12-09 the notes said: "Next to or below each
+# estimate its 95% interval: plus or minus 1.96 standard errors of a bootstrap
+# over experts with the vignettes held fixed, AGREEMENT_REPLICATES replicates;
+# for a standard deviation, the root of the interval of the variance." and
+# "Except for the variance of the expert effects these intervals err on the wide
+# side, as each replicate adds the noise of an average of squares a second
+# time." The shares of the variance of the house or the expert effects, which
+# can be near 0, have Fieller's interval (fieller_interval() in
+# functions/model_free.R; Claude's recommendation after the r-reviewer, agreed by
+# Max, 2026-12-04): "the shares that a test at 5% does not reject, from the
+# bootstrap variances of the share's numerator and denominator and their
+# covariance; unbounded where the variance it divides by cannot be told from 0."
+# Both parts compute their noise correction anew in each replicate
+# (house_noise(), expert_noise(); Claude's proposal after Max's request of
+# 2026-12-05, agreed by Max the same day).
 # In tests/test_coverage.R (400 simulated data sets per share at the size of the
 # smaller arm, 2026-12-05; run again on 2026-12-06 with the heating at home in
 # the three groups of the models), Fieller's interval covered the true share
 # that the attributes explain in 99.5% and 99.2% (two sizes of the house
 # effects), that all characteristics explain in 98.0% to 99.8%, and that the
 # profession alone explains in 94.5% to 99.8%, about 95% where it explains part
-# of the effects.
-# So the notes give these numbers, and say that the house part's intervals and
-# those of all characteristics err on the wide side (for the expert part: Max,
-# 2026-12-05, "Yes please say so").
-share_interval_note <- paste(
-  "A share of the variance of the house or the expert effects has Fieller's",
-  "interval instead: the shares that a test at 5% does not reject, from the",
-  "bootstrap variances of the share's numerator and denominator and their",
-  "covariance; unbounded where the variance it divides by cannot be told from 0."
-)
-parts_interval_note <- c(
-  house = paste(
-    "Each replicate takes the noise of the coefficients out anew. These",
-    "intervals, Fieller's included, err on the wide side, as each replicate",
-    "adds the noise of an average of squares a second time: in simulated data",
-    "at the size of the smaller arm, Fieller's interval of the share that all",
-    "attributes explain contained the true share in 99% of the data sets."
-  ),
-  expert = paste(
-    "Each replicate takes the noise of the coefficients out anew. In simulated",
-    "data at the size of the smaller arm, Fieller's interval of the share that",
-    "all characteristics explain contained the true share in 98% to 100% of the",
-    "data sets, so it errs on the wide side; that of the profession alone in",
-    "94% to 100%."
-  )
-)
+# of the effects. Until 2026-12-09 the notes gave these numbers and said that
+# the house part's intervals and those of all characteristics err on the wide
+# side (for the expert part: Max, 2026-12-05, "Yes please say so"); since then
+# the report says so (appendix C), and the reading slides (Max, 2026-12-09,
+# ToDos/exhibits_plan_261209.md, table 3.4).
+bootstrap_sentence <- "95% intervals: bootstrap over experts."
+fieller_sentence <- "Fieller's 95% intervals (bootstrap over experts)."
 
 #' The two cells of one measure in one arm: the estimate and its interval, or two
 #' empty cells where the arm does not have the measure (district heating without
@@ -278,26 +265,30 @@ names(arm_header) <- multiline_header(ARM_LABELS[ARMS], width = 30)
 id <- "tab_agreement"
 table_custom(
   bind_rows(cells, sample_rows), file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note went on: "Agreement: the probability that two
+  # answers name the same option, from pairs of answers of different experts
+  # only. Two experts, the same house: the share of agreeing pairs at each
+  # vignette, averaged over the vignettes. The same expert: the share of agreeing
+  # pairs among each expert's answers, averaged over the experts with two answers
+  # or more; no expert saw a house twice. Baseline: two experts at two houses,
+  # every pair of houses with equal weight, the same house included; the
+  # agreement at one house less the baseline is the variance of the house
+  # effects. The baseline of the same expert: two experts at two different
+  # houses, as each expert's vignettes are drawn without replacement, each expert
+  # counted once, as in the row of the same expert; the agreement of the same
+  # expert less it is the variance of the expert effects. These are the variance
+  # components of a two-way linear probability model, estimated by the method of
+  # moments. The house effect of a vignette: its probability of the option over
+  # the experts, less the share of the option; the expert effect: the expert's
+  # probability over the houses of the design, less the share. Their standard
+  # deviations in percentage points; -- : the estimated variance is negative, so
+  # no spread the data can detect. As registered: with the seven answers, the gas
+  # and the oil heating apart."
   notes = latex_text(paste(
-    sample_note, "Agreement: the probability that two answers name the same",
-    "option, from pairs of answers of different experts only. Two experts, the",
-    "same house: the share of agreeing pairs at each vignette, averaged over the",
-    "vignettes. The same expert: the share of agreeing pairs among each expert's",
-    "answers, averaged over the experts with two answers or more; no expert saw a",
-    "house twice. Baseline: two experts at two houses, every pair of houses with",
-    "equal weight, the same house included; the agreement at one house less the",
-    "baseline is the variance of the house effects. The baseline of the same",
-    "expert: two experts at two different houses, as each expert's vignettes are",
-    "drawn without replacement, each expert counted once, as in the row of the",
-    "same expert; the agreement of the same expert less it is the variance of the",
-    "expert effects. These are the variance components of a two-way linear",
-    "probability model, estimated by the method of moments. The house effect of a",
-    "vignette: its probability of the option over the experts, less the share of",
-    "the option; the expert effect: the expert's probability over the houses of",
-    "the design, less the share. Their standard deviations in percentage points;",
-    "-- : the estimated variance is negative, so no spread the data can detect.",
-    "As registered: with the seven answers, the gas and the oil heating apart.",
-    interval_note, wide_note
+    sample_note, "Agreement: the probability that two answers of different",
+    "experts name the same option; less the baseline, two experts at two houses,",
+    "it is the variance of the house or the expert effects (SDs in percentage",
+    "points; --: negative). As registered: seven answers.", bootstrap_sentence
   )),
   col_names = c("", rep(c("Estimate", "95\\% interval"), length(ARMS))),
   header = c(" " = 1, arm_header),
@@ -337,19 +328,23 @@ names(split_header) <- multiline_header(ARM_LABELS[ARMS], width = 40)
 id <- "tab_answer_variance"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note went on: "Variance: of the answers for each option
+  # over the houses of the design, each house with equal weight, p(1 - p), and
+  # its sum over the options. House, expert and rest: their shares of it, the
+  # variance components of a two-way linear probability model with expert and
+  # house effects, estimated by the method of moments from the agreement of pairs
+  # of answers (see the table of the agreement). The rest holds the noise of a
+  # single answer together with every stable reaction of an expert to a
+  # particular house, which this design cannot tell apart, as no expert saw a
+  # house twice. All options: pooled over the options; the house's share is
+  # Fleiss' kappa. Shares of variance on the scale of probabilities differ with
+  # how common an option is, so they cannot be compared across options or arms,
+  # nor with the shares of the mixed logit."
   notes = latex_text(paste(
-    sample_note, "Variance: of the answers for each option over the houses of",
-    "the design, each house with equal weight, p(1 - p), and its sum over the",
-    "options. House, expert and rest: their shares of it, the variance components",
-    "of a two-way linear probability model with expert and house effects,",
-    "estimated by the method of moments from the agreement of pairs of answers",
-    "(see the table of the agreement). The rest holds the noise of a single",
-    "answer together with every stable reaction of an expert to a particular",
-    "house, which this design cannot tell apart, as no expert saw a house twice.",
-    "All options: pooled over the options; the house's share is Fleiss' kappa.",
-    "Shares of variance on the scale of probabilities differ with how common an",
-    "option is, so they cannot be compared across options or arms, nor with the",
-    "shares of the mixed logit.", interval_note, wide_note
+    sample_note, "Variance: of the answers over the houses, p(1 - p), and its sum",
+    "over the options; house, expert and rest: its shares. The rest holds the",
+    "noise and stable reactions to a house. Shares differ with how common an",
+    "option is.", bootstrap_sentence
   )),
   col_names = c("", rep(c("Variance", "House", "Expert", "Rest"), length(ARMS))),
   header = c(" " = 1, split_header)
@@ -401,21 +396,24 @@ names(region_header) <- multiline_header(ARM_LABELS[ARMS], width = 30)
 id <- "tab_region_part"
 table_custom(
   bind_rows(cells, sample_rows), file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  # Until 2026-12-09 the note went on: "The region's part of the expert effect:
+  # the variance of the region's mean expert effect over the experts, in percent
+  # of the variance of the expert effects of the same experts. Two different
+  # experts of one region at two different houses share only the region. Each
+  # answer as its deviation from the arm's share: the mean product of such pairs
+  # in each region, averaged over the regions with each expert counted once, less
+  # that of any two experts at two different houses. Experts in a region with two
+  # experts or more only, as a region of one has no pair. District: the NUTS 3
+  # region of the firm's postcode; state: the federal state, as a check. The
+  # district is where the firm sits, not where its customers live; with few
+  # experts per district the estimate is noisy, above all in the arm without the
+  # option, which has fewer experts; what experts of a region share, such as a
+  # training centre or the mix of professions, counts as place."
   notes = latex_text(paste(
-    sample_note, "The region's part of the expert effect: the variance of the",
-    "region's mean expert effect over the experts, in percent of the variance of",
-    "the expert effects of the same experts. Two different experts of one region",
-    "at two different houses share only the region. Each answer as its deviation",
-    "from the arm's share: the mean product of such pairs in each region,",
-    "averaged over the regions with each expert counted once, less that of any",
-    "two experts at two different houses. Experts in a region with two experts or",
-    "more only, as a region of one has no pair. District: the NUTS 3 region of",
-    "the firm's postcode; state: the federal state, as a check. The district is",
-    "where the firm sits, not where its customers live; with few experts per",
-    "district the estimate is noisy, above all in the arm without the option,",
-    "which has fewer experts; what experts of a region share, such as a training",
-    "centre or the mix of professions, counts as place.", interval_note,
-    wide_note, share_interval_note
+    sample_note, "The region's part: the variance of the region's mean expert",
+    "effect over that of the same experts' effects, from pairs of experts of one",
+    "region at two houses; regions with two experts or more. District: NUTS 3 of",
+    "the firm's postcode.", fieller_sentence
   )),
   col_names = c("", rep(c("District", "State"), length(ARMS))),
   header = c(" " = 1, region_header),
@@ -494,83 +492,75 @@ for (part_name in names(parts)) {
       panel_sizes[latex_text(panel_name)] <- nrow(cells)
     }
   }
+  # Until 2026-12-09 the notes went on. The house part: "The vignettes' shares
+  # of each option regressed on the attributes' main effects, with equal weights.
+  # Main effects of all attributes: the variance of the fitted values over the
+  # vignettes, less its noise (the trace of the dummies' covariance times the
+  # coefficients' variance clustered by expert), as a share of the variance of
+  # the house effects. Each attribute: its Shapley value, the covariance of its
+  # part with the fitted values, less its noise; the attributes are correlated by
+  # the design, as no house built in 2000 has oil heating or was never renovated,
+  # so the Shapley values add up to the total and can be negative. The rest:
+  # interactions of the attributes and the curvature of probabilities near 0 and
+  # 1. Standard deviations: of the house effects, and of the part the main
+  # effects explain, the root of the explained variance less its noise. Where the
+  # house effects of an option vary little, the shares of their small variance
+  # are imprecise, and their intervals wide or unbounded." The expert part: "The
+  # share of each option among an expert's answers regressed on the
+  # characteristics of the main model as the models code them, one row per
+  # expert with two answers or more. As the houses are drawn at random, the
+  # fitted values describe how the expert effect varies with the
+  # characteristics. All characteristics: the variance of the fitted values over
+  # the experts, less its noise, as a share of the variance of the expert effects
+  # of the same experts; the profession alone: the same from the profession only.
+  # This is the adjusted share explained divided by the reliability of an
+  # expert's share of their answers. The noise: the trace of the characteristics'
+  # covariance times the coefficients' leave-one-out variance (Kline, Saggio and
+  # Sølvsten 2020), each expert's variance from the expert's residual of the fit
+  # without them; an expert alone in a level of a characteristic, who has no such
+  # fit, takes the mean of the others'. Each characteristic: its Shapley value;
+  # the characteristics are correlated, so the values add up to the total and can
+  # be negative. Each energy carrier's stated price and expected change are
+  # characteristics of their own here, where the models give an option's own
+  # price one coefficient. Standard deviations: of the expert effects, and of the
+  # part the characteristics explain, the root of the explained variance less
+  # its noise. Associations, not causes: every question but the profession, Q0a,
+  # Q3, Q6 and the degree days (of the district) was asked after the vignettes.
+  # Shares on the scale of probabilities are not the shares of the mixed logit."
+  # With the blanks of each characteristic set to the arm's mean or share, as in
+  # the models, counted in the note until 2026-12-09; since then the counts are
+  # only saved (n_blank in model_free.rds, among the experts with two answers or
+  # more), and 04's table of the availability shows the shares who answered
+  # among the paper's experts, which covers them: no exhibit and not the
+  # report shows the counts (Max, 2026-12-09, on Claude's recommendation in the
+  # session of the report: "I agree with you"). The experts alone in a level
+  # stay in the note, as Max agreed that they are counted there (2026-12-04).
   if (part_name == "house") {
     part_note <- paste(
-      "The vignettes' shares of each option regressed on the attributes' main",
-      "effects, with equal weights. Main effects of all attributes: the variance",
-      "of the fitted values over the vignettes, less its noise (the trace of the",
-      "dummies' covariance times the coefficients' variance clustered by expert),",
-      "as a share of the variance of the house effects. Each attribute: its",
-      "Shapley value, the covariance of its part with the fitted values, less its",
-      "noise; the attributes are correlated by the design, as no house built in",
-      "2000 has oil heating or was never renovated, so the Shapley values add up",
-      "to the total and can be negative. The rest: interactions of the attributes",
-      "and the curvature of probabilities near 0 and 1. Standard deviations: of",
-      "the house effects, and of the part the main effects explain, the root of",
-      "the explained variance less its noise. Where the house effects of an",
-      "option vary little, the shares of their small variance are imprecise, and",
-      "their intervals wide or unbounded."
+      "Each option's vignette shares regressed on the attributes' main effects:",
+      "the fitted values' variance net of noise, as a share of the house effects'",
+      "variance; per attribute its Shapley value, possibly negative. Rest:",
+      "interactions and curvature."
     )
   } else {
-    blank_counts <- character(0)
-    for (arm_code in ARMS) {
-      n_blank <- results[[arm_code]]$prepared$expert$n_blank
-      n_blank <- n_blank[n_blank > 0]
-      if (length(n_blank) > 0) {
-        blank_counts <- c(blank_counts, paste0(
-          ARM_LABELS[[arm_code]], ": ",
-          paste0(CHARACTERISTIC_LABELS[names(n_blank)], " ", fmt_int(n_blank),
-                 collapse = "; ")
-        ))
-      }
-    }
-    blank_text <- "No characteristic had a blank that was filled."
-    if (length(blank_counts) > 0) {
-      blank_text <- paste0("Blanks set to the arm's mean or share, as in the ",
-                           "models: ", paste(blank_counts, collapse = ". "), ".")
-    }
     # The experts alone in a level of a characteristic, whose variance in the
-    # noise correction is the mean of the others' (prepare_answers())
-    alone_counts <- character(0)
+    # noise correction is the mean of the others' (prepare_answers()), per arm
+    alone_counts <- c()
     for (arm_code in ARMS) {
-      alone_counts <- c(alone_counts, paste0(
-        ARM_LABELS[[arm_code]], " ",
-        fmt_int(results[[arm_code]]$prepared$expert$n_alone)
-      ))
+      alone_counts[arm_code] <- results[[arm_code]]$prepared$expert$n_alone
     }
-    part_note <- paste(
-      "The share of each option among an expert's answers regressed on the",
-      "characteristics of the main model as the models code them, one row per",
-      "expert with two answers or more. As the houses are drawn at random, the",
-      "fitted values describe how the expert effect varies with the",
-      "characteristics. All characteristics: the variance of the fitted values",
-      "over the experts, less its noise, as a share of the variance of the expert",
-      "effects of the same experts; the profession alone: the same from the",
-      "profession only. This is the adjusted share explained divided by the",
-      "reliability of an expert's share of their answers. The noise: the trace",
-      "of the characteristics' covariance times the coefficients' leave-one-out",
-      "variance (Kline, Saggio and Sølvsten 2020), each expert's variance from",
-      "the expert's residual of the fit without them; an expert alone in a level",
-      "of a characteristic, who has no such fit, takes the mean of the others'",
-      paste0("(", paste(alone_counts, collapse = ", "), ")."),
-      "Each characteristic: its Shapley value; the characteristics are",
-      "correlated, so the values add up to the total and can be negative. Each",
-      "energy carrier's stated price and expected change are characteristics of",
-      "their own here, where the models give an option's own price one",
-      "coefficient. Standard deviations: of the expert effects, and of the part",
-      "the characteristics explain, the root of the explained variance less its",
-      "noise. Associations, not causes: every question but the profession, Q0a,",
-      "Q3, Q6 and the degree days (of the district) was asked after the",
-      "vignettes. Shares on the scale of probabilities are not the shares of the",
-      "mixed logit.", blank_text
+    part_note <- paste0(
+      "Share of the variance of the expert effects that Model 2's characteristics ",
+      "explain, net of noise (leave-one-out; alone in a level: ",
+      paste(fmt_int(alone_counts), collapse = " and "), " experts), from each ",
+      "expert's shares, two answers or more; per characteristic its Shapley value."
     )
   }
   table_custom(
     table_rows, file.path(EXHIBITS_DIR, exhibit_path(part$id, "table")),
     notes = latex_text(paste(
-      sample_note, part_note, "-- : the variance less its noise is negative.",
-      "An empty column: no option in the arm.", short_columns_note(column_keys),
-      interval_note, share_interval_note, parts_interval_note[[part_name]]
+      sample_note, part_note, "--: negative.", short_columns_note(column_keys),
+      fieller_sentence
     )),
     col_names = c("", label_of(column_keys, OUTCOME_LABELS_SHORT, "option")),
     panels = panel_sizes
@@ -583,20 +573,18 @@ for (part_name in names(parts)) {
 # 7. Recommendations per expert, against no differences between experts --------
 # Over the experts who answered all six vignettes: how many name the option 0 to
 # 6 times, observed and without differences between experts
-# (count_distributions() in functions/model_free.R)
-count_bars <- tibble()
+# (count_distributions() in functions/model_free.R); the heat pump's in numbers
+# for the text. Until 2026-12-10 also as figures, fig_answer_counts (the heat
+# pump, in the main part of question 2) and fig_answer_counts_options (the
+# other options, in the backup), observed and expected bars side by side; Max,
+# 2026-12-10: no figure of an estimate without a model. Their note said: "The
+# experts who answered all six vignettes, per arm: how many name the option 0
+# to 6 times. Without differences between experts: each answer an independent
+# draw with the vignette's share among the other experts' answers, the exact
+# distribution over each expert's own vignettes. Mass at 0 and at 6 beyond it
+# shows experts who never or always recommend the option."
 for (arm_code in ARMS) {
   distributions <- count_distributions(results[[arm_code]]$prepared)
-  # Two rows per count: the observed share, and the one without differences
-  count_bars <- bind_rows(
-    count_bars,
-    distributions %>%
-      mutate(arm = arm_code, series = names(COUNT_SERIES_COLOURS)[1],
-             share = observed),
-    distributions %>%
-      mutate(arm = arm_code, series = names(COUNT_SERIES_COLOURS)[2],
-             share = expected)
-  )
   heat_pump_counts <- distributions %>%
     filter(option == REFERENCE_OPTION)
   values <- heat_pump_counts$count
@@ -617,62 +605,13 @@ for (arm_code in ARMS) {
     fmt_num(variance_observed / variance_expected, 2)
   numbers[paste0("expertsSixAnswers", arm_name)] <- fmt_int(heat_pump_counts$n_experts[1])
 }
-count_bars <- count_bars %>%
-  select(arm, option, outcome, n_experts, count, series, share)
-count_note <- paste(
-  sample_sentence, "The experts who answered all six vignettes, per arm: how many",
-  "name the option 0 to 6 times. Without differences between experts: each",
-  "answer an independent draw with the vignette's share among the other",
-  "experts' answers, the exact distribution over each expert's own vignettes.",
-  "Mass at 0 and at 6 beyond it shows experts who never or always recommend",
-  "the option."
-)
-plot_counts <- function(bars) {
-  ggplot(bars, aes(x = count, y = share, fill = series)) +
-    geom_col(position = position_dodge(width = 0.8), width = 0.75) +
-    scale_fill_manual(values = COUNT_SERIES_COLOURS) +
-    scale_x_continuous(breaks = 0:N_VIGNETTES) +
-    scale_y_continuous(labels = label_percent(accuracy = 1),
-                       expand = expansion(mult = c(0, 0.08))) +
-    labs(x = "Vignettes with the option, of six", y = "Share of the experts") +
-    theme(panel.grid.major.x = element_blank())
-}
-heat_pump_bars <- count_bars %>%
-  filter(option == REFERENCE_OPTION) %>%
-  mutate(arm = factor(ARM_LABELS[arm], levels = ARM_LABELS),
-         series = factor(series, levels = names(COUNT_SERIES_COLOURS)))
-plot <- plot_counts(heat_pump_bars) +
-  facet_wrap(~arm) +
-  SMALL_PANEL_TITLES
-id <- "fig_answer_counts"
-save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
-exhibits <- bind_rows(exhibits, exhibit_row(
-  "heterogeneity", id, "figure",
-  "In how many of their six answers do experts recommend the heat pump?", "main",
-  note = count_note
-))
-# The other options: the arm with the option in the left column, the other in
-# the right (facet_wrap(dir = "v") fills the columns first)
-option_bars <- count_bars %>%
-  filter(option != REFERENCE_OPTION) %>%
-  mutate(arm_order = match(arm, ARMS),
-         option_order = match(option, all_options)) %>%
-  arrange(arm_order, option_order) %>%
-  mutate(panel = paste0(outcome, "\n", ARM_LABELS[arm]),
-         panel = factor(panel, levels = unique(panel)),
-         series = factor(series, levels = names(COUNT_SERIES_COLOURS)))
-plot <- plot_counts(option_bars) +
-  facet_wrap(~panel, ncol = 2, dir = "v") +
-  SMALL_PANEL_TITLES
-id <- "fig_answer_counts_options"
-save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "tall")
-exhibits <- bind_rows(exhibits, exhibit_row(
-  "heterogeneity", id, "figure",
-  "In how many of their six answers do experts recommend each other option?",
-  "appendix", note = count_note
-))
 
 # 8. The houses ranked by their share of heat pumps ----------------------------
+# tab_house_ranking: the ten highest and the ten lowest of each arm. Until
+# 2026-12-10 also fig_house_ranking (backup of question 1), every vignette
+# ranked by its share, with a 95% binomial interval, coloured by heat demand,
+# shaped by the current heating; Max, 2026-12-10: no figure of an estimate
+# without a model.
 heat_pump <- OUTCOME_LABELS[[REFERENCE_OPTION]]
 ranked <- tibble()
 for (arm_code in ARMS) {
@@ -684,11 +623,7 @@ for (arm_code in ARMS) {
   levels_k <- prepared$vignette_levels
   in_arm <- tibble(
     arm = arm_code, vignette_id = prepared$vignette_ids,
-    n = answers_per_vignette, share = heat_pumps / answers_per_vignette,
-    demand = paste(label_of(levels_k$att_heat_demand, LEVEL_SHORT_LABELS,
-                            "heat demand"), "kWh/m²"),
-    heating = label_of(levels_k$att_current_heating, LEVEL_SHORT_LABELS,
-                       "current heating")
+    n = answers_per_vignette, share = heat_pumps / answers_per_vignette
   )
   for (attribute_name in unique(DESIGN_LEVELS$attribute)) {
     in_arm[[attribute_name]] <- label_of(levels_k[[attribute_name]],
@@ -696,40 +631,9 @@ for (arm_code in ARMS) {
   }
   in_arm <- in_arm %>%
     arrange(desc(share), vignette_id) %>%
-    mutate(rank = row_number(),
-           low = pmax(share - INTERVAL_Z * sqrt(share * (1 - share) / n), 0),
-           high = pmin(share + INTERVAL_Z * sqrt(share * (1 - share) / n), 1))
+    mutate(rank = row_number())
   ranked <- bind_rows(ranked, in_arm)
 }
-plot_data <- ranked %>%
-  mutate(arm = factor(ARM_LABELS[arm], levels = ARM_LABELS),
-         demand = factor(demand, levels = names(DEMAND_COLOURS)))
-plot <- ggplot(plot_data, aes(x = rank, y = share, colour = demand, shape = heating)) +
-  geom_linerange(aes(ymin = low, ymax = high), linewidth = 0.2, alpha = 0.35,
-                 show.legend = FALSE) +
-  geom_point(size = 1) +
-  facet_wrap(~arm) +
-  scale_colour_manual(values = DEMAND_COLOURS, name = "Heat demand") +
-  scale_shape_manual(values = c("Gas" = 16, "Oil" = 17), name = "Heating") +
-  scale_y_continuous(labels = label_percent(accuracy = 1), limits = c(0, 1)) +
-  labs(x = "Vignettes, ranked by their share of heat pumps", y = "Heat pump share") +
-  guides(colour = guide_legend(nrow = 1), shape = guide_legend(nrow = 1)) +
-  theme(legend.title = element_text(size = figure_font_size - 2),
-        legend.text = element_text(size = figure_font_size - 2)) +
-  SMALL_PANEL_TITLES
-id <- "fig_house_ranking"
-save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
-exhibits <- bind_rows(exhibits, exhibit_row(
-  "house", id, "figure",
-  "The vignettes ranked by their share of heat pump recommendations", "appendix",
-  note = paste(
-    sample_sentence, "Each point a vignette of the design, its share of heat pump",
-    "recommendations among its answers in the arm, with a 95% interval",
-    "(binomial, normal approximation). Colour: the heat demand; shape: the",
-    "current heating. The rank is within the arm; district heating, an option",
-    "only in the arm with it, lowers the heat pump's share there."
-  )
-))
 
 # The ten highest and the ten lowest of each arm
 table_rows <- tibble()
@@ -757,11 +661,10 @@ id <- "tab_house_ranking"
 table_custom(
   table_rows, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
-    sample_sentence, "The vignettes of the design with the highest and the lowest",
-    "share of heat pump recommendations among their answers, per arm. Rank:",
-    "within the arm. Couple: in their 40s or 60s; income: gross a year; heating:",
-    "the current one; replacement: due in the next few years, or broken; demand:",
-    "kWh/m²; N: answers."
+    note_start(sample), "The vignettes with the highest and the lowest share of",
+    "heat pump recommendations, per arm. Rank: within the arm. Couple: in their",
+    "40s or 60s; income: gross a year; heating: the current one; replacement: due",
+    "in the next few years, or broken; demand: kWh/m²; N: answers."
   )),
   col_names = c("Rank", "Couple", "Income", "Heating", "Replacement", "Built",
                 "Demand", "Distribution", "Share", "N"),
