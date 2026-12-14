@@ -4,10 +4,10 @@ The second question asks how much the experts differ in their advice for
 the same house. Model~1 measures it through its random constants:
 $\eta_{gj}$ is expert $g$'s taste for option $j$ against the heat pump, net
 of the house, and $\Omega = LL^\top$ is their covariance matrix
-(\cref{sec:model}). The tables of the spread and of the shares with the
-median taste, and the figure of the yardstick, go into the paper's main text;
-the pairs, the correlations and the shares of the latent variance into its
-appendix.
+(\cref{sec:model}). The figures of the spread, of the median odds ratio against
+one change of the house, and of the shares with the median taste go into the
+main part; the figures of the correlations and of the shares of the latent
+variance, and every table, into the backup (Max, 9 and 10 December 2026).
 
 \subsection{What the Measures of Questions 2 and 3 Share}\label{sec:q2-common}
 
@@ -274,23 +274,32 @@ with a dagger. Its interval is the square root of the percentiles of the
 corrected variance, with a negative bound shown as 0. In the final run that
 happens in \rn{HouseVarianceNegative} options.
 
-\subsection{The Yardstick}\label{sec:q2-yardstick}
+\subsection{The Median Odds Ratio Against One Change of the House}\label{sec:q2-yardstick}
 
-The figure of the yardstick sets the house against the experts on the
-scale of odds ratios. For each option and each attribute, a point shows
-$\exp(\hat\beta_{jk})$, one expert's odds ratio for one change of the
-reference house, with its interval. A band runs from $1/\mathrm{MOR}_j$ to
-$\mathrm{MOR}_j$. A point outside the band says that this change of the
-house moves one expert's odds by more than the median pair of experts
-differs at the same house. An odds ratio has a direction and the MOR has
-none, so the two compare as distances from 1 on the log scale:
-$|\beta_{jk}|$ against $0.954\,\sigma_j$.
+The figure \texttt{fig\_mor\_heat\_demand} sets the experts against the house
+on the scale of odds ratios. For each option against the heat pump it shows two
+odds ratios with their intervals: the experts' $\mathrm{MOR}_j$, of two experts
+drawn at random at the same house, and $\exp(\hat\beta_{j,200})$, one expert's
+odds ratio of the reference house at 200 rather than 120~kWh/m$^2$. The
+house's odds ratio has a direction, below 1 where the change moves the expert
+towards the heat pump; the MOR has none and is at least 1. So the two compare
+as distances from 1: $|\beta_{j,200}|$ against $0.954\,\sigma_j$. The numbers
+are odds ratios, not their logs; only the axis is logarithmic, so that 0.5
+lies as far from 1 as 2. Where the MOR lies further from 1 than the house's
+odds ratio, two experts at the same house differ by more than one expert's
+odds move between the house at 120 and at 200~kWh/m$^2$. The table of the
+spread shows both, and the odds ratio of the house at 70~kWh/m$^2$. Until 10
+December 2026 a figure set every change of the house against a band from
+$1/\mathrm{MOR}_j$ to $\mathrm{MOR}_j$; Max replaced it with this one, which
+sets the MOR against the house at 200~kWh/m$^2$, both on the scale of the odds.
 
-\begin{example}[Reading the yardstick]\label{ex:yardstick}
-With $\sigma_j = 2$, as in \cref{ex:mor}, the band runs from
-$1/6.74 = 0.148$ to 6.74. A change of the house with $\beta_{jk} = 1.2$ has
-the odds ratio $e^{1.2} = 3.32$, inside the band: the median pair of
-experts differs more than this change of the house moves one expert.
+\begin{example}[Reading the figure]\label{ex:yardstick}
+With $\sigma_j = 2$, as in \cref{ex:mor}, $\mathrm{MOR}_j = 6.74$. A house's
+change with $\beta_{j,200} = 1.2$ has the odds ratio $e^{1.2} = 3.32$, and one
+with $\beta_{j,200} = -1.2$ the odds ratio $e^{-1.2} = 0.30$; on the
+logarithmic axis both lie at the same distance from 1, closer to it than
+6.74. Either way, the median pair of experts differs more at the same house
+than this change of the house moves one expert.
 \end{example}
 
 

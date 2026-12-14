@@ -361,9 +361,11 @@ MARK_ALONE <- "$^{b}$"
 MARK_LOW_COVERAGE <- "$^{c}$"
 MARK_ONE_SIDED <- "$^{d}$"
 
-#' The sentence of the notes of 09's tables that show Model 2's taste for the
-#' gas or oil heating in arm fw (Max, 2026-12-06, decisions of 3 December, 17.6
-#' (iii)): its variance rests in effect on few experts, with their number, from
+#' The sentence on Model 2's taste for the gas or oil heating in arm fw, in the
+#' notes of 09's tables until the short notes of 9 December and in the report
+#' since (Max, 2026-12-06, decisions of 3 December, 17.6 (iii)): on how many
+#' experts its variance rests in effect, with their number (until the final run
+#' of 10 December it said "few experts"), from
 #' the check of 06 (thin_check.rds, thin_element_check()), with the true
 #' maxima in place of the steps, as in the jackknife the tables draw from. Since
 #' 2026-12-07 (Max, 20.3.1 (c)) it says how far the variance and the element
@@ -445,14 +447,16 @@ thin_taste_sentence <- function(jackknife,
     without <- paste0("The maximum of the likelihood without ", carried,
                       " did not converge.")
   }
+  # The effective numbers without a word on whether they are few, as that
+  # depends on the run (the rule of 19.5 of the decisions; Claude's reading
+  # after the final run of 10 December, open)
   paste0(
     "In the arm ", str_to_lower(ARM_LABELS[[THIN_CHECK$arm]]),
-    ", Model 2's variance of the taste for the ",
+    ", the jackknife variance of Model 2's variance of the taste for the ",
     str_to_lower(OUTCOME_LABELS[[thin$row_option]]), " against the heat pump ",
-    "rests in effect on few experts: its jackknife variance on ",
-    fmt_num(thin$effective_variance[["maxima"]], 1), " of ", fmt_int(thin$n_experts),
-    " experts, and that of the element of L in its row and the column of ",
-    str_to_lower(OUTCOME_LABELS[[thin$column_option]]), " on ",
+    "rests in effect on ", fmt_num(thin$effective_variance[["maxima"]], 1), " of the ",
+    fmt_int(thin$n_experts), " experts, and that of the element of L in its row and the ",
+    "column of ", str_to_lower(OUTCOME_LABELS[[thin$column_option]]), " on ",
     fmt_num(thin$effective_element[["maxima"]], 1), " (the effective number of ",
     "experts, (sum of the squared moves)² over the sum of the moves to the fourth ",
     "power). ", without

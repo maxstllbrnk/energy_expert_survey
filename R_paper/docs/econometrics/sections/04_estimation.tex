@@ -283,7 +283,20 @@ factor of about $(0.23 / 0.1)^2 \approx 5$. Had the replicates been 0.305,
 
 In the final run, the check finds the run \rn{ReplicateVerdict}: the largest
 ratio is \rn{ReplicateWorst}, and \rn{ReplicateBelow} of the \rn{ReplicateRows}
-numbers lie below the bar.
+numbers lie below the bar. By the rule of the check, the draws would have to
+rise to about \rn{ReplicateDrawsNeeded} per expert, above the limit of 20,000
+that needs a new decision. Max decided on 10 December 2026, after the check,
+that the run on \rn{NDrawsFinal} draws stays the paper's, without more draws, as
+the numbers above the bar had always been noisy; they are reported as estimated,
+with the result of the check (\cref{app:deviations}). What the draws add to
+them is small beside what the sample of experts adds: a ratio $r$ means that the
+error of the draws has about $r^2$ times the variance that the jackknife
+measures, at most \rn{ReplicateAboveVariance} for these numbers. The reported
+value of a number is one draw of that error, and on 14 December 2026 Max decided
+that it stays as estimated, with where it lies among the \rn{ReplicateEstimates}
+estimates of the check. For the numbers above the bar, and share~(a) of the same
+options in the other comparisons, the ratio and that place are:
+\rn{ReplicatePositions}.
 
 \paragraph{What the check sees, and how often it errs.} The replicates differ
 only in their draws, so $s_m$ measures the part of the simulation error that

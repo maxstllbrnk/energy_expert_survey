@@ -126,6 +126,59 @@ option_in_text <- function(option) {
   paste("the", label)
 }
 
+# The comparisons of share (a) as the text names them, the fit facts by the
+# words of the tables (Max, 2026-12-10)
+comparison_words <- c(house_main = "Model~2 against Model~1",
+                      house_facts = "all but prices and expectations against Model~1",
+                      without_yd = "Model~2 against Model~1, both without year $\\times$ demand")
+
+#' A number that the check of the draws judges, as the text names it
+#'
+#' @param row one row of draws_check()$rows: arm, fit, measure, technology_1,
+#'            technology_2
+#' @return LaTeX text, e.g. "share (a) of no recommendation in arm nofw, Model~2
+#'   against Model~1"
+number_in_text <- function(row) {
+  fit_words <- c(house = "Model~1", house_without_yd = "Model~1 without year $\\times$ demand")
+  if (row$measure == "share (a)") {
+    if (!row$fit %in% names(comparison_words)) {
+      stop("No words for the comparison ", row$fit)
+    }
+    return(paste0("share (a) of ", latex_text(option_in_text(row$technology_1)), " in arm ",
+                  row$arm, ", ", comparison_words[[row$fit]]))
+  }
+  if (!row$fit %in% names(fit_words) || !row$measure %in% c("sd", "correlation")) {
+    stop("No words for the measure ", row$measure, " of the fit ", row$fit)
+  }
+  if (row$measure == "sd") {
+    what <- paste0("the standard deviation of the taste for ",
+                   latex_text(option_in_text(row$technology_1)))
+  } else {
+    what <- paste0("the correlation of the tastes for ",
+                   latex_text(option_in_text(row$technology_1)), " and ",
+                   latex_text(option_in_text(row$technology_2)))
+  }
+  paste0(what, " in arm ", row$arm, ", ", fit_words[[row$fit]])
+}
+
+#' Where one estimate lies among n, in words: "the lowest", "the third
+#' highest", "the middle one"
+#'
+#' @param rank its rank from the lowest, 1 to n
+#' @param n    the number of estimates
+#' @return text
+position_text <- function(rank, n) {
+  ordinals <- c("", "second ", "third ", "fourth ", "fifth ", "sixth ", "seventh ", "eighth ",
+                "ninth ")
+  if (2 * rank - 1 == n) {
+    return("the middle one")
+  }
+  if (rank <= n / 2) {
+    return(paste0("the ", ordinals[rank], "lowest"))
+  }
+  paste0("the ", ordinals[n - rank + 1], "highest")
+}
+
 #' The check of the draws of a run, with the verdict of section 22 of
 #' check_results.R (decisions of 3 December, 27.5.2), or of section 22b for
 #' the pilot: per number that the check judges (the standard deviations and
@@ -147,7 +200,9 @@ option_in_text <- function(option) {
 #' @return list: rows (one per number judged: arm, fit, measure, technology_1,
 #'   technology_2, estimates, expected, ratio, below), n_replicates, n_draws,
 #'   complete (every maximum converged), stable, effective (the experts'
-#'   effective draws of each fit at its reported maximum, as 11 saved them)
+#'   effective draws of each fit at its reported maximum, as 11 saved them),
+#'   values (every estimate of every number, replicate 0 the reported one, as
+#'   11 saved them, with the arm)
 draws_check <- function(run_dir, kind) {
   file_name <- if (kind == "pilot") "replicates_importance.rds" else "replicates.rds"
   aggregates_run <- list()
@@ -172,6 +227,7 @@ draws_check <- function(run_dir, kind) {
   rows <- tibble()
   effective <- tibble(arm = character(), fit = character(), replicate = numeric(),
                       median = numeric(), p10 = numeric(), experts = numeric())
+  values <- tibble()
   n_replicates <- c()
   n_draws <- c()
   for (arm_code in ARMS) {
@@ -249,6 +305,8 @@ draws_check <- function(run_dir, kind) {
                                filter(replicate == -1) %>%
                                mutate(arm = arm_code))
     }
+    values <- bind_rows(values, replicates$measures %>%
+                          mutate(arm = arm_code))
     n_replicates[arm_code] <- replicates$n_replicates
     n_draws[arm_code] <- replicates$n_draws
   }
@@ -257,7 +315,8 @@ draws_check <- function(run_dir, kind) {
   }
   complete <- all(rows$estimates == rows$expected)
   list(rows = rows, n_replicates = unname(n_replicates[1]), n_draws = unname(n_draws[1]),
-       complete = complete, stable = complete && all(rows$below), effective = effective)
+       complete = complete, stable = complete && all(rows$below), effective = effective,
+       values = values)
 }
 
 #' Compiles the report: pdflatex, BibTeX, and pdflatex twice, in the folder of
@@ -515,6 +574,78 @@ if (check_plain$stable || check_pilot$stable) {
     "one of them is"
   ))
 }
+# The numbers above the bar, and what the text says of them. Max, 2026-12-10
+# (decisions 37): the run stays the paper's, without more draws, as these
+# numbers had always been noisy; 2026-12-14 (37.7 (a)): the reported values
+# stay, and the text says where each lies among the estimates of the check.
+# The text quotes his decision on a run that was not stable, which a stable run
+# does not fit.
+above <- check_final$rows %>%
+  filter(!below)
+if (check_final$stable || nrow(above) == 0) {
+  text_problems <- c(text_problems, paste(
+    "ReplicateVerdict: the text quotes Max's decision of 10 December on a run that was",
+    "not stable, and this run is stable"
+  ))
+}
+# The draws the rule of the check asks for: the run's draws times (the largest
+# ratio / the bar)^2, to two significant digits. The text says that they lie
+# above the limit of 20,000 (decisions 29.4), on the real data; the synthetic
+# run takes few draws, so there it is only said.
+draws_needed <- check_final$n_draws * (max(check_final$rows$ratio) / REPLICATE_BAR)^2
+numbers["ReplicateDrawsNeeded"] <- fmt_int(signif(draws_needed, 2))
+if (draws_needed <= 20000 && !USE_SYNTHETIC_DATA) {
+  text_problems <- c(text_problems, paste0(
+    "ReplicateDrawsNeeded: the text says that the rule asks for more than 20,000 draws, ",
+    "and it asks for ", fmt_int(signif(draws_needed, 2))
+  ))
+}
+# A ratio r says that the error of the draws has about r^2 times the variance
+# that the jackknife measures: the largest such share among the numbers above
+# the bar
+numbers["ReplicateAboveVariance"] <- "--"
+if (nrow(above) > 0) {
+  numbers["ReplicateAboveVariance"] <- fmt_pct(max(above$ratio)^2)
+}
+# Each number above the bar, and share (a) of the same option and arm in the
+# other comparisons: its ratio, and where the reported estimate (replicate 0)
+# lies among its estimates, with its distance from their median in its
+# jackknife standard errors (decisions 37.6 and 37.7 (a))
+above_shares <- above %>%
+  filter(measure == "share (a)") %>%
+  distinct(arm, technology_1)
+# semi_join(): the rows of the first table that have a match in the second
+described <- bind_rows(above,
+                       check_final$rows %>%
+                         filter(measure == "share (a)", below) %>%
+                         semi_join(above_shares, by = c("arm", "technology_1")))
+position_texts <- character(0)
+for (k in seq_len(nrow(described))) {
+  row <- described[k, ]
+  estimates <- check_final$values %>%
+    filter(arm == row$arm, fit == row$fit, measure == row$measure,
+           technology_1 == row$technology_1, technology_2 == row$technology_2,
+           !is.na(value))
+  reported <- estimates$value[estimates$replicate == 0]
+  if (length(reported) != 1 || nrow(estimates) != row$expected) {
+    stop("The check of the draws has not every estimate of ", number_in_text(row))
+  }
+  rank <- sum(estimates$value < reported) + 1
+  distance <- (reported - median(estimates$value)) / row$se
+  distance_text <- paste(fmt_num(abs(distance), 2), "standard errors",
+                         if_else(distance < 0, "below", "above"), "their median")
+  if (fmt_num(abs(distance), 2) == "0.00") {
+    distance_text <- "at their median"
+  }
+  position_texts <- c(position_texts, paste0(
+    number_in_text(row), ": ratio ", fmt_num(row$ratio, 2), ", the reported estimate ",
+    position_text(rank, nrow(estimates)), " of the ", fmt_int(nrow(estimates)),
+    ", ", distance_text
+  ))
+}
+numbers["ReplicatePositions"] <- if_else(length(position_texts) == 0, "none",
+                                         paste(position_texts, collapse = "; "))
+numbers["ReplicateEstimates"] <- fmt_int(check_final$n_replicates + 1)
 # The text: "known only to within about a quarter of itself", 1 / sqrt(2 x
 # replicates)
 if (abs(1 / sqrt(2 * check_final$n_replicates) - 0.25) > 0.03) {
@@ -669,6 +800,16 @@ for (arm_code in ARMS) {
   largest_row <- main_comparison[which.max(main_comparison$ratio), ]
   numbers[paste0("SeRatioLargestGeffMain", arm_suffix)] <- fmt_num(largest_row$effective_experts, 1)
   numbers[paste0("GeffMedianMain", arm_suffix)] <- fmt_num(median(main_comparison$effective_experts), 1)
+  # The fewest experts in effect behind a jackknife variance in Models 1 and 2,
+  # and the coefficients of Model 2 below 10 in effect: where they are few, the
+  # normal reference of the tests and intervals is optimistic (the limits of the
+  # report; section 12 of the check file prints them per coefficient)
+  questions_comparison <- comparison %>%
+    filter(arm == arm_code, fit %in% c("house", "main"))
+  numbers[paste0("GeffFewest", arm_suffix)] <-
+    fmt_num(min(questions_comparison$effective_experts), 1)
+  numbers[paste0("GeffBelowTenMain", arm_suffix)] <-
+    fmt_int(sum(main_comparison$effective_experts < 10))
   # The 10% verdict of section 14 of the check file: the largest change of a
   # standard error that the paper reports when the true maxima replace the
   # steps, over the fits of the arm that hold such maxima (Claude's reading,
@@ -881,9 +1022,10 @@ for (arm_code in ARMS) {
 }
 # The tests of the characteristics whose p-value after Holm lies near 5%, as for
 # the attributes between 2.5% and 10%, with the jackknife's variance: the text
-# names them as borderline (Max, 2026-12-07, decisions 20.3.2 (a), for the
-# heating at home in arm nofw; the band is Claude's reading, agreed by Max on
-# 2026-12-09, decisions 34.3 (f))
+# names them as borderline (the band is Claude's reading, agreed by Max on
+# 2026-12-09, decisions 34.3 (f)). The test of the heating at home in arm nofw,
+# which the recoding of 6 December moved across 5% on the drafts, the text
+# names with its p-value wherever it lies (decisions 20.3.2 (a)), below.
 char_borderline <- explained$tests %>%
   filter(variance == "jackknife", p_holm >= 0.025, p_holm <= 0.10)
 char_borderline_texts <- character(0)
@@ -901,6 +1043,22 @@ for (k in seq_len(nrow(char_borderline))) {
 }
 numbers["CharTestsBorderline"] <- if_else(length(char_borderline_texts) == 0, "none",
                                           paste(char_borderline_texts, collapse = "; "))
+# The heating at home in arm nofw (Max, 2026-12-07, decisions 20.3.2 (a): the
+# text names the test that the recoding moved across 5%, with its p-value). In
+# the final run of 10 December it lay below the band, so the text says where it
+# lies rather than calling it borderline (Claude's reading, open).
+heating_test <- explained$tests %>%
+  filter(variance == "jackknife", arm == "nofw", block == "heating_at_home")
+if (nrow(heating_test) != 1) {
+  stop("explained.rds has not one test of the heating at home in arm nofw")
+}
+numbers["HeatingHomeNofwP"] <- if_else(heating_test$p_holm < 0.001, "$p < 0.001$",
+                                       paste0("$p = ", p_in_math(heating_test$p_holm), "$"))
+numbers["HeatingHomeNofwBand"] <- case_when(
+  heating_test$p_holm < 0.025 ~ "below the band of the borderline tests",
+  heating_test$p_holm <= 0.10 ~ "within that band, so it is borderline",
+  TRUE ~ "above that band"
+)
 numbers["ShareIntervalMethod"] <- if_else(explained$share_interval == "bc",
                                           "the bias-corrected interval (BC)",
                                           "the percentile interval")
@@ -959,10 +1117,8 @@ if (nrow(judged) == 0) {
 # (ii) Each row the tables show marked c (the chosen interval covered less than
 # LOW_COVERAGE of its bounded simulated estimates, or none is bounded) with its
 # coverage, or d (fewer than 2.5% of the draws on one side of the estimate); as
-# 09's notes listed the rows marked c until the short notes
-comparison_words <- c(house_main = "Model 2 against Model 1",
-                      house_facts = "the facts against Model 1",
-                      without_yd = "Model 2 against Model 1 without year $\\times$ demand")
+# 09's notes listed the rows marked c until the short notes; the comparisons
+# in comparison_words (section 1)
 measure_words <- c(share_residual = "(a)", noise_part = "its noise part",
                    share_adjusted = "(a) less noise")
 marked <- shown_09 %>%
@@ -1033,9 +1189,22 @@ for (arm_code in ARMS) {
       fmt_num(band_results$coefficients[["log_price"]], 2)
     numbers[paste0("BandBlanks", arm_suffix)] <- fmt_int(sum(band$counts$below +
                                                                band$counts$above))
+    # How far the band moves the coefficient, in Model 2's jackknife standard
+    # errors, so that the text gives the size of the change rather than
+    # calling it similar or not
+    se_main <- fits[[arm_code]]$main$jackknife$se
+    se_log_price <- se_main$se_jackknife[se_main$parameter == "log_price"]
+    if (length(se_log_price) != 1 || is.na(se_log_price)) {
+      stop("Model 2 of arm ", arm_code, " has no jackknife standard error of the log price")
+    }
+    numbers[paste0("LogPriceBandShift", arm_suffix)] <- fmt_num(
+      (band_results$coefficients[["log_price"]] -
+         fits[[arm_code]]$main$results$coefficients[["log_price"]]) / se_log_price, 1
+    )
   } else {
     numbers[paste0("LogPriceBand", arm_suffix)] <- "not available"
     numbers[paste0("BandBlanks", arm_suffix)] <- "not available"
+    numbers[paste0("LogPriceBandShift", arm_suffix)] <- "not available"
     text_problems <- c(text_problems, paste0("main_band of arm ", arm_code, ": ", band_problem))
   }
 }
