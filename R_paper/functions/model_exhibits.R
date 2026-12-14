@@ -430,8 +430,9 @@ thin_taste_sentence <- function(jackknife,
                       " did not converge.")
   }
   # The effective numbers without a word on whether they are few, as that
-  # depends on the run (the rule of 19.5 of the decisions; Claude's reading
-  # after the final run of 10 December, open)
+  # depends on the run (the rule of 19.5 of the decisions, and the rule agreed
+  # by Max on 2026-12-14, decisions 37.8: fixed text states no property of an
+  # estimate that depends on the run)
   paste0(
     "In the arm ", str_to_lower(ARM_LABELS[[THIN_CHECK$arm]]),
     ", the jackknife variance of Model 2's variance of the taste for the ",

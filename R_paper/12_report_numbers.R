@@ -1061,7 +1061,8 @@ numbers["CharTestsBorderline"] <- if_else(length(char_borderline_texts) == 0, "n
 # The heating at home in arm nofw (Max, 2026-12-07, decisions 20.3.2 (a): the
 # text names the test that the recoding moved across 5%, with its p-value). In
 # the final run of 10 December it lay below the band, so the text says where it
-# lies rather than calling it borderline (Claude's reading, open).
+# lies rather than calling it borderline (Claude's recommendation, agreed by
+# Max on 2026-12-14, decisions 37.8 (a)).
 heating_test <- explained$tests %>%
   filter(variance == "jackknife", arm == "nofw", block == "heating_at_home")
 if (nrow(heating_test) != 1) {
