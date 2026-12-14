@@ -66,8 +66,9 @@ the gain for every pair, without a verdict.
 The gain checks the maximization; it does not measure how much better the
 larger fit is. At the smaller fit's coefficients, the larger fit's draws are
 still placed where its own fit puts each expert's tastes, so its simulated
-likelihood there is noisier, and the log of a noisier unbiased estimate is too
-low on average. The gain then overstates the climb.
+likelihood there differs from the smaller fit's own by the errors of two
+simulations, which can fall either way. Its size is therefore no measure of
+the climb.
 
 \paragraph{The draws of importance sampling.} Each fit's draws are placed at its
 maximum on plain draws (\cref{sec:estimation-is}). The mode of each expert's

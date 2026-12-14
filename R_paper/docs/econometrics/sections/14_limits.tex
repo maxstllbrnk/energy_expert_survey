@@ -47,6 +47,19 @@ assumption, and even then six answers per expert show the shape through six
 moments only. The analysis without a model (\cref{sec:modelfree}) does not rest
 on it.
 
+\paragraph{Variances that rest on few experts.} The jackknife's variance of a
+coefficient rests on the experts whose answers move it
+(\cref{sec:inference-compare}). In the final run, the fewest experts in effect
+behind a jackknife variance in Models~1 and~2 are \rn{GeffFewestFw} in arm fw
+and \rn{GeffFewestNofw} in arm nofw, and \rn{GeffBelowTenMainFw} and
+\rn{GeffBelowTenMainNofw} coefficients of Model~2 rest on fewer than 10 experts
+in effect. Where so few carry a coefficient, its variance is itself noisy, and
+the normal reference of its tests and intervals is optimistic: in
+\cref{ex:k-experts}, with 5 and 10 experts behind a coefficient, the
+jackknife's 95\% intervals covered 93\% and 94.5\%. Check 9.1 of the robustness
+list will measure the coverage at the size of the arms
+(\cref{sec:inference-jackknife}).
+
 \paragraph{The error of the simulation.} The likelihood (\cref{eq:likelihood})
 is simulated. The log of a simulated probability is biased for a finite number
 of draws, and simulated maximum likelihood is consistent only if the draws grow

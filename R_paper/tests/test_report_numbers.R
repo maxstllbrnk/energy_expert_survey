@@ -38,9 +38,14 @@
 #          heat pump, the pair of options that the fewest experts named both, the
 #          tests of the attributes that reject after Holm (Holm's correction
 #          computed here from the raw p-values), the rows of the check of the
-#          draws that lie below the bar, the rows of the coverage check of (a)
-#          with 09's own criterion and each method's range, and the sentence on
-#          the taste that rests on few experts.
+#          draws that lie below the bar, the draws its rule asks for, and where
+#          the reported estimate of each number above the bar lies among the
+#          estimates of the check (Max, 2026-12-10 and 14); the rows of the
+#          coverage check of (a) with 09's own criterion and each method's
+#          range; the sentence on the taste of arm fw that the check of 06
+#          looks at, without "few"; the test of the heating at home in arm nofw
+#          and its band; the fewest experts in effect behind a jackknife
+#          variance; and the band's change of the log price in standard errors.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 and the variables
 # of the synthetic final run with importance sampling, after its check file
@@ -348,23 +353,75 @@ judged <- bind_rows(
               se = draw_sd)
 )
 ratios <- c()
+# Per row: its ratio, and the reported estimate's rank among its estimates and
+# its distance from their median, in its standard errors (decisions 37.6)
+by_row <- tibble()
 for (arm_code in ARMS) {
   replicates <- readRDS(file.path(MODELS_DIR, arm_code, "replicates.rds"))
   judged_arm <- judged %>%
     filter(arm == arm_code)
   for (k in seq_len(nrow(judged_arm))) {
-    values <- replicates$measures$value[
-      replicates$measures$fit == judged_arm$fit[k] &
-        replicates$measures$measure == judged_arm$measure[k] &
-        replicates$measures$technology_1 == judged_arm$technology_1[k] &
-        replicates$measures$technology_2 == judged_arm$technology_2[k]]
-    ratios <- c(ratios, sd(values, na.rm = TRUE) / judged_arm$se[k])
+    of_row <- replicates$measures$fit == judged_arm$fit[k] &
+      replicates$measures$measure == judged_arm$measure[k] &
+      replicates$measures$technology_1 == judged_arm$technology_1[k] &
+      replicates$measures$technology_2 == judged_arm$technology_2[k] &
+      !is.na(replicates$measures$value)
+    values <- replicates$measures$value[of_row]
+    reported <- replicates$measures$value[of_row & replicates$measures$replicate == 0]
+    ratios <- c(ratios, sd(values) / judged_arm$se[k])
+    by_row <- bind_rows(by_row, tibble(
+      arm = arm_code, measure = judged_arm$measure[k],
+      technology_1 = judged_arm$technology_1[k], ratio = sd(values) / judged_arm$se[k],
+      rank = sum(values < reported) + 1, n = length(values),
+      distance = (reported - median(values)) / judged_arm$se[k]
+    ))
   }
+  n_draws_final <- replicates$n_draws
 }
 check("(3) ReplicateRows and ReplicateBelow: the rows of the check of the draws below the bar",
       numbers[["ReplicateRows"]] == fmt_int(length(ratios)) &&
         numbers[["ReplicateBelow"]] == fmt_int(sum(ratios < REPLICATE_BAR)) &&
         numbers[["ReplicateWorst"]] == fmt_num(max(ratios), 2))
+# The draws the rule of the check asks for, and the share of the variance that
+# the draws add to the numbers above the bar (Max's decision of 10 December)
+check("(3) ReplicateDrawsNeeded and ReplicateAboveVariance: the rule of the check, by hand",
+      numbers[["ReplicateDrawsNeeded"]] ==
+        fmt_int(signif(n_draws_final * (max(ratios) / REPLICATE_BAR)^2, 2)) &&
+        numbers[["ReplicateAboveVariance"]] ==
+          fmt_pct(max(ratios[ratios >= REPLICATE_BAR])^2))
+# The rows the positions describe: those above the bar, and share (a) of the
+# same option and arm in the other comparisons. Each entry gives its ratio and
+# its distance from the median; the lowest and the highest are named so.
+above_options <- by_row %>%
+  filter(ratio >= REPLICATE_BAR, measure == "share (a)") %>%
+  distinct(arm, technology_1)
+described <- by_row %>%
+  filter(ratio >= REPLICATE_BAR |
+           (measure == "share (a)" &
+              paste(arm, technology_1) %in% paste(above_options$arm, above_options$technology_1)))
+entries <- strsplit(numbers[["ReplicatePositions"]], "; ", fixed = TRUE)[[1]]
+expected_parts <- character(0)
+for (k in seq_len(nrow(described))) {
+  distance_words <- paste(fmt_num(abs(described$distance[k]), 2), "standard errors",
+                          if_else(described$distance[k] < 0, "below", "above"))
+  if (fmt_num(abs(described$distance[k]), 2) == "0.00") {
+    distance_words <- "at their median"
+  }
+  expected_parts <- c(expected_parts, paste0("ratio ", fmt_num(described$ratio[k], 2), ","))
+  expected_parts <- c(expected_parts, distance_words)
+  if (described$rank[k] == 1) {
+    expected_parts <- c(expected_parts, "the lowest of")
+  }
+  if (described$rank[k] == described$n[k]) {
+    expected_parts <- c(expected_parts, "the highest of")
+  }
+}
+check(paste0("(3) ReplicatePositions: ", nrow(described), " rows, each with its ratio, ",
+             "its distance from the median and, at an end, the lowest or the highest"),
+      nrow(described) > 0 && length(entries) == nrow(described) &&
+        all(str_detect(numbers[["ReplicatePositions"]], fixed(expected_parts))) &&
+        length(unique(described$n)) == 1 &&
+        numbers[["ReplicateEstimates"]] == fmt_int(described$n[1]))
 
 # The sentences that left the notes of 09 with the short notes (Max,
 # 2026-12-09). The coverage of the intervals of (a): the rows 09 judged,
@@ -397,8 +454,47 @@ check("(3) CoverageRows and each method's coverage: the rows 09 judged, by its o
 # test_model_measures.R tests
 thin_jackknife <- readRDS(file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
                                     "jackknife.rds"))
-check("(3) ThinTasteSentence: the sentence of thin_taste_sentence() on the run",
-      numbers[["ThinTasteSentence"]] == latex_text(thin_taste_sentence(thin_jackknife)))
+check("(3) ThinTasteSentence: the sentence of thin_taste_sentence() on the run, without \"few\"",
+      numbers[["ThinTasteSentence"]] == latex_text(thin_taste_sentence(thin_jackknife)) &&
+        !grepl("few experts", numbers[["ThinTasteSentence"]], fixed = TRUE))
+
+# The test of the heating at home in arm nofw (decisions 20.3.2 (a)): Holm's
+# correction over the raw p-values of its family, computed here, and the band
+# it lies in
+family_nofw <- explained$tests %>%
+  filter(arm == "nofw", variance == "jackknife", family == "The characteristics")
+p_heating <- p.adjust(family_nofw$p, method = "holm")[family_nofw$block == "heating_at_home"]
+check("(3) HeatingHomeNofwP and its band: Holm's correction from the raw p-values",
+      length(p_heating) == 1 &&
+        numbers[["HeatingHomeNofwP"]] ==
+          if_else(p_heating < 0.001, "$p < 0.001$",
+                  paste0("$p = ", formatC(p_heating, format = "f", digits = 3), "$")) &&
+        startsWith(numbers[["HeatingHomeNofwBand"]],
+                   if_else(p_heating < 0.025, "below the band",
+                           if_else(p_heating <= 0.10, "within that band", "above that band"))))
+
+# The fewest experts in effect behind a jackknife variance (the limits of the
+# report), and how far the band moves the log price, from the saved fits
+for (arm_code in ARMS) {
+  arm_suffix <- str_to_title(arm_code)
+  jackknife_house <- readRDS(file.path(MODELS_DIR, arm_code, "house", "jackknife.rds"))
+  jackknife_main <- readRDS(file.path(MODELS_DIR, arm_code, "main", "jackknife.rds"))
+  fewest <- min(c(jackknife_house$se$effective_experts, jackknife_main$se$effective_experts))
+  check(paste0("(3) GeffFewest", arm_suffix, " and GeffBelowTenMain", arm_suffix,
+               ": from the jackknives of Models 1 and 2"),
+        numbers[[paste0("GeffFewest", arm_suffix)]] == fmt_num(fewest, 1) &&
+          numbers[[paste0("GeffBelowTenMain", arm_suffix)]] ==
+            fmt_int(sum(jackknife_main$se$effective_experts < 10)))
+  coefficient_main <- readRDS(file.path(MODELS_DIR, arm_code, "main",
+                                        "results.rds"))$coefficients[["log_price"]]
+  coefficient_band <- readRDS(file.path(MODELS_DIR, arm_code, "main_band",
+                                        "results.rds"))$coefficients[["log_price"]]
+  se_log_price <- jackknife_main$se$se_jackknife[jackknife_main$se$parameter == "log_price"]
+  check(paste0("(3) LogPriceBandShift", arm_suffix,
+               ": the band's change of the log price in Model 2's jackknife standard errors"),
+        numbers[[paste0("LogPriceBandShift", arm_suffix)]] ==
+          fmt_num((coefficient_band - coefficient_main) / se_log_price, 1))
+}
 
 # 4. Verdict ----------------------------------------------------------------------
 if (length(failures) > 0) {

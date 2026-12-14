@@ -155,13 +155,16 @@ coefficient. The fit \texttt{main\_band} shows how much: it is Model 2 with a
 price outside half to twice the cleaning's median of its carrier counted as not
 stated, with the dummy and the fill of a blank price. It is fitted in both arms
 (Max, 6 December 2026) and is a robustness check: no later script reads it, so
-an error in its fit stops nothing. If the two fits give similar coefficients of
-the log price, the prices far from the median do not drive it. Wherever the
-paper quotes the coefficient of the log price or the effects of the prices, it
-says how the band changes the coefficient in each arm (Max, 7 December 2026):
-in the final run, from \rn{LogPriceMainFw} to \rn{LogPriceBandFw} in arm fw and
-from \rn{LogPriceMainNofw} to \rn{LogPriceBandNofw} in arm nofw, with
-\rn{BandBlanksFw} and \rn{BandBlanksNofw} prices turned into blanks.
+an error in its fit stops nothing. The further the two coefficients of the log
+price lie apart, in standard errors, the more the prices far from the median
+drive the coefficient. Wherever the paper quotes the coefficient of the log
+price or the effects of the prices, it says how the band changes the
+coefficient in each arm (Max, 7 December 2026): in the final run, from
+\rn{LogPriceMainFw} to \rn{LogPriceBandFw} in arm fw, a change of
+\rn{LogPriceBandShiftFw} of Model~2's jackknife standard errors, and from
+\rn{LogPriceMainNofw} to \rn{LogPriceBandNofw} in arm nofw, a change of
+\rn{LogPriceBandShiftNofw}, with \rn{BandBlanksFw} and \rn{BandBlanksNofw}
+prices turned into blanks.
 
 \paragraph{Two codings changed after the results.} On 6 December 2026, after the
 models had been estimated, Max changed two codings of Model 2: the heating at

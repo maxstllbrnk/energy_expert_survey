@@ -42,9 +42,10 @@ tails and for rare options such as no recommendation.
   \item \emph{Count.} For each expert who answered all six vignettes and each
     option $j$, count $S_{gj}$, the answers that name $j$. The observed series
     is the share of experts at each count, from 0 to 6. It exists:
-    \texttt{count\_distributions()} in \texttt{functions/model\_free.R},
-    shown in \texttt{fig\_answer\_counts} and
-    \texttt{fig\_answer\_counts\_options}.
+    \texttt{count\_distributions()} in \texttt{functions/model\_free.R}.
+    Its figures went on 10 December 2026, when Max dropped every figure of
+    the analysis without a model; \texttt{05\_model\_free.R} still computes
+    the counts of the heat pump.
   \item \emph{The benchmark without differences between experts.} Each answer
     is an independent draw with its vignette's share among the other experts'
     answers; the same function computes the exact distribution of $S_{gj}$ over
