@@ -31,6 +31,12 @@
 % drive sets \bibpath to its own copy.
 \providecommand{\bibpath}{../../../library/energy-experts}
 
+% The table of contents: room for page numbers of three digits, as the full
+% report runs past page 99 (\@pnumwidth is 1.55em in the article class)
+\makeatletter
+\renewcommand{\@pnumwidth}{2em}
+\makeatother
+
 % The short report: the main text, without the appendices
 \ifdefined\shortreport
   \includeonly{}

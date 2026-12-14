@@ -49,11 +49,13 @@ on it.
 
 \paragraph{Variances that rest on few experts.} The jackknife's variance of a
 coefficient rests on the experts whose answers move it
-(\cref{sec:inference-compare}). In the final run, the fewest experts in effect
-behind a jackknife variance in Models~1 and~2 are \rn{GeffFewestFw} in arm fw
-and \rn{GeffFewestNofw} in arm nofw, and \rn{GeffBelowTenMainFw} and
-\rn{GeffBelowTenMainNofw} coefficients of Model~2 rest on fewer than 10 experts
-in effect. Where so few carry a coefficient, its variance is itself noisy, and
+(\cref{sec:inference-compare}). Over the coefficients of Models~1 and~2 other
+than the elements of $L$, leaving out those that one expert alone fills, which
+the tables show without a jackknife standard error, the fewest experts in
+effect behind a jackknife variance are, in the final run, \rn{GeffFewestFw} in
+arm fw and \rn{GeffFewestNofw} in arm nofw, and \rn{GeffBelowTenMainFw} and
+\rn{GeffBelowTenMainNofw} such coefficients of Model~2 rest on fewer than 10
+experts in effect. The elements of $L$ are in \cref{tab:se-comparison}. Where so few carry a coefficient, its variance is itself noisy, and
 the normal reference of its tests and intervals is optimistic: in
 \cref{ex:k-experts}, with 5 and 10 experts behind a coefficient, the
 jackknife's 95\% intervals covered 93\% and 94.5\%. Check 9.1 of the robustness
