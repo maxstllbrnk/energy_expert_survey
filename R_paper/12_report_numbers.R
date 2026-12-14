@@ -619,11 +619,13 @@ described <- bind_rows(above,
                        check_final$rows %>%
                          filter(measure == "share (a)", below) %>%
                          semi_join(above_shares, by = c("arm", "technology_1")))
-# In the order of the arms, the options and the fits, so that the comparisons
-# of one option stand together
+# In the order of the arms, the options as the tables order them
+# (OUTCOME_LABELS) and the fits, so that the comparisons of one option stand
+# together; test_report_numbers.R orders its rows the same way
 fit_order <- c("house", "house_without_yd", "house_main", "without_yd", "house_facts")
 described <- described %>%
-  arrange(match(arm, ARMS), technology_1, technology_2, match(fit, fit_order))
+  arrange(match(arm, ARMS), match(technology_1, names(OUTCOME_LABELS)),
+          match(technology_2, names(OUTCOME_LABELS)), match(fit, fit_order))
 position_texts <- character(0)
 for (k in seq_len(nrow(described))) {
   row <- described[k, ]
@@ -637,15 +639,16 @@ for (k in seq_len(nrow(described))) {
   }
   rank <- sum(estimates$value < reported) + 1
   distance <- (reported - median(estimates$value)) / row$se
+  # The median of all the estimates, the reported one included
   distance_text <- paste(fmt_num(abs(distance), 2), "standard errors",
-                         if_else(distance < 0, "below", "above"), "their median")
+                         if_else(distance < 0, "below", "above"), "the median of all",
+                         fmt_int(nrow(estimates)))
   if (fmt_num(abs(distance), 2) == "0.00") {
-    distance_text <- "at their median"
+    distance_text <- paste("at the median of all", fmt_int(nrow(estimates)))
   }
   position_texts <- c(position_texts, paste0(
     number_in_text(row), ": ratio ", fmt_num(row$ratio, 2), ", the reported estimate ",
-    position_text(rank, nrow(estimates)), " of the ", fmt_int(nrow(estimates)),
-    ", ", distance_text
+    position_text(rank, nrow(estimates)), ", ", distance_text
   ))
 }
 numbers["ReplicatePositions"] <- if_else(length(position_texts) == 0, "none",
@@ -722,6 +725,7 @@ for (arm_code in ARMS) {
     comparison <- bind_rows(comparison, tibble(
       arm = arm_code, fit = fit_name, parameter = se$parameter, kind = kind,
       ratio = se$se_jackknife / se$se_sandwich, few = fewest < MIN_N,
+      alone = support$alone[match(se$parameter, support$parameter)],
       effective_experts = se$effective_experts
     ))
   }
@@ -808,13 +812,19 @@ for (arm_code in ARMS) {
   # The fewest experts in effect behind a jackknife variance in Models 1 and 2,
   # and the coefficients of Model 2 below 10 in effect: where they are few, the
   # normal reference of the tests and intervals is optimistic (the limits of the
-  # report; section 12 of the check file prints them per coefficient)
+  # report; section 12 of the check file prints them per coefficient). Over the
+  # coefficients other than the elements of L, leaving out those that one
+  # expert alone fills, which the tables show without a jackknife standard
+  # error and whose effective number is about 1 by construction (r-reviewer,
+  # 2026-12-14)
   questions_comparison <- comparison %>%
-    filter(arm == arm_code, fit %in% c("house", "main"))
+    filter(arm == arm_code, fit %in% c("house", "main"), kind != "cholesky", !alone)
+  main_read <- questions_comparison %>%
+    filter(fit == "main")
   numbers[paste0("GeffFewest", arm_suffix)] <-
     fmt_num(min(questions_comparison$effective_experts), 1)
   numbers[paste0("GeffBelowTenMain", arm_suffix)] <-
-    fmt_int(sum(main_comparison$effective_experts < 10))
+    fmt_int(sum(main_read$effective_experts < 10))
   # The 10% verdict of section 14 of the check file: the largest change of a
   # standard error that the paper reports when the true maxima replace the
   # steps, over the fits of the arm that hold such maxima (Claude's reading,

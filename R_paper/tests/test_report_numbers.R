@@ -404,8 +404,9 @@ for (arm_code in ARMS) {
     reported <- replicates$measures$value[of_row & replicates$measures$replicate == 0]
     ratios <- c(ratios, sd(values) / judged_arm$se[k])
     by_row <- bind_rows(by_row, tibble(
-      arm = arm_code, measure = judged_arm$measure[k],
-      technology_1 = judged_arm$technology_1[k], ratio = sd(values) / judged_arm$se[k],
+      arm = arm_code, fit = judged_arm$fit[k], measure = judged_arm$measure[k],
+      technology_1 = judged_arm$technology_1[k], technology_2 = judged_arm$technology_2[k],
+      ratio = sd(values) / judged_arm$se[k],
       rank = sum(values < reported) + 1, n = length(values),
       distance = (reported - median(values)) / judged_arm$se[k]
     ))
@@ -424,36 +425,55 @@ check("(3) ReplicateDrawsNeeded and ReplicateAboveVariance: the rule of the chec
         numbers[["ReplicateAboveVariance"]] ==
           fmt_pct(max(ratios[ratios >= REPLICATE_BAR])^2))
 # The rows the positions describe: those above the bar, and share (a) of the
-# same option and arm in the other comparisons. Each entry gives its ratio and
-# its distance from the median; the lowest and the highest are named so.
+# same option and arm in the other comparisons, in the order of 12 (the arms,
+# the options as the tables order them, the fits). Entry k must name row k's
+# option and arm and end with its ratio, the reported estimate's place among
+# all the estimates and its distance from their median, written out here.
 above_options <- by_row %>%
   filter(ratio >= REPLICATE_BAR, measure == "share (a)") %>%
   distinct(arm, technology_1)
+fit_order <- c("house", "house_without_yd", "house_main", "without_yd", "house_facts")
 described <- by_row %>%
   filter(ratio >= REPLICATE_BAR |
            (measure == "share (a)" &
-              paste(arm, technology_1) %in% paste(above_options$arm, above_options$technology_1)))
+              paste(arm, technology_1) %in% paste(above_options$arm, above_options$technology_1))) %>%
+  arrange(match(arm, ARMS), match(technology_1, names(OUTCOME_LABELS)),
+          match(technology_2, names(OUTCOME_LABELS)), match(fit, fit_order))
 entries <- strsplit(numbers[["ReplicatePositions"]], "; ", fixed = TRUE)[[1]]
-expected_parts <- character(0)
-for (k in seq_len(nrow(described))) {
-  distance_words <- paste(fmt_num(abs(described$distance[k]), 2), "standard errors",
-                          if_else(described$distance[k] < 0, "below", "above"))
-  if (fmt_num(abs(described$distance[k]), 2) == "0.00") {
-    distance_words <- "at their median"
+place_words <- function(rank, n) {
+  ordinals <- c("", "second ", "third ", "fourth ", "fifth ", "sixth ", "seventh ", "eighth ")
+  if (2 * rank - 1 == n) {
+    return("the middle one")
   }
-  expected_parts <- c(expected_parts, paste0("ratio ", fmt_num(described$ratio[k], 2), ","))
-  expected_parts <- c(expected_parts, distance_words)
-  if (described$rank[k] == 1) {
-    expected_parts <- c(expected_parts, "the lowest of")
+  if (rank <= n / 2) {
+    return(paste0("the ", ordinals[rank], "lowest"))
   }
-  if (described$rank[k] == described$n[k]) {
-    expected_parts <- c(expected_parts, "the highest of")
-  }
+  paste0("the ", ordinals[n - rank + 1], "highest")
 }
-check(paste0("(3) ReplicatePositions: ", nrow(described), " rows, each with its ratio, ",
-             "its distance from the median and, at an end, the lowest or the highest"),
-      nrow(described) > 0 && length(entries) == nrow(described) &&
-        all(str_detect(numbers[["ReplicatePositions"]], fixed(expected_parts))) &&
+entry_fits <- logical(0)
+for (k in seq_len(nrow(described))) {
+  n_all <- fmt_int(described$n[k])
+  distance_words <- paste(fmt_num(abs(described$distance[k]), 2), "standard errors",
+                          if_else(described$distance[k] < 0, "below", "above"),
+                          "the median of all", n_all)
+  if (fmt_num(abs(described$distance[k]), 2) == "0.00") {
+    distance_words <- paste("at the median of all", n_all)
+  }
+  ending <- paste0(": ratio ", fmt_num(described$ratio[k], 2), ", the reported estimate ",
+                   place_words(described$rank[k], described$n[k]), ", ", distance_words)
+  # The option named last before the arm: the second of a correlation
+  first_option <- str_to_lower(OUTCOME_LABELS[[described$technology_1[k]]])
+  last_option <- first_option
+  if (described$measure[k] == "correlation") {
+    last_option <- str_to_lower(OUTCOME_LABELS[[described$technology_2[k]]])
+  }
+  entry_fits[k] <- k <= length(entries) && endsWith(entries[k], ending) &&
+    str_detect(entries[k], fixed(first_option)) &&
+    str_detect(entries[k], fixed(paste0(last_option, " in arm ", described$arm[k])))
+}
+check(paste0("(3) ReplicatePositions: ", nrow(described), " rows, entry by entry, each with ",
+             "its option, arm, ratio, place among the estimates and distance from their median"),
+      nrow(described) > 0 && length(entries) == nrow(described) && all(entry_fits) &&
         length(unique(described$n)) == 1 &&
         numbers[["ReplicateEstimates"]] == fmt_int(described$n[1]))
 
@@ -508,17 +528,33 @@ check("(3) HeatingHomeNofwP and its band: Holm's correction from the raw p-value
                            if_else(p_heating <= 0.10, "within that band", "above that band"))))
 
 # The fewest experts in effect behind a jackknife variance (the limits of the
-# report), and how far the band moves the log price, from the saved fits
+# report), over the coefficients other than the elements of L ("chol.") and
+# those one expert alone fills, and how far the band moves the log price, from
+# the saved fits
 for (arm_code in ARMS) {
   arm_suffix <- str_to_title(arm_code)
-  jackknife_house <- readRDS(file.path(MODELS_DIR, arm_code, "house", "jackknife.rds"))
-  jackknife_main <- readRDS(file.path(MODELS_DIR, arm_code, "main", "jackknife.rds"))
-  fewest <- min(c(jackknife_house$se$effective_experts, jackknife_main$se$effective_experts))
+  cells_arm <- readRDS(file.path(MODELS_DIR, arm_code, "cells.rds"))
+  mixers_arm <- option_mixers(answers %>%
+                                filter(arm == arm_code))
+  effective_read <- list()
+  for (fit_name in c("house", "main")) {
+    jackknife_fit <- readRDS(file.path(MODELS_DIR, arm_code, fit_name, "jackknife.rds"))
+    support_fit <- coefficient_cells(readRDS(file.path(MODELS_DIR, arm_code, fit_name,
+                                                       "results.rds")),
+                                     cells_arm, mixers_arm)
+    alone_parameters <- support_fit$parameter[support_fit$alone]
+    read_rows <- !startsWith(jackknife_fit$se$parameter, "chol.") &
+      !(jackknife_fit$se$parameter %in% alone_parameters)
+    effective_read[[fit_name]] <- jackknife_fit$se$effective_experts[read_rows]
+  }
   check(paste0("(3) GeffFewest", arm_suffix, " and GeffBelowTenMain", arm_suffix,
-               ": from the jackknives of Models 1 and 2"),
-        numbers[[paste0("GeffFewest", arm_suffix)]] == fmt_num(fewest, 1) &&
+               ": from the jackknives of Models 1 and 2, without the elements of L and ",
+               "the coefficients one expert alone fills"),
+        numbers[[paste0("GeffFewest", arm_suffix)]] ==
+          fmt_num(min(unlist(effective_read)), 1) &&
           numbers[[paste0("GeffBelowTenMain", arm_suffix)]] ==
-            fmt_int(sum(jackknife_main$se$effective_experts < 10)))
+            fmt_int(sum(effective_read$main < 10)))
+  jackknife_main <- readRDS(file.path(MODELS_DIR, arm_code, "main", "jackknife.rds"))
   coefficient_main <- readRDS(file.path(MODELS_DIR, arm_code, "main",
                                         "results.rds"))$coefficients[["log_price"]]
   coefficient_band <- readRDS(file.path(MODELS_DIR, arm_code, "main_band",
