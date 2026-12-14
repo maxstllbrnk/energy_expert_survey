@@ -310,4 +310,4 @@ Every data decision is made once, in `R/cleaning/06_experts_vignettes.R`, with i
 
 ## Earlier code
 
-The code of the first policy brief and of the seminar of 2 November 2026, with all its models, is at the git tag `pre-restructure`. Its results stay in Dropbox, `output_dropbox/`.
+The code of the first policy brief and of the seminar of 2 November 2026, with all its models, is at commit `df893da`, the state before the restructure of November 2026. Its results stay in Dropbox, `output_dropbox/`.

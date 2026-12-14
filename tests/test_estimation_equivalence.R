@@ -1,6 +1,6 @@
 ################################################################################
-# test_estimation_equivalence.R — the new functions against the old ones (git tag
-#                                 pre-restructure), pasted below: same numbers
+# test_estimation_equivalence.R — the new functions against the old ones (commit
+#                                 df893da), pasted below: same numbers
 # Inputs : simulated decisions, drawn here; for sections 7 and 8 the synthetic
 #          cleaned data, on which section 8 fits (4pe) and (6pe) of the full run
 #          (since 2026-11-28 no estimation script fits them)

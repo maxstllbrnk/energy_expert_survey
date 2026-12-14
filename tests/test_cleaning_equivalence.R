@@ -15,7 +15,7 @@
 #   Rscript R/run_cleaning.R
 #   Rscript tests/test_cleaning_equivalence.R
 #
-# Section 1 holds the old code, from the git tag pre-restructure: the same
+# Section 1 holds the old code, from commit df893da: the same
 # statements, with old_ or OLD_ in front of each name, without most comments and
 # without the log lines. What else it leaves out, its parts say. So it is not in
 # Max's vocabulary, and it is not meant to be edited.
