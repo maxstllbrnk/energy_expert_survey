@@ -1150,7 +1150,9 @@ for (k in seq_len(nrow(marked))) {
   }
   marks <- character(0)
   if (row$low_coverage %in% TRUE) {
-    coverage_text <- "no simulated estimate bounded"
+    # The word of 09's notes since 2026-12-14: "c: coverage below 90% or
+    # unmeasured"
+    coverage_text <- "coverage unmeasured"
     if (!is.na(row$coverage)) {
       coverage_text <- paste("coverage", fmt_pct(row$coverage))
     }

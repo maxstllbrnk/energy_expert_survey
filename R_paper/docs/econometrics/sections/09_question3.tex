@@ -286,7 +286,9 @@ intervals for each, and counts how often each covers the value taken as the
 truth. The method nearer 95\% is used for every row (agreed by Max on 6
 December 2026; \cref{app:checks-questions}). In the final run it chose
 \rn{ShareIntervalMethod}. A row whose interval covers less than 90\% in that
-simulation is marked c, and a row where fewer than 2.5\% of the draws lie on one
+simulation, or is bounded in none of its estimates, so that its coverage is
+unmeasured, is marked c (the notes: ``c: coverage below 90\% or unmeasured'');
+a row where fewer than 2.5\% of the draws lie on one
 side of the estimate, a sign that a variance is near 0, is marked d; in the
 final run \rn{ShareRowsMarked} rows are marked.
 
