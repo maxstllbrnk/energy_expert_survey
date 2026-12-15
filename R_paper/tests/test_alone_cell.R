@@ -9,7 +9,9 @@
 #          failed.
 # Checks : on the copy, one HVAC installer alone ever chose "no recommendation"
 #          in arm nofw (cells.rds), so that the coefficient of that value and
-#          option has no estimate without that expert. 09 then shows, in arm
+#          option has no estimate without that expert, and the jackknife has a
+#          move of 0 and no variance in that direction (jackknife.rds and
+#          jackknife_moves.rds; the rule of 2026-12-15). 09 then shows, in arm
 #          nofw: that coefficient marked b and without a jackknife standard
 #          error (tab_main_coefficients_nofw); the test of the profession with
 #          one degree of freedom fewer, marked b (tab_characteristics_tests);
@@ -18,8 +20,10 @@
 #          (tab_profession_effects, tab_characteristics_effects_nofw), and the
 #          note of their figure on the hollow point (fig_profession_effects). The
 #          effects of the chimney sweeps, every other effect and arm fw keep
-#          their standard errors. In the run itself, without the plant, no
-#          effect is marked. And the fits that 09 loads from the copy point to
+#          their standard errors. The box of Model 2's experts at their
+#          characteristics is still computed, with less noise taken off that
+#          option and the same off the others. In the run itself, without the
+#          plant, no effect is marked. And the fits that 09 loads from the copy point to
 #          the copy, where it saves the effects (load_fit()).
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
@@ -114,6 +118,24 @@ alone_row <- which(cells$characteristic == "profession" &
 stopifnot(length(alone_row) == 1, all(cells$experts_choosing >= 2))
 cells$experts_choosing[alone_row] <- 1
 saveRDS(cells, cells_file)
+# The coefficient has no variance in the jackknife either, as in a real cell of
+# one expert, where the step without that expert has a move of 0 in the
+# direction without an estimate (jackknife_experts(); the rule of 2026-12-15).
+# A fingerprint of their own, so that 09 computes the effects from this matrix
+# and does not load those of the run.
+held_up <- "is_hvac:Keine Empfehlung"
+moves_file <- in_copy(file.path(MODELS_DIR, "nofw", "main", "jackknife_moves.rds"))
+moves <- readRDS(moves_file)
+moves$moves[, held_up] <- 0
+moves$maxima_fingerprint <- "planted: one expert alone"
+saveRDS(moves, moves_file)
+jackknife_file <- in_copy(file.path(MODELS_DIR, "nofw", "main", "jackknife.rds"))
+jackknife <- readRDS(jackknife_file)
+jackknife$vcov[held_up, ] <- 0
+jackknife$vcov[, held_up] <- 0
+jackknife$se$se_jackknife[jackknife$se$parameter == held_up] <- 0
+jackknife$maxima_fingerprint <- "planted: one expert alone"
+saveRDS(jackknife, jackknife_file)
 
 # 2. 09 on the copy ------------------------------------------------------------
 # 09 takes its folders from config.R, which reads EES_SYNTHETIC_DIR when the
@@ -230,6 +252,27 @@ lines <- table_lines(copy_exhibits_dir, "tab_characteristics_effects_fw")
 outcomes <- c(outcomes, check(
   "tab_characteristics_effects_fw: nothing marked b, every SE shown",
   !any(str_detect(lines, fixed(MARK_ALONE))) && !any(str_detect(lines, fixed("(--)")))
+))
+
+# The box of Model 2's experts at their characteristics: the noise of that
+# option's part is smaller without the coefficient's variance, that of the other
+# options and of the fit without the prices and expectations as in the run
+run_corrections <- readRDS(file.path(RESULTS_DIR, "explained.rds"))$expert_corrections
+# one-to-one: one row per arm, fit and option in both
+shift_noise <- run_corrections %>%
+  filter(group == "whole shift") %>%
+  inner_join(run_09$expert_corrections %>%
+               filter(group == "whole shift"),
+             by = c("arm", "model", "technology"), suffix = c("_run", "_copy"),
+             relationship = "one-to-one")
+is_planted <- shift_noise$arm == "nofw" & shift_noise$model == "main" &
+  shift_noise$technology == "Keine Empfehlung"
+outcomes <- c(outcomes, check(
+  "Model 2's box: less noise taken off no recommendation in nofw, the same off every other option",
+  sum(is_planted) == 1 && nrow(shift_noise) == 2 * sum(n_options) &&
+    shift_noise$noise_copy[is_planted] < shift_noise$noise_run[is_planted] &&
+    max(abs(shift_noise$noise_copy[!is_planted] - shift_noise$noise_run[!is_planted])) < 1e-12 &&
+    !anyNA(run_09$expert_spread$estimate)
 ))
 
 # 4. The control: the run itself, without the plant -----------------------------

@@ -2058,7 +2058,8 @@ tryCatch({
             model_1 = "house prob_range_reference",
             pooled = "main pooled_range_reference",
             uncorrected = "main raw_range_reference",
-            net_of_noise = "main prob_range_reference"
+            net_of_noise = "main prob_range_reference",
+            without_prices = "facts prob_range_reference"
           ))
           cat("   Their percentiles, net of noise, as shares:\n")
           print_expert_rows(c(
@@ -2088,20 +2089,21 @@ tryCatch({
             filter(arm == arm_name)
           group_counts <- corrections %>%
             filter(group != "whole shift") %>%
-            group_by(technology) %>%
+            group_by(model, technology) %>%
             summarise(groups = n(), groups_at_0 = sum(factor == 0), .groups = "drop")
           cat("   The correction at the estimate: the variance of the predicted shift, ",
               "its noise, the share of its standard deviation that is kept, and the ",
               "groups of coefficients whose part is all noise:\n", sep = "")
           print_table(corrections %>%
                         filter(group == "whole shift") %>%
-                        left_join(group_counts, by = "technology",
+                        left_join(group_counts, by = c("model", "technology"),
                                   relationship = "one-to-one") %>%
                         # pmax(): the larger of the two, row by row
                         mutate(kept = round(sqrt(pmax(0, 1 - noise / variance)), 2),
                                variance = format_small(variance, 3),
                                noise = format_small(noise, 3)) %>%
-                        select(technology, variance, noise, kept, groups, groups_at_0))
+                        select(model, technology, variance, noise, kept, groups,
+                               groups_at_0))
           # Where one expert alone holds a coefficient up, the jackknife has no
           # variance in that direction (r-reviewer, 2026-12-15): a warning, only
           # where the arm has such a coefficient
@@ -2134,7 +2136,9 @@ tryCatch({
             "var_shift above, the noise once at the estimate and twice in a draw",
             "(R_paper/tests/test_expert_spread.R). uncorrected: without that. pooled:",
             "the residual taste drawn for each expert, without the correction, Model",
-            "2's whole spread, which should be close to model_1. The residual taste:",
+            "2's whole spread, which should be close to model_1. without_prices: as",
+            "net_of_noise, from the fit without the stated prices and the expected",
+            "changes (facts), which were asked after the vignettes. The residual taste:",
             "what the characteristics do not explain. The draws of net_of_noise should",
             "lie nearer the estimate than those of uncorrected, but need not centre",
             "where little is left of the shift, as a variance cannot fall below 0.",

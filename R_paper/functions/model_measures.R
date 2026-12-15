@@ -33,7 +33,8 @@
 #              is 0 as the tastes are normal, and averaged over the tastes, and
 #              the difference (Max, 2026-12-07: the heat pump's share if every
 #              expert had the median taste; the definition is Claude's
-#              proposal, open, decisions of 3 December, 26.6)
+#              proposal, agreed by Max on 2026-12-14, decisions of 3 December,
+#              26.6 and 37.13)
 # Gone (8.4): P90/P10, the house MOR, the probability of superiority, share (b),
 # the sums over the pairs.
 #
@@ -611,8 +612,8 @@ EXPECTATION_COLUMNS <- c("expects_rise", "expects_rise_large", "expects_fall")
 #' How far apart the advice would be if the experts differed only in their
 #' characteristics, from Model 2, and each option's share with every residual
 #' taste at its median (Max, 2026-12-15, ToDos/walkthrough_plan_261214.md,
-#' section 11: the two measures, and the noise taken off per characteristic;
-#' the second step of the correction and the draws are Claude's proposal, open)
+#' section 11, with Claude's recommendations, the second step of the correction
+#' among them, agreed by Max the same day, section 11.1)
 #'
 #' Each expert of the sample keeps the characteristics they answered: the shift
 #' s_ij that the added terms give their taste for option j against the heat
@@ -658,7 +659,8 @@ EXPECTATION_COLUMNS <- c("expects_rise", "expects_rise_large", "expects_fall")
 #' groups set the shape, the whole shift the level. The residual covariance
 #' matrix stays as estimated (the same rule), without the noise that the shifts
 #' lose; R_paper/tests/test_expert_spread.R, section 6, measures what that noise
-#' put back would change. Three limits: some noise stays in the width where the
+#' put back would change. Three limits, left as they are (Max, 2026-12-15,
+#' section 11.1 of the plan): some noise stays in the width where the
 #' truth is 0, as a variance cannot fall below 0 (the same test, sections 3 and
 #' 5); the noise is taken off each shift against the heat pump, not off the
 #' difference between two other options; and where one expert alone holds a

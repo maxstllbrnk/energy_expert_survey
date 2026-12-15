@@ -3,7 +3,7 @@
 #                        characteristics come out right, and does its correction
 #                        for the noise of the coefficients find a known truth?
 # Inputs : a synthetic run of the paper up to 06_estimate_models.R in both arms:
-#          the fits house and main with their jackknife and model.rds;
+#          the fits house, main and facts with their jackknife and model.rds;
 #          sample.rds and reference_values.rds
 # Outputs: the checks and their numbers in the log; no files. Stops at the end
 #          if a check failed.
@@ -12,7 +12,9 @@
 #          - the shares and the box at the estimate, without the correction,
 #            against a computation of its own from the experts' answers through
 #            code_characteristics() and expand_options(), as 09 builds its
-#            effects, not from the contrasts, with a loop over the draws;
+#            effects, not from the contrasts, with a loop over the draws; for
+#            Model 2 and for Model 2 without the prices and expectations, whose
+#            width 09 shows too;
 #          - truth 0, at the size of each arm: with every characteristic's
 #            coefficient 0, every expert has the same probabilities, and the
 #            true width is 0. Over simulated estimates drawn from a normal
@@ -80,23 +82,31 @@ outcomes <- c()
 reference_values <- readRDS(file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
 houses <- design_houses()
-fits <- list()
-for (arm_code in ARMS) {
+# What the function takes of one fit that adds terms to Model 1
+load_larger <- function(arm_code, fit_name) {
   house <- load_fit(arm_code, "house", reference_values)
-  main <- load_fit(arm_code, "main", reference_values)
-  model_main <- readRDS(file.path(MODELS_DIR, arm_code, "main", "model.rds"))
-  contrasts <- expert_contrasts(model_main, house$copy, main$copy)
-  rm(model_main)
-  fits[[arm_code]] <- list(
-    results = main$copy,
+  larger <- load_fit(arm_code, fit_name, reference_values)
+  model_larger <- readRDS(file.path(MODELS_DIR, arm_code, fit_name, "model.rds"))
+  contrasts <- expert_contrasts(model_larger, house$copy, larger$copy)
+  list(
+    results = larger$copy,
     contrasts = contrasts,
-    blocks = added_blocks(contrasts$added, main$copy$outcomes, arm_code)
+    blocks = added_blocks(contrasts$added, larger$copy$outcomes, arm_code)
   )
 }
+# Model 2, which every check takes, and Model 2 without the prices and
+# expectations, for the first
+fits <- list()
+fits_facts <- list()
+for (arm_code in ARMS) {
+  fits[[arm_code]] <- load_larger(arm_code, "main")
+  fits_facts[[arm_code]] <- load_larger(arm_code, "facts")
+}
 #' The measures of one arm at given values of the coefficients, the noise taken
-#' off noise_times times at each: rows x measures
-measures_of <- function(arm_code, theta_rows, noise_times, n_workers = N_WORKERS) {
-  fit <- fits[[arm_code]]
+#' off noise_times times at each: rows x measures. fit: Model 2 unless another
+#' is given
+measures_of <- function(arm_code, theta_rows, noise_times, n_workers = N_WORKERS,
+                        fit = fits[[arm_code]]) {
   expert_spread_measures(fit$results, fit$contrasts, fit$blocks, houses, "main",
                          n_workers = n_workers, theta_rows = theta_rows,
                          noise_times = noise_times)
@@ -107,120 +117,124 @@ key <- function(measure, option, arm_code) {
 }
 
 # 2. The shares and the box against a computation of its own ---------------------
-for (arm_code in ARMS) {
-  results <- fits[[arm_code]]$results
-  theta <- results$coefficients
-  options_of_arm <- ARM_OPTIONS[[arm_code]]
-  # Each expert's utilities of every option at each house, without the random
-  # constants, against the heat pump: from the answers, coded as the models code
-  # them, a row per expert x house x option
-  population <- sample %>%
-    filter(arm == arm_code) %>%
-    select(resp_uid, all_of(characteristic_sources(arm_code)))
-  population <- population[match(fits[[arm_code]]$contrasts$experts,
-                                 population$resp_uid), ]
-  # The reference house first, then the 128 houses of the design, every
-  # combination of the levels inside it
-  combinations <- expand.grid(split(DESIGN_LEVELS$level, DESIGN_LEVELS$attribute),
-                              stringsAsFactors = FALSE)
-  combinations <- as_tibble(combinations[is_in_design(combinations), ])
-  all_houses <- bind_rows(as_tibble(reference_vignette()), combinations)
-  n_houses <- nrow(all_houses)
-  # cross_join(): every house with every expert, the experts within a house
-  states <- all_houses %>%
-    mutate(house_number = seq_len(n_houses)) %>%
-    cross_join(population)
-  rows <- expand_options(code_characteristics(code_attributes(states), reference_values,
-                                              arm_code), arm_code)
-  rows[["(Intercept)"]] <- 1
-  terms <- coefficient_parts(results)$terms
-  utility <- numeric(nrow(rows))
-  for (k in seq_len(nrow(terms))) {
-    applies <- is.na(terms$technology[k]) | rows$alternative == terms$technology[k]
-    utility[applies] <- utility[applies] +
-      rows[[terms$column[k]]][applies] * theta[[terms$parameter[k]]]
-  }
-  # array: options x experts x houses, the heat pump's utility taken off
-  utility <- array(utility, dim = c(length(options_of_arm), nrow(population), n_houses))
-  heat_pump <- match(results$reference, options_of_arm)
-  for (option in seq_along(options_of_arm)) {
-    if (option != heat_pump) {
-      utility[option, , ] <- utility[option, , ] - utility[heat_pump, , ]
+fits_of_test <- list(main = fits, facts = fits_facts)
+for (fit_name in names(fits_of_test)) {
+  for (arm_code in ARMS) {
+    fit <- fits_of_test[[fit_name]][[arm_code]]
+    results <- fit$results
+    theta <- results$coefficients
+    options_of_arm <- ARM_OPTIONS[[arm_code]]
+    # Each expert's utilities of every option at each house, without the random
+    # constants, against the heat pump: from the answers, coded as the models code
+    # them, a row per expert x house x option
+    population <- sample %>%
+      filter(arm == arm_code) %>%
+      select(resp_uid, all_of(characteristic_sources(arm_code)))
+    population <- population[match(fit$contrasts$experts,
+                                   population$resp_uid), ]
+    # The reference house first, then the 128 houses of the design, every
+    # combination of the levels inside it
+    combinations <- expand.grid(split(DESIGN_LEVELS$level, DESIGN_LEVELS$attribute),
+                                stringsAsFactors = FALSE)
+    combinations <- as_tibble(combinations[is_in_design(combinations), ])
+    all_houses <- bind_rows(as_tibble(reference_vignette()), combinations)
+    n_houses <- nrow(all_houses)
+    # cross_join(): every house with every expert, the experts within a house
+    states <- all_houses %>%
+      mutate(house_number = seq_len(n_houses)) %>%
+      cross_join(population)
+    rows <- expand_options(code_characteristics(code_attributes(states), reference_values,
+                                                arm_code), arm_code)
+    rows[["(Intercept)"]] <- 1
+    terms <- coefficient_parts(results)$terms
+    utility <- numeric(nrow(rows))
+    for (k in seq_len(nrow(terms))) {
+      applies <- is.na(terms$technology[k]) | rows$alternative == terms$technology[k]
+      utility[applies] <- utility[applies] +
+        rows[[terms$column[k]]][applies] * theta[[terms$parameter[k]]]
     }
-  }
-  utility[heat_pump, , ] <- 0
-  # The tastes of the draws common to all experts, and of each expert's own block,
-  # draws x options in the order of options_of_arm, 0 for the heat pump
-  L <- matrix(0, nrow(results$random), nrow(results$random))
-  for (i in seq_len(nrow(results$random))) {
-    for (j in seq_len(i)) {
-      parameter <- paste0("chol.", results$random$name[j], ":", results$random$name[i])
-      if (parameter %in% names(theta)) {
-        L[i, j] <- theta[[parameter]]
+    # array: options x experts x houses, the heat pump's utility taken off
+    utility <- array(utility, dim = c(length(options_of_arm), nrow(population), n_houses))
+    heat_pump <- match(results$reference, options_of_arm)
+    for (option in seq_along(options_of_arm)) {
+      if (option != heat_pump) {
+        utility[option, , ] <- utility[option, , ] - utility[heat_pump, , ]
       }
     }
-  }
-  tastes_of <- function(n_draws) {
-    z <- matrix(NA_real_, n_draws, nrow(results$random))
-    for (k in seq_len(nrow(results$random))) {
-      z[, k] <- qnorm(mlogit:::halton(HALTON_PRIMES[k], n_draws, 100))
+    utility[heat_pump, , ] <- 0
+    # The tastes of the draws common to all experts, and of each expert's own block,
+    # draws x options in the order of options_of_arm, 0 for the heat pump
+    L <- matrix(0, nrow(results$random), nrow(results$random))
+    for (i in seq_len(nrow(results$random))) {
+      for (j in seq_len(i)) {
+        parameter <- paste0("chol.", results$random$name[j], ":", results$random$name[i])
+        if (parameter %in% names(theta)) {
+          L[i, j] <- theta[[parameter]]
+        }
+      }
     }
-    tastes <- matrix(0, n_draws, length(options_of_arm))
-    tastes[, match(results$random$technology, options_of_arm)] <- z %*% t(L)
-    tastes
-  }
-  common_tastes <- tastes_of(N_DRAWS_EXPERT)
-  own_tastes <- tastes_of(nrow(population) * N_DRAWS_EXPERT_POOLED)
-  # Each expert's probabilities at the reference house averaged over the common
-  # draws, one draw at a time
-  reference_utility <- t(utility[, , 1])
-  expert_probability <- matrix(0, nrow(population), length(options_of_arm))
-  for (r in seq_len(N_DRAWS_EXPERT)) {
-    exp_utility <- exp(sweep(reference_utility, 2, common_tastes[r, ], "+"))
-    expert_probability <- expert_probability + exp_utility / rowSums(exp_utility)
-  }
-  expert_probability <- expert_probability / N_DRAWS_EXPERT
-  # With every residual taste at 0: at the reference house, and over the houses
-  median_reference <- colMeans(exp(reference_utility) / rowSums(exp(reference_utility)))
-  median_houses <- numeric(length(options_of_arm))
-  average_houses <- numeric(length(options_of_arm))
-  pooled <- matrix(NA_real_, nrow(own_tastes), length(options_of_arm))
-  for (expert in seq_len(nrow(population))) {
-    own <- (expert - 1) * N_DRAWS_EXPERT_POOLED + seq_len(N_DRAWS_EXPERT_POOLED)
-    house_utility <- t(utility[, expert, -1])
-    exp_house <- exp(house_utility)
-    median_houses <- median_houses + colMeans(exp_house / rowSums(exp_house)) / nrow(population)
-    for (r in own) {
-      exp_draw <- exp(sweep(house_utility, 2, own_tastes[r, ], "+"))
-      average_houses <- average_houses +
-        colMeans(exp_draw / rowSums(exp_draw)) / length(own) / nrow(population)
-      exp_pooled <- exp(reference_utility[expert, ] + own_tastes[r, ])
-      pooled[r, ] <- exp_pooled / sum(exp_pooled)
+    tastes_of <- function(n_draws) {
+      z <- matrix(NA_real_, n_draws, nrow(results$random))
+      for (k in seq_len(nrow(results$random))) {
+        z[, k] <- qnorm(mlogit:::halton(HALTON_PRIMES[k], n_draws, 100))
+      }
+      tastes <- matrix(0, n_draws, length(options_of_arm))
+      tastes[, match(results$random$technology, options_of_arm)] <- z %*% t(L)
+      tastes
     }
+    common_tastes <- tastes_of(N_DRAWS_EXPERT)
+    own_tastes <- tastes_of(nrow(population) * N_DRAWS_EXPERT_POOLED)
+    # Each expert's probabilities at the reference house averaged over the common
+    # draws, one draw at a time
+    reference_utility <- t(utility[, , 1])
+    expert_probability <- matrix(0, nrow(population), length(options_of_arm))
+    for (r in seq_len(N_DRAWS_EXPERT)) {
+      exp_utility <- exp(sweep(reference_utility, 2, common_tastes[r, ], "+"))
+      expert_probability <- expert_probability + exp_utility / rowSums(exp_utility)
+    }
+    expert_probability <- expert_probability / N_DRAWS_EXPERT
+    # With every residual taste at 0: at the reference house, and over the houses
+    median_reference <- colMeans(exp(reference_utility) / rowSums(exp(reference_utility)))
+    median_houses <- numeric(length(options_of_arm))
+    average_houses <- numeric(length(options_of_arm))
+    pooled <- matrix(NA_real_, nrow(own_tastes), length(options_of_arm))
+    for (expert in seq_len(nrow(population))) {
+      own <- (expert - 1) * N_DRAWS_EXPERT_POOLED + seq_len(N_DRAWS_EXPERT_POOLED)
+      house_utility <- t(utility[, expert, -1])
+      exp_house <- exp(house_utility)
+      median_houses <- median_houses + colMeans(exp_house / rowSums(exp_house)) / nrow(population)
+      for (r in own) {
+        exp_draw <- exp(sweep(house_utility, 2, own_tastes[r, ], "+"))
+        average_houses <- average_houses +
+          colMeans(exp_draw / rowSums(exp_draw)) / length(own) / nrow(population)
+        exp_pooled <- exp(reference_utility[expert, ] + own_tastes[r, ])
+        pooled[r, ] <- exp_pooled / sum(exp_pooled)
+      }
+    }
+    values <- measures_of(arm_code, matrix(theta, 1), noise_times = 0, fit = fit)[1, ]
+    largest_gap <- 0
+    for (option in options_of_arm) {
+      k <- match(option, options_of_arm)
+      by_hand <- c(
+        share_median = median_houses[k], share_average = average_houses[k],
+        share_median_reference = median_reference[k],
+        share_average_reference = mean(expert_probability[, k]),
+        prob_p10_reference = quantile(expert_probability[, k], 0.10, names = FALSE),
+        prob_p50_reference = quantile(expert_probability[, k], 0.50, names = FALSE),
+        prob_p90_reference = quantile(expert_probability[, k], 0.90, names = FALSE),
+        pooled_p25_reference = quantile(pooled[, k], 0.25, names = FALSE),
+        pooled_average_reference = mean(pooled[, k])
+      )
+      by_function <- values[key(names(by_hand), option, arm_code)]
+      largest_gap <- max(largest_gap, abs(by_hand - by_function))
+    }
+    outcomes <- c(outcomes, check(
+      paste0("(2) ", arm_code, ", ", fit_name, ": the shares and the box, uncorrected, by hand"),
+      largest_gap < 1e-8
+    ))
+    cat(sprintf("    largest difference %.2e; %d experts, %d options\n", largest_gap,
+                nrow(population), length(options_of_arm)))
   }
-  values <- measures_of(arm_code, matrix(theta, 1), noise_times = 0)[1, ]
-  largest_gap <- 0
-  for (option in options_of_arm) {
-    k <- match(option, options_of_arm)
-    by_hand <- c(
-      share_median = median_houses[k], share_average = average_houses[k],
-      share_median_reference = median_reference[k],
-      share_average_reference = mean(expert_probability[, k]),
-      prob_p10_reference = quantile(expert_probability[, k], 0.10, names = FALSE),
-      prob_p50_reference = quantile(expert_probability[, k], 0.50, names = FALSE),
-      prob_p90_reference = quantile(expert_probability[, k], 0.90, names = FALSE),
-      pooled_p25_reference = quantile(pooled[, k], 0.25, names = FALSE),
-      pooled_average_reference = mean(pooled[, k])
-    )
-    by_function <- values[key(names(by_hand), option, arm_code)]
-    largest_gap <- max(largest_gap, abs(by_hand - by_function))
-  }
-  outcomes <- c(outcomes, check(
-    paste0("(2) ", arm_code, ": the shares and the box, uncorrected, are those by hand"),
-    largest_gap < 1e-8
-  ))
-  cat(sprintf("    largest difference %.2e; %d experts, %d options\n", largest_gap,
-              nrow(population), length(options_of_arm)))
 }
 
 # 3. and 4. Simulated estimates around a known truth -------------------------------

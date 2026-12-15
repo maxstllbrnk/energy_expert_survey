@@ -2382,7 +2382,8 @@ for (arm_name in ARMS) {
   tables_19 <- list(
     "in points (tab_spread_characteristics" = c(
       "house prob_range_reference", "main pooled_range_reference",
-      "main raw_range_reference", "main prob_range_reference"
+      "main raw_range_reference", "main prob_range_reference",
+      "facts prob_range_reference"
     ),
     "Their percentiles, net of noise" = c(
       "main prob_p10_reference", "main prob_p25_reference", "main prob_p50_reference",
@@ -2426,25 +2427,32 @@ for (arm_name in ARMS) {
   }
   corrections_19 <- explained_saved_145$expert_corrections %>%
     filter(arm == arm_name)
+  # Model 2 and Model 2 without the prices and expectations, a row per option each
   expected_corrections <- c()
-  for (option in setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION)) {
-    whole <- corrections_19 %>%
-      filter(technology == option, group == "whole shift")
-    groups <- corrections_19 %>%
-      filter(technology == option, group != "whole shift")
-    kept <- round(sqrt(max(0, 1 - whole$noise / whole$variance)), 2)
-    expected_corrections <- c(expected_corrections, paste(
-      option, small_text(whole$variance, 3), small_text(whole$noise, 3), kept,
-      nrow(groups), sum(groups$factor == 0)
-    ))
+  for (fit_name in c("main", "facts")) {
+    for (option in setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION)) {
+      of_option <- corrections_19 %>%
+        filter(model == fit_name, technology == option)
+      whole <- of_option %>%
+        filter(group == "whole shift")
+      groups <- of_option %>%
+        filter(group != "whole shift")
+      kept <- round(sqrt(max(0, 1 - whole$noise / whole$variance)), 2)
+      expected_corrections <- c(expected_corrections, paste(
+        fit_name, option, small_text(whole$variance, 3), small_text(whole$noise, 3),
+        kept, nrow(groups), sum(groups$factor == 0)
+      ))
+    }
   }
   # The table's rows: a whole number may print with decimals ("1.00"), as print
   # gives a column one number of them; so the numbers are compared as numbers
   start <- which(str_detect(rows_19_145, fixed("The correction at the estimate:")))
-  printed_corrections <- rows_19_145[start[1] + 1 + seq_len(options_145)]
-  same_corrections <- length(start) == 1 && length(expected_corrections) == options_145
+  printed_corrections <- rows_19_145[start[1] + 1 + seq_len(2 * options_145)]
+  same_corrections <- length(start) == 1 &&
+    length(expected_corrections) == 2 * options_145
   for (expected_row in expected_corrections) {
-    # word(x, -5, -1): the last five words; the option's name is what is left
+    # word(x, -5, -1): the last five words; the fit and the option are what is
+    # left
     of_option <- printed_corrections[
       word(printed_corrections, 1, -6) == word(expected_row, 1, -6)
     ]
@@ -2462,15 +2470,16 @@ for (arm_name in ARMS) {
   # (b'), a computation of its own (the rule of Q9 (a), 2026-12-14)
   whole_shift <- corrections_19 %>%
     filter(group == "whole shift") %>%
-    # one-to-one: one row per option in both
+    mutate(comparison = paste0("house_", model)) %>%
+    # one-to-one: one row per fit and option in both
     inner_join(explained_saved_145$explained %>%
-                 filter(arm == arm_name, comparison == "house_main", measure == "var_shift",
-                        technology_2 == REFERENCE_OPTION) %>%
-                 select(technology = technology_1, var_shift = estimate),
-               by = "technology", relationship = "one-to-one")
+                 filter(arm == arm_name, comparison %in% c("house_main", "house_facts"),
+                        measure == "var_shift", technology_2 == REFERENCE_OPTION) %>%
+                 select(comparison, technology = technology_1, var_shift = estimate),
+               by = c("comparison", "technology"), relationship = "one-to-one")
   outcomes <- c(outcomes, check(
     paste0("09, ", arm_name, ": the shift's variance less its noise is (b')'s var_shift"),
-    nrow(whole_shift) == options_145 &&
+    nrow(whole_shift) == 2 * options_145 &&
       max(abs(whole_shift$variance - whole_shift$noise - whole_shift$var_shift)) < 1e-10
   ))
   # The warning of the coefficients one expert alone holds up: planted in nofw

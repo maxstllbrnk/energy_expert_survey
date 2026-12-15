@@ -307,7 +307,8 @@ PLZ_PREFIX_MIN_PURITY <- 0.9
 # profile's exception of 2026-12-04).
 MIN_N <- 10
 # A name taken from free text is shown only if at least this many experts wrote
-# it, in every exhibit (Max, 2026-11-24; the number is Claude's proposal, open)
+# it, in every exhibit (Max, 2026-11-24; the number is Claude's proposal, agreed
+# by Max on 2026-12-14)
 MIN_FREE_TEXT_MENTIONS <- 10
 
 # 6. Draws and workers ---------------------------------------------------------

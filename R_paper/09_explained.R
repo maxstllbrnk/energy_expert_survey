@@ -53,7 +53,9 @@
 # reference house if they differed only in their characteristics, next to Model
 # 1's over all tastes; and each option's share with the taste that the
 # characteristics do not explain at its median. The shifts lose the noise of
-# their coefficients, as (b') does.
+# their coefficients, as (b') does. The width of the first once more from the fit
+# without the prices and expectations, which were asked after the vignettes (Max,
+# the same day, section 11.1 of the plan).
 # Inference: joint draws of both models from the jackknife's moves (decisions
 # of 3 December, 14.5; Claude's recommendation, agreed by Max on 2026-12-06),
 # the variance of the shift less its noise once at the estimate and twice in a
@@ -188,15 +190,16 @@ for (arm_code in ARMS) {
     screened[[paste(arm_code, COMPARISONS$comparison[k])]] <- measures$screened
     joint_difference[paste(arm_code, COMPARISONS$comparison[k])] <-
       measures$joint_difference
-    # Model 2 alone: the experts at their characteristics (Max, 2026-12-15)
-    if (COMPARISONS$comparison[k] == "house_main") {
-      spread_main <- expert_spread_measures(larger$copy, contrasts, blocks, houses,
-                                            "main")
-      expert_spread <- bind_rows(expert_spread, spread_main$measures %>%
+    # Model 2 alone: the experts at their characteristics, and the same from the
+    # fit without the prices and expectations (Max, 2026-12-15)
+    if (COMPARISONS$comparison[k] %in% c("house_main", "house_facts")) {
+      spread_larger <- expert_spread_measures(larger$copy, contrasts, blocks, houses,
+                                              COMPARISONS$larger[k])
+      expert_spread <- bind_rows(expert_spread, spread_larger$measures %>%
                                    mutate(arm = arm_code))
-      expert_corrections <- bind_rows(expert_corrections, spread_main$corrections %>%
+      expert_corrections <- bind_rows(expert_corrections, spread_larger$corrections %>%
                                         mutate(arm = arm_code))
-      n_experts_spread[arm_code] <- spread_main$n_experts
+      n_experts_spread[arm_code] <- spread_larger$n_experts
     }
     message("Arm ", arm_code, ", ", COMPARISONS$comparison[k], ": ",
             length(contrasts$added), " added coefficients, ",
@@ -498,7 +501,8 @@ beside <- position_dodge(width = 0.6, orientation = "y", reverse = TRUE)
 #' One measure of one option of one arm: the estimate and its interval, as two
 #' cells, or two empty ones where the arm does not have the option
 #'
-#' @param from "main": Model 2's measures above; "house": Model 1's, of 08
+#' @param from "main": Model 2's measures above; "facts": those of Model 2 without
+#'             prices and expectations; "house": Model 1's, of 08
 #' @param kind "pct" a share, in percent; "points" a difference of two shares, in
 #'             percentage points; "range" a width already in points
 expert_cells <- function(arm_code, from, measure_name, option, kind) {
@@ -536,7 +540,9 @@ percentile_names <- c("prob_p10_reference", "prob_p25_reference", "prob_p50_refe
 box_series <- c(house = "All their differences (Model 1)",
                 main = "Only their characteristics (Model 2)")
 box_rows <- bind_rows(spread$measures %>%
-                        filter(model == "house"), expert_spread) %>%
+                        filter(model == "house"),
+                      expert_spread %>%
+                        filter(model == "main")) %>%
   filter(technology_2 == REFERENCE_OPTION,
          measure %in% c(percentile_names, "prob_range_reference")) %>%
   select(arm, model, technology_1, measure, estimate, ci_low, ci_high)
@@ -607,15 +613,19 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   )
 ))
 
-# Its table (backup): the three widths, and Model 2's percentiles. Model 2 over
+# Its table (backup): the four widths, and Model 2's percentiles. Model 2 over
 # all its differences, the characteristics as estimated, without the correction,
 # and the taste they do not explain drawn for each expert, is a check: it should
-# be close to Model 1.
+# be close to Model 1. The fourth width is that of the characteristics in the fit
+# without the stated prices and the expected changes, which were asked after the
+# vignettes, so that they could follow from the advice (Max, 2026-12-15, section
+# 11.1 of the plan); the figure keeps the two boxes.
 box_columns <- tribble(
   ~column,   ~from,   ~measure,                 ~kind,   ~macro,
   "model_1", "house", "prob_range_reference",   "range", "",
   "pooled",  "main",  "pooled_range_reference", "range", "PooledRange",
   "range",   "main",  "prob_range_reference",   "range", "ProbRange",
+  "facts",   "facts", "prob_range_reference",   "range", "ProbRangeFacts",
   "p10",     "main",  "prob_p10_reference",     "pct",   "ProbTen",
   "p25",     "main",  "prob_p25_reference",     "pct",   "ProbTwentyFive",
   "p50",     "main",  "prob_p50_reference",     "pct",   "ProbMedian",
@@ -677,15 +687,15 @@ table_custom(
   notes = latex_text(paste(
     note_start(sample, "Models 1 and 2"), "Probabilities at the reference house.",
     "Characteristics only: each expert averaged over the taste these do not",
-    "explain, net of noise. All differences: that taste drawn, not net of noise;",
-    "as a check, it should be close to Model 1. 95% intervals (percentiles).",
-    "Associations, not effects."
+    "explain, net of noise; also without prices and expectations, estimated anew.",
+    "All differences: that taste drawn, not net of noise; a check against Model 1.",
+    "95% intervals (percentiles). Associations, not effects."
   )),
   col_names = c("", "Model 1", "Model 2, all differences",
-                "Model 2, characteristics only", "10th", "25th", "50th", "75th",
-                "90th") %>%
+                "Model 2, characteristics only", "The same, without prices and expectations",
+                "10th", "25th", "50th", "75th", "90th") %>%
     multiline_header(width = 15),
-  header = c(" " = 1, "Width, 10th to 90th percentile (points)" = 3,
+  header = c(" " = 1, "Width, 10th to 90th percentile (points)" = 4,
              "Model 2, characteristics only: percentile" = 5),
   panels = table$panels
 )

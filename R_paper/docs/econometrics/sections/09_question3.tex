@@ -256,7 +256,8 @@ in place of 34.0\% to 66.0\%
 
 \paragraph{Does it work?} Max agreed on 15 December 2026 to take the noise off
 characteristic by characteristic, on the condition that a test with planted
-truths supports it. The second step is Claude's proposal, still open. The test
+truths supports it. He agreed the same day to the second step, Claude's
+proposal, once the test had shown that the first leaves too much. The test
 (\texttt{tests/\allowbreak{}test\_expert\_spread.R}) draws 200 estimates
 around a known truth with the jackknife's variance, on the synthetic experts of
 each arm. With every characteristic's coefficient 0, the true width is 0; the
@@ -308,6 +309,14 @@ residual taste drawn too, all draws pooled. This is Model~2's whole spread, whic
 should be close to Model~1's, as both describe the same experts. It takes the
 shifts as estimated, without the correction, because the noise that widens them
 makes $\Omega^{(2)}$ smaller by about as much (\cref{eq:noise-part}).
+
+\paragraph{Without the prices and expectations.} The stated prices and the
+expected changes rest on the experts' judgment and were asked after the
+vignettes, so an expert may have answered them in line with the advice just
+given. The table therefore shows the width of the characteristics once more,
+from the fit of Model~2 without these two (Max, 15 December 2026). It need not
+be the smaller one: it comes from another fit, in which the other
+characteristics take up what they share with the two.
 
 \subsection{The Parts of the Shift}\label{sec:q3-parts}
 

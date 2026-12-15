@@ -1018,7 +1018,7 @@ for (arm_code in ARMS) {
     filter(arm == arm_code, technology_1 == REFERENCE_OPTION,
            technology_2 == REFERENCE_OPTION)
   of_model_2 <- explained$expert_spread %>%
-    filter(arm == arm_code, technology_1 == REFERENCE_OPTION,
+    filter(arm == arm_code, model == "main", technology_1 == REFERENCE_OPTION,
            technology_2 == REFERENCE_OPTION)
   if (!"prob_range_reference" %in% of_model_1$measure) {
     stop("spread.rds has no percentiles of the probabilities: run 08_heterogeneity.R again")
