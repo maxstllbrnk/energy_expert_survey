@@ -4,10 +4,10 @@
 # Inputs : a synthetic run of the paper up to 09_explained.R: 01, 02, 05, 06 in
 #          both arms, 08 and 09
 # Outputs: one line per check in the log; a copy of the run's paper/ folder, and
-#          what sections 1 to 11 of 09 write on it, in
+#          what sections 1 to 12 of 09 write on it, in
 #          <synthetic folder>/test_explained_branches/. Stops at the end if a
 #          check failed.
-# Checks : two branches of 09 run here on a copy, sections 1 to 11, with plants:
+# Checks : two branches of 09 run here on a copy, sections 1 to 12, with plants:
 #          - the figure of the parts (15.5 (b)). The synthetic characteristics
 #            predict nothing, so every part is unbounded and 09 draws no
 #            figure. Bounded intervals are planted, just before the figure, for
@@ -129,23 +129,23 @@ stopifnot(nrow(semi_join(planted_unmeasured, bind_rows(planted_one_sided, plante
 unmeasured_counts <- c(tab_explained_fw = 0, tab_explained_nofw = 1,
                        tab_explained_pairs = 0, tab_year_demand_measures = 0)
 
-# 3. Sections 1 to 11 of 09, with the plants -----------------------------------
-# The lines of 09 up to its section 12, the effects, with four insertions:
+# 3. Sections 1 to 12 of 09, with the plants -----------------------------------
+# The lines of 09 up to its section 13, the effects, with four insertions:
 # after setup.R, 20 simulated estimates for the coverage check in place of
 # N_COVERAGE_ESTIMATES, which only saves time; before the coverage check
 # chooses, the row bounded in none of its estimates; before section 4, BC shown and
 # the rows planted one-sided (with 20 estimates the check may pick either
-# interval, and the count prints only where BC is shown); before section 6,
+# interval, and the count prints only where BC is shown); before section 7,
 # the planted intervals of the parts. The test stops if 09's headings are not
 # found once each.
 lines_09 <- readLines(file.path("R_paper", "09_explained.R"), encoding = "UTF-8")
 setup_line <- which(lines_09 == 'source(file.path("R_paper", "setup.R"))')
 judged_line <- which(lines_09 == "judged <- coverage %>%")
 section_4 <- grep("^# 4\\. What the tables share", lines_09)
-section_6 <- grep("^# 6\\. Which blocks carry the prediction", lines_09)
-section_12 <- grep("^# 12\\. The effects of the characteristics over the experts", lines_09)
+section_7 <- grep("^# 7\\. Which blocks carry the prediction", lines_09)
+section_13 <- grep("^# 13\\. The effects of the characteristics over the experts", lines_09)
 if (length(setup_line) != 1 || length(judged_line) != 1 || length(section_4) != 1 ||
-    length(section_6) != 1 || length(section_12) != 1) {
+    length(section_7) != 1 || length(section_13) != 1) {
   stop("09_explained.R has changed its headings: adapt ",
        "R_paper/tests/test_explained_branches.R")
 }
@@ -195,9 +195,9 @@ plant_parts <- c(
 sliced <- c(lines_09[1:setup_line], "N_COVERAGE_ESTIMATES <- 20",
             lines_09[(setup_line + 1):(judged_line - 1)], plant_unmeasured,
             lines_09[judged_line:(section_4 - 1)], plant_one_sided,
-            lines_09[section_4:(section_6 - 1)], plant_parts,
-            lines_09[section_6:(section_12 - 1)])
-sliced_file <- file.path(copy_dir, "09_sections_1_to_11.R")
+            lines_09[section_4:(section_7 - 1)], plant_parts,
+            lines_09[section_7:(section_13 - 1)])
+sliced_file <- file.path(copy_dir, "09_sections_1_to_12.R")
 writeLines(sliced, sliced_file, useBytes = TRUE)
 
 # Four options of arm fw and two of arm nofw: pellet heating is left out in
@@ -210,7 +210,7 @@ planted_options <- tibble(
 # The script takes its folders from config.R, which reads EES_SYNTHETIC_DIR when
 # it sources R_paper/setup.R; setup.R again afterwards gives back the folders of
 # the synthetic run. Sys.setenv(): sets an environment variable for this R
-# session. Section 11 ends with the registration of the exhibits, as 09 does
+# session. Section 12 ends with the registration of the exhibits, as 09 does
 # before its effects.
 Sys.setenv(EES_SYNTHETIC_DIR = copy_dir)
 run_09 <- new.env()

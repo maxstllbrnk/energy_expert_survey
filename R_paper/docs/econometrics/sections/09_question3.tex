@@ -14,7 +14,10 @@ larger model with a smaller one answer it, each in both arms:
 \item Model~2 against Model~1, both without year $\times$ demand.
 \end{itemize}
 The characteristics vary only between experts, so every number of this section
-is an association (\cref{sec:limits}). The measures use the jackknife's
+is an association (\cref{sec:limits}). Two figures from Model~2 alone open the
+results: how far apart the experts' advice would be, and which share each option
+would have, if the experts differed only in their characteristics
+(\cref{sec:q3-spread}; Max, 15 December 2026). The measures use the jackknife's
 variance, the Krinsky--Robb draws and the rule for the noise of estimated
 coefficients of \cref{sec:q2-common}; this section says what each measure is
 and how the rule applies to it (\cref{tab:q2q3-measures}).
@@ -153,6 +156,158 @@ that is not normal plus a normal residual, and through noise. A small gap says
 that the two models tell one story; a large gap points to the form of the
 larger model. The paper's appendix shows the share explained, the share net
 of noise and the share within Model~2 for every pair of options.
+
+\subsection{If the Experts Differed Only in Their Characteristics}\label{sec:q3-spread}
+
+The shares explained are on the scale of the variance of log-odds. Two figures
+put the same question on the scale of the answer, from Model~2 alone (Max, 15
+December 2026): the counterparts of the probabilities of simulated experts
+(\cref{sec:q2-simulated}) and of the shares with the median taste
+(\cref{sec:q2-median}), which come from Model~1. Both take the $G$ experts of
+the arm's sample as they are, each with the shift $\varsigma_{gj}$ that their
+characteristics predict (\cref{sec:q3-shift}). What is left of an expert's taste
+is the residual taste $\eta^{(2)} \sim N(0, \Omega^{(2)})$ of Model~2. At house
+$h$ the probability of option $j$ is
+\[
+  P_j(h, g, \eta) = \frac{\exp(u_{hj} + \varsigma_{gj} + \eta_j)}
+    {\sum_{l=0}^{J} \exp(u_{hl} + \varsigma_{gl} + \eta_l)},
+  \qquad u_{hj} = \alpha_j + x_h^\top \beta_j,
+\]
+with the heat pump's terms 0 and every coefficient Model~2's.
+
+\paragraph{The spread of the advice.} For each expert, the probability at the
+reference house $h_0$ is averaged over the residual taste,
+\begin{equation}\label{eq:expert-average}
+  \bar P_{gj} = \frac{1}{R} \sum_{r=1}^{R} P_j\big(h_0, g, \eta^{(2)}_r\big),
+\end{equation}
+the probability that an expert with exactly these characteristics names the
+option. The figure draws a box of $\bar P_{gj}$ over the $G$ experts next to
+Model~1's box of \cref{sec:q2-simulated}, with the width from the 10th to the
+90th percentile beside each. Model~1's box holds every difference between the
+experts; Model~2's shows how far apart their advice on one and the same house
+would be if they differed in nothing but what the survey measured. Were the
+characteristics to explain everything, the two boxes would be about equally
+wide; were they to explain nothing, Model~2's would be close to a line, with
+the noise that the correction below leaves. In arm fw the
+heat pump's width is \rn{WidthAllHeatPumpFw} points in Model~1 and
+\rn{WidthCharacteristicsHeatPumpFw} with the characteristics alone; in arm nofw
+\rn{WidthAllHeatPumpNofw} and \rn{WidthCharacteristicsHeatPumpNofw}.
+
+\paragraph{Why averaged over the residual taste.} Setting it to 0 would give a
+different number, as a logit's probability is not linear in the taste
+(\cref{sec:q2-median}). An option with log-odds of $-3$ against the heat pump
+and a residual taste with a standard deviation of 2 has a probability of 4.7\%
+at a residual taste of 0, but is named by 13.0\% of such experts. At 0, the box
+of every rare option would sit too low, and its width would mix the level of a
+probability with its spread. The $R = 1{,}000$ Halton draws of the residual
+taste are the same for every expert: with draws of their own, two experts with
+the same characteristics would get different averages, and the simulation alone
+would widen the box.
+
+\paragraph{The noise of the predicted shift.} The shifts are fitted values, so
+the rule of \cref{sec:q2-common} applies: the noise of their coefficients
+spreads the experts even where no characteristic matters. A variance can have
+$\tr(SV)$ taken off; percentiles need the experts' shifts themselves to be
+pulled together. This takes two steps, with $k = 1$ at the estimate and
+$k = 2$ in a Krinsky--Robb draw, as a draw adds the noise once more.
+\begin{enumerate}
+\item \emph{The shape.} The added coefficients fall into groups $c$ that code one
+  answer each: a characteristic; the log price; the three expected changes; each
+  dummy of a blank answer. Let $q_{gjc}$ be group $c$'s part of the shift,
+  $\bar q_{jc}$ its mean over the experts, $s^2_{jc}$ its variance and
+  $\nu_{jc} = \tr(S_c V_c)$ its noise. Its deviations from the mean are
+  multiplied by
+  \[
+    f_{jc} = \sqrt{\max\big(0,\; 1 - k\, \nu_{jc} / s^2_{jc}\big)} .
+  \]
+  A group whose part is all noise drops out; one that is measured well stays as
+  it is. One factor for the whole shift would pull both in alike.
+\item \emph{The level.} The deviations that the first step leaves are scaled,
+  option by option, so that their variance is the shift's variance less $k$
+  times its noise, at least 0: the variance $\widehat{\Var}(\varsigma_j)$ of
+  (b$'$). The first step alone would leave too much: a single coefficient whose
+  truth is 0 has $s^2/\nu$ distributed as $\chi^2_1$, so the first step keeps
+  $\E[\max(0, \chi^2_1 - 1)] = 0.48$ of its noise on average, not 0.
+\end{enumerate}
+The mean of the shift stays. $\Omega^{(2)}$ is used as estimated, by the same
+rule (\cref{sec:q2-common}), though the noise that the shifts lose makes it
+smaller by about as much (\cref{eq:noise-part}). Put back into $\Omega^{(2)}$,
+that noise would move no width by more than 0.3 points and no share by more
+than 0.7 points on the synthetic data of the test below. Two limits remain. The noise
+is taken off each shift against the heat pump, not off the difference between
+two other options. And where one expert alone holds a coefficient up, the
+jackknife has no variance in that direction (\cref{sec:inference}), so too
+little comes off; the check file warns where an arm has such a coefficient.
+
+\begin{example}[Pulling the shifts together]\label{ex:expert-spread}
+Take the four experts with two 0/1 characteristics of \cref{sec:q3-b}. The parts
+have the variances 0.36 and 0.04 and the noises 0.04 and 0.01, so
+$f_1 = \sqrt{1 - 0.04/0.36} = 0.94$ and $f_2 = \sqrt{1 - 0.01/0.04} = 0.87$: the
+characteristic measured less precisely is pulled in more. The deviations of the
+shift from its mean go from $-0.80$, 0.40, $-0.40$ and 0.80 to $-0.74$, 0.39,
+$-0.39$ and 0.74, and their variance from 0.40 to 0.35. That is the variance net
+of noise already, as the two characteristics are uncorrelated and neither
+factor is 0, so the second step changes nothing here. With one option besides
+the heat pump, log-odds of 0 at the mean shift and a residual taste with a
+standard deviation of 1, the experts' probabilities run from 35.1\% to 64.9\%,
+in place of 34.0\% to 66.0\%
+(\texttt{tests/\allowbreak{}report\_examples/\allowbreak{}expert\_spread\_example.R}).
+\end{example}
+
+\paragraph{Does it work?} Max agreed on 15 December 2026 to take the noise off
+characteristic by characteristic, on the condition that a test with planted
+truths supports it. The second step is Claude's proposal, still open. The test
+(\texttt{tests/\allowbreak{}test\_expert\_spread.R}) draws 200 estimates
+around a known truth with the jackknife's variance, on the synthetic experts of
+each arm. With every characteristic's coefficient 0, the true width is 0; the
+corrected width was on average about 30\% of the uncorrected one in every option
+of both arms. So a narrow box can still hold some noise. With a profession
+effect and a large effect of the dummy with the largest standard error planted,
+the corrected width was nearer the true one in every option of both arms; with
+every coefficient one standard error in size, it was nearer on average over the
+options. With these two truths the errors go both ways, up to about 3 points:
+the correction can take off too much as well as too little.
+
+\paragraph{How to read the interval of the width.} The test also draws from the
+jackknife's distribution around 40 such estimates, as the Krinsky--Robb draws
+do. At the planted truth, the 95\% intervals covered the true width in 95 to
+100\% of the estimates, depending on the option. At a truth of 0 they covered it
+in 55\% of the estimates in arm fw and in 90\% in arm nofw. A variance net of
+noise cannot fall below 0, so the draws then lie above the estimate, by about a
+third of the distance without the correction, and the lower end is 0 only if at
+least 2.5\% of the draws leave no option any variance at all. So a lower end
+above 0 does not show that the characteristics matter; that is for the Wald
+tests (\cref{sec:q3-tests}).
+
+\paragraph{The shares at the median of the residual taste.} The second figure
+sets the residual taste to its median, 0, and keeps the characteristics:
+\[
+  s^{\mathrm{res}}_j = \frac{1}{128\, G} \sum_h \sum_g P_j(h, g, 0),
+\]
+next to the share averaged over the residual taste too, both with the corrected
+shifts, over the 128 houses and at the reference house. The difference between
+the two is the part of the mix of the advice that comes from differences between
+the experts that the characteristics do not explain. Over the houses, each expert
+has four draws of the residual taste of their own, as averages over the experts
+need fewer. In arm fw the heat pump's share over the houses is
+\rn{ResidualTasteHeatPumpFw} with the residual taste at its median and
+\rn{ResidualAverageHeatPumpFw} averaged over it, in arm nofw
+\rn{ResidualTasteHeatPumpNofw} and \rn{ResidualAverageHeatPumpNofw}. Model~1's
+share with every taste at its median (\cref{sec:q2-median}) stands beside them.
+It takes away the differences that go with the characteristics as well, but it
+comes from another model, with other constants, so it need not lie beyond
+Model~2's: the comparison to quote is the one within Model~2.
+
+\paragraph{What they depend on.} The experts are those of the sample: the
+intervals hold the uncertainty of the coefficients, not which experts answered,
+and another mix of experts would give another width with the same coefficients.
+The stated prices and the expected changes, asked after the vignettes, are among
+the characteristics, so the spread is an association (\cref{sec:limits}). As a
+check, \texttt{tab\_spread\_characteristics} shows a third width: every expert's
+residual taste drawn too, all draws pooled. This is Model~2's whole spread, which
+should be close to Model~1's, as both describe the same experts. It takes the
+shifts as estimated, without the correction, because the noise that widens them
+makes $\Omega^{(2)}$ smaller by about as much (\cref{eq:noise-part}).
 
 \subsection{The Parts of the Shift}\label{sec:q3-parts}
 

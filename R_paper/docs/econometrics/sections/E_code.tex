@@ -273,6 +273,15 @@ All & What leaves the secure drive & Groups of 7 experts behind each kind of
   and the choice of the interval of share (a) recomputed from its criterion &
   \cref{sec:report,sec:inference}; \cref{app:checks-thin} \\
 \addlinespace
+\multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_expert\_spread.R}} \\
+All & Model~2's spread over the characteristics & The shares and the box against
+  a computation from the experts' answers with a loop over the draws; over 200
+  simulated estimates around a truth of 0, a planted and a dense one, at the size
+  of each arm, the corrected width against the true one and the uncorrected; the
+  draws and the interval of the width; the noise put back into the residual taste;
+  a coefficient without variance; an arm that is too small &
+  \cref{sec:q3-spread} \\
+\addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
 All & An expert alone in a cell, through 09 & One HVAC installer alone ever
   chose no recommendation in arm nofw: that coefficient marked b without a
@@ -389,8 +398,9 @@ All & The examples of the report & Each script reproduces the numbers of one
   example: the log odds ratio against $\Omega$ (\cref{sec:model}), where the
   information on a correlation lies (\cref{ex:information}), the sandwich and
   the jackknife with few experts (\cref{ex:k-experts}), the move as the term of
-  Mancl and DeRouen, and importance sampling for one expert (\cref{ex:plain}) &
-  \cref{sec:model,sec:estimation,sec:inference} \\
+  Mancl and DeRouen, importance sampling for one expert (\cref{ex:plain}), and
+  the correction of the predicted shift (\cref{ex:expert-spread}) &
+  \cref{sec:model,sec:estimation,sec:inference,sec:q3} \\
 \bottomrule
 \end{tabular}
 \end{table}

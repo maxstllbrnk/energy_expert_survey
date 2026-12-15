@@ -1004,6 +1004,34 @@ numbers["HouseVarianceNegative"] <- paste(fmt_int(sum(house_variance$estimate < 
                                           fmt_int(nrow(house_variance)))
 
 # 9. Question 3: what the characteristics explain (09) ---------------------------
+# Model 2's experts at their characteristics (Max, 2026-12-15): the heat pump's
+# width from the 10th to the 90th percentile at the reference house, next to
+# Model 1's, and its share over the houses with the residual taste at its median
+# and averaged over it (tab_spread_characteristics, tab_residual_taste)
+if (is.null(explained$expert_spread)) {
+  stop("explained.rds has no experts of Model 2 at their characteristics: run ",
+       "09_explained.R again")
+}
+for (arm_code in ARMS) {
+  arm_suffix <- str_to_title(arm_code)
+  of_model_1 <- house_measures %>%
+    filter(arm == arm_code, technology_1 == REFERENCE_OPTION,
+           technology_2 == REFERENCE_OPTION)
+  of_model_2 <- explained$expert_spread %>%
+    filter(arm == arm_code, technology_1 == REFERENCE_OPTION,
+           technology_2 == REFERENCE_OPTION)
+  if (!"prob_range_reference" %in% of_model_1$measure) {
+    stop("spread.rds has no percentiles of the probabilities: run 08_heterogeneity.R again")
+  }
+  numbers[paste0("WidthAllHeatPump", arm_suffix)] <-
+    fmt_num(of_model_1$estimate[of_model_1$measure == "prob_range_reference"], 1)
+  numbers[paste0("WidthCharacteristicsHeatPump", arm_suffix)] <-
+    fmt_num(of_model_2$estimate[of_model_2$measure == "prob_range_reference"], 1)
+  numbers[paste0("ResidualTasteHeatPump", arm_suffix)] <-
+    fmt_pct(of_model_2$estimate[of_model_2$measure == "share_median"])
+  numbers[paste0("ResidualAverageHeatPump", arm_suffix)] <-
+    fmt_pct(of_model_2$estimate[of_model_2$measure == "share_average"])
+}
 for (arm_code in ARMS) {
   arm_suffix <- str_to_title(arm_code)
   # (a) less its noise part of Models 2 and 1, over the options against the

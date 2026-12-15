@@ -1,6 +1,8 @@
 ################################################################################
-# 09_explained.R — question 3: how much of the experts' differences their
-#                  characteristics predict, from Model 2 (`main`) and from the
+# 09_explained.R — question 3: how far apart the experts' advice would be, and
+#                  each option's share, if the experts differed only in their
+#                  characteristics (Model 2, `main`); how much of their
+#                  differences these predict, from Model 2 and from the
 #                  facts alone (`facts`), each against Model 1 (`house`); the
 #                  tests and the effects of the characteristics; the
 #                  coefficients of Model 2; the term for a house built in 2000
@@ -11,11 +13,13 @@
 #          likelihood_noise.rds (06_estimate_models.R); RESULTS_DIR/spread.rds
 #          (08_heterogeneity.R) and model_free.rds (05_model_free.R);
 #          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
-# Outputs: EXHIBITS_DIR/figures/fig_explained.pdf, fig_explained_blocks.pdf
+# Outputs: EXHIBITS_DIR/figures/fig_spread_characteristics.pdf,
+#          fig_residual_taste.pdf, fig_explained.pdf, fig_explained_blocks.pdf
 #          (where an option has a bounded part), fig_profession_effects.pdf,
 #          fig_characteristics_<block>.pdf (prices, person, firm; a block
 #          with more rows than a figure holds in parts, _2, _3);
-#          EXHIBITS_DIR/tables/tab_explained_<arm>.tex,
+#          EXHIBITS_DIR/tables/tab_spread_characteristics.tex,
+#          tab_residual_taste.tex, tab_explained_<arm>.tex,
 #          tab_characteristics_tests.tex, tab_explained_parts_<arm>.tex,
 #          tab_explained_pairs.tex, tab_main_coefficients_<arm>.tex,
 #          tab_main_prices.tex, tab_year_demand.tex,
@@ -44,6 +48,12 @@
 #   parts        each block's and each characteristic's part of the predicted
 #                shift, adding to 100%, once more without the barely identified
 #                coefficients (the screen, review 4.7)
+# From Model 2 alone (Max, 2026-12-15, ToDos/walkthrough_plan_261214.md,
+# section 11; expert_spread_measures()): the probabilities of the experts at the
+# reference house if they differed only in their characteristics, next to Model
+# 1's over all tastes; and each option's share with the taste that the
+# characteristics do not explain at its median. The shifts lose the noise of
+# their coefficients, as (b') does.
 # Inference: joint draws of both models from the jackknife's moves (decisions
 # of 3 December, 14.5; Claude's recommendation, agreed by Max on 2026-12-06),
 # the variance of the shift less its noise once at the estimate and twice in a
@@ -106,6 +116,10 @@ coverage <- tibble()
 sandwich_check <- tibble()
 screened <- list()
 joint_difference <- c()
+expert_spread <- tibble()
+expert_corrections <- tibble()
+n_experts_spread <- c()
+houses <- design_houses()
 tests <- tibble()
 arm_tests <- list()
 technologies <- list()
@@ -174,6 +188,16 @@ for (arm_code in ARMS) {
     screened[[paste(arm_code, COMPARISONS$comparison[k])]] <- measures$screened
     joint_difference[paste(arm_code, COMPARISONS$comparison[k])] <-
       measures$joint_difference
+    # Model 2 alone: the experts at their characteristics (Max, 2026-12-15)
+    if (COMPARISONS$comparison[k] == "house_main") {
+      spread_main <- expert_spread_measures(larger$copy, contrasts, blocks, houses,
+                                            "main")
+      expert_spread <- bind_rows(expert_spread, spread_main$measures %>%
+                                   mutate(arm = arm_code))
+      expert_corrections <- bind_rows(expert_corrections, spread_main$corrections %>%
+                                        mutate(arm = arm_code))
+      n_experts_spread[arm_code] <- spread_main$n_experts
+    }
     message("Arm ", arm_code, ", ", COMPARISONS$comparison[k], ": ",
             length(contrasts$added), " added coefficients, ",
             length(measures$screened), " screened")
@@ -318,6 +342,11 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
              judged = c(rows = nrow(judged), estimates = judged_estimates,
                         unjudged_rows = unjudged_rows),
              joint_difference = joint_difference, tests = tests,
+             expert_spread = expert_spread,
+             expert_corrections = expert_corrections,
+             n_experts_spread = n_experts_spread,
+             n_draws_expert = c(own_average = N_DRAWS_EXPERT,
+                                pooled = N_DRAWS_EXPERT_POOLED),
              year_demand = year_demand,
              arm_tests = arm_tests,
              support = support_main),
@@ -443,7 +472,327 @@ explained_cells <- function(arm_code, comparison_name, measure_name, option_1, o
 exhibits <- tibble()
 numbers <- character(0)
 
-# 5. How much the characteristics explain --------------------------------------
+# 5. If the experts differed only in their characteristics ---------------------
+# Max, 2026-12-15 (ToDos/walkthrough_plan_261214.md, section 11): the box plot and
+# the median taste of question 2, from Model 2. Each expert of the sample keeps
+# the characteristics they answered, and their probabilities are averaged over
+# the taste that these do not explain, drawn from Model 2's distribution, the
+# same draws for every expert: the probability that an expert with exactly these
+# characteristics names the option. Its spread over the experts is how far apart
+# their advice would be if they differed in nothing else. Averaged, not at a
+# residual taste of 0, which would push the rare options towards 0 and mix the
+# level of a probability with its spread. The shifts are fitted values, which the
+# noise of their coefficients spreads further than the true ones, so each
+# group of coefficients has its part pulled towards its mean and the whole shift
+# is scaled to its variance net of noise, that of (b'), once at the estimate and
+# twice in a draw (expert_spread_measures(); R_paper/tests/test_expert_spread.R
+# checks it on planted truths). The experts are those of the sample, so an
+# interval covers the coefficients, not which experts answered; and the prices
+# and expectations, asked after the vignettes, are among the characteristics, so
+# the spread is an association.
+all_options <- c(REFERENCE_OPTION, all_technologies)
+all_option_levels <- label_of(all_options, OUTCOME_LABELS, "outcome")
+arm_levels <- unname(ARM_LABELS[ARMS])
+# Side by side within an option, the first arm or series above
+beside <- position_dodge(width = 0.6, orientation = "y", reverse = TRUE)
+#' One measure of one option of one arm: the estimate and its interval, as two
+#' cells, or two empty ones where the arm does not have the option
+#'
+#' @param from "main": Model 2's measures above; "house": Model 1's, of 08
+#' @param kind "pct" a share, in percent; "points" a difference of two shares, in
+#'             percentage points; "range" a width already in points
+expert_cells <- function(arm_code, from, measure_name, option, kind) {
+  rows <- expert_spread
+  if (from == "house") {
+    rows <- spread$measures
+  }
+  row <- rows %>%
+    filter(arm == arm_code, model == from, measure == measure_name,
+           technology_1 == option, technology_2 == REFERENCE_OPTION)
+  if (!option %in% c(REFERENCE_OPTION, technologies[[arm_code]])) {
+    return(c("", ""))
+  }
+  if (nrow(row) != 1) {
+    stop(nrow(row), " rows of ", measure_name, " of ", option, " in arm ", arm_code,
+         ", model ", from, ": run 08 again")
+  }
+  if (kind == "pct") {
+    return(c(fmt_pct(row$estimate), interval_text(100 * row$ci_low, 100 * row$ci_high, 1)))
+  }
+  if (kind == "points") {
+    return(c(fmt_num(100 * row$estimate, 1),
+             interval_text(100 * row$ci_low, 100 * row$ci_high, 1)))
+  }
+  c(fmt_num(row$estimate, 1), interval_text(row$ci_low, row$ci_high, 1))
+}
+
+# (a) The box plot (main, the first figure of question 3). Per arm and option
+# two boxes: Model 1's of fig_probability_spread (08), the experts drawn from
+# the distribution of all tastes, and Model 2's, the experts of the sample at
+# their characteristics.
+percentile_names <- c("prob_p10_reference", "prob_p25_reference", "prob_p50_reference",
+                      "prob_p75_reference", "prob_p90_reference",
+                      "share_average_reference")
+box_series <- c(house = "All their differences (Model 1)",
+                main = "Only their characteristics (Model 2)")
+box_rows <- bind_rows(spread$measures %>%
+                        filter(model == "house"), expert_spread) %>%
+  filter(technology_2 == REFERENCE_OPTION,
+         measure %in% c(percentile_names, "prob_range_reference")) %>%
+  select(arm, model, technology_1, measure, estimate, ci_low, ci_high)
+boxes <- box_rows %>%
+  filter(measure != "prob_range_reference") %>%
+  # In percent, as the axis shows them; the width already is in points
+  mutate(estimate = 100 * estimate) %>%
+  select(arm, model, technology_1, measure, estimate) %>%
+  pivot_wider(names_from = measure, values_from = estimate) %>%
+  left_join(box_rows %>%
+              filter(measure == "prob_range_reference") %>%
+              select(arm, model, technology_1, range = estimate, range_low = ci_low,
+                     range_high = ci_high),
+            by = c("arm", "model", "technology_1"), relationship = "one-to-one") %>%
+  mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = all_option_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         series = factor(unname(box_series[model]), levels = unname(box_series)),
+         range_text = paste0(fmt_num(range, 0), " [", fmt_num(range_low, 0), ", ",
+                             fmt_num(range_high, 0), "]"))
+if (anyNA(boxes[, c(percentile_names, "range")]) ||
+    nrow(boxes) != 2 * (length(unlist(technologies)) + length(ARMS))) {
+  stop("The boxes of Models 1 and 2 are not complete: run 08 again")
+}
+box_colours <- c(COLOUR_INK, COLOUR_BAR)
+names(box_colours) <- box_series
+# Wider than in the other figures, for the two lines of text of a row
+beside_boxes <- position_dodge(width = 0.75, orientation = "y", reverse = TRUE)
+# geom_linerange(): the whiskers; geom_crossbar(): the box with a line at the
+# median; the width and its interval right of each whisker
+plot <- ggplot(boxes, aes(y = option_label, group = series)) +
+  geom_linerange(aes(xmin = prob_p10_reference, xmax = prob_p90_reference,
+                     colour = series), position = beside_boxes, linewidth = 0.4) +
+  geom_crossbar(aes(x = prob_p50_reference, xmin = prob_p25_reference,
+                    xmax = prob_p75_reference, colour = series, fill = series),
+                position = beside_boxes, width = 0.55, linewidth = 0.35, alpha = 0.35,
+                orientation = "y") +
+  geom_point(aes(x = share_average_reference, shape = series), position = beside_boxes,
+             colour = COLOUR_INK, fill = "white", size = 1, stroke = 0.35) +
+  geom_text(aes(x = prob_p90_reference, label = range_text), position = beside_boxes,
+            hjust = -0.12, size = (figure_font_size - 2.5) / .pt, colour = COLOUR_INK) +
+  scale_colour_manual(values = box_colours) +
+  scale_fill_manual(values = box_colours) +
+  scale_shape_manual(values = SERIES_SHAPES[1:2]) +
+  scale_y_discrete(limits = rev(all_option_levels)) +
+  # Room right of 100 for the widths
+  scale_x_continuous(limits = c(0, 140), breaks = seq(0, 100, 25),
+                     expand = expansion(mult = c(0, 0))) +
+  facet_wrap(~arm_label, ncol = length(ARMS)) +
+  labs(x = "Probability of the recommendation at the reference house (%)", y = NULL,
+       colour = NULL, fill = NULL, shape = NULL) +
+  theme(panel.grid.major.y = element_blank(),
+        strip.text = element_text(size = figure_font_size - 1),
+        axis.text = element_text(size = figure_font_size - 2),
+        legend.key.size = unit(8, "pt"))
+id <- "fig_spread_characteristics"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "characteristics", id, "figure",
+  "How differently would experts advise if only their characteristics differed?",
+  "main",
+  note = paste(
+    note_start(sample, "Models 1 and 2"), "Probabilities at the reference house.",
+    "Model 2: each expert at their characteristics, averaged over the taste these",
+    "do not explain, net of noise. Box: 25th to 75th percentile; line: median;",
+    "whiskers: 10th to 90th, width beside in points, 95% interval; dot: mean.",
+    "Associations, not effects."
+  )
+))
+
+# Its table (backup): the three widths, and Model 2's percentiles. Model 2 over
+# all its differences, the characteristics as estimated, without the correction,
+# and the taste they do not explain drawn for each expert, is a check: it should
+# be close to Model 1.
+box_columns <- tribble(
+  ~column,   ~from,   ~measure,                 ~kind,   ~macro,
+  "model_1", "house", "prob_range_reference",   "range", "",
+  "pooled",  "main",  "pooled_range_reference", "range", "PooledRange",
+  "range",   "main",  "prob_range_reference",   "range", "ProbRange",
+  "p10",     "main",  "prob_p10_reference",     "pct",   "ProbTen",
+  "p25",     "main",  "prob_p25_reference",     "pct",   "ProbTwentyFive",
+  "p50",     "main",  "prob_p50_reference",     "pct",   "ProbMedian",
+  "p75",     "main",  "prob_p75_reference",     "pct",   "ProbSeventyFive",
+  "p90",     "main",  "prob_p90_reference",     "pct",   "ProbNinety"
+)
+# (b) The shares with the taste that the characteristics do not explain at its
+# median, 0 (fig_residual_taste, main; tab_residual_taste, backup): as
+# fig_median_taste of 08, with the experts' characteristics kept. The step from
+# the share averaged over these tastes to that with them at 0 is within Model 2;
+# Model 1's share with every taste at its median, the characteristics' part
+# included, stands beside it.
+residual_columns <- tribble(
+  ~column,                ~from,   ~measure,                     ~kind,    ~macro,
+  "average",              "main",  "share_average",              "pct",    "ShareAverage",
+  "median",               "main",  "share_median",               "pct",    "ShareMedian",
+  "difference",           "main",  "share_difference",           "points", "ShareDifference",
+  "model_1",              "house", "share_median",               "pct",    "",
+  "average_reference",    "main",  "share_average_reference",    "pct",    "ShareAverageReference",
+  "median_reference",     "main",  "share_median_reference",     "pct",    "ShareMedianReference",
+  "difference_reference", "main",  "share_difference_reference", "points", "ShareDifferenceReference",
+  "model_1_reference",    "house", "share_median_reference",     "pct",    ""
+)
+#' The rows of a table of these measures, an estimate and its interval per
+#' option, a panel per arm, and the numbers of the text: Model 2's as
+#' explained<macro><Option><Arm>, as Model 1's are spread<macro><...> in 08
+expert_table <- function(columns) {
+  cells <- tibble()
+  panels <- c()
+  table_numbers <- character(0)
+  for (arm_code in ARMS) {
+    options_of_arm <- c(REFERENCE_OPTION, technologies[[arm_code]])
+    for (option in options_of_arm) {
+      row_estimate <- tibble(label = latex_text(OUTCOME_LABELS[[option]]))
+      row_interval <- tibble(label = "")
+      for (k in seq_len(nrow(columns))) {
+        values <- expert_cells(arm_code, columns$from[k], columns$measure[k], option,
+                               columns$kind[k])
+        row_estimate[[columns$column[k]]] <- values[1]
+        row_interval[[columns$column[k]]] <- values[2]
+        if (columns$macro[k] != "") {
+          name <- paste0("explained", columns$macro[k], OUTCOME_MACRO_NAMES[[option]],
+                         str_to_title(arm_code))
+          table_numbers[name] <- values[1]
+          table_numbers[paste0(name, "Interval")] <- values[2]
+        }
+      }
+      cells <- bind_rows(cells, row_estimate, row_interval)
+    }
+    panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(options_of_arm)
+  }
+  list(cells = cells, panels = panels, numbers = table_numbers)
+}
+table <- expert_table(box_columns)
+numbers <- c(numbers, table$numbers)
+id <- "tab_spread_characteristics"
+table_custom(
+  table$cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    note_start(sample, "Models 1 and 2"), "Probabilities at the reference house.",
+    "Characteristics only: each expert averaged over the taste these do not",
+    "explain, net of noise. All differences: that taste drawn, not net of noise;",
+    "as a check, it should be close to Model 1. 95% intervals (percentiles).",
+    "Associations, not effects."
+  )),
+  col_names = c("", "Model 1", "Model 2, all differences",
+                "Model 2, characteristics only", "10th", "25th", "50th", "75th",
+                "90th") %>%
+    multiline_header(width = 15),
+  header = c(" " = 1, "Width, 10th to 90th percentile (points)" = 3,
+             "Model 2, characteristics only: percentile" = 5),
+  panels = table$panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "characteristics", id, "table",
+  "How the experts' probabilities would spread with their characteristics alone",
+  "appendix"
+))
+
+# The figure of the shares: per option and arm, averaged over the taste that the
+# characteristics do not explain (hollow) and with it at its median (filled),
+# joined by a line, each with its 95% interval as a light band behind it; a cross
+# for Model 1's share with every taste at its median
+residual_measures <- tribble(
+  ~from,   ~measure,                  ~where,      ~taste,
+  "main",  "share_average",           "houses",    "average",
+  "main",  "share_median",            "houses",    "median",
+  "house", "share_median",            "houses",    "model_1",
+  "main",  "share_average_reference", "reference", "average",
+  "main",  "share_median_reference",  "reference", "median",
+  "house", "share_median_reference",  "reference", "model_1"
+)
+where_labels <- c(houses = "Over the 128 houses", reference = "At the reference house")
+residual_points <- bind_rows(spread$measures, expert_spread) %>%
+  filter(technology_2 == REFERENCE_OPTION) %>%
+  # inner_join(): only the measures of the list, each of its model
+  inner_join(residual_measures, by = c("model" = "from", "measure"),
+             relationship = "many-to-one") %>%
+  mutate(estimate = 100 * estimate,
+         ci_low = 100 * ci_low,
+         ci_high = 100 * ci_high,
+         option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = all_option_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         where_label = factor(unname(where_labels[where]), levels = unname(where_labels)),
+         fill_key = if_else(taste == "average", "none", as.character(arm_label)))
+points_main <- residual_points %>%
+  filter(taste != "model_1")
+points_model_1 <- residual_points %>%
+  filter(taste == "model_1")
+residual_lines <- points_main %>%
+  select(arm_label, option_label, where_label, taste, estimate) %>%
+  pivot_wider(names_from = taste, values_from = estimate)
+plot <- ggplot(points_main, aes(y = option_label, group = arm_label)) +
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, colour = arm_label),
+                 position = beside, linewidth = 2.4, alpha = 0.25, show.legend = FALSE) +
+  geom_linerange(data = residual_lines,
+                 aes(xmin = pmin(average, median), xmax = pmax(average, median),
+                     colour = arm_label),
+                 position = beside, linewidth = 0.6) +
+  geom_point(aes(x = estimate, shape = arm_label, fill = fill_key), position = beside,
+             colour = COLOUR_INK, size = 1.4, stroke = 0.35) +
+  # shape 4: a cross
+  geom_point(data = points_model_1, aes(x = estimate), position = beside,
+             colour = COLOUR_INK, shape = 4, size = 1.3, stroke = 0.45) +
+  scale_colour_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+  scale_shape_manual(values = SERIES_SHAPES[1:2], limits = arm_levels) +
+  scale_fill_manual(values = c(ARM_COLOURS[arm_levels], none = "white"), guide = "none") +
+  scale_y_discrete(limits = rev(all_option_levels)) +
+  scale_x_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.04))) +
+  facet_wrap(~where_label, ncol = 2) +
+  # override.aes: the symbols of the legend filled in the arm's colour
+  guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
+  labs(x = "Share of the recommendations (%)", y = NULL, colour = NULL, shape = NULL) +
+  theme(panel.grid.major.y = element_blank(),
+        strip.text = element_text(size = figure_font_size - 1),
+        axis.text = element_text(size = figure_font_size - 2),
+        legend.key.size = unit(8, "pt"))
+id <- "fig_residual_taste"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "characteristics", id, "figure",
+  "Which share would each option have if experts differed only in their characteristics?",
+  "main",
+  note = paste(
+    note_start(sample, "Models 1 and 2"), "Model 2, each expert at their",
+    "characteristics, net of noise: hollow, averaged over the taste these do not",
+    "explain; filled, that taste at its median. Cross: Model 1, every taste at its",
+    "median. Bands: 95% intervals. A thought experiment, not a forecast."
+  )
+))
+table <- expert_table(residual_columns)
+numbers <- c(numbers, table$numbers)
+id <- "tab_residual_taste"
+table_custom(
+  table$cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    note_start(sample, "Models 1 and 2"), "Each option's share. Model 2: each expert",
+    "at their characteristics, net of noise; the residual taste is what these do",
+    "not explain. Model 1: every taste at its median. 95% intervals",
+    "(percentiles). A thought experiment, not a forecast."
+  )),
+  col_names = c("", rep(c("Averaged over the residual taste",
+                          "Residual taste at its median", "Difference (points)",
+                          "Model 1, median taste"), 2)) %>%
+    multiline_header(width = 13),
+  header = c(" " = 1, "Over the 128 houses of the design" = 4,
+             "At the reference house" = 4),
+  panels = table$panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "characteristics", id, "table",
+  "The shares of the options if experts differed only in their characteristics",
+  "appendix"
+))
+
+# 6. How much the characteristics explain --------------------------------------
 # In words since 2026-12-10 (Max, after his look at the deck of the run on 5,000
 # draws: "nobody knows what is meant by (a)"; "The facts" says nothing): share
 # (a) is "Share explained", the share of the variance of the experts' tastes in
@@ -549,7 +898,6 @@ for (arm_code in ARMS) {
   }
 }
 option_levels <- rev(label_of(all_technologies, OUTCOME_LABELS, "outcome"))
-arm_levels <- unname(ARM_LABELS[ARMS])
 figure_rows <- figure_rows %>%
   mutate(option_label = factor(label_of(option, OUTCOME_LABELS, "outcome"),
                                levels = option_levels),
@@ -557,9 +905,7 @@ figure_rows <- figure_rows %>%
          interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
                             "unbounded"),
          fill_key = if_else(marked, "none", as.character(arm_label)))
-# Side by side within an option, the first arm above; an unbounded interval,
-# from -Inf to Inf, runs dashed across the whole panel
-beside <- position_dodge(width = 0.6, orientation = "y", reverse = TRUE)
+# An unbounded interval, from -Inf to Inf, runs dashed across the whole panel
 plot <- ggplot(figure_rows, aes(x = estimate, y = option_label)) +
   geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
   geom_linerange(aes(xmin = ci_low, xmax = ci_high, colour = arm_label,
@@ -619,7 +965,7 @@ for (arm_code in ARMS) {
   }
 }
 
-# 6. Which blocks carry the prediction -----------------------------------------
+# 7. Which blocks carry the prediction -----------------------------------------
 # An option of an arm whose parts all have unbounded intervals stays out of the
 # figure, and its column stays in the table of the parts by characteristic,
 # whose parts add up to those of the blocks (15.5 (b) said "its row"; the table
@@ -723,7 +1069,7 @@ for (arm_code in ARMS) {
   }
 }
 
-# 7. The tests of the characteristics ------------------------------------------
+# 8. The tests of the characteristics ------------------------------------------
 test_labels <- CHARACTERISTIC_LABELS
 cells <- tibble()
 panels <- c()
@@ -782,7 +1128,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "Do the characteristics predict the tastes? The protocol's tests", "appendix"
 ))
 
-# 8. The parts of each characteristic ------------------------------------------
+# 9. The parts of each characteristic ------------------------------------------
 characteristic_order <- names(CHARACTERISTIC_LABELS)
 for (arm_code in ARMS) {
   cells <- tibble()
@@ -827,7 +1173,7 @@ for (arm_code in ARMS) {
   ))
 }
 
-# 9. Every pair of options -----------------------------------------------------
+# 10. Every pair of options -----------------------------------------------------
 pairs <- outcome_pairs(c(REFERENCE_OPTION, all_technologies))
 pair_columns <- tribble(
   ~column,     ~measure,
@@ -884,7 +1230,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "appendix"
 ))
 
-# 10. The coefficients of Model 2 ----------------------------------------------
+# 11. The coefficients of Model 2 ----------------------------------------------
 term_labels <- setNames(TERM_LABELS$label, TERM_LABELS$term)
 coefficient_panels <- list(
   "Constant" = "(Intercept)",
@@ -990,7 +1336,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "appendix"
 ))
 
-# 11. The term for a house built in 2000 at 70 kWh/m² ---------------------------
+# 12. The term for a house built in 2000 at 70 kWh/m² ---------------------------
 test_rows <- c(fw = ARM_LABELS[["fw"]], nofw = ARM_LABELS[["nofw"]],
                pooled = "Both arms, pooled")
 cells <- tibble()
@@ -1107,7 +1453,7 @@ register_exhibits(exhibits, SCRIPT_NAME)
 register_numbers(numbers, SCRIPT_NAME)
 message(SCRIPT_NAME, ": the measures and the tests are done; now the effects")
 
-# 12. The effects of the characteristics over the experts ----------------------
+# 13. The effects of the characteristics over the experts ----------------------
 #' From one row per state, with the source variables, to the regressors in one
 #' row per state x option, as 06_estimate_models.R builds them; arm_code is the
 #' arm of the loop below
@@ -1190,9 +1536,8 @@ reference_probabilities <- function() {
   baselines
 }
 
-# 13. The profession: held fixed, and as the professions are -------------------
+# 14. The profession: held fixed, and as the professions are -------------------
 effect_labels <- setNames(EFFECT_LABELS$label, EFFECT_LABELS$effect)
-all_options <- c(REFERENCE_OPTION, all_technologies)
 cells <- tibble()
 panels <- c()
 any_alone <- FALSE
@@ -1309,7 +1654,7 @@ exhibits <- bind_rows(exhibits, effect_figures(
   "main", note = paste(figure_note, ASSOCIATION_SENTENCE)
 ))
 
-# 14. Every characteristic -----------------------------------------------------
+# 15. Every characteristic -----------------------------------------------------
 # Where each change starts, all else held fixed: the profession from an energy
 # adviser; the stated price of an energy carrier from its 25th to its 75th
 # percentile over the sample, which moves every option that it prices; a price
@@ -1428,7 +1773,7 @@ for (group_name in names(figure_groups)) {
   ))
 }
 
-# 15. The list of exhibits and the numbers --------------------------------------
+# 16. The list of exhibits and the numbers --------------------------------------
 register_exhibits(exhibits, SCRIPT_NAME)
 register_numbers(numbers, SCRIPT_NAME)
 message(SCRIPT_NAME, ": done; the measures in ", file.path(RESULTS_DIR, "explained.rds"))

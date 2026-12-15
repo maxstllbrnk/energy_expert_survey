@@ -154,7 +154,7 @@ steps <- tribble(
   "06_estimate_models", TRUE,       expected_06,
   "07_house_effects",   FALSE,      "minutes",
   "08_heterogeneity",   FALSE,      "minutes",
-  "09_explained",       FALSE,      paste("about 10 minutes where its effects load; about 5 hours",
+  "09_explained",       FALSE,      paste("about 15 minutes where its effects load; about 5 hours",
                                           "where Model 2 or its jackknife changed, as its",
                                           "effects are then computed again (its log is silent",
                                           "for hours after \"now the effects\")"),

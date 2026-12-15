@@ -604,6 +604,438 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
   list(measures = measures, draws = draw_values, sandwich_check = sandwich_check)
 }
 
+# The correction of expert_spread_measures(): the expected changes of Q17, one
+# answer in three dummies, which the correction treats as one group
+EXPECTATION_COLUMNS <- c("expects_rise", "expects_rise_large", "expects_fall")
+
+#' How far apart the advice would be if the experts differed only in their
+#' characteristics, from Model 2, and each option's share with every residual
+#' taste at its median (Max, 2026-12-15, ToDos/walkthrough_plan_261214.md,
+#' section 11: the two measures, and the noise taken off per characteristic;
+#' the second step of the correction and the draws are Claude's proposal, open)
+#'
+#' Each expert of the sample keeps the characteristics they answered: the shift
+#' s_ij that the added terms give their taste for option j against the heat
+#' pump (expert_contrasts()). Their residual taste a_i is drawn from the
+#' model's normal distribution, by Halton draws, the same in every Krinsky-Robb
+#' draw: N_DRAWS_EXPERT draws common to all experts for each expert's own
+#' average, so that the simulation error does not spread the experts, and a
+#' block of N_DRAWS_EXPERT_POOLED draws per expert where the experts are
+#' averaged or pooled.
+#'   share_median(_reference)   each option's share with every residual taste
+#'                              at 0, averaged over the experts, over the 128
+#'                              houses (each with equal weight) or at the
+#'                              reference house
+#'   share_average(_reference)  averaged over the residual tastes too, over the
+#'                              houses with each expert's own block of draws
+#'   share_difference(...)      the first less the second, as spread_measures()
+#'   prob_p10 to prob_p90_reference, prob_range_reference: at the reference
+#'                              house, each expert's probability averaged over
+#'                              their own draws, the probability that an expert
+#'                              with exactly these characteristics names the
+#'                              option; its percentiles over the experts, and
+#'                              the width from the 10th to the 90th in
+#'                              percentage points. Its mean is
+#'                              share_average_reference.
+#' The correction. The shifts are fitted values: the estimation noise of the
+#' coefficients spreads them further than the true ones (the noise part of
+#' share (a)), and the rule of 14 December (decisions of 3 December, 37.13, Q8
+#' (a)) takes that noise off where it can be much of a measure, the variances
+#' of fitted values. So each group of coefficients that codes one answer (a
+#' characteristic; of the prices and expectations the log price, the three
+#' expected changes, and each blank of a fuel) has its part of the shift pulled
+#' towards that part's mean over the experts, by
+#' sqrt(max(0, 1 - k tr(S V) / Var)): Var the variance of the part over the
+#' experts, S the covariance of its terms over the experts, V that of its
+#' coefficients (the jackknife's), k = 1 at the estimate and 2 in a
+#' Krinsky-Robb draw, which adds the noise once more (as 09's variance of the
+#' shift, decisions 14.6). Per group, as the noise sits in the coefficients of
+#' few experts, and one factor for the whole shift would also shrink the
+#' well-measured ones. Then the deviations of the whole shift are scaled so that
+#' their variance over the experts is the shift's variance less k times its
+#' noise, the variance net of noise that explained_measures() takes for (b'), as
+#' a group whose truth is 0 keeps about half its noise after the first step: the
+#' groups set the shape, the whole shift the level. The residual covariance
+#' matrix stays as estimated (the same rule), without the noise that the shifts
+#' lose; R_paper/tests/test_expert_spread.R, section 6, measures what that noise
+#' put back would change. Three limits: some noise stays in the width where the
+#' truth is 0, as a variance cannot fall below 0 (the same test, sections 3 and
+#' 5); the noise is taken off each shift against the heat pump, not off the
+#' difference between two other options; and where one expert alone holds a
+#' coefficient up, the jackknife's variance is 0 in that direction, so that too
+#' little noise comes off there (check_results.R, section 19, says so; section
+#' 7 of the test). Without the correction, for the check file:
+#'   raw_share_median(_reference), raw_range_reference
+#'   pooled_p10 to pooled_p90_reference, pooled_range_reference,
+#'   pooled_average_reference: every draw of every expert pooled, Model 2's
+#'                              whole spread, which should look like Model 1's
+#'                              (prob_*_reference of spread_measures())
+#'
+#' @param results    the results of the larger model, with the jackknife's
+#'                   variance and draws (jackknife_results())
+#' @param contrasts  expert_contrasts() of the larger model against Model 1
+#' @param blocks     added_blocks() of its added coefficients
+#' @param houses     design_houses()
+#' @param model_name the fit, for the rows
+#' @param n_workers  the R sessions for the Krinsky-Robb draws
+#' @param theta_rows, noise_times for the test only: a matrix of values of the
+#'                   coefficients, one row each, and how often the noise is taken
+#'                   off at each; returns the measures there (rows x measures)
+#'                   in place of the list
+#' @return list: measures (tibble: model, measure, technology_1, technology_2
+#'   (the option and the reference), estimate, ci_low, ci_high (the percentile
+#'   interval), draw_mean, draw_sd, below (the share of the draws below the
+#'   estimate) and one_sided (fewer than 2.5% of the draws on one side of it,
+#'   draw_intervals())), corrections (tibble, at the estimate: model,
+#'   technology, group, variance, noise, factor), n_experts
+expert_spread_measures <- function(results, contrasts, blocks, houses, model_name,
+                                   n_workers = N_WORKERS, theta_rows = NULL,
+                                   noise_times = NULL) {
+  # 1. What the measures need --------------------------------------------------
+  outcomes <- results$outcomes
+  reference <- results$reference
+  technologies <- setdiff(outcomes, reference)
+  added <- contrasts$added
+  if (!identical(blocks$parameter, added)) {
+    stop("Model ", model_name, ": the blocks are not of the added coefficients")
+  }
+  n_experts <- length(contrasts$experts)
+  # A 10th or 90th percentile has a tenth of the experts beyond it: at least
+  # MIN_N, as check_results.R prints them (project profile, "Confidential data")
+  if (n_experts < 10 * MIN_N) {
+    stop("Model ", model_name, ": the 10th and the 90th percentile over ", n_experts,
+         " experts would rest on fewer than ", MIN_N)
+  }
+  # The terms of the house the model has, the reference house, and each
+  # technology's coefficients of the house, as spread_measures() takes them
+  has_term <- c()
+  for (term in colnames(houses)) {
+    has_term[term] <- all(paste0(term, ":", technologies) %in% names(results$coefficients))
+  }
+  if (!all(has_term[ATTRIBUTE_TERMS])) {
+    stop("Model ", model_name, " lacks attributes of the house")
+  }
+  houses <- houses[, has_term, drop = FALSE]
+  reference_coded <- code_attributes(as_tibble(reference_vignette()))
+  reference_house <- as.matrix(reference_coded[, colnames(houses)])
+  house_parameters <- list()
+  for (technology in technologies) {
+    house_parameters[[technology]] <- paste0(colnames(houses), ":", technology)
+  }
+  constant_names <- paste0("(Intercept):", technologies)
+  if (!all(unlist(house_parameters) %in% names(results$coefficients)) ||
+      !all(constant_names %in% names(results$coefficients))) {
+    stop("Model ", model_name, " lacks a term of the house or a constant")
+  }
+  # The groups of the correction, one answer each
+  group <- blocks$characteristic
+  group[blocks$column == "log_price"] <- "log_price"
+  group[blocks$column %in% EXPECTATION_COLUMNS] <- "expectations"
+  is_blank <- blocks$characteristic %in% c("prices", "expectations") &
+    !blocks$column %in% c("log_price", EXPECTATION_COLUMNS)
+  group[is_blank] <- blocks$column[is_blank]
+  groups <- unique(group)
+  # Per technology and group: the contrasts of its terms, and the noise of its
+  # part of the shift, tr(S V). A group none of whose terms differs between the
+  # experts in a technology's row moves no expert's shift there, and is left out.
+  V_added <- results$vcov[added, added, drop = FALSE]
+  correction_terms <- list()
+  # And the noise of the whole shift of each technology, tr(S V) over all its
+  # terms, as explained_measures() takes it for the pair with the heat pump
+  noise_total <- c()
+  for (technology in technologies) {
+    S_all <- crossprod(scale(contrasts$contrasts[[technology]], scale = FALSE)) / n_experts
+    noise_total[technology] <- sum(diag(S_all %*% V_added))
+    correction_terms[[technology]] <- list()
+    for (group_name in groups) {
+      positions <- which(group == group_name)
+      group_contrasts <- contrasts$contrasts[[technology]][, positions, drop = FALSE]
+      # scale(scale = FALSE): each column less its mean; crossprod(A): t(A) %*% A
+      S <- crossprod(scale(group_contrasts, scale = FALSE)) / n_experts
+      if (all(S == 0)) {
+        next
+      }
+      correction_terms[[technology]][[group_name]] <- list(
+        positions = positions,
+        contrasts = group_contrasts,
+        noise = sum(diag(S %*% V_added[positions, positions, drop = FALSE]))
+      )
+    }
+  }
+  # The elements of L as constants_covariance() places them
+  random_column <- match(technologies, results$random$technology)
+  K_r <- nrow(results$random)
+  l_rows <- c()
+  l_columns <- c()
+  l_parameters <- c()
+  for (i in seq_len(K_r)) {
+    for (j in seq_len(i)) {
+      parameter <- paste0("chol.", results$random$name[j], ":", results$random$name[i])
+      if (parameter %in% names(results$coefficients)) {
+        l_rows <- c(l_rows, i)
+        l_columns <- c(l_columns, j)
+        l_parameters <- c(l_parameters, parameter)
+      }
+    }
+  }
+  # The draws of the residual tastes, Halton draws as spread_measures() makes
+  # them: mlogit:::halton() without its first 100 elements, qnorm() from
+  # uniform to standard normal. common_draws, the same for every expert, for
+  # each expert's own average: with draws of their own, the simulation error
+  # alone would spread the experts, 1 to 2 points at 50 draws on the synthetic
+  # data although their truth is the same (a diagnostic of 2026-12-15, not
+  # kept). pooled_draws, a block
+  # of N_DRAWS_EXPERT_POOLED for each expert, as mlogit gives them in the
+  # estimation, for the pooled box and the shares over the houses. Kept here,
+  # as measures_at() runs in R sessions that do not know config.R.
+  n_common <- N_DRAWS_EXPERT
+  n_pooled <- N_DRAWS_EXPERT_POOLED
+  common_draws <- matrix(NA_real_, n_common, K_r)
+  pooled_draws <- matrix(NA_real_, n_experts * n_pooled, K_r)
+  for (k in seq_len(K_r)) {
+    common_draws[, k] <- qnorm(mlogit:::halton(HALTON_PRIMES[k], n_common, 100))
+    pooled_draws[, k] <- qnorm(mlogit:::halton(HALTON_PRIMES[k], n_experts * n_pooled,
+                                               100))
+  }
+  draw_expert <- rep(seq_len(n_experts), each = n_pooled)
+  probability_levels <- c(p10 = 0.10, p25 = 0.25, p50 = 0.50, p75 = 0.75, p90 = 0.90)
+  all_options <- c(reference, technologies)
+
+  # 2. The shifts at one value of the coefficients ------------------------------
+  # raw: experts x technologies, s_ij. corrected, in two steps: (1) each
+  # group's part pulled towards its mean, by sqrt(max(0, 1 - k noise /
+  # variance)), which sets the shape; (2) the deviations of the whole shift
+  # from its mean scaled so that their variance is the shift's variance less
+  # k times its noise (at least 0), which sets the level. Step (2), as a
+  # group whose truth is 0 keeps about half of its noise after step (1) (the
+  # mean of max(0, chi2(1) - 1) is 0.48, not 0); with it, the variance of the
+  # corrected shift over the experts is the variance of the shift net of
+  # noise that explained_measures() takes for (b'). Where step (1) leaves no
+  # deviation, step (2) scales the raw ones. factor and variance: per
+  # "<technology>|<group>"; scale_factor and variance_total, noise_total: per
+  # technology.
+  shifts_at <- function(theta, times_noise) {
+    theta_added <- theta[added]
+    raw <- matrix(0, n_experts, length(technologies))
+    corrected <- matrix(0, n_experts, length(technologies))
+    factors <- c()
+    variances <- c()
+    scale_factors <- c()
+    variances_total <- c()
+    for (position in seq_along(technologies)) {
+      technology <- technologies[position]
+      # The terms of no group: constant over the experts in this row
+      in_group <- c()
+      for (term in correction_terms[[technology]]) {
+        in_group <- c(in_group, term$positions)
+      }
+      rest <- setdiff(seq_along(added), in_group)
+      if (length(rest) > 0) {
+        raw[, position] <- as.numeric(
+          contrasts$contrasts[[technology]][, rest, drop = FALSE] %*% theta_added[rest]
+        )
+      }
+      # Step (1): the deviation of each group's part from its mean, pulled in
+      shrunk <- numeric(n_experts)
+      for (group_name in names(correction_terms[[technology]])) {
+        term <- correction_terms[[technology]][[group_name]]
+        part <- as.numeric(term$contrasts %*% theta_added[term$positions])
+        part_mean <- mean(part)
+        variance <- mean((part - part_mean)^2)
+        factor <- 1
+        if (variance > 0) {
+          factor <- sqrt(max(0, 1 - times_noise * term$noise / variance))
+        }
+        raw[, position] <- raw[, position] + part
+        shrunk <- shrunk + factor * (part - part_mean)
+        factors[paste0(technology, "|", group_name)] <- factor
+        variances[paste0(technology, "|", group_name)] <- variance
+      }
+      # Step (2): the level, the variance of the shift less its noise
+      raw_mean <- mean(raw[, position])
+      variance_total <- mean((raw[, position] - raw_mean)^2)
+      target <- max(0, variance_total - times_noise * noise_total[[technology]])
+      if (mean(shrunk^2) == 0) {
+        shrunk <- raw[, position] - raw_mean
+      }
+      scale_factor <- 0
+      if (mean(shrunk^2) > 0) {
+        scale_factor <- sqrt(target / mean(shrunk^2))
+      }
+      corrected[, position] <- raw_mean + scale_factor * shrunk
+      scale_factors[technology] <- scale_factor
+      variances_total[technology] <- variance_total
+    }
+    list(raw = raw, corrected = corrected, factors = factors, variances = variances,
+         scale_factors = scale_factors, variances_total = variances_total)
+  }
+
+  # 3. Every measure at one value of the coefficients ---------------------------
+  # The probabilities of the options, the heat pump first, from exp of each
+  # technology's utility against the heat pump: rows x technologies
+  probability_of <- function(exp_utility) {
+    inverse <- 1 / (1 + rowSums(exp_utility))
+    cbind(inverse, exp_utility * inverse)
+  }
+  # Each option's share over the houses, the heat pump first, for rows of exp
+  # of the expert's part (the shift, with the residual taste or without):
+  # the mean over the rows r and the houses h of g_rj e_hj / (1 + sum_k g_rk
+  # e_hk), which takes two products of matrices, as in spread_measures().
+  # tcrossprod(A, B): A %*% t(B).
+  shares_over_houses <- function(exp_expert, exp_house) {
+    inverse <- 1 / (1 + tcrossprod(exp_expert, exp_house))
+    c(mean(inverse), colMeans(exp_expert * (inverse %*% exp_house)) / nrow(exp_house))
+  }
+  # Each expert's probabilities averaged over the same draws of the residual
+  # tastes, the heat pump first: the mean over the draws r of e_ik t_rk / (1 +
+  # sum_l e_il t_rl), e of the expert's part and t of the draw's, which takes
+  # two products of matrices
+  averages_over_tastes <- function(exp_expert, exp_taste) {
+    inverse <- 1 / (1 + tcrossprod(exp_expert, exp_taste))
+    cbind(rowMeans(inverse), exp_expert * (inverse %*% exp_taste) / nrow(exp_taste))
+  }
+  measures_at <- function(theta, times_noise) {
+    shifts <- shifts_at(theta, times_noise)
+    exp_house <- matrix(NA_real_, nrow(houses), length(technologies))
+    exp_reference <- numeric(length(technologies))
+    for (position in seq_along(technologies)) {
+      technology <- technologies[position]
+      parameters <- house_parameters[[technology]]
+      constant <- theta[[constant_names[position]]]
+      exp_house[, position] <- exp(as.numeric(houses %*% theta[parameters]) + constant)
+      exp_reference[position] <- exp(as.numeric(reference_house %*% theta[parameters]) +
+                                       constant)
+    }
+    L <- matrix(0, K_r, K_r)
+    L[cbind(l_rows, l_columns)] <- theta[l_parameters]
+    exp_common <- exp(common_draws %*% t(L))[, random_column, drop = FALSE]
+    exp_pooled <- exp(pooled_draws %*% t(L))[, random_column, drop = FALSE]
+    exp_shift <- exp(shifts$corrected)
+    exp_shift_raw <- exp(shifts$raw)
+    # (i) At the reference house. sweep(m, 2, v, "*"): each column of m times
+    # its element of v.
+    expert_reference <- sweep(exp_shift, 2, exp_reference, "*")
+    expert_reference_raw <- sweep(exp_shift_raw, 2, exp_reference, "*")
+    median_reference <- colMeans(probability_of(expert_reference))
+    raw_median_reference <- colMeans(probability_of(expert_reference_raw))
+    expert_probability <- averages_over_tastes(expert_reference, exp_common)
+    expert_probability_raw <- averages_over_tastes(expert_reference_raw, exp_common)
+    pooled_raw <- probability_of(exp_pooled * expert_reference_raw[draw_expert, , drop = FALSE])
+    average_reference <- colMeans(expert_probability)
+    # (ii) Over the houses
+    median_houses <- shares_over_houses(exp_shift, exp_house)
+    raw_median_houses <- shares_over_houses(exp_shift_raw, exp_house)
+    average_houses <- shares_over_houses(
+      exp_pooled * exp_shift[draw_expert, , drop = FALSE], exp_house
+    )
+    values <- c()
+    for (k in seq_along(all_options)) {
+      key <- paste0("|", all_options[k], "|", reference)
+      values[paste0("share_median", key)] <- median_houses[k]
+      values[paste0("share_average", key)] <- average_houses[k]
+      values[paste0("share_difference", key)] <- median_houses[k] - average_houses[k]
+      values[paste0("share_median_reference", key)] <- median_reference[k]
+      values[paste0("share_average_reference", key)] <- average_reference[k]
+      values[paste0("share_difference_reference", key)] <- median_reference[k] -
+        average_reference[k]
+      values[paste0("raw_share_median", key)] <- raw_median_houses[k]
+      values[paste0("raw_share_median_reference", key)] <- raw_median_reference[k]
+      percentiles <- quantile(expert_probability[, k], probability_levels, names = FALSE)
+      raw_percentiles <- quantile(expert_probability_raw[, k], probability_levels,
+                                  names = FALSE)
+      pooled_percentiles <- quantile(pooled_raw[, k], probability_levels, names = FALSE)
+      for (level in seq_along(probability_levels)) {
+        level_name <- names(probability_levels)[level]
+        values[paste0("prob_", level_name, "_reference", key)] <- percentiles[level]
+        values[paste0("pooled_", level_name, "_reference", key)] <- pooled_percentiles[level]
+      }
+      values[paste0("prob_range_reference", key)] <- 100 * (percentiles[5] - percentiles[1])
+      values[paste0("raw_range_reference", key)] <- 100 * (raw_percentiles[5] -
+                                                             raw_percentiles[1])
+      values[paste0("pooled_range_reference", key)] <- 100 * (pooled_percentiles[5] -
+                                                                pooled_percentiles[1])
+      values[paste0("pooled_average_reference", key)] <- mean(pooled_raw[, k])
+    }
+    values
+  }
+
+  # 4. At the estimate and in every draw ----------------------------------------
+  # Every measure at many values of the coefficients, one row each, k times the
+  # noise taken off in row k: in n_workers R sessions, each a consecutive chunk
+  # of the rows, as compute_ames() splits its draws. The sessions start with
+  # --vanilla, which measures_at() allows, as it needs base R only.
+  values_at <- function(theta_rows, noise_times) {
+    # force(): evaluated here, as the sessions do not know the caller's values
+    force(noise_times)
+    colnames(theta_rows) <- names(results$coefficients)
+    values_of_rows <- function(rows) {
+      first <- measures_at(theta_rows[rows[1], ], noise_times[rows[1]])
+      values <- matrix(NA_real_, length(rows), length(first))
+      values[1, ] <- first
+      for (r in seq_along(rows)[-1]) {
+        values[r, ] <- measures_at(theta_rows[rows[r], ], noise_times[rows[r]])
+      }
+      colnames(values) <- names(first)
+      values
+    }
+    n_rows <- nrow(theta_rows)
+    n_chunks <- min(n_workers, n_rows)
+    rows_of_chunk <- split(seq_len(n_rows), ceiling(seq_len(n_rows) * n_chunks / n_rows))
+    if (n_chunks > 1) {
+      cluster <- parallel::makeCluster(n_chunks, rscript_args = "--vanilla")
+      on.exit(parallel::stopCluster(cluster))
+      # parLapply(): lapply on the sessions
+      return(do.call(rbind, parallel::parLapply(cluster, rows_of_chunk, values_of_rows)))
+    }
+    values_of_rows(seq_len(n_rows))
+  }
+  # The test of the correction (R_paper/tests/test_expert_spread.R) asks for the
+  # measures at values it plants
+  if (!is.null(theta_rows)) {
+    return(values_at(theta_rows, noise_times))
+  }
+  estimate <- measures_at(results$coefficients, times_noise = 1)
+  draw_values <- values_at(results$theta_draws, rep(2, nrow(results$theta_draws)))
+  if (!identical(colnames(draw_values), names(estimate))) {
+    stop("The measures of the draws are not those of the estimate")
+  }
+  intervals <- draw_intervals(draw_values, estimate)
+  # str_split_fixed(): the parts of each name between the "|"
+  parts <- str_split_fixed(names(estimate), fixed("|"), 3)
+  measures <- tibble(
+    model = model_name,
+    measure = parts[, 1],
+    technology_1 = parts[, 2],
+    technology_2 = parts[, 3],
+    estimate = unname(estimate),
+    ci_low = unname(intervals$percentile_low),
+    ci_high = unname(intervals$percentile_high),
+    draw_mean = unname(colMeans(draw_values)),
+    # apply(m, 2, sd): the standard deviation of each column, over the draws
+    draw_sd = unname(apply(draw_values, 2, sd)),
+    below = unname(intervals$below),
+    one_sided = unname(intervals$one_sided)
+  )
+  # The correction at the estimate, per technology and group (step (1)), and per
+  # technology for the whole shift (step (2), group "whole shift")
+  at_estimate <- shifts_at(results$coefficients, times_noise = 1)
+  keys <- str_split_fixed(names(at_estimate$factors), fixed("|"), 2)
+  noises <- c()
+  for (k in seq_len(nrow(keys))) {
+    noises[k] <- correction_terms[[keys[k, 1]]][[keys[k, 2]]]$noise
+  }
+  corrections <- bind_rows(
+    tibble(model = model_name, technology = keys[, 1], group = keys[, 2],
+           variance = unname(at_estimate$variances), noise = noises,
+           factor = unname(at_estimate$factors)),
+    tibble(model = model_name, technology = technologies, group = "whole shift",
+           variance = unname(at_estimate$variances_total[technologies]),
+           noise = unname(noise_total[technologies]),
+           factor = unname(at_estimate$scale_factors[technologies]))
+  )
+  list(measures = measures, corrections = corrections, n_experts = n_experts)
+}
+
 #' The two 95% intervals of each column of draws: the percentile interval, and
 #' Efron's bias-corrected percentile interval (BC; Efron 1982), whose levels
 #' Phi(2 z0 - 1.96) and Phi(2 z0 + 1.96) move with z0, the normal quantile of

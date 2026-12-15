@@ -315,14 +315,23 @@ MIN_FREE_TEXT_MENTIONS <- 10
 # and effects; Krinsky-Robb draws, so that each 2.5% tail rests on 125 draws.
 # Fewer in a synthetic run, which only tests the code, and in a quick run.
 # N_WORKERS: the R sessions for the Hessian and the Krinsky-Robb loop.
+# N_DRAWS_EXPERT: the draws of the residual tastes, the same for every expert,
+# over which Model 2 averages each expert's probabilities at the reference
+# house (expert_spread_measures(); Max, 2026-12-15). N_DRAWS_EXPERT_POOLED:
+# draws of its own for each expert, where the experts are pooled or averaged
+# over the 128 houses (the numbers are Claude's choice).
 if (USE_SYNTHETIC_DATA || QUICK_RUN) {
   N_DRAWS_MODEL <- 100
   N_DRAWS_PREDICTION <- 1000
   N_DRAWS_KR <- 200
+  N_DRAWS_EXPERT <- 200
+  N_DRAWS_EXPERT_POOLED <- 2
 } else {
   N_DRAWS_MODEL <- 1000
   N_DRAWS_PREDICTION <- 5000
   N_DRAWS_KR <- 5000
+  N_DRAWS_EXPERT <- 1000
+  N_DRAWS_EXPERT_POOLED <- 4
 }
 # The final run's draws (section 1) start from mlogit's maximum on
 # N_DRAWS_MODEL draws, so they must be more

@@ -2021,6 +2021,128 @@ tryCatch({
               " | the square roots of the scaled gradients of house and main: ",
               "section 7\n", sep = "")
         }
+        # Model 2's experts at their characteristics (Max, 2026-12-15): a file of
+        # 09 from before them has none, which reads as missing (project profile).
+        # The percentiles are over the experts of the arm, at least 10 of them
+        # beyond each (expert_spread_measures() stops otherwise).
+        if (is.null(explained$expert_spread)) {
+          cat("   Model 2, the experts at their characteristics: not computed, as 09 ",
+              "ran before it was built\n", sep = "")
+        } else {
+          expert_rows <- explained$expert_spread %>%
+            filter(arm == arm_name)
+          if (!is.null(aggregates$spread)) {
+            expert_rows <- bind_rows(expert_rows, aggregates$spread$measures %>%
+                                       filter(arm == arm_name, model == "house"))
+          }
+          expert_rows <- expert_rows %>%
+            filter(technology_2 == REFERENCE_OPTION) %>%
+            mutate(key = paste(model, measure),
+                   value = estimate_with_interval(estimate, ci_low, ci_high))
+          # The columns of one table: their names, and the model and measure of each
+          print_expert_rows <- function(columns) {
+            print_table(expert_rows %>%
+                          filter(key %in% columns) %>%
+                          mutate(column = factor(names(columns)[match(key, columns)],
+                                                 levels = names(columns))) %>%
+                          arrange(column) %>%
+                          select(technology_1, column, value) %>%
+                          pivot_wider(names_from = column, values_from = value))
+          }
+          cat("   Model 2, the ", explained$n_experts_spread[[arm_name]], " experts of ",
+              "the arm at their characteristics, each averaged over the residual taste: ",
+              "the width of each option's probability at the reference house from the ",
+              "10th to the 90th percentile of the experts, in points ",
+              "(tab_spread_characteristics, fig_spread_characteristics):\n", sep = "")
+          print_expert_rows(c(
+            model_1 = "house prob_range_reference",
+            pooled = "main pooled_range_reference",
+            uncorrected = "main raw_range_reference",
+            net_of_noise = "main prob_range_reference"
+          ))
+          cat("   Their percentiles, net of noise, as shares:\n")
+          print_expert_rows(c(
+            p10 = "main prob_p10_reference", p25 = "main prob_p25_reference",
+            p50 = "main prob_p50_reference", p75 = "main prob_p75_reference",
+            p90 = "main prob_p90_reference"
+          ))
+          cat("   Model 2, each option's share over the 128 houses, averaged over the ",
+              "residual taste and with it at its median (tab_residual_taste):\n", sep = "")
+          print_expert_rows(c(
+            average = "main share_average", median = "main share_median",
+            difference = "main share_difference",
+            median_uncorrected = "main raw_share_median",
+            model_1_median = "house share_median"
+          ))
+          cat("   The same at the reference house:\n")
+          print_expert_rows(c(
+            average = "main share_average_reference",
+            median = "main share_median_reference",
+            difference = "main share_difference_reference",
+            median_uncorrected = "main raw_share_median_reference",
+            model_1_median = "house share_median_reference"
+          ))
+          # The correction: how much of each option's predicted shift is noise,
+          # and where the draws of the width lie
+          corrections <- explained$expert_corrections %>%
+            filter(arm == arm_name)
+          group_counts <- corrections %>%
+            filter(group != "whole shift") %>%
+            group_by(technology) %>%
+            summarise(groups = n(), groups_at_0 = sum(factor == 0), .groups = "drop")
+          cat("   The correction at the estimate: the variance of the predicted shift, ",
+              "its noise, the share of its standard deviation that is kept, and the ",
+              "groups of coefficients whose part is all noise:\n", sep = "")
+          print_table(corrections %>%
+                        filter(group == "whole shift") %>%
+                        left_join(group_counts, by = "technology",
+                                  relationship = "one-to-one") %>%
+                        # pmax(): the larger of the two, row by row
+                        mutate(kept = round(sqrt(pmax(0, 1 - noise / variance)), 2),
+                               variance = format_small(variance, 3),
+                               noise = format_small(noise, 3)) %>%
+                        select(technology, variance, noise, kept, groups, groups_at_0))
+          # Where one expert alone holds a coefficient up, the jackknife has no
+          # variance in that direction (r-reviewer, 2026-12-15): a warning, only
+          # where the arm has such a coefficient
+          n_alone <- sum(explained$support[[arm_name]]$alone)
+          if (n_alone > 0) {
+            cat("   WARNING: ", n_alone, " of Model 2's coefficients held up by one ",
+                "expert alone (section 13): the jackknife has no variance there, so ",
+                "that too little noise comes off and the intervals above leave it out\n",
+                sep = "")
+          }
+          centring <- expert_rows %>%
+            filter(model == "main", measure %in% c("prob_range_reference",
+                                                   "raw_range_reference")) %>%
+            mutate(measure = if_else(measure == "prob_range_reference", "net_of_noise",
+                                     "uncorrected"),
+                   # formatC(format = "f"): two decimals
+                   text = paste0(formatC((draw_mean - estimate) / draw_sd, format = "f",
+                                         digits = 2),
+                                 " (", formatC(below, format = "f", digits = 2), ")"))
+          cat("   The mean of the draws of the width less the estimate, in standard ",
+              "deviations of the draws, and in brackets the share of the draws below ",
+              "the estimate:\n", sep = "")
+          print_table(centring %>%
+                        select(technology_1, measure, text) %>%
+                        pivot_wider(names_from = measure, values_from = text))
+          print_note(
+            "net_of_noise: what the figures show. Each group of coefficients that",
+            "codes one answer has its part of the predicted shift pulled towards its",
+            "mean, and the whole shift is scaled to its variance less its noise,",
+            "var_shift above, the noise once at the estimate and twice in a draw",
+            "(R_paper/tests/test_expert_spread.R). uncorrected: without that. pooled:",
+            "the residual taste drawn for each expert, without the correction, Model",
+            "2's whole spread, which should be close to model_1. The residual taste:",
+            "what the characteristics do not explain. The draws of net_of_noise should",
+            "lie nearer the estimate than those of uncorrected, but need not centre",
+            "where little is left of the shift, as a variance cannot fall below 0.",
+            "For the same reason some noise stays in a narrow width, and the lower",
+            "end of its interval is no test of whether the characteristics matter:",
+            "section 15 has those tests."
+          )
+        }
       })
     })
   }
