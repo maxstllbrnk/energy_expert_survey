@@ -38,7 +38,8 @@
 #          experts of arm fw, only the test of levels shared more often rejects
 #          six different houses of one heat demand given to each of 12 experts
 #          of arm nofw, and a term of the balance test on all characteristics
-#          that one expert alone has is left out and named; on a copy in which
+#          that one expert alone has is left out and named, and the map weighted
+#          by revenue leaves out a blank revenue; on a copy in which
 #          one expert alone has a term asked before the vignettes,
 #          04_validate_survey.R stops and names it, and only the test of levels
 #          shared less often rejects six houses that split every attribute
@@ -787,7 +788,9 @@ expected_exhibits <- list(
     # Max, 2026-12-14
     "fig_first_vignette", "map_heat_pump_weighted", "map_expectation_fall",
     "map_expectation_no_change", "map_expectation_small_rise",
-    "map_expectation_large_rise"
+    "map_expectation_large_rise",
+    # Max, 2026-12-16
+    "map_heat_pump_revenue"
   ),
   "05_model_free.R" = c(
     # Tables only since 2026-12-10 (Max: no figure of an estimate without a model)
@@ -1063,6 +1066,9 @@ fall_answers <- names(EXPECTATION_CATEGORY)[EXPECTATION_CATEGORY == "fall"]
 lone_fall_uid <- six_answers$resp_uid[64]
 stressed_sample$pexp_dh[stressed_sample$pexp_dh %in% fall_answers] <- "ungefähr gleich"
 stressed_sample$pexp_dh[stressed_sample$resp_uid == lone_fall_uid] <- fall_answers[1]
+# Every seventh expert left the revenue (Q4) blank, as many did on the real data:
+# map_heat_pump_revenue shows only those who gave shares and a revenue
+stressed_sample$firm_revenue[seq_len(nrow(stressed_sample)) %% 7 == 0] <- NA
 saveRDS(stressed_sample, file.path(stressed_data_dir, "sample.rds"))
 alike_rows <- stressed_vignettes %>%
   filter(resp_uid %in% alike_uids)
@@ -1225,6 +1231,49 @@ outcomes <- c(outcomes, check(
 if (draw_messages[["04_validate_survey.R"]] != "no stop") {
   print(draw_messages[["04_validate_survey.R"]])
 }
+# map_heat_pump_revenue on the copy: its note counts the experts who gave shares
+# and a revenue, and gives the largest change of a state if the open class of
+# revenue counted as 3 or 10 million euro instead of 4.5. Both computed here, the
+# classes by their place in REVENUE_LABELS (Max, 2026-12-16).
+class_number <- match(as.character(stressed_sample$firm_revenue), names(REVENUE_LABELS))
+revenue_text <- character(0)
+fewer_with_revenue <- logical(0)
+largest_change <- 0
+for (column in c("adv_share_hp_filled", "mix25_hp_filled")) {
+  gave_both <- stressed_sample %>%
+    mutate(share = stressed_sample[[column]], class = class_number) %>%
+    filter(!is.na(share), !is.na(class), !is.na(bundesland))
+  state_shares <- list()
+  for (top in c(4.5, 3, 10)) {
+    class_weights <- c(0.05, 0.175, 0.375, 0.75, 2, top)
+    state_shares[[as.character(top)]] <- gave_both %>%
+      group_by(bundesland) %>%
+      summarise(share = weighted.mean(share, class_weights[class])) %>%
+      pull(share)
+  }
+  largest_change <- max(largest_change,
+                        abs(state_shares[["3"]] - state_shares[["4.5"]]),
+                        abs(state_shares[["10"]] - state_shares[["4.5"]]))
+  revenue_text[column] <- fmt_int(nrow(gave_both))
+  fewer_with_revenue[column] <- nrow(gave_both) < sum(!is.na(stressed_sample[[column]]))
+}
+stressed_exhibits_file <- file.path(stressed_dir, PAPER_FOLDER, "exhibits", "exhibits.csv")
+revenue_note <- ""
+if (file.exists(stressed_exhibits_file)) {
+  stressed_registry <- read_csv(stressed_exhibits_file, show_col_types = FALSE,
+                                col_types = cols(.default = col_character()))
+  revenue_note <- stressed_registry$note[stressed_registry$id == "map_heat_pump_revenue"]
+}
+# fixed = TRUE: the text as it is, not as a pattern
+outcomes <- c(outcomes, check(
+  "On the copy, map_heat_pump_revenue leaves out a blank revenue, its weights as by hand",
+  length(revenue_note) == 1 && all(fewer_with_revenue) && largest_change > 0 &&
+    grepl(paste0("revenue: ", revenue_text[1], " (Q10b) and ", revenue_text[2], " (Q11b)"),
+          revenue_note, fixed = TRUE) &&
+    grepl(paste0("change of a state is ", fmt_num(largest_change, 1), " points"),
+          revenue_note, fixed = TRUE)
+))
+cat("    ", revenue_note, "\n")
 # The 60 experts with the same six houses of one heat demand: in arm fw both
 # tests of the pairs give the smallest p their draws allow, as no uniform draw
 # comes near, and the heat demand is shared more often than expected (in 04,

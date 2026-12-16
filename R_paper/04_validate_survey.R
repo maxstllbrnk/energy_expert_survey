@@ -18,9 +18,10 @@
 #          fig_vignette_time.pdf, fig_draw.pdf, fig_position.pdf,
 #          fig_price_expectations.pdf, fig_barriers.pdf,
 #          fig_customer_criteria.pdf; maps/map_response.pdf, map_heat_pump.pdf,
-#          map_heat_pump_weighted.pdf, map_expectation_fall.pdf,
-#          map_expectation_no_change.pdf, map_expectation_small_rise.pdf,
-#          map_expectation_large_rise.pdf; the list of exhibits
+#          map_heat_pump_weighted.pdf, map_heat_pump_revenue.pdf,
+#          map_expectation_fall.pdf, map_expectation_no_change.pdf,
+#          map_expectation_small_rise.pdf, map_expectation_large_rise.pdf; the
+#          list of exhibits
 # Checks : an answer that no row of a table knows stops; the professions add up
 #          to the persons; a 0/1 term of the balance test that only one expert
 #          has, or lacks, stops if it was asked before the vignettes, and is left
@@ -1533,9 +1534,9 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # that the right map is the share among the households advised (Max,
 # 2026-12-14). On one colour scale. Every expert who gave shares answered Q10a
 # with at least one household, as Q10b was routed so; an answer that the
-# cleaning found impossible has no weight and drops out of the right map. No
-# weighted map of the installations: the questionnaire did not ask for their
-# number (Max, 2026-12-14).
+# cleaning found impossible has no weight and drops out of the right map. The
+# questionnaire did not ask for the number of installations, so the installations
+# are weighted by the firm's revenue only, in the next exhibit.
 recommended_share <- sample$adv_share_hp_filled / 100
 households_weight <- sample$adv_households_valid
 weighted_states <- state_means(sample, recommended_share, digits = 0,
@@ -1569,6 +1570,95 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "share of the firm's recommendations last year (Q10b), among the experts who",
     "gave shares: left each firm once, right weighted by the households it advised",
     "(Q10a). One colour scale. Grey and \"–\": no expert."
+  )
+))
+
+# The same two shares of the firms, each firm once beside weighted by the firm's
+# revenue of the last fiscal year (Q4; Max, 2026-12-16): the recommendations of
+# the last year (Q10b) above, the installations in 2025 (Q11b) below. Both maps of
+# a row rest on the same experts, those who gave shares and a revenue, so that
+# they differ in the weights alone; each row has its own colour scale.
+# Q4 asks for a class, so that the weight is the middle of the class. The top
+# class has no upper end: it counts as 1.5 times its lower end. The note gives the
+# largest change of a state if it counted as its lower end or as 10 million
+# instead (the values and this check are Claude's proposal of 2026-12-16, open).
+# Q4 asks for the revenue of all the firm's business, not of heating alone.
+open_class <- "über 3 Millionen €"
+revenue_weights <- c(
+  "unter 100.000 €" = 50000,
+  "100.000 € bis unter 250.000 €" = 175000,
+  "250.000 € bis unter 500.000 €" = 375000,
+  "500.000 € bis unter 1 Million €" = 750000,
+  "1 Million € bis unter 3 Millionen €" = 2000000,
+  "über 3 Millionen €" = 4500000
+)
+open_class_alternatives <- c(3000000, 10000000)
+if (!identical(names(revenue_weights), names(REVENUE_LABELS))) {
+  stop("The weights do not list the revenue classes of Q4 (REVENUE_LABELS)")
+}
+firm_revenue <- as.character(sample$firm_revenue)
+unknown_classes <- setdiff(firm_revenue[!is.na(firm_revenue)], names(revenue_weights))
+if (length(unknown_classes) > 0) {
+  stop("Revenue classes without a weight: ", paste(unknown_classes, collapse = ", "))
+}
+# NA where the expert gave no revenue
+revenue_weight <- unname(revenue_weights[firm_revenue])
+revenue_questions <- tribble(
+  ~column,                ~title,
+  "adv_share_hp_filled",  "Recommended (Q10b)",
+  "mix25_hp_filled",      "Installed in 2025 (Q11b)"
+)
+revenue_rows <- list()
+n_with_revenue <- integer(nrow(revenue_questions))
+largest_change <- 0
+for (q in seq_len(nrow(revenue_questions))) {
+  share <- sample[[revenue_questions$column[q]]] / 100
+  share[is.na(revenue_weight)] <- NA
+  n_with_revenue[q] <- sum(!is.na(share))
+  once_states <- state_means(sample, share, digits = 0, percent = TRUE)
+  revenue_states <- state_means(sample, share, digits = 0, percent = TRUE,
+                                weights = revenue_weight)
+  for (alternative in open_class_alternatives) {
+    other_weight <- revenue_weight
+    other_weight[which(firm_revenue == open_class)] <- alternative
+    other_states <- state_means(sample, share, digits = 0, percent = TRUE,
+                                weights = other_weight)
+    # The same experts, and so the same states in the same order
+    stopifnot(identical(other_states$state, revenue_states$state))
+    largest_change <- max(largest_change,
+                          abs(other_states$value - revenue_states$value))
+  }
+  row_limits <- range(c(once_states$value, revenue_states$value))
+  map_once <- plot_state_map(once_states, "Share",
+                             legend_labels = label_percent(accuracy = 1),
+                             limits = row_limits) +
+    labs(title = revenue_questions$title[q], subtitle = "Each firm once") +
+    map_titles
+  map_revenue <- plot_state_map(revenue_states, "Share",
+                                legend_labels = label_percent(accuracy = 1),
+                                limits = row_limits) +
+    labs(title = revenue_questions$title[q], subtitle = "Weighted by revenue (Q4)") +
+    map_titles
+  # patchwork: the two maps side by side, with one legend at the right
+  revenue_rows[[q]] <- (map_once | map_revenue) +
+    plot_layout(guides = "collect") &
+    theme(legend.position = "right",
+          plot.subtitle = element_text(size = figure_font_size - 1))
+}
+plot <- revenue_rows[[1]] / revenue_rows[[2]]
+id <- "map_heat_pump_revenue"
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "tall")
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "map",
+  "Where do the experts recommend and install heat pumps, weighted by the firm's revenue?",
+  "appendix",
+  note = paste0(
+    "By the state of the firm's postcode, experts of the sample who gave shares and ",
+    "revenue: ", fmt_int(n_with_revenue[1]), " (Q10b) and ", fmt_int(n_with_revenue[2]),
+    " (Q11b). Weight: the middle of the revenue class; above €3 million, €4.5 ",
+    "million (with €3 or €10 million, the largest change of a state is ",
+    fmt_num(100 * largest_change, 1), " points). One colour scale per row. Grey and ",
+    "\"–\": no expert."
   )
 ))
 

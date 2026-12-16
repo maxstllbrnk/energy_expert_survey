@@ -111,6 +111,7 @@ Each script that writes a table, a figure or a map adds one row per file to `exh
 | appendix | The data and the survey | `tab_cleaning_prices` | table | 04 | How were the stated prices cleaned? |
 | appendix | The data and the survey | `map_heat_pump` | map | 04 | Where do the experts recommend and install heat pumps? |
 | appendix | The data and the survey | `map_heat_pump_weighted` | map | 04 | Where do the experts recommend heat pumps, counting each household advised? |
+| appendix | The data and the survey | `map_heat_pump_revenue` | map | 04 | Where do the experts recommend and install heat pumps, weighted by the firm's revenue? |
 | appendix | The data and the survey | `map_expectation_fall` | map | 04 | Where do the experts expect prices to fall? |
 | appendix | The data and the survey | `map_expectation_no_change` | map | 04 | Where do the experts expect prices to stay about the same? |
 | appendix | The data and the survey | `map_expectation_small_rise` | map | 04 | Where do the experts expect prices to rise by up to 10%? |

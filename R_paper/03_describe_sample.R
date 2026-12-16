@@ -228,7 +228,7 @@ numbers["nAnswersNofw"] <- fmt_int(sum(answers$arm == "nofw"))
 # advised as the numbers answered, where the models take logs (Max, 2026-12-16:
 # log(1 + x) hides how large the number is). The tails of both are uncut, as in
 # the models, so a few large firms can make up most of the mean and the SD: a row
-# of its own gives the median (Claude's proposal of 2026-12-16, open).
+# of its own gives the median (Claude's proposal, agreed by Max, 2026-12-16).
 # kind: "num" a mean and an SD; "median" the median, in the column of the mean;
 # "dummy" the share of ones; "level" the share of an answer; "rise" the share
 # expecting the price to rise (Q17: by up to 10% or by more). A share is among
