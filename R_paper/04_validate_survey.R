@@ -1581,7 +1581,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # Q4 asks for a class, so that the weight is the middle of the class. The top
 # class has no upper end: it counts as 1.5 times its lower end. The note gives the
 # largest change of a state if it counted as its lower end or as 10 million
-# instead (the values and this check are Claude's proposal of 2026-12-16, open).
+# instead (Claude's proposal, agreed by Max, 2026-12-16).
 # Q4 asks for the revenue of all the firm's business, not of heating alone.
 open_class <- "über 3 Millionen €"
 revenue_weights <- c(
