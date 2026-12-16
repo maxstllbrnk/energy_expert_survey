@@ -224,10 +224,16 @@ numbers["nAnswersNofw"] <- fmt_int(sum(answers$arm == "nofw"))
 
 # 4. Who the experts are, and how the arms differ ------------------------------
 # Every characteristic of the main model as the model uses it, before a blank is
-# filled, and the stated prices in cents. kind: "num" a mean and an SD; "dummy"
-# the share of ones; "level" the share of an answer; "rise" the share expecting
-# the price to rise (Q17: by up to 10% or by more). A share is among those who
-# answered; "Blank" is the share of the experts who left the question blank.
+# filled, but the stated prices in cents, and the employees and the households
+# advised as the numbers answered, where the models take logs (Max, 2026-12-16:
+# log(1 + x) hides how large the number is). The tails of both are uncut, as in
+# the models, so a few large firms can make up most of the mean and the SD: a row
+# of its own gives the median (Claude's proposal of 2026-12-16, open).
+# kind: "num" a mean and an SD; "median" the median, in the column of the mean;
+# "dummy" the share of ones; "level" the share of an answer; "rise" the share
+# expecting the price to rise (Q17: by up to 10% or by more). A share is among
+# those who answered; "Blank" is the share of the experts who left the question
+# blank.
 # among: the experts a row describes, where it is not all of them. The
 # households advised (Q10a), routed, among the experts who were asked: the
 # chimney sweeps and the energy advisers whom Q2 routed to it; the energy
@@ -248,8 +254,10 @@ characteristic_rows <- bind_rows(
   tribble(
     ~panel,      ~variable,               ~kind,   ~level,                       ~label,                                        ~digits,
     "The firm",  "is_owner",              "dummy", NA,                           "Owner or managing director (Q0a)",            1,
-    "The firm",  "log_employees",         "num",   NA,                           "Employees, log(1 + employees) (Q3)",          2,
-    "The firm",  "log_households",        "num",   NA,                           "Households advised, log(1 + n), of those asked (Q10a)", 2,
+    "The firm",  "firm_employees_valid",  "num",   NA,                           "Employees (Q3)",                              1,
+    "The firm",  "firm_employees_valid",  "median", NA,                          "Employees, median",                           1,
+    "The firm",  "adv_households_valid",  "num",   NA,                           "Households advised last year, of those asked (Q10a)", 1,
+    "The firm",  "adv_households_valid",  "median", NA,                          "Households advised last year, median",        1,
     "The firm",  "households_not_asked",  "dummy", NA,                           "Not asked Q10a, of the energy advisers",      1,
     "The firm",  "service_area",          "level", "Up to 20 km",                "Service area up to 20 km (Q6)",               1,
     "The firm",  "service_area",          "level", "Up to 50 km",                "Service area up to 50 km",                    1,
@@ -265,7 +273,7 @@ characteristic_rows <- bind_rows(
   tibble(panel = "The district", variable = "hdd", kind = "num", level = NA,
          label = paste0("Heating degree days, ", HDD_YEAR), digits = 0)
 ) %>%
-  mutate(among = case_when(variable == "log_households" ~ "asked Q10a",
+  mutate(among = case_when(variable == "adv_households_valid" ~ "asked Q10a",
                            variable == "households_not_asked" ~ "energy advisers",
                            TRUE ~ NA_character_))
 profession_rows <- tibble(panel = "Profession (Q2)", variable = "expert_group",
@@ -273,9 +281,10 @@ profession_rows <- tibble(panel = "Profession (Q2)", variable = "expert_group",
                           label = EXPERT_GROUPS, digits = 1, among = NA_character_)
 
 #' The statistics of each row of a table of the experts, for one group of
-#' experts: n (answered), mean (a share for the rows of shares), sd (NA for a
-#' share), blank (the share who left it blank), each among the experts of the
-#' row's `among`; NA where the group has none of them
+#' experts: n (answered), mean (a share for the rows of shares, the median for the
+#' rows of a median), sd (NA for a share or a median), blank (the share who left
+#' it blank), each among the experts of the row's `among`; NA where the group has
+#' none of them
 describe_experts <- function(data, rows) {
   stats <- tibble()
   is_asked_q10a <- data$expert_group %in% "Chimney sweeps" |
@@ -299,9 +308,15 @@ describe_experts <- function(data, rows) {
     }
     n_answered <- sum(!is.na(values))
     n_described <- length(values)
+    centre <- NA_real_
+    if (n_answered > 0 && rows$kind[k] == "median") {
+      centre <- median(values, na.rm = TRUE)
+    } else if (n_answered > 0) {
+      centre <- mean(values, na.rm = TRUE)
+    }
     stats <- bind_rows(stats, tibble(
       n = n_answered,
-      mean = if_else(n_answered > 0, mean(values, na.rm = TRUE), NA_real_),
+      mean = centre,
       sd = if_else(rows$kind[k] == "num" & n_answered > 1, sd(values, na.rm = TRUE),
                    NA_real_),
       blank = if_else(n_described > 0, 1 - n_answered / n_described, NA_real_)
@@ -320,9 +335,10 @@ number_text <- function(x, digits) {
   out
 }
 
-#' The formatted mean or share of each row
+#' The formatted mean, median or share of each row
 mean_text <- function(stats, rows) {
-  if_else(rows$kind == "num", number_text(stats$mean, rows$digits), fmt_pct(stats$mean))
+  if_else(rows$kind %in% c("num", "median"), number_text(stats$mean, rows$digits),
+          fmt_pct(stats$mean))
 }
 
 # EXPECTATION_CATEGORY knows every answer of Q17 (02_define_sample.R stops
@@ -375,8 +391,8 @@ names(group_header) <- c("All experts", GROUP_LABELS_SHORT[EXPERT_GROUPS])
 # The rows of the households say among whom they are taken, as the note has no
 # room for it (60 words, tests/test_note_length.R)
 characteristics_note <- paste(
-  "Model 2's characteristics before blanks are filled: mean or share of those who",
-  "answered, SD for a number, and the share blank. Prices in cents per kWh.",
+  "Model 2's characteristics before blanks are filled: mean, share or median of",
+  "those who answered, SD for a number, and the share blank. Prices in cents per kWh.",
   "Expects a rise: in five years (Q17). All but the profession, Q0a, Q3, Q6 and",
   "the degree days were asked after the vignettes."
 )
@@ -394,7 +410,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 
 # The arms side by side, with the normalised difference: the difference of the
 # means over the root of the mean of the two variances (Imbens and Wooldridge
-# 2009), for a share p(1 - p)
+# 2009), for a share p(1 - p); none for a median
 arm_rows <- bind_rows(profession_rows, characteristic_rows)
 arm_cells <- tibble(label = latex_text(arm_rows$label))
 arm_stats <- list()
@@ -412,12 +428,13 @@ variance_fw <- if_else(arm_rows$kind == "num", arm_stats$fw$sd^2,
                        arm_stats$fw$mean * (1 - arm_stats$fw$mean))
 variance_nofw <- if_else(arm_rows$kind == "num", arm_stats$nofw$sd^2,
                          arm_stats$nofw$mean * (1 - arm_stats$nofw$mean))
-# Only where the answers vary in at least one arm, as in 04_validate_survey.R
+# Only where the answers vary in at least one arm, and not for a median
 pooled_variance <- (variance_fw + variance_nofw) / 2
+pooled_variance[arm_rows$kind == "median"] <- NA
 normalised <- if_else(pooled_variance > 0,
                       (arm_stats$fw$mean - arm_stats$nofw$mean) / sqrt(pooled_variance),
                       NA_real_)
-arm_cells$difference <- fmt_num(normalised, 2)
+arm_cells$difference <- if_else(arm_rows$kind == "median", "", fmt_num(normalised, 2))
 arm_sample_row <- tibble(label = "Experts")
 for (arm_code in ARMS) {
   arm_sample_row[[paste(arm_code, "mean")]] <- fmt_int(sum(sample$arm == arm_code))

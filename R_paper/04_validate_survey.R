@@ -367,9 +367,12 @@ completer_rows <- bind_rows(
   tibble(panel = firm_panel, item = "time_firm_cat", variable = "profession",
          kind = "level", level = EXPERT_GROUPS,
          label = paste0("Profession: ", EXPERT_GROUPS), digits = 1),
-  tibble(panel = firm_panel, item = "time_firm_employees", variable = "log_employees",
-         kind = "num", level = NA_character_,
-         label = "Employees, log(1 + employees) (Q3)", digits = 2),
+  # The number as answered, its tails uncut, and the median, as in tab_experts
+  # (Max, 2026-12-16: the actual number, not log(1 + employees))
+  tibble(panel = firm_panel, item = "time_firm_employees",
+         variable = "firm_employees_valid", kind = c("num", "median"),
+         level = NA_character_, label = c("Employees (Q3)", "Employees, median"),
+         digits = 1),
   tibble(panel = firm_panel, item = "time_firm_revenue", variable = "firm_revenue",
          kind = "level", level = names(REVENUE_LABELS),
          label = paste0("Revenue (Q4): ", REVENUE_LABELS), digits = 1),
@@ -438,6 +441,8 @@ for (k in seq_len(nrow(completer_rows))) {
       row_cells[[paste0(side, "_mean")]] <- "--"
     } else if (is_number) {
       row_cells[[paste0(side, "_mean")]] <- fmt_num(mean(x), completer_rows$digits[k])
+    } else if (completer_rows$kind[k] == "median") {
+      row_cells[[paste0(side, "_mean")]] <- fmt_num(median(x), completer_rows$digits[k])
     } else {
       row_cells[[paste0(side, "_mean")]] <- fmt_pct(mean(x), completer_rows$digits[k])
     }

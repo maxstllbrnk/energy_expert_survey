@@ -29,7 +29,9 @@
 #          cleaning applied; the scripts 03, 04, 05 and 10 run, each lists
 #          exactly its exhibits and numbers, every listed exhibit has a file of
 #          this run and records the state of the code, the deck shows them all,
-#          and the expert part of 05 counts the filled blanks of sample.rds; on
+#          the employees and the households advised are in the descriptive tables
+#          as answered, with their median, and the expert part of 05 counts the
+#          filled blanks of sample.rds; on
 #          a copy with a vignette drawn twice and one skipped, the counters of
 #          tab_draw show them and 05_model_free.R stops, the two tests of the
 #          pairs reject the same six houses of one heat demand given to 60
@@ -822,6 +824,62 @@ outcomes <- c(outcomes, check(
     all(grepl("^[0-9a-f]{7,}$", registry$commit[of_block])) &&
     all(registry$code[of_block] %in% c("as committed", "changed"))
 ))
+# The employees and the households advised in the descriptive tables are the
+# numbers as answered, not the models' logs, the largest answers included, with
+# the median in a row of its own (Max, 2026-12-16). Computed here from the logs
+# of the models, so that both columns must describe the same experts.
+#' The cells of the row of a table that starts with `label`
+table_row <- function(id, label) {
+  lines <- readLines(file.path(EXHIBITS_DIR, "tables", paste0(id, ".tex")),
+                     encoding = "UTF-8")
+  row <- lines[startsWith(lines, paste0("\\hspace{1em}", label, " &"))]
+  stopifnot(length(row) == 1)
+  cells <- strsplit(sub("\\\\\\\\$", "", row), " & ", fixed = TRUE)[[1]]
+  trimws(cells)
+}
+actual_numbers <- tibble(
+  variable = c("log_employees", "log_households"),
+  label = c("Employees (Q3)", "Households advised last year, of those asked (Q10a)"),
+  median_label = c("Employees, median", "Households advised last year, median")
+)
+rows_as_expected <- logical(0)
+for (k in seq_len(nrow(actual_numbers))) {
+  values <- exp(test_sample[[actual_numbers$variable[k]]]) - 1
+  in_fw <- as.character(test_sample$arm) == "fw"
+  mean_cells <- table_row("tab_experts", actual_numbers$label[k])
+  median_cells <- table_row("tab_experts", actual_numbers$median_label[k])
+  arm_cells <- table_row("tab_arms", actual_numbers$label[k])
+  arm_median_cells <- table_row("tab_arms", actual_numbers$median_label[k])
+  mean_difference <- mean(values[in_fw], na.rm = TRUE) - mean(values[!in_fw], na.rm = TRUE)
+  mean_variance <- (var(values[in_fw], na.rm = TRUE) + var(values[!in_fw], na.rm = TRUE)) / 2
+  rows_as_expected <- c(
+    rows_as_expected,
+    mean_cells[2] == fmt_num(mean(values, na.rm = TRUE), 1),
+    mean_cells[3] == fmt_num(sd(values, na.rm = TRUE), 1),
+    median_cells[2] == fmt_num(median(values, na.rm = TRUE), 1),
+    median_cells[3] == "",
+    arm_cells[2] == fmt_num(mean(values[in_fw], na.rm = TRUE), 1),
+    arm_cells[8] == fmt_num(mean_difference / sqrt(mean_variance), 2),
+    arm_median_cells[5] == fmt_num(median(values[!in_fw], na.rm = TRUE), 1),
+    # No normalised difference of a median: the row's last cell is empty
+    length(arm_median_cells) == 7 || arm_median_cells[8] == ""
+  )
+}
+completer_values <- exp(test_experts$log_employees[test_experts$is_complete]) - 1
+completer_cells <- table_row("tab_completers", "Employees (Q3)")
+completer_median <- table_row("tab_completers", "Employees, median")
+rows_as_expected <- c(
+  rows_as_expected,
+  completer_cells[3] == fmt_num(mean(completer_values, na.rm = TRUE), 1),
+  completer_median[3] == fmt_num(median(completer_values, na.rm = TRUE), 1)
+)
+outcomes <- c(outcomes, check(
+  "tab_experts, tab_arms and tab_completers: employees and households as answered",
+  length(rows_as_expected) == 18 && all(rows_as_expected)
+))
+if (!all(rows_as_expected)) {
+  print(which(!rows_as_expected))
+}
 # The numbers of the text: each script writes exactly its own, none empty
 expected_numbers <- list(
   "03_describe_sample.R" = c(
