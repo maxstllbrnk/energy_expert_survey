@@ -578,30 +578,33 @@ if (check_plain$stable || check_pilot$stable) {
     "one of them is"
   ))
 }
-# The numbers above the bar, and what the text says of them. Max, 2026-12-10
-# (decisions 37): the run stays the paper's, without more draws, as these
-# numbers had always been noisy; 2026-12-14 (37.7 (a)): the reported values
-# stay, and the text says where each lies among the estimates of the check.
-# The text quotes his decision on a run that was not stable, which a stable run
-# does not fit.
+# The numbers above the bar; the reported values stay, and the text says where
+# each lies among the estimates of the check (Max, 2026-12-14, 37.7 (a))
 above <- check_final$rows %>%
   filter(!below)
-if (check_final$stable || nrow(above) == 0) {
-  text_problems <- c(text_problems, paste(
-    "ReplicateVerdict: the text quotes Max's decision of 10 December on a run that was",
-    "not stable, and this run is stable"
-  ))
-}
 # The draws the rule of the check asks for: the run's draws times (the largest
-# ratio / the bar)^2, to two significant digits. The text says that they lie
-# above the limit of 20,000 (decisions 29.4), on the real data; the synthetic
-# run takes few draws, so there it is only said.
+# ratio / the bar)^2, to two significant digits
 draws_needed <- check_final$n_draws * (max(check_final$rows$ratio) / REPLICATE_BAR)^2
 numbers["ReplicateDrawsNeeded"] <- fmt_int(signif(draws_needed, 2))
-if (draws_needed <= 20000 && !USE_SYNTHETIC_DATA) {
+# What follows from the check, for which the report has one text per case
+# (\rncase in section 4 of the report): 1, the run is stable; 2, it is not, and
+# the rule asks for at most 20,000 draws, so the run is repeated on them (Max,
+# 2026-12-08, decisions 29.4, and 2026-12-17); 3, it asks for more, which needs
+# a decision of Max that the text does not have yet. The synthetic run takes few
+# draws, so there the third case is only said.
+DRAWS_LIMIT <- 20000
+replicate_case <- 1
+if (!check_final$stable && draws_needed <= DRAWS_LIMIT) {
+  replicate_case <- 2
+}
+if (!check_final$stable && draws_needed > DRAWS_LIMIT) {
+  replicate_case <- 3
+}
+numbers["ReplicateCase"] <- as.character(replicate_case)
+if (replicate_case == 3 && !USE_SYNTHETIC_DATA) {
   text_problems <- c(text_problems, paste0(
-    "ReplicateDrawsNeeded: the text says that the rule asks for more than 20,000 draws, ",
-    "and it asks for ", fmt_int(signif(draws_needed, 2))
+    "ReplicateDrawsNeeded: the rule asks for ", fmt_int(signif(draws_needed, 2)),
+    " draws, above the limit of 20,000: the text needs Max's decision on this run"
   ))
 }
 # A ratio r says that the error of the draws has about r^2 times the variance

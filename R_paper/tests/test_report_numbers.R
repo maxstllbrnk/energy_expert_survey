@@ -29,8 +29,8 @@
 #          (2) 12 on the run ends without an error; both reports compiled, both
 #          PDFs written by this run; the full report's log has no "Report
 #          warning" of a number or an exhibit, nor has the short report's; every
-#          \rn{} of the report's sections (comments left out) is defined in
-#          report_numbers.tex, and every number defined there is quoted; every
+#          \rn{} and \rncase{} of the report's sections (comments left out) is
+#          defined in report_numbers.tex, and every number defined there is quoted; every
 #          \reportexhibit has its file; no value is empty or NA; the copies in
 #          R_paper/docs/econometrics/synthetic/ are those of the run;
 #          exhibits.csv records each table's script, time, commit and state of
@@ -298,7 +298,7 @@ for (section_file in section_files) {
   lines <- readLines(section_file, warn = FALSE, encoding = "UTF-8")
   lines <- sub("(^|[^\\\\])%.*$", "\\1", lines)
   quoted <- c(quoted, str_match_all(paste(lines, collapse = "\n"),
-                                    "\\\\rn\\{([A-Za-z]+)\\}")[[1]][, 2])
+                                    "\\\\rn(?:case)?\\{([A-Za-z]+)\\}")[[1]][, 2])
   # The id, the second argument of \reportexhibit, may follow a line break
   exhibit_ids <- c(exhibit_ids, str_match_all(paste(lines, collapse = " "),
                                               "\\\\reportexhibit\\{[^}]*\\}\\s*\\{([^}]*)\\}")[[1]][, 2])
@@ -429,12 +429,19 @@ check("(3) ReplicateRows and ReplicateBelow: the rows of the check of the draws 
         numbers[["ReplicateBelow"]] == fmt_int(sum(ratios < REPLICATE_BAR)) &&
         numbers[["ReplicateWorst"]] == fmt_num(max(ratios), 2))
 # The draws the rule of the check asks for, and the share of the variance that
-# the draws add to the numbers above the bar (Max's decision of 10 December)
+# the draws add to the numbers above the bar
 check("(3) ReplicateDrawsNeeded and ReplicateAboveVariance: the rule of the check, by hand",
       numbers[["ReplicateDrawsNeeded"]] ==
         fmt_int(signif(n_draws_final * (max(ratios) / REPLICATE_BAR)^2, 2)) &&
         numbers[["ReplicateAboveVariance"]] ==
           fmt_pct(max(ratios[ratios >= REPLICATE_BAR])^2))
+# The text of the case: 1 stable, 2 not stable and at most 20,000 draws asked
+# for, 3 more
+needed_by_hand <- n_draws_final * (max(ratios) / REPLICATE_BAR)^2
+case_by_hand <- if (all(ratios < REPLICATE_BAR)) 1 else if (needed_by_hand <= 20000) 2 else 3
+check(paste0("(3) ReplicateCase: the case by hand, ", case_by_hand, " (",
+             fmt_int(signif(needed_by_hand, 2)), " draws asked for)"),
+      numbers[["ReplicateCase"]] == as.character(case_by_hand))
 # The rows the positions describe: those above the bar, and share (a) of the
 # same option and arm in the other comparisons, in the order of 12 (the arms,
 # the options as the tables order them, the fits). Entry k must name row k's

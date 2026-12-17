@@ -65,6 +65,14 @@
     \fbox{\footnotesize\texttt{#1}}%
     \GenericWarning{}{Report warning: the number #1 is not defined}%
   \fi}
+% \rncase{Name}{text 1}{text 2}{text 3}: the text for the case, 1, 2 or 3, that
+% 12_report_numbers.R wrote as the number Name (\ifcase counts from 0)
+\newcommand{\rncase}[4]{%
+  \ifcsname rn@#1\endcsname
+    \ifcase\csname rn@#1\endcsname\relax\or #2\or #3\or #4\fi
+  \else
+    \rn{#1}%
+  \fi}
 \makeatother
 \IfFileExists{\reportdir report_numbers.tex}{\input{\reportdir report_numbers}}{}
 

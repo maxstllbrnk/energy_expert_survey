@@ -189,7 +189,9 @@ before the households advised entered Model~2 (\cref{app:deviations}), which
 left \rn{PilotAbove} of the
 \rn{ReplicateRows} numbers above the bar of the check, the largest at
 \rn{PilotWorst}; the rule of the check (\cref{sec:replicates}) raised the draws
-to \rn{NDrawsFinal}. In the final run, in Model 2, the median expert's
+to 12,000. The check of the first run with the households advised, on those
+12,000, raised them once more by the same rule, to about 15,000. The run
+reported here takes \rn{NDrawsFinal}. In it, in Model 2, the median expert's
 likelihood rests on \rn{EffDrawsMedianFw} effective draws in arm fw and
 \rn{EffDrawsMedianNofw} in arm nofw, and the tenth of the experts with the
 fewest in arm fw on fewer than \rn{EffDrawsTenthFw}.
@@ -284,20 +286,26 @@ factor of about $(0.23 / 0.1)^2 \approx 5$. Had the replicates been 0.305,
 
 In the final run, the check finds the run \rn{ReplicateVerdict}: the largest
 ratio is \rn{ReplicateWorst}, and \rn{ReplicateBelow} of the \rn{ReplicateRows}
-numbers lie below the bar. By the rule of the check, the draws would have to
-rise to about \rn{ReplicateDrawsNeeded} per expert, above the limit of 20,000
-that needs a new decision. Max decided on 10 December 2026, after the check,
-that the run on \rn{NDrawsFinal} draws stays the paper's, without more draws, as
-the numbers above the bar had always been noisy; they are reported as estimated,
-with the result of the check (\cref{app:deviations}). Set against what the
-sample of experts adds: a ratio $r$ means that the error of the draws has about
-$r^2$ times the variance that the jackknife measures, at most
-\rn{ReplicateAboveVariance} for these numbers. The reported
-value of a number is one draw of that error, and on 14 December 2026 Max decided
-that it stays as estimated, with where it lies among the \rn{ReplicateEstimates}
-estimates of the check. For the numbers above the bar, and share~(a) of the same
-options in the other comparisons, the ratio and that place are:
-\rn{ReplicatePositions}.
+numbers lie below the bar.
+% 1: stable; 2: not stable, and the rule asks for at most 20,000 draws; 3: not
+% stable, and it asks for more (12_report_numbers.R, section 5)
+\rncase{ReplicateCase}{So the run on \rn{NDrawsFinal} draws is the paper's.}{By
+the rule of the check, the run is to be repeated on about
+\rn{ReplicateDrawsNeeded} draws per expert, within the limit of 20,000
+(\cref{app:deviations}). Until it is, the numbers of this run are provisional;
+they are reported as estimated, with the result of the check.}{By the rule of
+the check, the draws would have to rise to about \rn{ReplicateDrawsNeeded} per
+expert, above the limit of 20,000 that needs a new decision. The numbers are
+reported as estimated, with the result of the check.}
+
+Set against what the sample of experts adds: a ratio $r$ means that the error of
+the draws has about $r^2$ times the variance that the jackknife measures, which
+for the numbers above the bar is at most \rn{ReplicateAboveVariance} (``--'' if
+there is none). The reported value of a number is one draw of that error, and on
+14 December 2026 Max decided that it stays as estimated, with where it lies among
+the \rn{ReplicateEstimates} estimates of the check. For the numbers above the
+bar, and share~(a) of the same options in the other comparisons, the ratio and
+that place are: \rn{ReplicatePositions}.
 
 \paragraph{What the check sees, and how often it errs.} The replicates differ
 only in their draws, so $s_m$ measures the part of the simulation error that
