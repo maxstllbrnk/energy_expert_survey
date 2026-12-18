@@ -311,6 +311,21 @@ tryCatch({
     cat("   Experts whose state is that of their NUTS 3 code, not that of the ",
         "lookup of postcodes: ", count_shown(sample_flow$n_state_moved),
         "\n", sep = "")
+    # The rule of 2026-12-18: a bound decided after a look at the data prints
+    # how many answers it hits. Missing, not 0, where 02 ran before it.
+    cat("   Answers to Q10a above ", formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","),
+        " households, which count as not stated (Max, 2026-12-18), by arm and ",
+        "profession:\n", sep = "")
+    above_bound <- sample_flow$households_above_bound
+    if (is.null(above_bound)) {
+      cat("      not recorded: 02_define_sample.R ran before 2026-12-18\n")
+    } else {
+      for (i in seq_len(nrow(above_bound))) {
+        cat("      ", as.character(above_bound$arm[i]), ", ",
+            as.character(above_bound$expert_group[i]), ": ",
+            count_shown(above_bound$answers[i]), "\n", sep = "")
+      }
+    }
   })
 
   section(paste0("2. What the raw stage could not read as a label, a number or a ",

@@ -725,7 +725,7 @@ AVAILABILITY_LABELS <- c(
   profession = "Profession",
   owner = "Owner or managing director",
   employees = "Employees",
-  households = "Households advised, of the advisers and sweeps asked",
+  households = "Households advised, of the advisers and sweeps asked; above 5,000 blank",
   revenue = "Revenue",
   service_area = "Service area",
   main_customers = "Private households the main customers",

@@ -283,6 +283,10 @@ outlier_rows <- outlier_rows[!is.na(main$adv_households[outlier_rows])]
 answered_rows <- setdiff(which(main$adv_households >= 1), outlier_rows)
 outlier_rows <- c(outlier_rows, answered_rows)[1:2]
 main$adv_households[outlier_rows] <- 900000
+# One answer exactly at HOUSEHOLDS_MAX, which counts as stated, where the two
+# above count as not stated (Max, 2026-12-18); in a fixed row, without a draw
+bound_row <- setdiff(answered_rows, outlier_rows)[1]
+main$adv_households[bound_row] <- HOUSEHOLDS_MAX
 # Q10b only with at least one household in Q10a (logic file, 2026-11-15)
 asked_q10b <- answered_advice & coalesce(main$adv_households >= 1, FALSE)
 for (suffix in share_suffixes) {

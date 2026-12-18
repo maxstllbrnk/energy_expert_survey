@@ -1534,15 +1534,21 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # that the right map is the share among the households advised (Max,
 # 2026-12-14). On one colour scale. Every expert who gave shares answered Q10a
 # with at least one household, as Q10b was routed so; an answer that the
-# cleaning found impossible has no weight and drops out of the right map. The
-# questionnaire did not ask for the number of installations, so the installations
-# are weighted by the firm's revenue only, in the next exhibit.
+# cleaning found impossible, or one above HOUSEHOLDS_MAX, which counts as not
+# stated (Max, 2026-12-18), has no weight. Both maps then rest on the experts
+# with a weight, so that they differ in the weights alone, as the maps weighted
+# by revenue do (Claude's reading, 2026-12-18, open). The questionnaire did not
+# ask for the number of installations, so the installations are weighted by the
+# firm's revenue only, in the next exhibit.
 recommended_share <- sample$adv_share_hp_filled / 100
 households_weight <- sample$adv_households_valid
+has_weight <- !is.na(households_weight)
+each_firm_states <- state_means(sample[has_weight, ], recommended_share[has_weight],
+                                digits = 0, percent = TRUE)
 weighted_states <- state_means(sample, recommended_share, digits = 0,
                                percent = TRUE, weights = households_weight)
-weighted_limits <- range(c(recommended_states$value, weighted_states$value))
-map_each_firm <- plot_state_map(recommended_states, "Share",
+weighted_limits <- range(c(each_firm_states$value, weighted_states$value))
+map_each_firm <- plot_state_map(each_firm_states, "Share",
                                 legend_labels = label_percent(accuracy = 1),
                                 limits = weighted_limits) +
   labs(title = "Each firm once") +
@@ -1568,8 +1574,9 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   note = paste(
     note_start(sample), "By the state of the firm's postcode. The heat pump's",
     "share of the firm's recommendations last year (Q10b), among the experts who",
-    "gave shares: left each firm once, right weighted by the households it advised",
-    "(Q10a). One colour scale. Grey and \"–\": no expert."
+    "gave shares and at most", formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","),
+    "households (Q10a): left each firm once, right weighted by the households it",
+    "advised. One colour scale. Grey and \"–\": no expert."
   )
 ))
 

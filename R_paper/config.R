@@ -292,6 +292,10 @@ ARMS <- c("fw", "nofw")
 # at these quantiles, for the tables of means. Here because their notes quote
 # them.
 TRIM_QUANTILES <- c(0.005, 0.995)
+# The households advised in the last year (Q10a): an answer above this many
+# counts as not stated, in Model 2, the tables and the map weighted by them
+# (Max, 2026-12-18). Here because their notes quote it.
+HOUSEHOLDS_MAX <- 5000
 # How unanimous the surrounding postcodes have to be before the first three digits
 # stand in for a postcode the lookup does not have. Used for the respondents
 # (R_paper/cleaning/03_recode.R) and the contacts (load_frame()), so that one

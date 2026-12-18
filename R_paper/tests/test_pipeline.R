@@ -10,7 +10,8 @@
 # Checks : the answered vignettes are counted from the final rows, also for the
 #          expert who answered in both arms and for one whose only answer has a
 #          text and no code; the model's term of the employees keeps the largest
-#          answers and drops an impossible one; the state of the sample is that
+#          answers and drops an impossible one; an answer to Q10a above
+#          HOUSEHOLDS_MAX is a blank, one at it is kept; the state of the sample is that
 #          of the NUTS 3 code; the sample is what its five conditions say, and
 #          the last two act on a copy with an expert without an arm and one
 #          without an answer; count_unread() counts the values that were not
@@ -183,20 +184,31 @@ households_tails <- !is.na(test_experts$adv_households_valid) &
   is.na(test_experts$adv_households_clean)
 asked_blank <- (is_adviser | is_sweep) & is_routed &
   test_experts$is_complete & is.na(test_experts$adv_households)
+# An answer above HOUSEHOLDS_MAX counts as not stated, one at it as stated (Max,
+# 2026-12-18); the simulator plants two far above it and one at it
+households_answered <- as.numeric(test_experts$adv_households)
+above_bound <- coalesce(households_answered > HOUSEHOLDS_MAX, FALSE)
+at_bound <- coalesce(households_answered == HOUSEHOLDS_MAX, FALSE)
 outcomes <- c(outcomes, check(
   paste0("Planted: installers who answered Q10a (", sum(installer_answered),
          "), advisers not routed (", sum(adviser_unrouted), "), tails (",
-         sum(households_tails), "), blanks of the asked (", sum(asked_blank), ")"),
+         sum(households_tails), "), blanks of the asked (", sum(asked_blank),
+         "), answers above the bound (", sum(above_bound), ") and at it (",
+         sum(at_bound), ")"),
   sum(installer_answered) > 0 && sum(adviser_unrouted) > 0 &&
-    sum(households_tails) > 0 && sum(asked_blank) > 0
+    sum(households_tails) > 0 && sum(asked_blank) > 0 &&
+    sum(above_bound) > 0 && sum(at_bound) > 0
 ))
 has_households_answer <- !is.na(test_experts$adv_households)
+kept_answer <- has_households_answer & !above_bound
 outcomes <- c(outcomes, check(
-  "adv_households_valid is every answer to Q10a as given, the tails included",
-  isTRUE(all.equal(test_experts$adv_households_valid[has_households_answer],
-                   as.numeric(test_experts$adv_households[has_households_answer]),
+  paste0("adv_households_valid is every answer to Q10a up to ", HOUSEHOLDS_MAX,
+         " as given, the tails included, and a blank above it"),
+  isTRUE(all.equal(test_experts$adv_households_valid[kept_answer],
+                   households_answered[kept_answer],
                    check.attributes = FALSE)) &&
-    all(is.na(test_experts$adv_households_valid[!has_households_answer]))
+    all(is.na(test_experts$adv_households_valid[!kept_answer])) &&
+    all(test_experts$adv_households_valid[at_bound] == HOUSEHOLDS_MAX)
 ))
 outcomes <- c(outcomes, check(
   "log_households is a blank for every installer, those who answered Q10a included",
@@ -208,6 +220,12 @@ outcomes <- c(outcomes, check(
   isTRUE(all.equal(test_experts$log_households[is_asked_answer],
                    log(1 + test_experts$adv_households_valid[is_asked_answer]))) &&
     !anyNA(test_experts$log_households[is_asked_answer & households_tails])
+))
+above_asked <- is_asked_answer & above_bound
+outcomes <- c(outcomes, check(
+  paste0("log_households is a blank for the advisers and sweeps asked who answered",
+         " above ", HOUSEHOLDS_MAX, " (", sum(above_asked), "), filled like any blank"),
+  sum(above_asked) > 0 && all(is.na(test_experts$log_households[above_asked]))
 ))
 outcomes <- c(outcomes, check(
   "households_not_asked: 1 for the advisers not routed, 0 for the others, else a blank",
@@ -828,8 +846,9 @@ outcomes <- c(outcomes, check(
     all(registry$code[of_block] %in% c("as committed", "changed"))
 ))
 # The employees and the households advised in the descriptive tables are the
-# numbers as answered, not the models' logs, the largest answers included, with
-# the median in a row of its own (Max, 2026-12-16). Computed here from the logs
+# numbers as answered, not the models' logs, the largest answers included (for
+# the households up to HOUSEHOLDS_MAX, Max, 2026-12-18), with the median in a row
+# of its own (Max, 2026-12-16). Computed here from the logs
 # of the models, so that both columns must describe the same experts.
 #' The cells of the row of a table that starts with `label`
 table_row <- function(id, label) {

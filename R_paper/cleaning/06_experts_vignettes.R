@@ -456,12 +456,21 @@ for (k in seq_along(OUTLIER_VARIABLES)) {
 # (c) cuts from the tails. The term of the models is built from it (section 13;
 # Max, 2026-12-03).
 experts$firm_employees_valid <- possible$firm_employees
-# adv_households_valid: the households advised in the last year (Q10a) after (a)
-# alone, as for the employees. The term of Model 2 is built from it (section
-# 13), and 04 weights the map of the heat pump's share of the recommendations
-# by it (Max, 2026-12-14: no cut of the tails, decided before the run). The cut
+# adv_households_valid: the households advised in the last year (Q10a) after (a),
+# without the cut of the tails (Max, 2026-12-14), but an answer above
+# HOUSEHOLDS_MAX (config.R) counts as not stated (Max, 2026-12-18, after a look
+# at the largest answers, which lay far beyond the rest; a fixed bound rather
+# than the cut of the tails, which goes by share and could remove chimney
+# sweeps, who advise more households than the energy advisers; decided after
+# the results of the run on 12,000 draws, README, "Changes to the protocol").
+# The term of Model 2 is built from it (section 13), and 04 weights the map of
+# the heat pump's share of the recommendations by it. The cut of the tails
 # stays in adv_households_clean.
 experts$adv_households_valid <- possible$adv_households
+above_households_max <- coalesce(experts$adv_households_valid > HOUSEHOLDS_MAX, FALSE)
+experts$adv_households_valid[above_households_max] <- NA
+message("adv_households_valid: ", sum(above_households_max), " answers above ",
+        HOUSEHOLDS_MAX, " households count as not stated")
 # (d) A training completed before the age of TRAINING_MIN_AGE cannot be read: the
 # year of training goes (Max, 2026-11-14). After (a) to (c), so between valid years
 # only; without a valid year of birth the year of training stays.
@@ -558,7 +567,8 @@ experts <- experts %>%
 #                          heating fuels, 0 if not
 #   education_group        Q22 in two groups (EDUCATION_GROUPS)
 #   log_households         Q10a: log(1 + households advised in the last year),
-#                          from the answer as given (adv_households_valid), of the
+#                          from adv_households_valid (an answer above
+#                          HOUSEHOLDS_MAX a blank, Max, 2026-12-18), of the
 #                          energy advisers and chimney sweeps whom Q2 routed to
 #                          Q10a; NA for the HVAC installers, also those who
 #                          ticked energy advice and were asked, as their profession

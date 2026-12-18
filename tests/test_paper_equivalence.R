@@ -114,8 +114,8 @@ outcomes <- c(outcomes, check(
   identical(old_experts$resp_uid, new_experts$resp_uid)
 ))
 # The new columns, by their exact names: the employees as answered (3
-# December), the households advised as answered and the two columns of their
-# term in Model 2 (14 December)
+# December), the households advised as answered up to HOUSEHOLDS_MAX (14 and 18
+# December) and the two columns of their term in Model 2 (14 December)
 new_expert_columns <- c("firm_employees_valid", "adv_households_valid", "log_households",
                         "households_not_asked")
 outcomes <- c(outcomes, check(

@@ -29,7 +29,7 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 - **`survey_main.rds`, `vignettes_long.rds`**, each also as `.csv` and `.xlsx`: one row per started questionnaire, and per started questionnaire × vignette; the answers as given, nothing decided yet. As in December.
 - **`experts.rds`**: one row per person, key `resp_uid`, break-offs included; every data decision that does not depend on the sample. The columns of December's contract, with the paper's changes (Max, 2026-12-03 and 2026-12-04):
   - the term of the firm's size is log(1 + employees) of every possible answer, without the cut of the 0.5% tails (`log_employees`);
-  - `adv_households_valid`: the households advised in the last year (Q10a) as answered, `NA` only where the answer is impossible, below 0, or blank; without the cut of the 0.5% tails, which stays in `adv_households_clean` (Max, 2026-12-14);
+  - `adv_households_valid`: the households advised in the last year (Q10a) as answered, `NA` where the answer is impossible, below 0, or blank, and where it lies above `HOUSEHOLDS_MAX`, 5,000 (Max, 2026-12-18); without the cut of the 0.5% tails, which stays in `adv_households_clean` (Max, 2026-12-14);
   - `log_households`: log(1 + `adv_households_valid`) of the energy advisers and chimney sweeps whom Q2 routed to Q10a (a tick of energy advice or chimney sweeping); `NA` for the HVAC installers, for the energy advisers not routed to it, and for a blank (Max, 2026-12-14);
   - `households_not_asked`: 1 for an energy adviser whom Q2 did not route to Q10a, 0 for one who was routed to it, `NA` for the other professions (Max, 2026-12-14). Step 06 stops if anyone not routed answered Q10a;
   - `bundesland` is the state of the lookup of postcodes, kept for the response rates; the sample's state is set in 02;
@@ -58,7 +58,7 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 - **`codebook.xlsx`** and `codebook.csv`: the variables of the questionnaire (01).
 - **`unread_values.rds`** and `unread_values.csv`: per variable, how many values the raw stage could not read as a label, a number or a date (01).
 - **`price_rule.rds`**: per fuel, the median of the stated prices and the bounds of the rule that marks a price as not usable (01). The band of `main_band` is set around this median.
-- **`sample_flow.rds`**: from the started questionnaires to the sample, step by step; the sample by arm and profession; the answered vignettes per expert; how many states the NUTS 3 code changed (02).
+- **`sample_flow.rds`**: from the started questionnaires to the sample, step by step; the sample by arm and profession; the answered vignettes per expert; how many states the NUTS 3 code changed; the answers to Q10a above `HOUSEHOLDS_MAX` by arm and profession, which count as not stated (Max, 2026-12-18) (02).
 
 ## `models/<arm>/`: one folder per arm, `fw` and `nofw` (06, and 11)
 

@@ -695,11 +695,29 @@ for (arm_name in ARMS) {
 expected_1 <- c(expected_1, paste0("   Experts whose state is that of their NUTS 3 ",
                                    "code, not that of the lookup of postcodes: ",
                                    format(sample_flow$n_state_moved, big.mark = ",")))
+# The answers above the bound on the households advised (Max, 2026-12-18),
+# counted here on the sample of the run, which the check script does not read;
+# the simulator plants two
+expected_1 <- c(expected_1, paste0("   Answers to Q10a above ",
+                                   formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","),
+                                   " households, which count as not stated (Max, ",
+                                   "2026-12-18), by arm and profession:"))
+run_sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
+is_above_bound <- coalesce(as.numeric(run_sample$adv_households) > HOUSEHOLDS_MAX, FALSE)
+for (arm_name in ARMS) {
+  for (group in EXPERT_GROUPS) {
+    n_above <- sum(is_above_bound & run_sample$arm == arm_name &
+                     run_sample$expert_group %in% group)
+    expected_1 <- c(expected_1, paste0("      ", arm_name, ", ", group, ": ",
+                                       format(n_above, big.mark = ",")))
+  }
+}
 printed_1 <- section_text(printed, "1")
 outcomes <- c(outcomes, check(
-  "1: the flow, the sample by arm and profession and by answered vignettes",
+  paste0("1: the flow, the sample by arm and profession and by answered vignettes, ",
+         "and the answers above the bound on the households (", sum(is_above_bound), ")"),
   length(printed_1) == length(expected_1) && setequal(printed_1, expected_1) &&
-    flow$n[nrow(flow)] == n_distinct(answers$resp_uid)
+    flow$n[nrow(flow)] == n_distinct(answers$resp_uid) && sum(is_above_bound) > 0
 ))
 
 # Section 3: the arm's experts in the sample, counted here; the completers of

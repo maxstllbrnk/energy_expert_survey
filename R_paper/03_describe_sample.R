@@ -228,7 +228,9 @@ numbers["nAnswersNofw"] <- fmt_int(sum(answers$arm == "nofw"))
 # advised as the numbers answered, where the models take logs (Max, 2026-12-16:
 # log(1 + x) hides how large the number is). The tails of both are uncut, as in
 # the models, so a few large firms can make up most of the mean and the SD: a row
-# of its own gives the median (Claude's proposal, agreed by Max, 2026-12-16).
+# of its own gives the median (Claude's proposal, agreed by Max, 2026-12-16). A
+# number of households above HOUSEHOLDS_MAX counts as a blank, as in the models
+# (Max, 2026-12-18).
 # kind: "num" a mean and an SD; "median" the median, in the column of the mean;
 # "dummy" the share of ones; "level" the share of an answer; "rise" the share
 # expecting the price to rise (Q17: by up to 10% or by more). A share is among
@@ -388,13 +390,18 @@ names(group_header) <- c("All experts", GROUP_LABELS_SHORT[EXPERT_GROUPS])
 # blank. Prices in cents per kWh. Expects a rise: in five years (Q17). All but
 # the profession, Q0a, Q3, Q6 and the degree days were asked after the
 # vignettes."
+# Until 2026-12-18 it said: "Model 2's characteristics before blanks are filled:
+# mean, share or median of those who answered, SD for a number, and the share
+# blank. Prices in cents per kWh. Expects a rise: in five years (Q17). All but the
+# profession, Q0a, Q3, Q6 and the degree days were asked after the vignettes."
 # The rows of the households say among whom they are taken, as the note has no
 # room for it (60 words, tests/test_note_length.R)
 characteristics_note <- paste(
-  "Model 2's characteristics before blanks are filled: mean, share or median of",
-  "those who answered, SD for a number, and the share blank. Prices in cents per kWh.",
-  "Expects a rise: in five years (Q17). All but the profession, Q0a, Q3, Q6 and",
-  "the degree days were asked after the vignettes."
+  "Model 2's characteristics before blanks are filled: mean, share or median, SD",
+  "for a number, share blank. Households advised: an answer above",
+  formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","), "is blank.",
+  "Prices: cents per kWh. Expects a rise: in five years (Q17). All but the",
+  "profession, Q0a, Q3, Q6 and the degree days were asked after the vignettes."
 )
 id <- "tab_experts"
 table_custom(

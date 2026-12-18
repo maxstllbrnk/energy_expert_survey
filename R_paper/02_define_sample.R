@@ -48,9 +48,10 @@ AVAILABILITY_SHARE <- 0.95
 # (Q10a) were routed, so the rule does not judge them: they are in Model 2 by
 # argument since 14 December 2026 (Max; README, "Changes to the protocol"), and
 # their shares are of the energy advisers and chimney sweeps whom Q2 routed to
-# Q10a (section 7). Their blank, and the term of the HVAC installers and of the
-# advisers not asked, take the mean of the arm's advisers and sweeps who
-# answered; the advisers not asked have a dummy (functions/regressors.R).
+# Q10a (section 7). Their blank (an answer above HOUSEHOLDS_MAX counts as one,
+# Max, 2026-12-18), and the term of the HVAC installers and of the advisers not
+# asked, take the mean of the arm's advisers and sweeps who answered; the
+# advisers not asked have a dummy (functions/regressors.R).
 CANDIDATES <- tribble(
   ~candidate,              ~question, ~variable,                ~blank,                ~rule,
   "profession",            "Q2",      "expert_group",           "not in the sample",   FALSE,
@@ -154,6 +155,18 @@ print(sample_by_arm)
 answered_counts <- experts_sample %>%
   count(arm, n_answered, name = "experts")
 print(answered_counts)
+# The answers to Q10a above HOUSEHOLDS_MAX, which count as not stated (Max,
+# 2026-12-18), by arm and profession, 0 where none, for the check file: a bound
+# decided after a look at the data prints how many answers it hits (the rule of
+# 2026-12-18)
+above_bound_counts <- experts_sample %>%
+  filter(coalesce(as.numeric(adv_households) > HOUSEHOLDS_MAX, FALSE)) %>%
+  count(arm, expert_group, name = "answers")
+households_above_bound <- sample_by_arm %>%
+  select(arm, expert_group) %>%
+  left_join(above_bound_counts, by = c("arm", "expert_group")) %>%
+  mutate(answers = coalesce(answers, 0L))
+print(households_above_bound)
 
 # 4. The federal state of the sample, read off the NUTS 3 code -----------------
 # The cleaning takes the state from a lookup of postcodes (GeoNames, BKG) and
@@ -387,7 +400,7 @@ saveRDS(answers, file.path(CLEAN_DATA_DIR, "answers.rds"))
 saveRDS(reference_values, file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 saveRDS(list(flow = sample_flow, by_arm = sample_by_arm,
              answered = answered_counts, n_state_moved = n_state_moved,
-             date = Sys.Date()),
+             households_above_bound = households_above_bound, date = Sys.Date()),
         file.path(REPORT_DIR, "sample_flow.rds"))
 message("The sample: ", nrow(experts_sample), " experts (",
         paste(names(n_experts_by_arm), n_experts_by_arm, collapse = ", "), "), ",

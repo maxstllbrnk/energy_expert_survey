@@ -267,6 +267,16 @@ Rscript R_paper/run_all.R 03       # 3. the paper's run, in paper_updated/import
 
 The pilot of importance sampling is not run again: it settled the number of draws on the run of 8 December, and the report quotes it from `paper/draws_5000/`.
 
+**The runs after the bound of 18 December 2026** (Max): an answer to Q10a above 5,000 households counts as not stated, so Model 2 changes and Model 1 does not. The run on 5,000 plain draws is repeated from the cleaning on, as the final run starts from it and 12 checks that the plain run it quotes is the one the final run started from; Model 1's fits load, and Model 2's are estimated on 1,000 draws within it. Then the paper's run, on the 15,000 draws that the check of the run on 12,000 asked for. The drafts are not repeated, as nothing of the paper reads them; the check file of the plain run then says that its drafts are of other fits and leaves out the comparison of its section 21.
+
+```powershell
+$env:Path = "C:\Program Files\R\R-4.6.2\bin;" + $env:Path; $env:RENV_CONFIG_SANDBOX_ENABLED = "FALSE"
+$env:EES_FINAL_DRAWS = "5000"
+Rscript R_paper/run_all.R          # 1. the run on 5,000 plain draws, from the cleaning on, in paper_updated/draws_5000/
+$env:EES_FINAL_DRAWS = "15000"; $env:EES_IMPORTANCE = "1"; $env:EES_PLAIN_DRAWS = "5000"
+Rscript R_paper/run_all.R 03       # 2. the paper's run, in paper_updated/importance_15000_from_5000/
+```
+
 ## Where the output goes
 
 Nothing is written into the project folder. Everything goes to `SECURE_DIR/paper_updated/` (`PAPER_FOLDER` in `config.R`), since the changes of 14 December 2026 (Max), which add the households advised to Model 2, so that every fit is estimated again; the runs until then stay in `SECURE_DIR/paper/`, which no script writes to any more, and only 12 reads its `draws_5000/`, whose pilot of importance sampling the report quotes (`REPORT_PILOT_RUN_DIR`). Below, `paper/` stands for `paper_updated/`. `docs/data_contract.md` describes each file, its unit, key and contents, and which files hold data of the experts:
