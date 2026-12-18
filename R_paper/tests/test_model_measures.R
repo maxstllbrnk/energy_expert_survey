@@ -1194,10 +1194,14 @@ outcomes <- c(outcomes, check(
     isTRUE(all.equal(thin$variance_estimate, variance_hat))
 ))
 
-# The first maximum by hand: nlminb() from the estimate, in the coefficients
-# themselves, and its move from the true maximum with all experts
+# One maximum by hand: nlminb() from the estimate, in the coefficients
+# themselves, and its move from the true maximum with all experts. Of the three
+# left out, the expert whose step lies furthest from their maximum, so that the
+# check can tell a maximum from a step (on the synthetic data of 18 December
+# 2026 the first expert's step lay within 0.001 standard errors of the maximum)
 prepared <- prepare_likelihood(main_model)
-g_first <- top[1]
+k_by_hand <- which.max(abs(thin$checks$element_step - thin$checks$element_maximum))
+g_first <- top[k_by_hand]
 minus_without <- function(theta) {
   value <- simulated_likelihood(theta, prepared, want_scores = FALSE)
   -(value$log_likelihood - value$log_likelihood_expert[g_first])
@@ -1213,14 +1217,15 @@ centre <- drop(main$results$inverse_hessian %*%
                  colSums(simulated_likelihood(theta_hat, prepared)$scores))
 move_by_hand <- (by_hand$par - theta_hat - centre)[[thin_element]] / se_element
 outcomes <- c(outcomes, check(
-  paste0("the first maximum = nlminb() by hand from the estimate, within 0.001 standard ",
-         "errors of the element, and the step is not"),
+  paste0("the maximum of the expert whose step lies furthest from it = nlminb() by hand ",
+         "from the estimate, within 0.001 standard errors of the element, and the step is not"),
   by_hand$convergence == 0 &&
-    abs(move_by_hand - thin$checks$element_maximum[1]) < 0.001 &&
-    abs(thin$checks$element_step[1] - thin$checks$element_maximum[1]) > 0.002
+    abs(move_by_hand - thin$checks$element_maximum[k_by_hand]) < 0.001 &&
+    abs(thin$checks$element_step[k_by_hand] - thin$checks$element_maximum[k_by_hand]) > 0.002
 ))
-cat(sprintf("    the first expert's move: step %.4f, maximum %.4f, by hand %.4f\n",
-            thin$checks$element_step[1], thin$checks$element_maximum[1], move_by_hand))
+cat(sprintf("    the move of expert %d of the three: step %.4f, maximum %.4f, by hand %.4f\n",
+            k_by_hand, thin$checks$element_step[k_by_hand],
+            thin$checks$element_maximum[k_by_hand], move_by_hand))
 
 # The standard errors with the maxima, from the saved moves and the maxima
 moves_with_maxima <- unname(element_moves)
