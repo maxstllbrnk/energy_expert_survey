@@ -541,15 +541,18 @@ for (k in seq_len(nrow(described))) {
   }
   ending <- paste0(": ratio ", fmt_num(described$ratio[k], 2), ", the reported estimate ",
                    place_words(described$rank[k], described$n[k]), ", ", distance_words)
-  # The option named last before the arm: the second of a correlation
+  # The option named last before the group: the second of a correlation
   first_option <- str_to_lower(OUTCOME_LABELS[[described$technology_1[k]]])
   last_option <- first_option
   if (described$measure[k] == "correlation") {
     last_option <- str_to_lower(OUTCOME_LABELS[[described$technology_2[k]]])
   }
+  # The group in the paper's words since 2026-12-20; until then
+  # "<last option> in arm <arm code>"
   entry_fits[k] <- k <= length(entries) && endsWith(entries[k], ending) &&
     str_detect(entries[k], fixed(first_option)) &&
-    str_detect(entries[k], fixed(paste0(last_option, " in arm ", described$arm[k])))
+    str_detect(entries[k], fixed(paste0(last_option, " in the ",
+                                        ARM_TEXT[[described$arm[k]]])))
 }
 check(paste0("(3) ReplicatePositions: ", nrow(described), " rows, entry by entry, each with ",
              "its option, arm, ratio, place among the estimates and distance from their median"),

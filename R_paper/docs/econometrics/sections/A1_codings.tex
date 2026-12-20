@@ -10,7 +10,8 @@ lists it.
 
 \begin{table}[htbp]
 \centering
-\caption{The terms of the expert in $z_g$ and $w_{gj}$}
+\caption{The terms of the expert in $z_g$ and $w_{gj}$, with the fill of a
+blank in the expert's group, DH-available or no-DH}
 \label{tab:codings}
 \small
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
@@ -21,28 +22,30 @@ Profession (Q2) & HVAC installer; chimney sweep & energy adviser; no blank in
   the sample \\
 Heating degree days of the district, 2025 & thousands, 0 at the sample mean &
   no blank in the sample \\
-Age (Q21) & decades, 0 at the sample mean & blank: the arm's mean \\
+Age (Q21) & decades, 0 at the sample mean & blank: the mean in the expert's
+  group \\
 Years since training (Q23) & decades, 0 at the sample mean &
-  blank: the arm's mean \\
-Degree (Q22) & a university degree & vocational training; blank: the arm's
-  share \\
+  blank: the mean in the expert's group \\
+Degree (Q22) & a university degree & vocational training; blank: the share
+  in the expert's group \\
 Course on heat pumps (Q24) & a course in the last three years & no course; a
   blank counts as no \\
 Heating at home (Q20) & a heat pump; another renewable heating & gas, oil,
   another heating, or not stated \\
 Owner or managing director (Q0a) & owner or managing director & blank: the
-  arm's share \\
+  share in the expert's group \\
 Employees (Q3) & $\log(1 + \text{employees})$, 0 at the sample mean &
-  blank: the arm's mean \\
+  blank: the mean in the expert's group \\
 Households advised in the last year (Q10a), routed & $\log(1 +
   \text{households})$, 0 at the mean of the advisers and sweeps who answered &
-  the HVAC installers and a blank: the arm's mean of those who answered \\
+  the HVAC installers and a blank: the mean of those in the expert's group
+  who answered \\
 Energy adviser not asked Q10a & an energy adviser whose firm ticked neither
   energy advice nor chimney sweeping in Q2 & every other expert \\
 Service area (Q6) & up to 50 km; up to 100 km or nationwide & up to 20 km;
-  blank: the arm's share of each level \\
-Main customers (Q7) & another group than private households ranked first &
-  private households; blank: the arm's share \\
+  blank: the share of each level in the expert's group \\
+Main customers (Q7) & a category other than private households ranked first &
+  private households; blank: the share in the expert's group \\
 Stated price (Q15), per carrier & log of the price, 0 at the sample mean
   price & a blank counts as the sample mean, with a dummy per carrier \\
 Expected change (Q17), per carrier & a rise; a rise of more than 10\%; a fall &
@@ -52,11 +55,11 @@ Expected change (Q17), per carrier & a rise; a rise of more than 10\%; a fall &
 \end{table}
 
 \paragraph{Centering.} The continuous terms are centered at their means over
-the sample, both arms together. Centering moves only the constants: with a
+the sample, both groups together. Centering moves only the constants: with a
 center $c$, $\alpha_j + \gamma_j (z - c) = (\alpha_j - \gamma_j c) + \gamma_j
 z$, so no other coefficient, no probability, and no effect changes. The 0/1
 terms are not centered. So $\alpha_j$ is the taste of an expert at the sample
-means and in the base group of every 0/1 term, who states the sample mean price
+means and in the base category of every 0/1 term, who states the sample mean price
 of each carrier and expects it to stay about the same.
 
 \paragraph{The own log price.} Each option takes the log of the price the expert
@@ -99,8 +102,8 @@ protocol of 28 November 2026 turned this into a rule, fixed before the run of
 December 2026. A question is a candidate if it is a characteristic of the expert
 or the firm, something that distinguishes two experts before either looks at a
 house. A candidate enters if it was asked of every expert, was not routed, and
-was answered by at least 95\% of the completers in each arm. The rule is judged
-on all completers of each arm, not on a sample that already requires the answer,
+was answered by at least 95\% of the completers in each of the two groups. The
+rule is judged on all completers of each group, not on a sample that already requires the answer,
 on which every question would pass.
 
 Eight candidates pass, in the list of 28 to 30 November 2026: the owner or
@@ -125,15 +128,15 @@ postcode validate the vignettes. Every routed question stays out, the stated
 level of the carbon price (Q18b) among them.
 
 \paragraph{The fills.} A blank in a characteristic that passed the rule is filled
-with the arm's mean of the answers, a 0/1 term with the arm's share, and each
-dummy of a category with the arm's share of its level, without a dummy for the
-blank (agreed by Max on 28 November 2026). The fill keeps every expert in both
+with the mean of the answers in the expert's group, DH-available or no-DH, a
+0/1 term with the share in that group, and each dummy of a category with that
+group's share of its level, without a dummy for the blank (agreed by Max on 28 November 2026). The fill keeps every expert in both
 models: question 3 compares the tastes of Model 1 and Model 2, which compares
 like with like only if both models hold the same experts. A dummy for each blank
 would keep them too, but would cost one coefficient per option, resting on the
 few experts with a blank. If the experts with a blank differ in their tastes
-from those at the arm's mean, the fill biases the coefficient; by the rule, at
-most 5\% of an arm's completers left the term blank, and the fit on the complete
+from those at the group's mean, the fill biases the coefficient; by the rule,
+at most 5\% of a group's completers left the term blank, and the fit on the complete
 cases is its check, promised as check 3.3 of the robustness list.
 
 \paragraph{The households advised.} Q10a, the number of households the firm
@@ -144,22 +147,24 @@ valid answer. An answer above 5,000 households counts as not stated, as a few
 answers lay far beyond all the others (since 18 December 2026,
 \cref{app:deviations}): a fixed bound, as the cut of the tails goes by a share
 of the answers and could remove chimney sweeps, who advise more households
-than the energy advisers. Three groups have no answer of their own. The HVAC installers,
-those who ticked energy advice and were asked among them, take the arm's mean of
-the advisers and sweeps who answered. An installer's term is then the same for
-every installer of an arm, so their profession's coefficient of each option
+than the energy advisers. Three kinds of experts have no answer of their own. The HVAC
+installers, those who ticked energy advice and were asked among them, take the
+mean of the advisers and sweeps of their own group, DH-available or no-DH, who
+answered. An installer's term is then the same for every installer of the
+DH-available group, and for every installer of the no-DH group, so their profession's coefficient of each option
 takes it up, and the coefficient of the households rests on the advisers and
 sweeps alone. The energy advisers whose firm ticked only engineering or
 ``other'' were never shown Q10a; they take the same value and a dummy of their
 own, one coefficient per option. Without it they would count as advisers at the
 mean, and the coefficient of the households would mix the count with whatever
-sets these offices apart. A blank of an expert who was asked takes the arm's
-mean, without a dummy, as for every characteristic of the rule.
+sets these offices apart. A blank of an expert who was asked takes the mean
+of the answers in the expert's group, without a dummy, as for every characteristic of the rule.
 
 \begin{example}[An installer's households]\label{ex:households}
 Let the mean of $\log(1 + \text{households})$ over the sample's advisers and
-sweeps who answered be 3.4, the arm's mean 3.5, and the coefficient of the
-households for pellets 0.2 (made-up numbers). Every installer of the arm has the
+sweeps who answered be 3.4, the mean in one of the two groups 3.5, and the
+coefficient of the households for pellets 0.2 (made-up numbers). Every
+installer of that group has the
 term $3.5 - 3.4 = 0.1$, so each installer's taste for pellets gains
 $0.2 \times 0.1 = 0.02$. The installers' coefficient for pellets is estimated
 0.02 lower than it would be with the term at 0, and no probability changes:
@@ -195,22 +200,22 @@ The coefficient of the log price compares ratios of stated prices
 a unit the cleaning did not catch, and a few such prices can carry much of the
 coefficient. The fit \texttt{main\_band} shows how much: it is Model 2 with a
 price outside half to twice the cleaning's median of its carrier counted as not
-stated, with the dummy and the fill of a blank price. It is fitted in both arms
+stated, with the dummy and the fill of a blank price. It is fitted in both groups
 (Max, 6 December 2026) and is a robustness check: no later script reads it, so
 an error in its fit stops nothing. The further the two coefficients of the log
 price lie apart, in standard errors, the more the prices far from the median
 drive the coefficient. Wherever the paper quotes the coefficient of the log
 price or the effects of the prices, it says how the band changes the
-coefficient in each arm (Max, 7 December 2026): in the final run, from
-\rn{LogPriceMainFw} to \rn{LogPriceBandFw} in arm fw, a change of
+coefficient in each of the two groups (Max, 7 December 2026): in the final run, from
+\rn{LogPriceMainFw} to \rn{LogPriceBandFw} in the DH-available group, a change of
 \rn{LogPriceBandShiftFw} of Model~2's jackknife standard errors, and from
-\rn{LogPriceMainNofw} to \rn{LogPriceBandNofw} in arm nofw, a change of
+\rn{LogPriceMainNofw} to \rn{LogPriceBandNofw} in the no-DH group, a change of
 \rn{LogPriceBandShiftNofw}, with \rn{BandBlanksFw} and \rn{BandBlanksNofw}
 prices turned into blanks.
 
 \paragraph{Two codings changed after the results.} On 6 December 2026, after the
 models had been estimated, Max changed two codings of Model 2: the heating at
 home ``other or not stated'' joins the base, and the main customers enter as a
-group other than the private households ranked first. \Cref{app:deviations}
+category other than the private households ranked first. \Cref{app:deviations}
 gives the reasons; the registered coding of the heating at home is check 8.1 of
 the robustness list.

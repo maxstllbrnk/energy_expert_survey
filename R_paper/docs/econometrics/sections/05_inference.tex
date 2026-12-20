@@ -178,7 +178,7 @@ paper gives three limits: tests with CV3 can reject too rarely; they still
 reject too often where very few clusters carry a coefficient
 (sect.~4.3.2); and Wald tests of several restrictions reject too often, the
 more so the more restrictions (sect.~4.3.3). The tests of the attributes test
-one restriction per option at once: 5 in arm fw and 4 in arm nofw.
+one restriction per option at once: 5 in the DH-available group and 4 in the no-DH group.
 \Cref{ex:k-experts} shows both sides in a logit like ours.
 
 \begin{example}[A coefficient that $k$ experts carry]\label{ex:k-experts}
@@ -208,9 +208,9 @@ jackknife's intervals cover too rarely. Made-up numbers;
 \end{example}
 
 What has not been shown is how well the jackknife's intervals cover in a mixed
-logit at the size of our arms. Check 9.1 of the robustness list, in pass 2, is
+logit at the size of our two groups. Check 9.1 of the robustness list, in pass 2, is
 a Monte Carlo study of it: data sets simulated from Model 1's estimates at the
-size of arm nofw, the smaller arm, each estimated as the final run is but on
+size of the no-DH group, the smaller of the two, each estimated as the final run is but on
 fewer draws, counting how often the intervals of the sandwich and of the
 jackknife cover the truth. The jackknife measures the
 uncertainty from the sample of experts, given the draws; the error of the draws
@@ -219,9 +219,9 @@ is the subject of the check of the draws (\cref{sec:replicates}).
 \paragraph{Where one step may err.} One step is exact only where the
 log-likelihood without the expert is quadratic, and the mixed logit's is least
 so where a coefficient rests on few experts. So the likelihood without some
-experts is maximised in full: in arm nofw, for Models 1 and 2, every expert
+experts is maximised in full: in the no-DH group, for Models 1 and 2, every expert
 behind a coefficient that rests on fewer than 10 experts, the three with the
-largest moves, and 20 drawn at random; in arm fw, the experts who carry half of
+largest moves, and 20 drawn at random; in the DH-available group, the experts who carry half of
 the jackknife variance of the element of $L$ of Model 2 that links the tastes
 for the gas or oil heating and for district heating, at most eight
 (\cref{app:checks-thin}). Each such maximum that converges replaces the
@@ -233,7 +233,7 @@ expert whose step understates the true move; the 20 experts drawn at random
 show whether steps err elsewhere. If the maxima changed a
 standard error that the paper reports by more than 10\%, Max sees it before
 anything that rests on it is quoted. In the final run the largest change is
-\rn{NewtonVerdictFw} in arm fw and \rn{NewtonVerdictNofw} in arm nofw.
+\rn{NewtonVerdictFw} in the DH-available group and \rn{NewtonVerdictNofw} in the no-DH group.
 
 \paragraph{An expert alone in a cell.} Where one expert alone fills a cell, the
 estimate without that expert does not exist, and the step measures nothing.
@@ -268,13 +268,14 @@ experts in its cells instead; a coefficient can rest on a cell of hundreds of
 experts and still on a few in effect, where the moves concentrate on them.
 
 \paragraph{The comparison.} \Cref{tab:se-comparison} sets the two standard
-errors side by side for each fit and arm, by kind of coefficient: the median and
+errors side by side for each fit in each of the two groups, by kind of
+coefficient: the median and
 the largest ratio $\mathrm{se}_{JK}/\mathrm{se}_S$, the coefficients that rest
 on fewer than 10 experts, and the fewest effective experts behind any
-coefficient. In Model 2, the median ratio is \rn{SeRatioMedianMainFw} in arm fw
-and \rn{SeRatioMedianMainNofw} in arm nofw. The coefficient with the largest
-ratio, \rn{SeRatioLargestMainFw} in arm fw and \rn{SeRatioLargestMainNofw} in
-arm nofw, rests on \rn{SeRatioLargestGeffMainFw} and
+coefficient. In Model 2, the median ratio is \rn{SeRatioMedianMainFw} in the DH-available group
+and \rn{SeRatioMedianMainNofw} in the no-DH group. The coefficient with the largest
+ratio, \rn{SeRatioLargestMainFw} in the DH-available group and \rn{SeRatioLargestMainNofw} in
+the no-DH group, rests on \rn{SeRatioLargestGeffMainFw} and
 \rn{SeRatioLargestGeffMainNofw} experts in effect, against a median of
 \rn{GeffMedianMainFw} and \rn{GeffMedianMainNofw} over the coefficients of
 Model 2. Where the first number is well below the second, the gap between the

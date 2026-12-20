@@ -87,7 +87,7 @@ session, which are synthetic with \texttt{CLAUDECODE=1}. The project's
 with those of December, also runs on the real data. The synthetic data come
 from \texttt{simulate\_data.R} in \texttt{R\_paper/tests/}; the tests that read
 the sample need the scripts 01 and 02 before them, and the tests of the models
-also need 06 in both arms and 07 to 09. The section ``Tests'' of
+also need 06 for both groups and 07 to 09. The section ``Tests'' of
 \texttt{R\_paper/README.md} gives the order and the run times.
 The tables name, for each test file, the part of it, the method it checks, what
 it plants or compares, and the section of this report that describes the
@@ -126,7 +126,8 @@ Part & Method & What the test plants or compares & Report \\
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/simulate\_data.R}} \\
 All & The synthetic data & Invented answers with the survey's structure, six
   houses per expert drawn without replacement; the special cases of the real
-  data in their real form: an expert in both arms, one whose only answer has a
+  data in their real form: an expert in both the DH-available and the no-DH
+  group, one whose only answer has a
   text and no code, the soft launch's ``wei\ss{} nicht'' in Q7 &
   \cref{sec:design} \\
 \addlinespace
@@ -135,7 +136,7 @@ All & The synthetic data & Invented answers with the survey's structure, six
   the final rows; the term of the employees; the state from the NUTS~3 code;
   the conditions of the sample; \texttt{count\_unread()}; ``wei\ss{} nicht''
   in Q7 read as a blank; the heating at home ``other or not stated'' in the
-  reference group; the band of \texttt{main\_band} at and beyond its edges; the
+  reference category; the band of \texttt{main\_band} at and beyond its edges; the
   stop of the rule of 95\% & \cref{sec:design}; \cref{app:codings} \\
 10 & The stop at an empty cell & 06 stops at an empty cell of a characteristic
   and at an empty side of a 0/1 term with one coefficient for all options (one
@@ -160,7 +161,7 @@ All & The synthetic data & Invented answers with the survey's structure, six
   components, kappa, the region's part, the excess variance $30\Var(a_j)$ of
   the counts & \cref{sec:mf-decomposition,sec:shape} \\
 6--8 & The parts explained & Known parts recovered, and the correction shown
-  to matter; a truth of 0 at the size of each arm, where the robust variance
+  to matter; a truth of 0 at the size of each of the two groups, where the robust variance
   fails at the smaller size; an expert alone in a level &
   \cref{sec:mf-parts} \\
 9--10 & The corrections in a replicate & Both corrections computed a second
@@ -172,7 +173,7 @@ All & The synthetic data & Invented answers with the survey's structure, six
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_coverage.R}} \\
 All & Fieller's intervals & 400 data sets per check, each seeding its
   bootstrap; pass if at least 92\% cover and half are bounded. The shares of
-  05: at the size of the smaller arm, each data set drawing its experts, four
+  05: at the size of the smaller of the two groups, each data set drawing its experts, four
   kinds. The corrected slope and correlation of 03: at the size of 03's
   smallest comparison, the experts drawn once, as neither truth depends on the
   characteristics &
@@ -232,8 +233,8 @@ Part & Method & What the test plants or compares & Report \\
   \texttt{jackknife\_with\_maxima()}: converged maxima replace the steps, one
   that did not converge keeps its step; the sentence on the thin taste for every
   combination of signs & \cref{sec:inference}; \cref{app:checks-thin} \\
-15 & The tables of every pair & A pair's cells filled exactly where the arm has
-  both options, in either order & \cref{sec:q2,sec:q3} \\
+15 & The tables of every pair & A pair's cells filled exactly where the group,
+  DH-available or no-DH, has both options, in either order & \cref{sec:q2,sec:q3} \\
 16 & The direct test of the draws & The step with new draws within 0.05 of a
   jackknife standard error of full refits, for every expert the check left out
   & \cref{app:checks-thin} \\
@@ -277,14 +278,15 @@ All & What leaves the secure drive & Groups of 7 experts behind each kind of
 All & Model~2's spread over the characteristics & The shares and the box against
   a computation from the experts' answers with a loop over the draws; over 200
   simulated estimates around a truth of 0, a planted and a dense one, at the size
-  of each arm, the corrected width against the true one and the uncorrected; the
+  of each of the two groups, the corrected width against the true one and the uncorrected; the
   draws and the interval of the width; the noise put back into the residual taste;
-  a coefficient without variance; an arm that is too small &
+  a coefficient without variance; too few experts in one of the two
+  groups &
   \cref{sec:q3-spread} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
 All & An expert alone in a cell, through 09 & One HVAC installer alone ever
-  chose no recommendation in arm nofw, with no variance of that coefficient in
+  chose no recommendation in the no-DH group, with no variance of that coefficient in
   the jackknife: the coefficient marked b without a
   jackknife standard error, the profession tested with one degree of freedom
   fewer, less noise taken off that option in Model~2's box & \cref{sec:inference,sec:q3} \\
@@ -386,7 +388,7 @@ All & The numbers of this report & Every number and table the report uses is
   compile without a boxed name; experts, answers, the pair the fewest experts
   named, the tests of the attributes with Holm, the rows of the check of the
   draws and where each reported estimate above its bar lies, the test of the
-  heating at home in arm nofw, the fewest experts behind a jackknife variance
+  heating at home in the no-DH group, the fewest experts behind a jackknife variance
   and the band's change of the log price recomputed by hand; 9 experts behind a
   median of effective draws stop
   12, which then leaves no numbers behind, and so does an 08 from before the

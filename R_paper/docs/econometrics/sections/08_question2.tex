@@ -122,8 +122,8 @@ and a dot at the mean, which is the share averaged over the tastes at the
 reference house of \cref{sec:q2-median}. Beside each box stands the width from
 the 10th to the 90th percentile, in percentage points.
 
-\paragraph{How to read it.} A box shows how differently the experts of an arm
-would advise on one and the same house, on the scale of the answer itself. A
+\paragraph{How to read it.} A box shows how differently the experts of the
+DH-available or of the no-DH group would advise on one and the same house, on the scale of the answer itself. A
 wide box means that some experts would name the option at that house almost
 always and others almost never. It mixes nothing of the houses, as all
 simulated experts see one house, and the noise of a single answer is not in it:
@@ -165,14 +165,15 @@ The standard deviation of the taste for option $j$ against the heat pump is
   \sigma_j = \sqrt{\Omega_{jj}} = \Big(\sum_k L_{jk}^2\Big)^{1/2}.
 \]
 In Model~1 the taste is $\tau_{gj} = \alpha_j + \eta_{gj}$, so $\sigma_j$ is
-the standard deviation of the taste over the experts of the arm, in log-odds
+the standard deviation of the taste over the experts of the model's group, in
+log-odds
 against the heat pump. Its draws are
 $\tilde\sigma_j = (\sum_k \tilde L_{jk}^2)^{1/2}$.
 
 \paragraph{How to read it.} An expert one standard deviation above the mean
 taste has odds of naming option $j$ rather than the heat pump that are
 $e^{\sigma_j}$ times those of the mean expert, at the same house: 2.7 times
-for $\sigma_j = 1$. With $\sigma_j = 0$, all experts of the arm would give
+for $\sigma_j = 1$. With $\sigma_j = 0$, all experts of the group would give
 the same advice at the same house, up to the noise of a single answer.
 
 \paragraph{The error of the estimate.} The square of an estimate exceeds the
@@ -190,14 +191,14 @@ $\hat L_{11} = 1.5$ and a standard error of 0.3, the estimate
 $\hat\sigma_1^2 = 2.25$ is too large by 0.09 on average, a share of 0.04. By
 the rule of \cref{sec:q2-common} it is not taken off. The largest share in
 Model~1, over the options against the heat pump, is
-\rn{VarianceErrorShareMaxFw} in arm fw and \rn{VarianceErrorShareMaxNofw} in arm
-nofw.
+\rn{VarianceErrorShareMaxFw} in the DH-available group and \rn{VarianceErrorShareMaxNofw} in the
+no-DH group.
 
 \subsection{The Median Odds Ratio}\label{sec:q2-mor}
 
 \Citet{larsenAppropriateAssessmentNeighborhood2005} turn a standard
 deviation of log-odds into an odds ratio. Draw two experts at random from
-the arm and show them the same house. The expert who favors option $j$ more
+the same group, DH-available or no-DH, and show them the same house. The expert who favors option $j$ more
 has odds of naming it rather than the heat pump that are a multiple of the
 other's. The multiple differs from one draw of two experts to the next; its
 median over these draws is the median odds ratio
@@ -221,8 +222,8 @@ odds of naming option $j$ rather than the heat pump, at the same house.
 means that the experts do not differ. It is an odds ratio, so it compares
 directly with the odds ratios of the house (\cref{sec:q2-yardstick}). The
 table of the spread shows it next to $\sigma_j$. In Model~1 it lies between
-\rn{MorLowestFw} and \rn{MorHighestFw} over the options of arm fw, and between
-\rn{MorLowestNofw} and \rn{MorHighestNofw} over those of arm nofw.
+\rn{MorLowestFw} and \rn{MorHighestFw} over the options of the DH-available group, and between
+\rn{MorLowestNofw} and \rn{MorHighestNofw} over those of the no-DH group.
 
 \subsection{Pairs and Correlations}\label{sec:q2-pairs}
 
@@ -328,7 +329,7 @@ not (\cref{app:code}).
 
 \paragraph{How to read it.} The square root of $\hat V^{\mathrm{house}}_j$
 is in the units of $\sigma_j$, log-odds against the heat pump in the same
-arm. Set next to $\sigma_j$, it says whether two experts differ more than two
+group's model. Set next to $\sigma_j$, it says whether two experts differ more than two
 houses of the design do. Where the noise is larger than the uncorrected
 variance, the corrected variance is negative: the estimated coefficients
 spread the houses no more than their noise alone would, so the data cannot
@@ -436,11 +437,11 @@ of each taste. With normal tastes the median of $\eta_{gj}$ is its mean, 0, so
 $\eta = 0$ puts an expert at the median of every taste at once.
 $\bar P_j(h)$ is computed over the draws of the effects (\cref{sec:q1-ames}),
 the same in every Krinsky--Robb draw, so that the interval holds the
-uncertainty of the coefficients only. In arm fw the heat pump's share over the
+uncertainty of the coefficients only. In the DH-available group the heat pump's share over the
 houses is \rn{MedianTasteHeatPumpFw} with the median taste and
 \rn{AverageTasteHeatPumpFw} averaged over the tastes, and at the reference house
 \rn{MedianTasteHeatPumpReferenceFw} and \rn{AverageTasteHeatPumpReferenceFw}; in
-arm nofw \rn{MedianTasteHeatPumpNofw} and \rn{AverageTasteHeatPumpNofw} over the
+the no-DH group \rn{MedianTasteHeatPumpNofw} and \rn{AverageTasteHeatPumpNofw} over the
 houses, \rn{MedianTasteHeatPumpReferenceNofw} and
 \rn{AverageTasteHeatPumpReferenceNofw} at the reference house.
 
@@ -483,8 +484,8 @@ that moves the advice, the characteristics included. The houses are those of
 the design, not the building stock. The reference house is one of them, and
 its shares can lie far from those over the houses, so a difference between
 the two blocks of the table mixes how widely the tastes spread with which
-house is chosen. And the arms differ in their options and
-their experts, so their shares are not comparable.
+house is chosen. And the DH-available and the no-DH group differ
+in their options and their experts, so their shares are not comparable.
 
 Both shares move with $L$, the share with the median taste through the
 constants (\cref{app:checks-questions}).
@@ -494,10 +495,10 @@ constants (\cref{app:checks-questions}).
 \begin{itemize}
 \item \textbf{The scale.} Every number in log-odds is in units of the noise
   of one answer, whose variance the logit fixes at $\pi^2/3$. If the experts
-  of one arm answer with more noise, all coefficients and standard
-  deviations of that arm shrink by the same factor. A standard deviation of
-  the tastes therefore cannot be compared across arms. Within an arm it can
-  be set against the house's. The MOR and the odds ratios inherit the scale,
+  of the DH-available group, say, answer with more noise, all coefficients
+  and standard deviations of its model shrink by the same factor. A standard
+  deviation of the tastes therefore cannot be compared across the two groups.
+  Within a group it can be set against the house's. The MOR and the odds ratios inherit the scale,
   and so do the ICC and the shares of the latent variance, through
   $\pi^2/3$.
 \item \textbf{The normal shape.} $\sigma_j$ is a standard deviation whatever
@@ -506,9 +507,10 @@ constants (\cref{app:checks-questions}).
   checks the shape.
 \item \textbf{The reference.} $\sigma_j$ and $\rho_{jl}$ are measured against
   the heat pump; the pairs are not.
-\item \textbf{The options and the experts.} Arm fw offers district heating
-  and arm nofw does not, and the arms were not drawn at random
-  (\cref{sec:limits}). A measure of one arm does not carry over to the other.
+\item \textbf{The options and the experts.} The DH-available group offers district heating
+  and the no-DH group does not, and the groups were not drawn at random
+  (\cref{sec:limits}). A measure of one group does not carry over to the
+  other.
 \item \textbf{The houses.} The house's variance weights the 128 houses of the
   design equally. It is not the spread of the building stock.
 \item \textbf{Year $\times$ demand.} The paper's appendix shows $\sigma_j$ and

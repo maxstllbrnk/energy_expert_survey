@@ -5,7 +5,7 @@ characteristics predict. Model~2 adds to Model~1 every characteristic of the
 expert and the firm, with coefficients $\gamma_j$ per option, and the price the
 expert states for the energy carrier of each option with its expected change,
 with common coefficients $\delta$ (\cref{sec:model}). Three comparisons of a
-larger model with a smaller one answer it, each in both arms:
+larger model with a smaller one answer it, each in both groups:
 \begin{itemize}
 \item Model~2 against Model~1;
 \item all but prices and expectations against Model~1: Model~2 without the
@@ -35,7 +35,7 @@ terms of the prices enter the taste as option $j$'s less the heat pump's. The
 vector $c_{gj}$ holds the added terms in option $j$'s row less those in the heat
 pump's row. For a pair of options $j$ and $l$, the shift of the taste for $j$
 against $l$ is $(c_{gj} - c_{gl})^\top\psi$, and its variance over the $G$
-experts of the arm is
+experts of the group is
 \begin{equation}\label{eq:shift-variance}
   \psi^\top S_{jl}\, \psi, \qquad
   S_{jl} = \frac{1}{G}\sum_{g=1}^{G} (e_g - \bar e)(e_g - \bar e)^\top,
@@ -119,16 +119,15 @@ This differs from the variance of the shift in (b$'$), which is computed from
 drawn coefficients and so gains that noise once more in a draw
 (\cref{sec:q2-house}). In Model~2 against Model~1, the share explained net of noise lies between
 \rn{ShareALowestFw} and \rn{ShareAHighestFw} over the options against the heat
-pump in arm fw, and between \rn{ShareALowestNofw} and \rn{ShareAHighestNofw} in
-arm nofw (\cref{tab:explained-fw,tab:explained-nofw}).
+pump in the DH-available group, and between \rn{ShareALowestNofw} and \rn{ShareAHighestNofw} in
+the no-DH group (\cref{tab:explained-fw,tab:explained-nofw}).
 
 \reportexhibit{tab:explained-fw}{tab_explained_fw}{How much of the experts'
-differences the characteristics predict, with the district-heating option:
+differences the characteristics predict, in the DH-available group:
 the share explained, (a), its noise part, and the share net of noise}
 
 \reportexhibit{tab:explained-nofw}{tab_explained_nofw}{How much of the
-experts' differences the characteristics predict, without the district-heating
-option: the share explained, (a), its noise part, and the share net of noise}
+experts' differences the characteristics predict, in the no-DH group: the share explained, (a), its noise part, and the share net of noise}
 
 \subsection{(b\texorpdfstring{$'$}{'}) and the Variance of the Shift}\label{sec:q3-b}
 
@@ -164,7 +163,7 @@ put the same question on the scale of the answer, from Model~2 alone (Max, 15
 December 2026): the counterparts of the probabilities of simulated experts
 (\cref{sec:q2-simulated}) and of the shares with the median taste
 (\cref{sec:q2-median}), which come from Model~1. Both take the $G$ experts of
-the arm's sample as they are, each with the shift $\varsigma_{gj}$ that their
+the group's sample as they are, each with the shift $\varsigma_{gj}$ that their
 characteristics predict (\cref{sec:q3-shift}). What is left of an expert's taste
 is the residual taste $\eta^{(2)} \sim N(0, \Omega^{(2)})$ of Model~2. At house
 $h$ the probability of option $j$ is
@@ -188,9 +187,9 @@ experts; Model~2's shows how far apart their advice on one and the same house
 would be if they differed in nothing but what the survey measured. Were the
 characteristics to explain everything, the two boxes would be about equally
 wide; were they to explain nothing, Model~2's would be close to a line, with
-the noise that the correction below leaves. In arm fw the
+the noise that the correction below leaves. In the DH-available group the
 heat pump's width is \rn{WidthAllHeatPumpFw} points in Model~1 and
-\rn{WidthCharacteristicsHeatPumpFw} with the characteristics alone; in arm nofw
+\rn{WidthCharacteristicsHeatPumpFw} with the characteristics alone; in the no-DH group
 \rn{WidthAllHeatPumpNofw} and \rn{WidthCharacteristicsHeatPumpNofw}.
 
 \paragraph{Why averaged over the residual taste.} Setting it to 0 would give a
@@ -211,16 +210,16 @@ $\tr(SV)$ taken off; percentiles need the experts' shifts themselves to be
 pulled together. This takes two steps, with $k = 1$ at the estimate and
 $k = 2$ in a Krinsky--Robb draw, as a draw adds the noise once more.
 \begin{enumerate}
-\item \emph{The shape.} The added coefficients fall into groups $c$ that code one
+\item \emph{The shape.} The added coefficients fall into sets $c$ that code one
   answer each: a characteristic; the log price; the three expected changes; each
-  dummy of a blank answer. Let $q_{gjc}$ be group $c$'s part of the shift,
+  dummy of a blank answer. Let $q_{gjc}$ be set $c$'s part of the shift,
   $\bar q_{jc}$ its mean over the experts, $s^2_{jc}$ its variance and
   $\nu_{jc} = \tr(S_c V_c)$ its noise. Its deviations from the mean are
   multiplied by
   \[
     f_{jc} = \sqrt{\max\big(0,\; 1 - k\, \nu_{jc} / s^2_{jc}\big)} .
   \]
-  A group whose part is all noise drops out; one that is measured well stays as
+  A set whose part is all noise drops out; one that is measured well stays as
   it is. One factor for the whole shift would pull both in alike.
 \item \emph{The level.} The deviations that the first step leaves are scaled,
   option by option, so that their variance is the shift's variance less $k$
@@ -237,7 +236,8 @@ than 0.7 points on the synthetic data of the test below. Two limits remain. The 
 is taken off each shift against the heat pump, not off the difference between
 two other options. And where one expert alone holds a coefficient up, the
 jackknife has no variance in that direction (\cref{sec:inference}), so too
-little comes off; the check file warns where an arm has such a coefficient.
+little comes off; the check file warns where the model of the DH-available or of the no-DH
+group has such a coefficient.
 
 \begin{example}[Pulling the shifts together]\label{ex:expert-spread}
 Take the four experts with two 0/1 characteristics of \cref{sec:q3-b}. The parts
@@ -260,11 +260,11 @@ truths supports it. He agreed the same day to the second step, Claude's
 proposal, once the test had shown that the first leaves too much. The test
 (\texttt{tests/\allowbreak{}test\_expert\_spread.R}) draws 200 estimates
 around a known truth with the jackknife's variance, on the synthetic experts of
-each arm. With every characteristic's coefficient 0, the true width is 0; the
+each of the two groups. With every characteristic's coefficient 0, the true width is 0; the
 corrected width was on average about 30\% of the uncorrected one in every option
-of both arms. So a narrow box can still hold some noise. With a profession
+of both groups. So a narrow box can still hold some noise. With a profession
 effect and a large effect of the dummy with the largest standard error planted,
-the corrected width was nearer the true one in every option of both arms; with
+the corrected width was nearer the true one in every option of both groups; with
 every coefficient one standard error in size, it was nearer on average over the
 options. With these two truths the errors go both ways, up to about 3 points:
 the correction can take off too much as well as too little.
@@ -273,7 +273,7 @@ the correction can take off too much as well as too little.
 jackknife's distribution around 40 such estimates, as the Krinsky--Robb draws
 do. At the planted truth, the 95\% intervals covered the true width in 95 to
 100\% of the estimates, depending on the option. At a truth of 0 they covered it
-in 55\% of the estimates in arm fw and in 90\% in arm nofw. A variance net of
+in 55\% of the estimates in the DH-available group and in 90\% in the no-DH group. A variance net of
 noise cannot fall below 0, so the draws then lie above the estimate, by about a
 third of the distance without the correction, and the lower end is 0 only if at
 least 2.5\% of the draws leave no option any variance at all. So a lower end
@@ -290,9 +290,9 @@ shifts, over the 128 houses and at the reference house. The difference between
 the two is the part of the mix of the advice that comes from differences between
 the experts that the characteristics do not explain. Over the houses, each expert
 has four draws of the residual taste of their own, as averages over the experts
-need fewer. In arm fw the heat pump's share over the houses is
+need fewer. In the DH-available group the heat pump's share over the houses is
 \rn{ResidualTasteHeatPumpFw} with the residual taste at its median and
-\rn{ResidualAverageHeatPumpFw} averaged over it, in arm nofw
+\rn{ResidualAverageHeatPumpFw} averaged over it, in the no-DH group
 \rn{ResidualTasteHeatPumpNofw} and \rn{ResidualAverageHeatPumpNofw}. Model~1's
 share with every taste at its median (\cref{sec:q2-median}) stands beside them.
 It takes away the differences that go with the characteristics as well, but it
@@ -375,8 +375,8 @@ of \cref{app:checks-thin}. The screen sets to 0, with
 their noise, the added coefficients of 0/1 terms whose jackknife standard
 error exceeds 1.5 or whose estimate exceeds 4 in absolute value, and the
 tables and the figure of the parts show the parts with and without them. In
-the final run it sets \rn{ScreenedFw} to 0 in arm fw and
-\rn{ScreenedNofw} in arm nofw, in Model~2 against Model~1. (b$'$) is not
+the final run it sets \rn{ScreenedFw} to 0 in the DH-available group and
+\rn{ScreenedNofw} in the no-DH group, in Model~2 against Model~1. (b$'$) is not
 screened, and neither is share (a), which compares the two models' $L$.
 
 \subsection{Intervals}\label{sec:q3-intervals}
@@ -470,23 +470,24 @@ price not stated) and the expectations (the three dummies of the expected change
 and the dummies for no answer), as two blocks. Holm's correction runs within each
 family (\cref{sec:q1-tests}). These families are the protocol's, not the paper's
 three questions. After Holm, \rn{CharTestsRejectFw} tests of the first family
-reject at 5\% in arm fw and \rn{CharTestsRejectNofw} in arm nofw, and
+reject at 5\% in the DH-available group and \rn{CharTestsRejectNofw} in the no-DH group, and
 \rn{PriceTestsRejectFw} and \rn{PriceTestsRejectNofw} tests of the second. As
 for the attributes, a test whose p-value after Holm lies between 2.5\% and 10\%
 is named as borderline: \rn{CharTestsBorderline}. The recoding of the heating
-at home of 6 December 2026 moved its test in arm nofw across 5\% on the drafts
+at home of 6 December 2026 moved its test in the no-DH group across 5\% on the drafts
 (\cref{app:deviations}), so the text names that test wherever its p-value lies:
 in the final run, \rn{HeatingHomeNofwP} after Holm, \rn{HeatingHomeNofwBand}.
 Its p-value under the registered coding will come from check 8.1 of the
 robustness list. In the
-smaller arm the tests of characteristics with a rare level can reject too often
+smaller of the two groups the tests of characteristics with a rare level can reject too often
 at their nominal level (\cref{sec:inference-jackknife}); the deck's reading
 guide of the table says so.
 
 \subsection{The Effects of the Characteristics at the Same House}\label{sec:q3-effects}
 
 The effects of the characteristics are computed over the observed experts of
-each arm. Each expert keeps their own characteristics and sees the reference
+each of the two groups. Each expert keeps their own characteristics and sees
+the reference
 vignette. A change sets one characteristic for every expert, on the scale of
 \cref{sec:q1-ames}, and the effect averages \cref{eq:ame} over the experts and
 their random constants. An expert whose own answer to the question that a change

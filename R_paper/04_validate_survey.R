@@ -1334,17 +1334,29 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
 # Whether the heat pump's share changes with the position beyond noise (Max,
 # 2026-12-20, paper/exhibit_changes.md B8, "a trend test"): per group, a linear
 # probability model of recommending the heat pump on the position (1 to 6),
-# with standard errors clustered by expert, as each expert answers up to six
-# vignettes. The slope in points per position and its p-value go into the note
-# and the numbers of the text. A linear trend tests a steady change; it says
-# nothing about where along the six positions a change happens.
+# within each expert (expert fixed effects), with standard errors clustered by
+# expert, as each expert answers up to six vignettes. The slope in points per
+# position and its p-value go into the note and the numbers of the text. A
+# linear trend tests a steady change; it says nothing about where along the six
+# positions a change happens.
+# Expert fixed effects: Claude's recommendation after the r-reviewer of
+# 2026-12-20, which Max took the same day ("I would go with your
+# recommendation"). The slope then compares each expert's own answers across
+# positions, so it cannot pick up a change in which experts answer a position
+# (experts who skipped a vignette). Where every expert answered all six, it
+# equals the pooled slope. Until 2026-12-20 the model was pooled:
+# feols(heat_pump ~ vig_num, cluster = ~resp_uid).
 trend_text <- character(0)
 for (arm_code in ARMS) {
   arm_answers <- answered %>%
     filter(arm == arm_code) %>%
     mutate(heat_pump = as.numeric(vig_rec == "Wärmepumpe"))
-  trend_model <- fixest::feols(heat_pump ~ vig_num, data = arm_answers,
-                               cluster = ~resp_uid)
+  # | resp_uid: one fixed effect per expert (fixest's syntax). fixef.rm =
+  # "none": fixest (0.13 on) drops by default the experts with one answered
+  # vignette, who add nothing to the slope within experts; kept, every row is
+  # in the model and the check below stays exact (r-reviewer, 2026-12-20)
+  trend_model <- fixest::feols(heat_pump ~ vig_num | resp_uid, data = arm_answers,
+                               cluster = ~resp_uid, fixef.rm = "none")
   stopifnot(nobs(trend_model) == nrow(arm_answers))
   # coeftable(): the coefficients with their clustered standard errors and p
   trend <- fixest::coeftable(trend_model)["vig_num", ]
@@ -1366,10 +1378,13 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   # Until 2026-12-20: "Their answered vignettes by position, per arm; n:
   # vignettes. The experts answer the six vignettes in this order, each drawn
   # anew, so a change with the position would show fatigue or learning."
+  # Until the evening of 2026-12-20: "... (a linear probability model,
+  # clustered by expert): ..."
   note = paste0(
     note_start(sample), " Answered vignettes by position, per group; n: vignettes.",
     " Each of the six was drawn anew. Linear trend of the heat pump's share per",
-    " position (a linear probability model, clustered by expert): ",
+    " position (a linear probability model with expert fixed effects, clustered",
+    " by expert): ",
     trend_text[["fw"]], ", ", trend_text[["nofw"]], "."
   )
 ))

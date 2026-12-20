@@ -6,8 +6,8 @@ answers without the mixed logit. It rests on three facts only: the houses were
 drawn at random (\cref{sec:design}), the experts answered independently of each
 other, and an expert's answers are independent given the expert. There is no
 logit, no normal distribution and no reference option, and the spreads are in
-percentage points. Everything is computed per arm, with the gas and the oil
-heating as one; \cref{app:code} lists the scripts, functions and tests.
+percentage points. Everything is computed separately in the DH-available
+and the no-DH group, with the gas and the oil heating as one; \cref{app:code} lists the scripts, functions and tests.
 
 \subsection{What Is Decomposed}
 \label{sec:mf-decomposition}
@@ -194,7 +194,7 @@ clusters' leverages average the number of coefficients over the number of
 clusters \citep[sect.~3.4]{mackinnonClusterrobustInferenceGuide2023}, and
 where they are about even, the clustered variance falls short by about that
 much (\cref{app:proofs-modelfree}). For the house part that is nine
-coefficients over the arm's experts, of which the factor $G/(G-1)$ makes up
+coefficients over the experts of one group, of which the factor $G/(G-1)$ makes up
 one: about $8/300 \approx 2.7\%$ with 300 experts, a few percent of a
 correction that is itself small.
 
@@ -244,7 +244,7 @@ expert's effect to the denominator. Both parts therefore compute the correction
 anew in every replicate, the copies of an expert as one cluster; as an expert is
 drawn $k$ times with $\E[k^2] = 2 - 1/G$, the replicate's correction is about
 twice the estimate's (\cref{app:proofs-modelfree}). On simulated data at the
-size of the smaller arm, with all characteristics and a true share of 50\%,
+size of the smaller of the two groups, with all characteristics and a true share of 50\%,
 Fieller's interval covered the truth in 89\% of 100 data sets with the
 correction held fixed, and in 99\% with it computed anew (\texttt{test\_coverage.R},
 run once on the code before the change). As built, the shares that the
@@ -270,7 +270,7 @@ or an unanswered vignette before an answered one, and tests (\texttt{tab\_draw})
   \item \emph{pairs drawn together} for one expert, which would detect a draw
     that kept some vignettes together: Pearson's statistic over the 8,128 pairs
     of the design, against 999 simulated draws of the same numbers of different
-    vignettes per expert, as each pair is expected only a few times in an arm
+    vignettes per expert, as each pair is expected only a few times in one group
     (the row ``Draws of a pair together, expected'' of the table gives the
     number), too few for the $\chi^2$;
   \item \emph{shared levels} of an attribute among the vignettes of one expert,
@@ -298,7 +298,8 @@ The p-values are not corrected for multiple tests, as no result rests on them.
 an attribute is regressed on characteristics of the expert, clustered by
 expert. The test of the draw uses what was asked before the vignettes: the
 profession, Q0a, Q3, Q6, the dummy for the energy advisers whom Q2 did not
-route to Q10a, the degree days and the arm. A second test uses every
+route to Q10a, the degree days, and the group, DH-available or no-DH. A
+second test uses every
 characteristic; most were asked after the vignettes, so a level that predicts
 them may show a vignette that shaped a later answer. A 0/1 term that only one
 expert has, or lacks, would make every level's test rest on that expert: in the

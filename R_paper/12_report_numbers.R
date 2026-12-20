@@ -140,16 +140,19 @@ comparison_words <- c(house_main = "Model~2 against Model~1",
 #'
 #' @param row one row of draws_check()$rows: arm, fit, measure, technology_1,
 #'            technology_2
-#' @return LaTeX text, e.g. "share (a) of no recommendation in arm nofw, Model~2
-#'   against Model~1"
+#' @return LaTeX text, e.g. "share (a) of no recommendation in the no-DH group,
+#'   Model~2 against Model~1"
 number_in_text <- function(row) {
   fit_words <- c(house = "Model~1", house_without_yd = "Model~1 without year $\\times$ demand")
   if (row$measure == "share (a)") {
     if (!row$fit %in% names(comparison_words)) {
       stop("No words for the comparison ", row$fit)
     }
-    return(paste0("share (a) of ", latex_text(option_in_text(row$technology_1)), " in arm ",
-                  row$arm, ", ", comparison_words[[row$fit]]))
+    # The group in the paper's words (Max, 2026-12-20: "The report should
+    # follow the paper"). Until 2026-12-20: "share (a) of no recommendation in
+    # arm nofw, Model~2 against Model~1"
+    return(paste0("share (a) of ", latex_text(option_in_text(row$technology_1)), " in the ",
+                  ARM_TEXT[[row$arm]], ", ", comparison_words[[row$fit]]))
   }
   if (!row$fit %in% names(fit_words) || !row$measure %in% c("sd", "correlation")) {
     stop("No words for the measure ", row$measure, " of the fit ", row$fit)
@@ -162,7 +165,9 @@ number_in_text <- function(row) {
                    latex_text(option_in_text(row$technology_1)), " and ",
                    latex_text(option_in_text(row$technology_2)))
   }
-  paste0(what, " in arm ", row$arm, ", ", fit_words[[row$fit]])
+  # Until 2026-12-20: "the standard deviation of the taste for ... in arm fw,
+  # Model~1"
+  paste0(what, " in the ", ARM_TEXT[[row$arm]], ", ", fit_words[[row$fit]])
 }
 
 #' Where one estimate lies among n, in words: "the lowest", "the third
@@ -829,11 +834,12 @@ dir.create(file.path(REPORT_BUILD_DIR, "exhibits"), recursive = TRUE, showWarnin
 table_custom(
   se_cells, file.path(REPORT_BUILD_DIR, "exhibits", paste0(NEW_EXHIBIT, ".tex")),
   # The effective number of experts in LaTeX, in the notation of the report,
-  # as latex_text() writes neither a sum nor a superscript
+  # as latex_text() writes neither a sum nor a superscript. Until 2026-12-20:
+  # "Per fit and arm, the coefficients by kind."
   notes = paste(
     latex_text(paste(
       paper_sample_note(sample), fits_sentence(FITS, draws_final[1]),
-      "Per fit and arm, the coefficients by kind. Attributes: those of the house,",
+      "Per fit and group, the coefficients by kind. Attributes: those of the house,",
       "with year × demand. Characteristics: those of the expert and the firm, the",
       "degree days, the stated prices and the expected changes. Constants: those of",
       "the options. Elements of L: of the Cholesky factor of the covariance of the",
@@ -1006,9 +1012,10 @@ for (k in seq_len(nrow(borderline))) {
   label <- paste0(str_to_lower(substr(label, 1, 1)), substring(label, 2))
   first <- if_else(borderline$house[k] < 0.001, "$p < 0.001$",
                    paste0("$p = ", p_in_math(borderline$house[k]), "$"))
+  # Until 2026-12-20: "... in arm nofw ($p = ...$ in Model~1, ...)"
   borderline_texts <- c(borderline_texts, paste0(
-    latex_text(label), " in arm ", borderline$arm[k], " (", first, " in Model~1, $",
-    p_in_math(borderline$main[k]), "$ in Model~2)"
+    latex_text(label), " in the ", ARM_TEXT[[borderline$arm[k]]], " (", first,
+    " in Model~1, $", p_in_math(borderline$main[k]), "$ in Model~2)"
   ))
 }
 numbers["HouseTestsBorderline"] <- if_else(length(borderline_texts) == 0, "none",
@@ -1144,8 +1151,9 @@ for (k in seq_len(nrow(char_borderline))) {
   }
   # The label in the sentence: its first letter in lower case
   label <- paste0(str_to_lower(substr(label, 1, 1)), substring(label, 2))
+  # Until 2026-12-20: "... in arm nofw ($p = ...$)"
   char_borderline_texts <- c(char_borderline_texts, paste0(
-    latex_text(label), " in arm ", char_borderline$arm[k], " ($p = ",
+    latex_text(label), " in the ", ARM_TEXT[[char_borderline$arm[k]]], " ($p = ",
     p_in_math(char_borderline$p_holm[k]), "$)"
   ))
 }
@@ -1253,9 +1261,11 @@ for (k in seq_len(nrow(marked))) {
   if (row$one_sided %in% TRUE) {
     marks <- c(marks, "d")
   }
+  # Until 2026-12-20: "... against the heat pump in arm fw, Model~2 against
+  # Model~1, ..."
   marked_texts <- c(marked_texts, paste0(
     latex_text(option_in_text(row$technology_1)), " against ",
-    latex_text(option_in_text(row$technology_2)), " in arm ", row$arm, ", ",
+    latex_text(option_in_text(row$technology_2)), " in the ", ARM_TEXT[[row$arm]], ", ",
     comparison_words[[row$comparison]], ", ", measure_words[[row$measure]],
     " (", paste(marks, collapse = "; "), ")"
   ))

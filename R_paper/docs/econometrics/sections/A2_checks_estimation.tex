@@ -15,7 +15,7 @@ dates from 15 November 2026, when a model of the synthetic data stopped with
 code 2 below its maximum and one restart reached it.
 
 \paragraph{The maximum on more draws.} mlogit holds every draw of every decision
-in memory, about 21~GB in arm fw on 5,000 draws, so it cannot estimate on more
+in memory, about 21~GB in the DH-available group on 5,000 draws, so it cannot estimate on more
 than 1,000 draws on Max's computer. \texttt{refine\_draws()} therefore takes each
 fit from mlogit's maximum on 1,000 draws to the maximum on more, with a
 likelihood that adds up the draws in chunks of 500 and returns each expert's
@@ -110,7 +110,7 @@ standard errors in a typical case. Were it exact, the move would still have a
 standard deviation of $0.05/0.25 = 0.2$ standard errors.
 \end{example}
 
-\paragraph{The second start.} The element of $L$ of Model 2 in arm fw that few
+\paragraph{The second start.} The element of $L$ of Model 2 in the DH-available group that few
 experts carry (\cref{app:checks-thin}) lies where the likelihood is flat. The
 check of the draws therefore maximizes that fit once more on the run's own
 draws, started two jackknife standard errors from the reported maximum along
@@ -162,7 +162,8 @@ who ever chose the option. A 0/1 term with one coefficient for all options, such
 as a fuel's dummy for a blank price, has two sides instead: among the decisions
 where the term differs between the options, the experts who ever chose an
 option where it is 1, and those who ever chose one where it is 0. An empty cell
-or side stops the run before any fit of the arm and names it; the check of
+or side stops the run before any fit in the group, DH-available or no-DH,
+where it occurs, and names it; the check of
 \texttt{fit\_mixed\_logit()} sees only part of these cases. The rule agreed on
 3 December 2026 is to fix the coefficient of an empty cell at 0; fixing is not
 built, so the run stops at every empty cell. For an empty side of a fuel's

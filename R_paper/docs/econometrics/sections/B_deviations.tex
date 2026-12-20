@@ -38,8 +38,8 @@ the paper reports it as an additional analysis.
 \toprule
 Registered & In the paper & Decided & After results \\
 \midrule
-One choice set of seven options & Two arms, with and without district heating,
-  routed by Q6a; one model per arm & in the questionnaire, from the first
+One choice set of seven options & Two groups, DH-available and no-DH, with
+  and without district heating, routed by Q6a; one model per group & in the questionnaire, from the first
   mailing & no \\
 Gas and oil heating as two options & One option, the gas or oil heating; the
   registered choice set is check 1.1, promised & November 2026 & yes \\
@@ -55,16 +55,17 @@ Characteristics by availability, without a list & A list and the rule of 95\%,
   fixed before the run; from 9 to 28 November chosen by tests (the first rule,
   below) & 28 November 2026 & yes \\
 Without very fast and very slow respondents & Without the fastest and the
-  slowest 5\% of the time on the vignettes in each arm; check 3.2, promised,
+  slowest 5\% of the time on the vignettes in each group; check 3.2, promised,
   not yet run & 28 November 2026 & yes \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The two arms were part of the questionnaire from the first mailing on; the
-registration left them out, and the clause on the soft launch does not cover
-them. One model over both arms would be closer to the registration, but it would
-assume that both arms share every parameter, and the choice sets differ. The
+The split into the two groups was part of the questionnaire from the first
+mailing on; the registration left it out, and the clause on the soft launch
+does not cover it. One model over both groups would be closer to the
+registration, but it would assume that both groups share every parameter, and
+the choice sets differ. The
 checks in \cref{tab:registration} are those of
 \texttt{R\_paper/docs/robustness\_checks.md}; each promised check will be run on
 the paper's sample before the paper is submitted.
@@ -80,7 +81,8 @@ file read.
 \begin{description}[style=unboxed, leftmargin=0pt, itemsep=3pt]
 \item[2 December 2026: one sample.] Every exhibit of the paper rests on one
   sample, the completers with a profession and a district (\cref{sec:design}).
-  December's models used every completer of an arm with a profession and gave
+  December's models used every completer with a profession in either group and
+  gave
   those without a usable postcode the mean of the degree days. Reason: the
   degree days, the maps, and the tables then describe the same experts as the
   models; the reason rests on no estimate. December's models stay saved, so that
@@ -92,14 +94,15 @@ file read.
   at the choice (\cref{sec:q1-year-demand}). Both models are also estimated
   without the term (\cref{sec:model}).
 \item[3 December 2026: four points of the scripts of the paper.] Decided before
-  any of its models was estimated. (1) The sample also requires an arm and an
-  answered vignette; the questionnaire required both of a completer, so this is
+  any of its models was estimated. (1) The sample also requires that the expert
+  belongs to one of the two groups and answered a vignette; the questionnaire
+  required both of a completer, so this is
   expected to leave out nobody. (2) The centers, the quartiles of a change from
   the 25th to the 75th percentile, and the fills are computed over the paper's
   sample, where December used all completers with a profession. (3) The term of
   the employees is $\log(1 + \text{employees})$ as answered, where December
-  counted an answer beyond the 0.5\% tails as a blank filled with the arm's
-  mean; an impossible answer still counts as a blank. (4) The rule of 95\% is
+  counted an answer beyond the 0.5\% tails as a blank filled with the mean in
+  the expert's group; an impossible answer still counts as a blank. (4) The rule of 95\% is
   judged as before, its verdicts are written into the code, and the run stops
   if they differ.
 \item[4 December 2026: ``heard of the carbon price'' (Q18) leaves Model 2.]
@@ -123,13 +126,13 @@ file read.
   explains both.
 \item[6 December 2026: two codings.] The heating at home ``other or not
   stated'' joins the base, which becomes ``gas, oil, another heating, or not
-  stated'': the group mixed the answer ``other'', whose text is not read, with
+  stated'': the category mixed the answer ``other'', whose text is not read, with
   the experts who did not state their heating, so its coefficients had no clear
-  reading. The main customers enter as a group other than the private
-  households ranked first, against the private households, the larger group; as
+  reading. The main customers enter as a category other than the private
+  households ranked first, against the private households, the larger category; as
   $\alpha_j + \gamma_j (1 - z) = (\alpha_j + \gamma_j) - \gamma_j z$, this
   leaves the likelihood as it was and changes only the sign of the coefficient.
-  Reason: what a group means and the counts of the experts behind the
+  Reason: what a category means and the counts of the experts behind the
   coefficients, not the size or the significance of any coefficient. The other
   codings were reviewed and stay, and every model was estimated again before any
   result was quoted. A protocol test that a recoding moves across 5\% is
@@ -139,14 +142,14 @@ file read.
   recommendations, decided before the models were estimated again with the new
   codings. (1) For some experts, the jackknife takes the true move, the
   estimate maximized without the expert, in place of its one-step
-  approximation: in arm nofw for Models 1 and 2, and in arm fw for one element
+  approximation: in the no-DH group for Models 1 and 2, and in the DH-available group for one element
   of $L$ of Model 2 (\cref{sec:inference} and \cref{app:checks-thin}). (2) Model 2 is also fitted
-  with the band of the stated prices, \texttt{main\_band}, in both arms, as a
+  with the band of the stated prices, \texttt{main\_band}, in both groups, as a
   robustness check (\cref{app:codings}). Reason: the accuracy of the one-step
   approximation where few experts carry a coefficient, and the spread of the
   stated prices.
 \item[7 December 2026: the final run on 5,000 draws.] Decided before that run.
-  Every fit of both arms is estimated on 5,000 Halton draws per expert instead
+  Every fit in both groups is estimated on 5,000 Halton draws per expert instead
   of 1,000, and those were to be the paper's results (\cref{sec:final-draws});
   the two entries of 8 December below replaced that, with importance sampling
   on \rn{NDrawsFinal} draws. The run
@@ -169,7 +172,7 @@ file read.
   expert's answers are likely and weighted, so that the simulated likelihood
   estimates the same likelihood (\cref{sec:estimation-is}); a pilot of the
   procedure, judged by the check of the draws, settles the number of draws, up
-  to 20,000 without a new decision; it gave 12,000. Every fit of both arms, the
+  to 20,000 without a new decision; it gave 12,000. Every fit in both groups, the
   maxima without an expert, and every mixed logit of the robustness checks are
   estimated the same way. A change of the simulator, not of the model, the sample, or the
   estimator; the reason is the accuracy of the simulation.
@@ -178,7 +181,7 @@ file read.
   the tests of the attributes in Model~1, which gives the coefficients and
   effects of question 1, and reports the protocol's tests in Model~2 beside them
   as the check (\cref{sec:q1-tests}). The README names the tests this can move
-  across 5\%: on the results read so far, three tests of arm nofw lay near 5\%
+  across 5\%: on the results read so far, three tests of the no-DH group lay near 5\%
   in both models. Reason: a question's tests come from the model that gives its
   coefficients and effects.
 \item[10 December 2026: the final run kept.] Decided after the check of the
@@ -217,7 +220,8 @@ file read.
   the run with the households advised on 12,000 draws had been read, the
   coefficients of the households among its results, and before the run on
   more draws. An answer to Q10a above 5,000 households counts as not stated,
-  in Model~2, where it takes the arm's mean of those asked, as a blank does,
+  in Model~2, where it takes the mean of those asked in the expert's group, as
+  a blank does,
   and in the descriptive tables and the map weighted by the households
   (\cref{app:codings}), as a few answers lay far beyond all the others. A
   fixed bound, not the cleaning's cut of the 0.5\% tails, which goes by a
@@ -253,8 +257,8 @@ replaced it for four reasons. It chose the characteristics by tests, which the
 registration does not allow, and the standard errors would then ignore the
 search. Its steps built on each other, so the main model they led to was never
 tested itself. It tested the heat pump share of the expert's own work, which
-the protocol uses to validate the vignettes, not to explain them. And the two arms
-got different families of tests, with no rule to reconcile them. The change came
+the protocol uses to validate the vignettes, not to explain them. And the DH-available
+and the no-DH group got different families of tests, with no rule to reconcile them. The change came
 after results had been read. It is defensible because the reasons are general
 and do not rest on the rule's verdicts, and because the paper's appendix reports
 what the first rule proposed.

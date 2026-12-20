@@ -2,8 +2,8 @@
 
 The paper's model is a panel mixed logit with one normal random constant per
 option, correlated across the options
-\citep{reveltMixedLogitRepeated1998,trainDiscreteChoiceMethods2009}. Each arm
-has its own model.
+\citep{reveltMixedLogitRepeated1998,trainDiscreteChoiceMethods2009}. The
+DH-available and the no-DH group each have their own model.
 
 \subsection{Utility and Choice}
 
@@ -63,9 +63,9 @@ has no price, has $w_{gj} = -\tilde w_{g0}$.
 \paragraph{The scale.} Multiplying every utility by the same positive number
 changes no recommendation either. The model fixes the variance of each
 $\varepsilon_{gtj}$ at $\pi^2/6$, so every coefficient and every element of $L$
-is measured in units of the error's scale. The two arms have separate models
-and so separate scales. A ratio of two coefficients of one arm does not depend
-on the scale.
+is measured in units of the error's scale. The DH-available and the no-DH
+group have separate models and so separate scales. A ratio of two coefficients
+of one group's model does not depend on the scale.
 
 \paragraph{The sign of a column of $L$.} The model estimates the lower
 triangular Cholesky factor $L$ in place of $\Omega$, so that $\Omega = L
@@ -78,7 +78,7 @@ $\Omega$. With finitely many Halton draws the simulated likelihood is symmetric
 only approximately, and the patterns give slightly different maxima. The rows
 and columns of $L$ follow mlogit's order of the options, the alphabetical order
 of their German names: district heating, the gas or oil heating, the hybrid
-heating, no recommendation, and the pellet heating; arm nofw has the same order
+heating, no recommendation, and the pellet heating; the no-DH group has the same order
 without district heating.
 
 \begin{example}[The mirrored $L$]\label{ex:mirrored}
@@ -157,7 +157,7 @@ effect on the probabilities over the tastes and the observed experts
 
 \subsection{Model 1, Model 2, and the Fits Behind Them}
 
-Each arm has six fits (\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
+Each of the two groups has six fits (\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
 holds the attributes and the random constants and answers questions 1 and 2.
 Model 2 (\texttt{main}) adds every characteristic of the expert and the firm,
 the stated prices, and the expected changes, and answers question 3. The other
@@ -165,14 +165,14 @@ four fits stand behind them.
 
 \begin{table}[htbp]
 \centering
-\caption{The fits of each arm}
+\caption{The fits of the DH-available and of the no-DH group}
 \label{tab:fits}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}%
-  >{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}c@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}%
+  >{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}c@{}}
 \toprule
-Fit & Terms & Purpose & Starts from & \makecell{$K$:\\ fw, nofw} \\
+Fit & Terms & Purpose & Starts from & \makecell{$K$:\\ DH-available,\\ no-DH} \\
 \midrule
 \texttt{house\_} \texttt{without\_yd} & attributes, random constants &
   Model 1 without year $\times$ demand & mlogit's own values & 60, 46 \\
@@ -196,12 +196,12 @@ Fit & Terms & Purpose & Starts from & \makecell{$K$:\\ fw, nofw} \\
 \end{tabular}
 \end{table}
 
-The number of parameters follows from the terms. Model 2 of arm fw has
+The number of parameters follows from the terms. Model 2 of the DH-available group has
 $5 + 40 + 5$ constants and coefficients of the attributes and of year $\times$
 demand, 15 elements of $L$, $5 \times 14 = 70$ coefficients of the
 characteristics, and 12 common coefficients: the log price, three dummies of the
 expected change, and for each of the four carriers a dummy for a blank price and
-one for a blank expected change. That makes 147. Arm nofw has four options
+one for a blank expected change. That makes 147. The no-DH group has four options
 besides the heat pump and three carriers: $4 + 32 + 4 + 10 + 56 + 10 = 116$.
 
 The protocol of 28 November 2026 let one test decide whether year $\times$
@@ -219,7 +219,7 @@ much the other characteristics predict on their own. \Cref{app:codings} explains
 every measure computed from the models use the same coding; \cref{tab:codings}
 in \cref{app:codings} lists it. The continuous terms are centered at their
 means over the sample, which moves only the constants, so $\alpha_j$ is the
-taste of an expert at the sample means and in the base group of every 0/1
+taste of an expert at the sample means and in the base category of every 0/1
 term. Each option takes the log of the price the expert states for its own
 energy carrier, with one coefficient $\delta_p$ for all options; as only the
 difference to the heat pump enters, the model compares ratios of an expert's
@@ -277,13 +277,13 @@ is an assumption; \cref{sec:shape} checks it against the answers.
 
 \subsection{What the Data Make Hard}\label{sec:model-hard}
 
-The heat pump is named in \rn{ShareHeatPumpFw}\% of the answers in arm fw and
-\rn{ShareHeatPumpNofw}\% in arm nofw; the other options share the rest.
-\Cref{tab:pair-choosers} counts, per arm, the experts who named each option at
+The heat pump is named in \rn{ShareHeatPumpFw}\% of the answers in the DH-available group and
+\rn{ShareHeatPumpNofw}\% in the no-DH group; the other options share the rest.
+\Cref{tab:pair-choosers} counts, in each of the two groups, the experts who named each option at
 least once, and for each pair of options other than the heat pump the experts
-who named both, only one of them, or one of them twice or more. In arm fw, the
+who named both, only one of them, or one of them twice or more. In the DH-available group, the
 pair that the fewest experts named both is \rn{PairFewestLabelFw}, with
-\rn{PairFewestBothFw} experts; in arm nofw it is \rn{PairFewestLabelNofw}, with
+\rn{PairFewestBothFw} experts; in the no-DH group it is \rn{PairFewestLabelNofw}, with
 \rn{PairFewestBothNofw}.
 
 \reportexhibit{tab:pair-choosers}{tab_pair_choosers}{The experts who named

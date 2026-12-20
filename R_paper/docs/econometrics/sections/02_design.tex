@@ -74,62 +74,69 @@ built in 2000 at 70 kWh/m$^2$, ``year $\times$ demand'', has a coefficient of
 its own on top of the two main effects.
 
 Each questionnaire showed six different vignettes, drawn uniformly without
-replacement from the 128. The draw was made for every person with an arm,
-whether or not the person reached the vignettes. It makes the house independent
+replacement from the 128. The draw was made for every person in one of the
+two groups defined below, whether or not the person reached the vignettes. It makes the house independent
 of who the expert is: neither the characteristics nor the tastes of an expert
 can predict which houses the expert sees. \texttt{tab\_draw},
 \texttt{fig\_draw} and \texttt{tab\_draw\_balance} check the draw on the data,
 and \cref{sec:modelfree} explains these checks.
 
-\subsection{The Options and the Two Arms}
+\subsection{The Options and the Two Groups}
 
 Each vignette offered the heat pump, the gas heating, the oil heating, the
-hybrid heating, the pellet heating, and ``no recommendation'', and in one arm
-district heating. An answer written as text without a coded option counts as no
+hybrid heating, the pellet heating, and ``no recommendation'', and to one
+group of experts also district heating. An answer written as text without a coded option counts as no
 recommendation. The models join the gas and the oil heating into one option, the
 gas or oil heating. So the options of the models are the heat pump (the
 reference), district heating, the gas or oil heating, the hybrid heating, the
 pellet heating, and no recommendation.
 
-The arm of an expert follows from Q6a, asked before the vignettes. An expert who
-answered that district heating is available or planned in their service area
-saw the district-heating option: arm fw, with $J = 5$ options besides the heat
-pump. Every other answer led to the arm without it: arm nofw, with $J = 4$. The
-arms were not randomized. A difference between the arms therefore mixes the
-options offered with who the experts are. Each arm has its own model, and no
-parameter is shared across the arms; only the test of year $\times$ demand pools
-the two (\cref{sec:q1}).
+Which group an expert belongs to follows from Q6a, asked before the
+vignettes. An expert who answered that district heating is available or planned
+in their service area saw the district-heating option: the DH-available group,
+with $J = 5$ options besides the heat pump. Every other answer led to the
+vignettes without it: the no-DH group, with $J = 4$. The code and the names of
+its files call the two groups \texttt{fw} and \texttt{nofw} (from the German
+\emph{Fernw\"arme}, district heating), as in \texttt{tab\_explained\_fw}. The
+groups were not randomized. A difference between the groups therefore mixes the
+options offered with who the experts are. Each group has its own model, and no
+parameter is shared across the groups; only the test of year $\times$ demand
+pools the two (\cref{sec:q1}).
 
 \subsection{The Sample}
 
 One sample serves every exhibit that describes or models the experts. It holds
 the experts who (i) completed the questionnaire, (ii) have a profession, (iii)
-have a district, the NUTS 3 region of the firm's postcode, (iv) have an arm, and
-(v) answered at least one vignette: \rn{NExpertsFw} experts in arm fw and
-\rn{NExpertsNofw} in arm nofw, with \rn{NAnswersFw} and \rn{NAnswersNofw}
+have a district, the NUTS 3 region of the firm's postcode, (iv) belong to the
+DH-available or the no-DH group, and (v) answered at least one vignette:
+\rn{NExpertsFw} experts in the DH-available group and \rn{NExpertsNofw} in the
+no-DH group, with \rn{NAnswersFw} and \rn{NAnswersNofw}
 answered vignettes. The district gives the heating degree days of the models
 and places the expert on the maps, so with this requirement the tables, the
 maps, and the models describe the same experts. \texttt{tab\_sample\_flow}
-shows the flow from the invited persons to the sample, by profession and arm.
+shows the flow from the invited persons to the sample, by profession,
+separately for the DH-available and the no-DH group.
 
 The values that the models use are computed over the sample: the means at which
 the continuous terms are centered and the quartiles that define a change from
-the 25th to the 75th percentile, over both arms together, and the values that
-fill a blank, by arm (\cref{sec:model} and \cref{app:codings}). A blank stated price is
+the 25th to the 75th percentile, over both groups together, and the values
+that fill a blank, in each of the two groups separately (\cref{sec:model} and
+\cref{app:codings}). A blank stated price is
 the exception: it takes the mean over the sample, 0 in logs, with a dummy for
 the blank.
 
 \subsection{Notation}
 
-Each arm is estimated on its own, so every symbol below belongs to one arm.
+Each of the two groups is estimated on its own, so every symbol below belongs
+to one of them.
 
 \begin{description}[style=unboxed, leftmargin=0pt, itemsep=2pt]
-\item[Experts and houses.] $g = 1, \dots, G$ are the experts of the arm in the
-  sample; $t = 1, \dots, T_g$ are the vignettes expert $g$ answered, with
+\item[Experts and houses.] $g = 1, \dots, G$ are the experts of one of the
+  two groups in the sample; $t = 1, \dots, T_g$ are the vignettes expert $g$ answered, with
   $1 \leq T_g \leq 6$; $h = 1, \dots, 128$ are the houses, and $h(g,t)$ is the
   house of expert $g$'s $t$-th vignette.
 \item[Options.] $j = 0, 1, \dots, J$, with $j = 0$ the heat pump, the reference;
-  $J = 5$ in arm fw and $J = 4$ in arm nofw. $y_{gt}$ is the option expert $g$
+  $J = 5$ in the DH-available group and $J = 4$ in the no-DH group. $y_{gt}$ is the option expert $g$
   chose for vignette $t$.
 \item[Terms.] A \emph{term} is one column of the model: a dummy for one level
   of an attribute against its reference level, one characteristic, or one

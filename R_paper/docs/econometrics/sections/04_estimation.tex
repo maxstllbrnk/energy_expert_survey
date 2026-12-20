@@ -44,7 +44,7 @@ with $1/\sqrt{R^{\mathrm{eff}}_g}$, not with $1/\sqrt{R}$.
 The draws are Halton points, as mlogit makes them. A Halton sequence in base $p$
 writes the integer $n$ in base $p$ and mirrors its digits at the point: in
 base 2, $n = 1, 2, 3, 4$ gives $0.5, 0.25, 0.75, 0.125$. There is one sequence
-per random constant, in the bases 2, 3, 5, 7, and, in arm fw, 11, for the rows
+per random constant, in the bases 2, 3, 5, 7, and, in the DH-available group, 11, for the rows
 of $L$ in their order. The first 100 points of each are dropped, and each point
 $u$ becomes a standard normal draw $\Phi^{-1}(u)$. Expert $g$ takes the $R$
 points that follow those of expert $g - 1$, the experts in the order of their
@@ -76,7 +76,8 @@ probabilities partly cancel across experts
 \citep{trainHaltonSequencesMixed2001}. Sequences in large primes cover the unit
 cube less evenly \citep[sec.~9.3.3]{trainDiscreteChoiceMethods2009}; here the
 largest base is 11. An expert's draws depend on the expert's place in the
-order, so every fit of an arm uses the same experts in the same order, and the
+order, so all fits of one of the two groups use the same experts in the same
+order, and the
 jackknife computes each expert's move with the other experts' draws as they are
 (\cref{sec:inference}).
 
@@ -116,7 +117,7 @@ deviations and correlations of the tastes. The second is what the check of the
 draws measures (\cref{sec:replicates}).
 
 On the data, the paper's models were first estimated on 1,000 plain draws per
-expert, and then every fit on 5,000. In Model 2 of arm fw on 5,000 plain draws,
+expert, and then every fit on 5,000. In Model 2 of the DH-available group on 5,000 plain draws,
 the median expert's likelihood rested on \rn{EffDrawsPlainMedianFw} effective
 draws, and the tenth of the experts with the fewest on fewer than
 \rn{EffDrawsPlainTenthFw}.
@@ -192,9 +193,9 @@ left \rn{PilotAbove} of the
 to 12,000. The check of the first run with the households advised, on those
 12,000, raised them once more by the same rule, to about 15,000. The run
 reported here takes \rn{NDrawsFinal}. In it, in Model 2, the median expert's
-likelihood rests on \rn{EffDrawsMedianFw} effective draws in arm fw and
-\rn{EffDrawsMedianNofw} in arm nofw, and the tenth of the experts with the
-fewest in arm fw on fewer than \rn{EffDrawsTenthFw}.
+likelihood rests on \rn{EffDrawsMedianFw} effective draws in the DH-available group and
+\rn{EffDrawsMedianNofw} in the no-DH group, and the tenth of the experts with the
+fewest in the DH-available group on fewer than \rn{EffDrawsTenthFw}.
 
 \subsection{Finding the Maximum, and Checking It}
 
@@ -260,7 +261,7 @@ the mirror decided by the same rule, and the maximum with importance sampling.
 At each maximum the check computes the numbers whose stability it judges, as
 the questions compute them: the standard deviations and correlations of the
 tastes in Model~1, with and without year $\times$ demand, and share~(a) of the
-three comparisons of question 3; \rn{ReplicateRows} numbers in both arms. For
+three comparisons of question 3; \rn{ReplicateRows} numbers in both groups. For
 each number $m$, with the reported estimate and the replicates, it computes the
 standard deviation of the estimates, $s_m$, and divides it by the jackknife
 standard error of $m$. The run counts as stable if

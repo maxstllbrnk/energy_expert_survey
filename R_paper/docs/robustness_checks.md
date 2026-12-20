@@ -64,7 +64,7 @@ The main models let experts differ only in their leanings (random constants). Th
 | # | Check | Why | Cost | December | Priority |
 |---|---|---|---|---|---|
 | 3.1 | Without the district requirement (2,543 experts) | The requirement was introduced after results had been seen | none: these are December's models | `r1_yd`, `r2_yd` | A |
-| 3.2 | Without the fastest and the slowest 5% | Registered | run. The house-only model is needed on the trimmed sample too, or no share explained can be computed | `r2_trimmed` (main model only) | A, promised |
+| 3.2 | Without the fastest and the slowest 5% | Registered | run. The fastest and slowest experts, not single vignettes, as registered ("very fast or very slow respondents") and as the paper says (Max, 2026-12-20); `vig_time` is per vignette, so which measure of an expert's speed sets the 5% (the median of their vignette times, say) is open. The house-only model is needed on the trimmed sample too, or no share explained can be computed | `r2_trimmed` (main model only) | A, promised |
 | 3.3 | Complete cases, and blanks with their own dummy instead of the arm's mean | Setting a blank to the mean understates the spread of the characteristic and is biased unless blanks are random. Max, 4 December: the main model keeps the fill without dummies, and the fit on the complete cases is its check, promised; the dummies stay a B | run | no | A, the complete cases promised |
 | 3.4 | Experts who ticked exactly one profession in Q2 | The profession follows a priority rule where several are ticked, and free text counts as adviser | run | no | B |
 | 3.5 | Without the two soft-launch waves | Q6 and Q7 differed there | run | no | B |

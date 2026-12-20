@@ -51,7 +51,8 @@ therefore average over the tastes.
 \paragraph{Definition.} A state $v$ fixes the house and, in Model~2, the
 characteristics of an expert. Let $u_{vj}$ be the part of the utility of option
 $j$ that the state fixes, with $u_{v0} = 0$ for the heat pump. The probability
-that an expert drawn at random from the arm names option $j$ in state $v$ is
+that an expert drawn at random from the model's group, DH-available or no-DH,
+names option $j$ in state $v$ is
 \begin{equation}\label{eq:probability}
   \bar P_j(v) = \frac{1}{R_P} \sum_{r=1}^{R_P}
     \frac{\exp\big(u_{vj} + (L\xi_r)_j\big)}
@@ -68,7 +69,7 @@ Both states use the same draws, so the difference holds no noise of different
 draws.
 
 \paragraph{How to read it.} An effect of 5 points is the average change: if
-every expert of the arm saw both houses, the share naming the option would be
+every expert of the model's group saw both houses, the share naming the option would be
 about 5 points higher at the changed house. It is a net change, not 5 experts in
 100 switching: a change of the house moves every option, and individual experts
 can move in different directions and by different amounts, the less the further
@@ -98,7 +99,7 @@ uncertainty of the coefficients.
 \paragraph{One scale for every change.} A 0/1 term moves from 0 to 1, a
 category from its base level, and a continuous term, among the characteristics
 of question 3, from its 25th to its 75th percentile over the answers of the
-sample in both arms. That move spans the middle half of the experts, so the
+sample in both groups. That move spans the middle half of the experts, so the
 effect of a continuous term compares with that of a dummy.
 
 \subsection{The Tests of the Attributes}\label{sec:q1-tests}
@@ -114,7 +115,7 @@ covariances. The Wald statistic
 \begin{equation}\label{eq:wald}
   W_k = \hat\beta_{\cdot k}^\top V_{JK,k}^{-1} \hat\beta_{\cdot k}
 \end{equation}
-is compared with $\chi^2(J)$: 5 degrees of freedom in arm fw and 4 in arm nofw.
+is compared with $\chi^2(J)$: 5 degrees of freedom in the DH-available group and 4 in the no-DH group.
 For the five attributes with two levels, the term is the attribute. The heat
 demand has two terms, 70 and 200 against 120~kWh/m$^2$, tested apart. With
 year $\times$ demand in the model, the term ``built in 2000'' is the effect of
@@ -134,8 +135,8 @@ With 2 degrees of freedom, $p = e^{-10.4/2} = 0.0055$. The first coefficient
 alone has $z = 0.6/0.2 = 3$; the test asks whether the two together could be 0.
 \end{example}
 
-\paragraph{Holm's correction.} The family holds the nine tests of a model and an
-arm. Holm's correction keeps the chance of rejecting any true hypothesis of the
+\paragraph{Holm's correction.} The family holds the nine tests of one model in
+one of the two groups. Holm's correction keeps the chance of rejecting any true hypothesis of the
 family at 5\% or less \citep{holmSimpleSequentiallyRejective1979}: it sorts the
 $m$ p-values, $p_{(1)} \le \dots \le p_{(m)}$, multiplies the $i$-th by
 $m - i + 1$, and lets no result fall below the one before it. Four p-values of
@@ -149,7 +150,7 @@ as the check (Max, 8 December 2026; the project's \texttt{README.md}, ``Changes
 to the protocol''). Both models estimate the same coefficients, so the two sets
 of tests differ only by the noise of the estimates and by what Model~2 adds to
 the constants. In Model~1, after Holm, \rn{HouseTestsRejectFw} of the nine tests
-reject at 5\% in arm fw and \rn{HouseTestsRejectNofw} in arm nofw; in Model~2,
+reject at 5\% in the DH-available group and \rn{HouseTestsRejectNofw} in the no-DH group; in Model~2,
 \rn{HouseTestsRejectMainFw} and \rn{HouseTestsRejectMainNofw}. Where a p-value
 after Holm lies between 2.5\% and 10\% in either model, the text names the test
 as borderline and gives both p-values: \rn{HouseTestsBorderline}. The table of the
@@ -158,7 +159,7 @@ tests repeats each test with the sandwich's variance, as a check.
 \subsection{Did Each Fit Reach Its Maximum?}\label{sec:q1-fit}
 
 The appendix table of the fit describes the five fits behind the two models in
-each arm (\cref{sec:model}): the experts, the answers, the number of parameters
+each of the two groups (\cref{sec:model}): the experts, the answers, the number of parameters
 $K$, the log-likelihood $\ell(\hat\theta)$, and three more columns.
 \begin{itemize}
 \item McFadden's $R^2 = 1 - \ell(\hat\theta)/\ell_0$. Here $\ell_0$ is the
@@ -202,23 +203,24 @@ combinations of the year of construction and the heat demand: no house built in
 the year depends on the demand is therefore a choice that the registration does
 not cover, and the term year $\times$ demand, one coefficient per option, is
 that choice. The protocol of 28 November 2026 let one test decide it: does the
-term improve the fit of Model~2, in both arms together? It enters both arms if,
-and only if, the fits with and without it are valid maxima in both arms and the
+term improve the fit of Model~2, in both groups together? It enters the models
+of both groups if, and only if, the fits with and without it are valid maxima in
+both groups and the
 test rejects at 5\%. On 30 November 2026 the test adopted the term on the sample
 of December. The paper's sample was defined later; a second test on it would be
 a second chance at the choice, so the test is computed again on the paper's
 sample, reported, and decides nothing (agreed by Max on 3 December 2026). Both
 models are also shown without the term.
 
-\paragraph{How the likelihood-ratio test works.} In arm $a$, Model~2 adds
-$q_a$ coefficients to Model~2 without the term: $q_a = 5$ in arm fw and 4 in arm
-nofw. The likelihood ratio
+\paragraph{How the likelihood-ratio test works.} In group $a$, Model~2 adds
+$q_a$ coefficients to Model~2 without the term: $q_a = 5$ in the DH-available group and 4 in the
+no-DH group. The likelihood ratio
 $\mathrm{LR}_a = 2\big(\ell_a^{\mathrm{with}} - \ell_a^{\mathrm{without}}\big)$
 measures how much the term raises the log-likelihood. If the model is exactly
 right and the term moves nothing, $\mathrm{LR}_a$ follows $\chi^2(q_a)$, and the
-classical p-value compares it with that distribution. The arms are independent
-samples, so the pooled statistic $\mathrm{LR}_{fw} + \mathrm{LR}_{nofw}$ follows
-$\chi^2(9)$.
+classical p-value compares it with that distribution. The two groups are
+independent samples, so the pooled statistic, the sum $\sum_a \mathrm{LR}_a$
+over the two groups, follows $\chi^2(9)$.
 
 \paragraph{Why a robust version.} If the model is not exactly right, for
 instance if the tastes are not normal, the likelihood ratio follows a weighted
@@ -234,7 +236,7 @@ compare how much the added coefficients vary across experts with how much the
 model says they should. Where the sandwich's variance is larger, the weights
 exceed 1, the critical value rises, and the robust p-value is larger than the
 classical one. If the model is right, every weight is 1 and the two p-values
-agree. The pooled test draws the weighted sum over both arms' nine weights
+agree. The pooled test draws the weighted sum over both groups' nine weights
 1,000,000 times; its 95th percentile is the critical value, and the share of
 draws at or above the LR is the robust p-value.
 
@@ -251,15 +253,15 @@ $\Pr(\chi^2(1) \ge 3) = 0.083$.
 other draws would give another LR. The two fits are therefore evaluated at their
 estimates on 12 sets of fresh draws, each shifting every Halton sequence by a
 random constant modulo 1, the same for both fits and carrying each expert's
-weights. The standard deviation of the 12 LRs is the noise of an arm's LR, and
-the pooled test adds the two arms' variances. A pooled LR within two noise
+weights. The standard deviation of the 12 LRs is the noise of one group's LR,
+and the pooled test adds the two groups' variances. A pooled LR within two noise
 standard deviations of the critical value is flagged.
 
 \paragraph{The result on the paper's sample.} The likelihood ratio is
-\rn{YdLrFw} in arm fw and \rn{YdLrNofw} in arm nofw, \rn{YdLrPooled} pooled,
+\rn{YdLrFw} in the DH-available group and \rn{YdLrNofw} in the no-DH group, \rn{YdLrPooled} pooled,
 against a robust critical value of \rn{YdCritical}. The robust p-value is
 \rn{YdPRobust} and the classical one \rn{YdPClassical}. The noise of the
 simulation in the pooled LR is \rn{YdNoise}, and both fits are valid maxima in
-both arms: \rn{YdValid}. The term stays in both models whatever this test shows,
+both groups: \rn{YdValid}. The term stays in both models whatever this test shows,
 as the decision was taken on the sample of December. The appendix of the paper
 shows the measures of questions 2 and 3 with and without the term.
