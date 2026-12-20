@@ -786,7 +786,7 @@ outcomes <- c(outcomes, check(
     sum(figure$shown$technology == "Hybridheizung") == 2 * length(BLOCK_ORDER) &&
     all(figure$shown$comparison == "house_main" & figure$shown$kind == "block")
 ))
-left_out_sentence <- "Left out: an option of an arm whose parts are all unbounded."
+left_out_sentence <- "Left out: an option of a group whose parts are all unbounded."
 outcomes <- c(outcomes, check(
   "the note says that an option is left out",
   figure$sentence == left_out_sentence

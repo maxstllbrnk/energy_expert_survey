@@ -210,7 +210,7 @@ load_fit <- function(arm_code, fit_name, reference_values) {
 #' @return plain text
 fits_sentence <- function(fit_names, n_draws) {
   descriptions <- label_of(fit_names, FIT_DESCRIPTIONS, "fit")
-  paste0(paste(descriptions, collapse = ". "), ". Each estimated per arm by ",
+  paste0(paste(descriptions, collapse = ". "), ". Each estimated per group by ",
          "simulated maximum likelihood, with ", fmt_int(n_draws), " Halton draws ",
          "per expert.")
 }
@@ -244,7 +244,9 @@ RATIO_INTERVAL_SENTENCE <- "Unbounded: its denominator cannot be told from 0."
 # of 3 December, 14.16.4): an expert saw the district-heating option if
 # district heating exists in their service area (Q6a), so a difference between
 # the arms mixes the options offered with who the experts are
-ARMS_NOT_RANDOM_SENTENCE <- "The arms were not drawn at random (Q6a)."
+# "The arms were not drawn at random (Q6a)." until 2026-12-20, when the arms
+# became the DH-available and the no-DH group in every exhibit (Max)
+ARMS_NOT_RANDOM_SENTENCE <- "The groups were not drawn at random (Q6a)."
 # What the block of the prices and expectations holds, in the notes of 09 (Max,
 # 2026-12-06, decisions of 3 December, 15.5 (b)); in its short form since
 # 2026-12-09 (Q3 (a)), until then "Prices and expectations: the stated prices,
@@ -316,7 +318,7 @@ figure_parts <- function(parts) {
   # took the note past 60 where several options were left out.
   sentence <- ""
   if (nrow(left_out) > 0) {
-    sentence <- "Left out: an option of an arm whose parts are all unbounded."
+    sentence <- "Left out: an option of a group whose parts are all unbounded."
   }
   list(shown = shown, left_out = left_out, sentence = sentence)
 }
@@ -434,7 +436,7 @@ thin_taste_sentence <- function(jackknife,
   # by Max on 2026-12-14, decisions 37.8: fixed text states no property of an
   # estimate that depends on the run)
   paste0(
-    "In the arm ", str_to_lower(ARM_LABELS[[THIN_CHECK$arm]]),
+    "In the ", ARM_TEXT[[THIN_CHECK$arm]],
     ", the jackknife variance of Model 2's variance of the taste for the ",
     str_to_lower(OUTCOME_LABELS[[thin$row_option]]), " against the heat pump ",
     "rests in effect on ", fmt_num(thin$effective_variance[["maxima"]], 1), " of the ",

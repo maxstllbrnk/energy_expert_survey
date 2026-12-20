@@ -77,10 +77,35 @@ STAIRCASE_LABELS <- c(
   risk = "Risk preference (risk tolerance)"
 )
 
-# The two arms of the vignettes, set by the answer to Q6a
+# The two arms of the vignettes, set by the answer to Q6a, in the paper's terms
+# (Max, 2026-12-16, profile of the writing): the DH-available and the no-DH
+# group. Until 2026-12-20 "With the district-heating option" and "Without the
+# district-heating option". ARM_LABELS heads a panel, a column or a legend;
+# ARM_TEXT stands inside a sentence.
 ARM_LABELS <- c(
-  fw = "With the district-heating option",
-  nofw = "Without the district-heating option"
+  fw = "DH-available group",
+  nofw = "No-DH group"
+)
+ARM_TEXT <- c(
+  fw = "DH-available group",
+  nofw = "no-DH group"
+)
+# The parts of the names of the numbers of the text (numbers.tex), which hold
+# letters only: the arms as 05 names them, the professions, the positions of a
+# vignette and the answers (Max, 2026-12-20: as many numbers of the text as
+# possible from code)
+NUMBER_KEYS_ARM <- c(fw = "Fw", nofw = "Nofw")
+NUMBER_KEYS_PROFESSION <- c("Energy advisers" = "Adv", "HVAC installers" = "Hvac",
+                            "Chimney sweeps" = "Sweep")
+NUMBER_KEYS_POSITION <- c("First", "Second", "Third", "Fourth", "Fifth", "Sixth")
+NUMBER_KEYS_ANSWER <- c(
+  "Wärmepumpe" = "HeatPump",
+  "Fernwärme" = "District",
+  "Pelletheizung" = "Pellet",
+  "Hybridheizung" = "Hybrid",
+  "Gasheizung" = "Gas",
+  "Ölheizung" = "Oil",
+  "Keine Empfehlung" = "NoRecommendation"
 )
 
 REVENUE_LABELS <- c(
@@ -323,10 +348,9 @@ GROUP_LINETYPES <- c(
   "HVAC installers" = "dotdash",
   "Chimney sweeps" = "dotted"
 )
-ARM_COLOURS <- c(
-  "Without the district-heating option" = "#2a78d6",
-  "With the district-heating option" = "#eb6834"
-)
+# Named by the labels of the arms, which the figures map them to
+ARM_COLOURS <- c("#2a78d6", "#eb6834")
+names(ARM_COLOURS) <- ARM_LABELS[c("nofw", "fw")]
 EXPECTATION_COLOURS <- c(
   "More than 10% lower" = "#256abf",
   "Up to 10% lower" = "#86b6ef",

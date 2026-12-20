@@ -275,10 +275,10 @@ paper_sample_note <- function(sample) {
   n_fw <- sum(sample$arm == "fw")
   n_nofw <- sum(sample$arm == "nofw")
   paste0("Sample: the ", fmt_int(nrow(sample)), " experts of the paper, who ",
-         "completed the questionnaire and have a profession, a district, an arm ",
+         "completed the questionnaire and have a profession, a district, a group ",
          "and at least one answered vignette; ",
-         fmt_int(n_fw), " of them with the district-heating option, ",
-         fmt_int(n_nofw), " without.")
+         fmt_int(n_fw), " of them in the ", ARM_TEXT[["fw"]], ", ",
+         fmt_int(n_nofw), " in the ", ARM_TEXT[["nofw"]], ".")
 }
 
 #' The opening of a note (Max, 2026-12-09, ToDos/exhibits_plan_261209.md, Q3
@@ -292,14 +292,14 @@ paper_sample_note <- function(sample) {
 #' @param models the models of the exhibit, e.g. "Model 1" or "Models 1 and 2";
 #'               "" for an exhibit without a model
 #' @param arm    "fw" or "nofw" for an exhibit of one arm; "" for both arms
-#' @return plain text, e.g. "Model 1; 878 experts, 652 with the
-#'   district-heating option."
+#' @return plain text, e.g. "Model 1; 878 experts, 652 in the DH-available
+#'   group." (until 2026-12-20 "652 with the district-heating option")
 note_start <- function(sample, models = "", arm = "") {
   experts <- paste0(fmt_int(nrow(sample)), " experts, ",
-                    fmt_int(sum(sample$arm == "fw")), " with the district-heating option")
+                    fmt_int(sum(sample$arm == "fw")), " in the ", ARM_TEXT[["fw"]])
   if (arm != "") {
-    experts <- paste(fmt_int(sum(sample$arm == arm)), "experts",
-                     str_to_lower(ARM_LABELS[[arm]]))
+    experts <- paste(fmt_int(sum(sample$arm == arm)), "experts in the",
+                     ARM_TEXT[[arm]])
   }
   if (models == "") {
     return(paste0(experts, "."))

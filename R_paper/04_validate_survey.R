@@ -21,7 +21,8 @@
 #          map_heat_pump_weighted.pdf, map_heat_pump_revenue.pdf,
 #          map_expectation_fall.pdf, map_expectation_no_change.pdf,
 #          map_expectation_small_rise.pdf, map_expectation_large_rise.pdf; the
-#          list of exhibits
+#          list of exhibits;
+#          numbers.tex (the numbers of the text from these exhibits)
 # Checks : an answer that no row of a table knows stops; the professions add up
 #          to the persons; a 0/1 term of the balance test that only one expert
 #          has, or lacks, stops if it was asked before the vignettes, and is left
@@ -37,9 +38,10 @@
 # paper (sample.rds, answers.rds). Both arms and the three professions stand side
 # by side in one exhibit (plan of the paper, section 5.1). Ported from the
 # sections of the summary statistics (R/summary_statistics/), 2026-12-04; the
-# barriers and the customers' criteria by profession, as figures, and BAFA as a
-# fourth map of the heat pump (Max, 2026-12-03). The twelve mailings are what the
-# code calls waves (Max, 2026-12-03).
+# barriers and the customers' criteria by profession, as figures (Max,
+# 2026-12-03). The twelve mailings are what the code calls waves (Max,
+# 2026-12-03). The arms are the "DH-available group" and the "no-DH group" in
+# every exhibit (Max, 2026-12-20).
 # Max, 2026-12-09 (ToDos/exhibits_plan_261209.md, Q3 (a)): a note holds at most
 # NOTE_MAX_WORDS words. A note that was cut keeps its old text in a comment beside
 # it, or points to the comments of its section, which say the same; the
@@ -91,6 +93,9 @@ design_attributes <- unique(DESIGN_LEVELS$attribute)
 technology_order <- intersect(names(TECHNOLOGY_COLOURS), TECHNOLOGY_LABELS)
 label_size <- (figure_font_size - 2) / .pt
 exhibits <- tibble()
+# The numbers of the text that come from the exhibits of this script (Max,
+# 2026-12-20, paper/exhibit_changes.md C)
+numbers <- character(0)
 
 #' The F test that every coefficient of `columns` is 0, with fixest's variance
 #' (clustered by expert) and G - 1 degrees of freedom of the denominator. As
@@ -347,52 +352,49 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # 2026-12-14): the break-offs ended at different questions, so each row
 # compares those who reached it, and a difference across rows mixes who stayed
 # with what they answered.
+# Max, 2026-12-20 (paper/exhibit_changes.md A3, A4, A7, A8, A10, B6): the rows
+# of tab_experts that were asked up to the vignettes, with its labels and in its
+# order, and the invitation; the assigned profession only, as the answers to Q2
+# are in tab_cleaning_professions; the DH-available group only, not the answers
+# to Q6a (tab_arm_assignment of 03 shows how one follows from the other); the
+# service area in Q6's four bands, "offers none" and "other" left out as in
+# tab_experts; a number's SD beside its mean. Until then the table also held
+# each category ticked in Q2, the answers to Q6a, the arm in two rows and the
+# six answers of Q6, with Mean and SD in columns of their own.
+stopifnot(all(as.character(experts$firm_radius_recoded) %in% c(names(RADIUS_LABELS), NA)))
+q6_bands <- c("bis 20 km", "bis 50 km", "bis 100 km", "bundesweit")
 experts <- experts %>%
-  mutate(q2_other_text = case_when(is.na(firm_cat_hvac) ~ NA_character_,
-                                   !is.na(firm_cat_other) ~ "Ja",
-                                   TRUE ~ "Nicht Gewählt"))
-firm_panel <- "The firm (Q0 to Q6a)"
-invitation_panel <- "The invitation and the arm"
+  mutate(service_area_q6 = if_else(as.character(firm_radius_recoded) %in% q6_bands,
+                                   as.character(firm_radius_recoded), NA_character_),
+         in_dh_group = if_else(is.na(arm), NA_real_, as.numeric(arm == "fw")))
 completer_rows <- bind_rows(
-  tibble(panel = firm_panel, item = "time_firm_zip", variable = "hdd", kind = "num",
-         level = NA_character_, label = paste0("Heating degree days, ", HDD_YEAR),
-         digits = 0),
-  tibble(panel = firm_panel, item = "time_resp_is_owner", variable = "resp_is_owner",
+  tibble(panel = "Profession (Q2)", item = "time_firm_cat", variable = "profession",
+         kind = "level", level = EXPERT_GROUPS, label = EXPERT_GROUPS, digits = 1),
+  tibble(panel = "The firm", item = "time_resp_is_owner", variable = "resp_is_owner",
          kind = "level", level = "Ja", label = "Owner or managing director (Q0a)",
          digits = 1),
-  tibble(panel = firm_panel, item = "time_firm_cat",
-         variable = c(names(FIRM_CATEGORY_LABELS), "q2_other_text"), kind = "level",
-         level = "Ja",
-         label = paste0("Q2: ", c(FIRM_CATEGORY_LABELS, "Other, with a text")),
-         digits = 1),
-  tibble(panel = firm_panel, item = "time_firm_cat", variable = "profession",
-         kind = "level", level = EXPERT_GROUPS,
-         label = paste0("Profession: ", EXPERT_GROUPS), digits = 1),
   # The number as answered, its tails uncut, and the median, as in tab_experts
   # (Max, 2026-12-16: the actual number, not log(1 + employees))
-  tibble(panel = firm_panel, item = "time_firm_employees",
+  tibble(panel = "The firm", item = "time_firm_employees",
          variable = "firm_employees_valid", kind = c("num", "median"),
          level = NA_character_, label = c("Employees (Q3)", "Employees, median"),
+         digits = 0),
+  tibble(panel = "The firm", item = "time_firm_dh_in_area", variable = "in_dh_group",
+         kind = "dummy", level = NA_character_, label = "DH-available group (Q6a)",
          digits = 1),
-  tibble(panel = firm_panel, item = "time_firm_revenue", variable = "firm_revenue",
-         kind = "level", level = names(REVENUE_LABELS),
-         label = paste0("Revenue (Q4): ", REVENUE_LABELS), digits = 1),
-  tibble(panel = firm_panel, item = "time_firm_radius",
-         variable = "firm_radius_recoded", kind = "level",
-         level = names(RADIUS_LABELS),
-         label = paste0("Service area (Q6): ", RADIUS_LABELS), digits = 1),
-  tibble(panel = firm_panel, item = "time_firm_dh_in_area",
-         variable = "firm_dh_in_area", kind = "level",
-         level = names(DISTRICT_HEATING_LABELS),
-         label = paste0("District heating in the area (Q6a): ",
-                        DISTRICT_HEATING_LABELS), digits = 1),
-  tibble(panel = invitation_panel, item = "time_firm_dh_in_area", variable = "arm",
-         kind = "level", level = ARMS, label = paste0("Arm: ", ARM_LABELS[ARMS]),
-         digits = 1),
-  tibble(panel = invitation_panel, item = NA_character_, variable = "is_softlaunch",
+  tibble(panel = "Revenue, last fiscal year (Q4)", item = "time_firm_revenue",
+         variable = "firm_revenue", kind = "level", level = names(REVENUE_LABELS),
+         label = unname(REVENUE_LABELS), digits = 1),
+  tibble(panel = "Service area (Q6)", item = "time_firm_radius",
+         variable = "service_area_q6", kind = "level", level = q6_bands,
+         label = unname(RADIUS_LABELS[q6_bands]), digits = 1),
+  tibble(panel = "The district", item = "time_firm_zip", variable = "hdd", kind = "num",
+         level = NA_character_, label = paste0("Heating degree days, ", HDD_YEAR),
+         digits = 0),
+  tibble(panel = "The invitation", item = NA_character_, variable = "is_softlaunch",
          kind = "dummy", level = NA_character_, label = "Invited in the soft launch",
          digits = 1),
-  tibble(panel = invitation_panel, item = NA_character_, variable = "target_group",
+  tibble(panel = "The invitation", item = NA_character_, variable = "target_group",
          kind = "level", level = names(TARGET_GROUP_LABELS),
          label = paste0("Target group of the mailing: ", TARGET_GROUP_LABELS),
          digits = 1)
@@ -413,6 +415,8 @@ for (variable_name in unique(completer_rows$variable[completer_rows$kind == "lev
   }
 }
 completer_cells <- tibble()
+# The mean, share or median of each row on each side, for the numbers of the text
+completer_centre <- list(completers = numeric(0), breakoffs = numeric(0))
 for (k in seq_len(nrow(completer_rows))) {
   values <- experts[[completer_rows$variable[k]]]
   if (completer_rows$kind[k] == "level") {
@@ -438,27 +442,30 @@ for (k in seq_len(nrow(completer_rows))) {
   for (side in names(side_values)) {
     x <- side_values[[side]]
     row_cells[[paste0(side, "_n")]] <- fmt_int(length(x))
-    if (length(x) == 0) {
-      row_cells[[paste0(side, "_mean")]] <- "--"
-    } else if (is_number) {
-      row_cells[[paste0(side, "_mean")]] <- fmt_num(mean(x), completer_rows$digits[k])
-    } else if (completer_rows$kind[k] == "median") {
-      row_cells[[paste0(side, "_mean")]] <- fmt_num(median(x), completer_rows$digits[k])
-    } else {
-      row_cells[[paste0(side, "_mean")]] <- fmt_pct(mean(x), completer_rows$digits[k])
+    centre <- NA_real_
+    cell <- "--"
+    if (length(x) > 0 && completer_rows$kind[k] == "median") {
+      centre <- median(x)
+      cell <- fmt_num(centre, completer_rows$digits[k])
+    } else if (length(x) > 0 && is_number) {
+      centre <- mean(x)
+      cell <- fmt_num(centre, completer_rows$digits[k])
+      if (length(x) > 1) {
+        cell <- paste0(cell, " (", fmt_num(sd(x), completer_rows$digits[k]), ")")
+      }
+    } else if (length(x) > 0) {
+      centre <- mean(x)
+      cell <- fmt_pct(centre, completer_rows$digits[k])
     }
-    row_cells[[paste0(side, "_sd")]] <- ""
-    if (is_number && length(x) > 1) {
-      row_cells[[paste0(side, "_sd")]] <- fmt_num(sd(x), completer_rows$digits[k])
-    }
+    row_cells[[paste0(side, "_mean")]] <- cell
+    completer_centre[[side]][k] <- centre
   }
   completer_cells <- bind_rows(completer_cells, row_cells)
 }
 completer_cells <- bind_rows(completer_cells, tibble(
   label = "Persons", completers_n = fmt_int(sum(experts$is_complete)),
-  completers_mean = "", completers_sd = "",
-  breakoffs_n = fmt_int(sum(!experts$is_complete)), breakoffs_mean = "",
-  breakoffs_sd = ""
+  completers_mean = "", breakoffs_n = fmt_int(sum(!experts$is_complete)),
+  breakoffs_mean = ""
 ))
 # rle(): the runs of equal panels, in their order, as the sizes of the panels
 panel_runs <- rle(completer_rows$panel)
@@ -481,14 +488,22 @@ table_custom(
   # reached a question count; N: those who answered it. Normalised difference:
   # completers minus break-offs, over the root of the mean variance; above 0.25
   # in absolute value is large. --: no answers, one answer or no variation."
+  # Until 2026-12-20 it said: "[started_sentence] Asked before the vignettes, and
+  # the invitation. Completers submitted; break-offs never did. Only those who
+  # reached a question count; N: those who answered it. The break-offs stopped at
+  # different questions, so each row compares only those who reached it. --: no
+  # answers."
   notes = latex_text(paste(
-    started_sentence, "Asked before the vignettes, and the invitation. Completers",
-    "submitted; break-offs never did. Only those who reached a question count; N:",
-    "those who answered it. The break-offs stopped at different questions, so each",
-    "row compares only those who reached it. --: no answers."
+    # Until the review of 2026-12-20: "... N: those who answered it, so each row
+    # compares only those who reached it. ..." Q6's "offers none" and "other"
+    # are not counted as answers, as in tab_experts (r-reviewer)
+    started_sentence, "Asked before the vignettes, and the invitation; rows as in",
+    "the table of the experts. Completers submitted; break-offs never did. Only",
+    "those who reached a question count; N: those who answered it (Q6: not offers",
+    "none or other). Mean (SD), median or share. --: no answers."
   )),
-  col_names = c("", "N", "Mean", "SD", "N", "Mean", "SD"),
-  header = c(" " = 1, "Completers" = 3, "Break-offs" = 3),
+  col_names = c("", "N", "Mean (SD)", "N", "Mean (SD)"),
+  header = c(" " = 1, "Completers" = 2, "Break-offs" = 2),
   panels = completer_panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
@@ -496,9 +511,45 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "Do those who completed differ from those who broke off, before the vignettes?",
   "appendix"
 ))
+# The numbers of the text on the break-offs (Max, 2026-12-20,
+# paper/exhibit_changes.md C, paragraph 4): on each side the shares of the
+# professions, of the DH-available group and of a revenue below €100,000, and
+# the median employees; and the gap in the DH-available group, break-offs less
+# completers, in points, with its sign
+#' The mean, share or median of the row of this variable (and level or kind)
+completer_stat <- function(side, variable, level = NA, kind = NA) {
+  is_row <- completer_rows$variable == variable
+  if (!is.na(level)) {
+    is_row <- is_row & completer_rows$level %in% level
+  }
+  if (!is.na(kind)) {
+    is_row <- is_row & completer_rows$kind == kind
+  }
+  stopifnot(sum(is_row) == 1)
+  completer_centre[[side]][is_row]
+}
+side_keys <- c(completers = "Completers", breakoffs = "Breakoff")
+for (side in names(side_keys)) {
+  for (g in EXPERT_GROUPS) {
+    numbers[paste0("share", side_keys[[side]], NUMBER_KEYS_PROFESSION[[g]])] <-
+      fmt_pct(completer_stat(side, "profession", level = g), 0)
+  }
+  numbers[paste0("shareDistrictGroup", side_keys[[side]])] <-
+    fmt_pct(completer_stat(side, "in_dh_group"), 0)
+  numbers[paste0("shareRevenueLow", side_keys[[side]])] <-
+    fmt_pct(completer_stat(side, "firm_revenue", level = names(REVENUE_LABELS)[1]), 0)
+  numbers[paste0("medianEmployees", side_keys[[side]])] <-
+    fmt_num(completer_stat(side, "firm_employees_valid", kind = "median"), 0)
+}
+# With its sign, break-offs less completers (r-reviewer, 2026-12-20)
+numbers["gapBreakoffDistrict"] <- fmt_num(
+  100 * (completer_stat("breakoffs", "in_dh_group") -
+           completer_stat("completers", "in_dh_group")), 1
+)
 
-# The recommendations in the vignettes that each group answered, by arm. No test,
-# as the answers of one expert are not independent.
+# The recommendations in the vignettes that each group answered, by group of
+# experts (DH-available or no-DH). No test, as the answers of one expert are not
+# independent.
 started_answers <- vignettes %>%
   filter(!is.na(vig_rec), !is.na(vig_arm))
 invisible(label_of(started_answers$vig_rec, TECHNOLOGY_LABELS, "recommendation"))
@@ -541,8 +592,9 @@ table_custom(
   notes = latex_text(paste(
     started_sentence, "Shares of the recommendations in their answered vignettes.",
     "Break-offs never submitted, so they answered fewer vignettes, the early",
-    "positions only. No test: one expert's answers are not independent. Arm: by",
-    "Q6a, not randomised. --: no answered vignette."
+    # Until 2026-12-20: "... Arm: by Q6a, not randomised. ..."
+    "positions only. No test: one expert's answers are not independent. Group: by",
+    "Q6a, not randomized. --: no answered vignette."
   )),
   col_names = c("", "Completers", "Break-offs", "Completers", "Break-offs"),
   header = arm_header,
@@ -576,11 +628,24 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure",
   "Did those who broke off answer the first vignette differently?", "appendix",
   note = paste(
-    started_sentence, "Their answers to the first vignette, per arm; n:",
+    # Until 2026-12-20: "... per arm; ... District heating is no option in the
+    # arm without it."
+    started_sentence, "Their answers to the first vignette, per group; n:",
     "experts. Break-offs never submitted the questionnaire. No test, and no",
-    "intervals. District heating is no option in the arm without it."
+    "intervals. District heating is no option in the no-DH group."
   )
 ))
+# The heat pump's share of the first vignette, completers and break-offs, per
+# group (Max, 2026-12-20, paper/exhibit_changes.md C, paragraph 13)
+for (arm_code in ARMS) {
+  for (is_completer in c(TRUE, FALSE)) {
+    first_of_side <- started_answers %>%
+      filter(vig_num == 1, vig_arm == arm_code, is_complete == is_completer)
+    side_key <- if_else(is_completer, "Complete", "Breakoff")
+    numbers[paste0("shareFirstHeatPump", side_key, NUMBER_KEYS_ARM[[arm_code]])] <-
+      fmt_pct(mean(first_of_side$vig_rec == "Wärmepumpe"), 0)
+  }
+}
 
 # 6. How long the questionnaire took -------------------------------------------
 # The sample of the paper, all of whom completed. A section: the sum of the
@@ -660,6 +725,18 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "position in the questionnaire, over their answered vignettes. Not trimmed."
   )
 ))
+# The median seconds at each position, for all experts and per profession, as
+# numbers of the text (Max, 2026-12-20, paper/exhibit_changes.md C, row
+# "position"): secondsPos<position><line>, the position in words, as the name of
+# a number holds no digits
+stopifnot(length(NUMBER_KEYS_POSITION) == N_VIGNETTES)
+line_keys <- c(All = "All", NUMBER_KEYS_PROFESSION[EXPERT_GROUPS])
+names(line_keys)[1] <- ALL_EXPERTS
+for (k in seq_len(nrow(position_times))) {
+  numbers[paste0("secondsPos", NUMBER_KEYS_POSITION[position_times$position[k]],
+                 line_keys[[as.character(position_times$line[k])]])] <-
+    fmt_num(position_times$seconds[k], 0)
+}
 
 # 7. The draw of the vignettes -------------------------------------------------
 # Each questionnaire showed six different vignettes, drawn uniformly without
@@ -974,7 +1051,7 @@ table_custom(
   # levels are equally common, as those of the income, so it sees a departure only
   # in many experts.
   notes = latex_text(paste(
-    "Everyone with an arm. Drawn: all six, reached or not; answered: with a",
+    "Everyone with a group. Drawn: all six, reached or not; answered: with a",
     "recommendation. Equal draws: scaled chi-squared; pairs and shared levels: p",
     "from", fmt_int(PAIR_DRAWS), "uniform draws; little power against levels shared",
     "less often. P-values not corrected for multiple tests, as the table checks the",
@@ -1011,8 +1088,8 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "How often was each vignette drawn and answered?",
   "appendix",
   note = paste(
-    "Everyone with an arm. Each point a vignette of the design: the experts of",
-    "the arm who drew it, and who answered it. Dashed: the count if every",
+    "Everyone with a group. Each point a vignette of the design: the experts of",
+    "the group who drew it, and who answered it. Dashed: the count if every",
     "vignette were drawn, or answered, equally often."
   )
 ))
@@ -1230,7 +1307,7 @@ table_custom(
   # Until 2026-12-09 the note defined the test at length; the comments above
   # before_terms and lone_terms say the same.
   notes = latex_text(paste(
-    note_start(sample), "Both arms. Each level, as 0/1, on the header's terms,",
+    note_start(sample), "Both groups. Each level, as 0/1, on the header's terms,",
     "clustered by expert; those asked before the vignettes test the draw. F: Wald",
     "per term; p:", fmt_int(BALANCE_PERMUTATIONS), "permutations, Holm over levels.",
     lone_note
@@ -1254,15 +1331,67 @@ plot <- plot_stacked_shares(stack_answers(position_answers), TECHNOLOGY_COLOURS,
                             "Share of the answered vignettes")
 id <- "fig_position"
 save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
+# Whether the heat pump's share changes with the position beyond noise (Max,
+# 2026-12-20, paper/exhibit_changes.md B8, "a trend test"): per group, a linear
+# probability model of recommending the heat pump on the position (1 to 6),
+# with standard errors clustered by expert, as each expert answers up to six
+# vignettes. The slope in points per position and its p-value go into the note
+# and the numbers of the text. A linear trend tests a steady change; it says
+# nothing about where along the six positions a change happens.
+trend_text <- character(0)
+for (arm_code in ARMS) {
+  arm_answers <- answered %>%
+    filter(arm == arm_code) %>%
+    mutate(heat_pump = as.numeric(vig_rec == "Wärmepumpe"))
+  trend_model <- fixest::feols(heat_pump ~ vig_num, data = arm_answers,
+                               cluster = ~resp_uid)
+  stopifnot(nobs(trend_model) == nrow(arm_answers))
+  # coeftable(): the coefficients with their clustered standard errors and p
+  trend <- fixest::coeftable(trend_model)["vig_num", ]
+  arm_key <- NUMBER_KEYS_ARM[[arm_code]]
+  numbers[paste0("trendHeatPump", arm_key)] <- fmt_num(100 * trend[["Estimate"]], 1)
+  numbers[paste0("trendHeatPumpP", arm_key)] <- p_text(trend[["Pr(>|t|)"]])
+  # In plain text, as the note goes through latex_text(). format.pval(): the
+  # p-value with 3 digits, or "<0.001" below 0.001 (no branch of our own, which
+  # the synthetic data would never reach; r-reviewer, 2026-12-20)
+  p_plain <- format.pval(trend[["Pr(>|t|)"]], digits = 3, eps = 0.001)
+  trend_text[arm_code] <- paste0(formatC(100 * trend[["Estimate"]], format = "f",
+                                         digits = 1),
+                                 " points (p-value ", p_plain, ") in the ",
+                                 ARM_TEXT[[arm_code]])
+}
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure", "Do the recommendations change with the position of the vignette?",
   "appendix",
-  note = paste(
-    note_start(sample), "Their answered vignettes by position, per arm; n:",
-    "vignettes. The experts answer the six vignettes in this order, each drawn",
-    "anew, so a change with the position would show fatigue or learning."
+  # Until 2026-12-20: "Their answered vignettes by position, per arm; n:
+  # vignettes. The experts answer the six vignettes in this order, each drawn
+  # anew, so a change with the position would show fatigue or learning."
+  note = paste0(
+    note_start(sample), " Answered vignettes by position, per group; n: vignettes.",
+    " Each of the six was drawn anew. Linear trend of the heat pump's share per",
+    " position (a linear probability model, clustered by expert): ",
+    trend_text[["fw"]], ", ", trend_text[["nofw"]], "."
   )
 ))
+# Every answer's share at every position, per group, as numbers of the text
+# (Max, 2026-12-20, paper/exhibit_changes.md C, row "position"):
+# share<answer>Pos<position><group>, the position in words; district heating
+# only in the DH-available group, where it was an option
+stopifnot(all(answered$vig_rec %in% names(NUMBER_KEYS_ANSWER)))
+for (arm_code in ARMS) {
+  for (position in seq_len(N_VIGNETTES)) {
+    at_position <- answered %>%
+      filter(arm == arm_code, vig_num == position)
+    for (answer in names(NUMBER_KEYS_ANSWER)) {
+      if (answer == "Fernwärme" && arm_code == "nofw") {
+        next
+      }
+      numbers[paste0("share", NUMBER_KEYS_ANSWER[[answer]], "Pos",
+                     NUMBER_KEYS_POSITION[position], NUMBER_KEYS_ARM[[arm_code]])] <-
+        fmt_pct(mean(at_position$vig_rec == answer), 0)
+    }
+  }
+}
 
 # 9. The availability of the characteristics -----------------------------------
 # The rule of 95% (02_define_sample.R): a characteristic enters the main model if
@@ -1314,7 +1443,7 @@ table_custom(
   # note has no room for it (60 words, tests/test_note_length.R)
   notes = latex_text(paste0(
     note_start(sample), " Characteristics asked of every expert, and Q10a. Completers: share ",
-    "answered among the arm's completers, judged by the rule of ",
+    "answered among the group's completers, judged by the rule of ",
     fmt_num(100 * reference_values$availability_share, 0), "%; sample: among the ",
     "paper's experts. Rule: its verdict; others are in or out by argument. Heard of ",
     "the carbon price passes but is in no model, as few have not."
@@ -1482,9 +1611,12 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # Four maps of the sample by the state of the expert's postcode: the heat pump's
 # share among the answered vignettes; its mean share among the firm's
 # recommendations of the last year (Q10b) and its installations in 2025 (Q11b),
-# over the experts who gave shares, each firm once; and the heat pumps funded by
-# BAFA up to 2023 per 1,000 buildings of the expert's district, the mean over the
-# experts, as for the other maps (Max, 2026-12-03)
+# over the experts who gave shares, each firm once; and the share of Q10b
+# weighted by the households the firm advised in that year (Q10a), as in
+# map_heat_pump_weighted below (Max, 2026-12-19, paper/exhibit_changes.md B1).
+# Until 2026-12-20 the fourth map showed the heat pumps funded by BAFA up to
+# 2023 per 1,000 buildings of the expert's district, the mean over the experts
+# (Max, 2026-12-03); BAFA is out of the paper (Max, 2026-12-19).
 answered_states <- answered %>%
   left_join(sample %>% select(resp_uid, bundesland), by = "resp_uid",
             relationship = "many-to-one")
@@ -1495,8 +1627,10 @@ recommended_states <- state_means(sample, sample$adv_share_hp_filled / 100,
                                   digits = 0, percent = TRUE)
 installed_states <- state_means(sample, sample$mix25_hp_filled / 100, digits = 0,
                                 percent = TRUE)
-bafa_states <- state_means(sample, 1000 * sample$bafa_district_heat_pumps_per_building,
-                           digits = 1)
+# The weight as in map_heat_pump_weighted: none for an answer above
+# HOUSEHOLDS_MAX, which counts as not stated (Max, 2026-12-18)
+households_states <- state_means(sample, sample$adv_share_hp_filled / 100, digits = 0,
+                                 percent = TRUE, weights = sample$adv_households_valid)
 map_titles <- theme(plot.title = element_text(size = figure_font_size - 1))
 map_vignettes <- plot_state_map(vignette_states, "Share",
                                 legend_labels = label_percent(accuracy = 1)) +
@@ -1510,21 +1644,27 @@ map_installed <- plot_state_map(installed_states, "Share",
                                 legend_labels = label_percent(accuracy = 1)) +
   labs(title = "Installed in 2025 (Q11b)") +
   map_titles
-map_bafa <- plot_state_map(bafa_states, "Per 1,000\nbuildings") +
-  labs(title = "Funded by BAFA up to 2023") +
+map_households <- plot_state_map(households_states, "Share",
+                                 legend_labels = label_percent(accuracy = 1)) +
+  labs(title = "Recommended last year, by households (Q10a)") +
   map_titles
 # patchwork: two maps side by side, twice
-plot <- (map_vignettes | map_recommended) / (map_installed | map_bafa)
+plot <- (map_vignettes | map_recommended) / (map_installed | map_households)
 id <- "map_heat_pump"
 save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "map")), size = "tall")
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "map", "Where do the experts recommend and install heat pumps?",
   "appendix",
+  # Until 2026-12-20: "... Heat pump shares, the vignettes' and the firm's own
+  # (Q10b, Q11b: experts who gave shares, each firm once); BAFA: funded heat
+  # pumps per 1,000 buildings of the expert's district (census 2022), mean over
+  # experts. Grey and "–": no expert."
   note = paste(
     note_start(sample), "By the state of the firm's postcode. Heat pump shares, the",
     "vignettes' and the firm's own (Q10b, Q11b: experts who gave shares, each firm",
-    "once); BAFA: funded heat pumps per 1,000 buildings of the expert's district",
-    "(census 2022), mean over experts. Grey and \"–\": no expert."
+    "once); last map: Q10b weighted by the households the firm advised (Q10a, at",
+    paste0("most ", formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","), ")."),
+    "Each map has its own colour scale. Grey and \"–\": no expert."
   )
 ))
 
@@ -1720,7 +1860,7 @@ for (m in seq_len(nrow(expectation_maps))) {
   exhibits <- bind_rows(exhibits, exhibit_row(
     "data", id, "map", expectation_maps$title[m], "appendix",
     note = paste(
-      note_start(sample), "By the state of the firm's postcode, both arms. Share of",
+      note_start(sample), "By the state of the firm's postcode, both groups. Share of",
       "the experts who answered Q17 for the carrier and expect its price to",
       expectation_category_labels[[category_name]], "in five years. One colour",
       "scale. Asked after the vignettes. Grey and \"–\": no expert."
@@ -1909,5 +2049,6 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   )
 ))
 
-# 16. The list of exhibits -----------------------------------------------------
+# 16. The list of exhibits and the numbers -------------------------------------
 register_exhibits(exhibits, SCRIPT_NAME)
+register_numbers(numbers, SCRIPT_NAME)

@@ -795,7 +795,10 @@ expected_exhibits <- list(
   "03_describe_sample.R" = c(
     "tab_design", "tab_sample_flow", "tab_experts", "tab_arms", "map_experts",
     "fig_recommendations", "fig_recommendations_attributes", "tab_within_expert",
-    "tab_pair_choosers", "tab_practice", "fig_practice", "tab_practice_vignettes", "tab_response"
+    "tab_pair_choosers", "tab_practice", "fig_practice", "tab_practice_vignettes",
+    # Max, 2026-12-20: tab_response merged into tab_sample_flow, and a table of how
+    # the group follows from Q6a
+    "tab_arm_assignment", "tab_experts_prices", "tab_arms_prices"
   ),
   "04_validate_survey.R" = c(
     "tab_response_mailings", "map_response", "fig_survival", "tab_completers",
@@ -849,7 +852,10 @@ outcomes <- c(outcomes, check(
 # numbers as answered, not the models' logs, the largest answers included (for
 # the households up to HOUSEHOLDS_MAX, Max, 2026-12-18), with the median in a row
 # of its own (Max, 2026-12-16). Computed here from the logs
-# of the models, so that both columns must describe the same experts.
+# of the models, so that both columns must describe the same experts. Since
+# 2026-12-20 (Max, paper/exhibit_changes.md B6) a number's SD stands in
+# parentheses beside its mean, a median has none, and tab_arms has no normalised
+# difference: its cells are the label, the two groups and Blank.
 #' The cells of the row of a table that starts with `label`
 table_row <- function(id, label) {
   lines <- readLines(file.path(EXHIBITS_DIR, "tables", paste0(id, ".tex")),
@@ -861,9 +867,15 @@ table_row <- function(id, label) {
 }
 actual_numbers <- tibble(
   variable = c("log_employees", "log_households"),
-  label = c("Employees (Q3)", "Households advised last year, of those asked (Q10a)"),
-  median_label = c("Employees, median", "Households advised last year, median")
+  label = c("Employees (Q3)", "Of those asked"),
+  median_label = c("Employees, median", "Median, of those asked")
 )
+#' A mean with its SD in parentheses, as the tables show it, without decimals
+#' for these counts
+mean_sd_text <- function(values) {
+  paste0(fmt_num(mean(values, na.rm = TRUE), 0), " (",
+         fmt_num(sd(values, na.rm = TRUE), 0), ")")
+}
 rows_as_expected <- logical(0)
 for (k in seq_len(nrow(actual_numbers))) {
   values <- exp(test_sample[[actual_numbers$variable[k]]]) - 1
@@ -872,19 +884,16 @@ for (k in seq_len(nrow(actual_numbers))) {
   median_cells <- table_row("tab_experts", actual_numbers$median_label[k])
   arm_cells <- table_row("tab_arms", actual_numbers$label[k])
   arm_median_cells <- table_row("tab_arms", actual_numbers$median_label[k])
-  mean_difference <- mean(values[in_fw], na.rm = TRUE) - mean(values[!in_fw], na.rm = TRUE)
-  mean_variance <- (var(values[in_fw], na.rm = TRUE) + var(values[!in_fw], na.rm = TRUE)) / 2
   rows_as_expected <- c(
     rows_as_expected,
-    mean_cells[2] == fmt_num(mean(values, na.rm = TRUE), 1),
-    mean_cells[3] == fmt_num(sd(values, na.rm = TRUE), 1),
-    median_cells[2] == fmt_num(median(values, na.rm = TRUE), 1),
-    median_cells[3] == "",
-    arm_cells[2] == fmt_num(mean(values[in_fw], na.rm = TRUE), 1),
-    arm_cells[8] == fmt_num(mean_difference / sqrt(mean_variance), 2),
-    arm_median_cells[5] == fmt_num(median(values[!in_fw], na.rm = TRUE), 1),
-    # No normalised difference of a median: the row's last cell is empty
-    length(arm_median_cells) == 7 || arm_median_cells[8] == ""
+    mean_cells[2] == mean_sd_text(values),
+    median_cells[2] == fmt_num(median(values, na.rm = TRUE), 0),
+    # All, three professions and Blank
+    length(mean_cells) == 6,
+    arm_cells[2] == mean_sd_text(values[in_fw]),
+    arm_median_cells[3] == fmt_num(median(values[!in_fw], na.rm = TRUE), 0),
+    # The two groups and Blank, no normalised difference
+    length(arm_cells) == 4
   )
 }
 completer_values <- exp(test_experts$log_employees[test_experts$is_complete]) - 1
@@ -892,22 +901,67 @@ completer_cells <- table_row("tab_completers", "Employees (Q3)")
 completer_median <- table_row("tab_completers", "Employees, median")
 rows_as_expected <- c(
   rows_as_expected,
-  completer_cells[3] == fmt_num(mean(completer_values, na.rm = TRUE), 1),
-  completer_median[3] == fmt_num(median(completer_values, na.rm = TRUE), 1)
+  completer_cells[3] == mean_sd_text(completer_values),
+  completer_median[3] == fmt_num(median(completer_values, na.rm = TRUE), 0)
 )
 outcomes <- c(outcomes, check(
   "tab_experts, tab_arms and tab_completers: employees and households as answered",
-  length(rows_as_expected) == 18 && all(rows_as_expected)
+  length(rows_as_expected) == 14 && all(rows_as_expected)
 ))
 if (!all(rows_as_expected)) {
   print(which(!rows_as_expected))
 }
-# The numbers of the text: each script writes exactly its own, none empty
+# The numbers of the text: each script writes exactly its own, none empty.
+# The numbers of section 3 of the paper since 2026-12-20 (Max,
+# paper/exhibit_changes.md C), built here by their rules: by profession (Adv,
+# Hvac, Sweep), with All, by group (Fw, Nofw), by answer and by position;
+# district heating only in the DH-available group.
+profession_keys <- c("Adv", "Hvac", "Sweep")
+answer_keys <- c("HeatPump", "District", "Pellet", "Hybrid", "Gas", "Oil",
+                 "NoRecommendation")
+position_keys <- c("First", "Second", "Third", "Fourth", "Fifth", "Sixth")
+recommendation_numbers <- character(0)
+position_numbers <- character(0)
+for (arm_key in c("Fw", "Nofw")) {
+  arm_answers <- c(answer_keys, "Renewable")
+  if (arm_key == "Nofw") {
+    arm_answers <- setdiff(arm_answers, "District")
+  }
+  recommendation_numbers <- c(recommendation_numbers, paste0(
+    "shareRec", rep(arm_answers, each = 4), c("All", profession_keys), arm_key
+  ))
+  position_numbers <- c(position_numbers, paste0(
+    "share", rep(setdiff(arm_answers, "Renewable"), each = 6), "Pos", position_keys,
+    arm_key
+  ))
+}
 expected_numbers <- list(
   "03_describe_sample.R" = c(
     "nInvited", "nStarted", "nPersons", "nCompleted", "nExperts", "nExpertsFw",
     "nExpertsNofw", "nAnswers", "nAnswersFw", "nAnswersNofw", "shareOneTechnology",
-    "meanTechnologies", "responseRateCompleted", "responseRateStarted"
+    "meanTechnologies", "responseRateCompleted", "responseRateStarted",
+    "gapDesignLargest", "shareTonline", "shareExpertsFw", "shareDistrictAvailable",
+    "shareDistrictPlanned",
+    paste0(rep(c("nInvited", "shareInvited", "nExperts", "shareExperts",
+                 "gapArms"), each = 3), profession_keys),
+    paste0(rep(c("medianEmployees", "shareUniversity", "shareHeatPumpHome",
+                 "shareAreaWide", "shareRevenueLow", "shareDistrictGroup",
+                 "shareOwner", "sharePrivateFirst", "shareCourse", "shareRiseGas",
+                 "shareRisePellet", "shareRiseElectricity", "shareRiseDistrict"),
+               each = 4), c("All", profession_keys)),
+    paste0("medianHouseholds", c("All", "Adv", "Sweep")),
+    recommendation_numbers
+  ),
+  "04_validate_survey.R" = c(
+    paste0("share", rep(c("Completers", "Breakoff"), each = 3), profession_keys),
+    paste0(rep(c("shareDistrictGroup", "shareRevenueLow", "medianEmployees"), each = 2),
+           c("Completers", "Breakoff")),
+    "gapBreakoffDistrict",
+    paste0("shareFirstHeatPump", rep(c("Complete", "Breakoff"), each = 2),
+           c("Fw", "Nofw")),
+    paste0(rep(c("trendHeatPump", "trendHeatPumpP"), each = 2), c("Fw", "Nofw")),
+    paste0("secondsPos", rep(position_keys, each = 4), c("All", profession_keys)),
+    position_numbers
   ),
   "05_model_free.R" = paste0(
     rep(c("heatPumpNeverObserved", "heatPumpNeverExpected", "heatPumpAlwaysObserved",
@@ -924,10 +978,14 @@ for (script in names(expected_numbers)) {
   numbers_as_expected[script] <- length(written) == length(expected_numbers[[script]]) &&
     setequal(written, expected_numbers[[script]])
 }
+# A number of the text of 03 to 05 is never "--", fmt_num()'s and fmt_pct()'s
+# empty cell; 09 writes "--" for a coverage it did not measure
+of_these_scripts <- numbers$script %in% names(expected_numbers)
 outcomes <- c(outcomes, check(
-  "numbers.csv: 03 and 05 write their numbers and no other, none empty or NA",
+  "numbers.csv: 03, 04 and 05 write their numbers and no other, none empty or NA",
   all(numbers_as_expected) && !any(is.na(numbers$value)) &&
-    !any(numbers$value %in% c("", "NA", "NaN", "Inf", "-Inf"))
+    !any(numbers$value %in% c("", "NA", "NaN", "Inf", "-Inf")) &&
+    !any(numbers$value[of_these_scripts] %in% c("--", "--\\%"))
 ))
 # The blanks that the expert part of 05 counts as filled with the arm's value
 # (model_free.rds, for the note of tab_explained_parts_answers) are those of

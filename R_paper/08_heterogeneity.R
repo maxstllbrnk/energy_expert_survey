@@ -422,7 +422,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     note_start(sample, "Model 1"), "Per option against the heat pump, in log-odds:",
     "the SD of the experts' tastes, and of the house's part over the 128 houses,",
     "net of noise. 95% intervals (jackknife).", hollow_sentence,
-    "Levels compare across arms only against the houses."
+    "Levels compare across groups only against the houses."
   )
 ))
 
@@ -471,7 +471,7 @@ table_custom(
     note_start(sample, "Model 1"), "SDs in log-odds against the heat pump.",
     "SD over the houses: net of noise; †: below 0, shown as 0. Heat demand: odds",
     "ratios at the reference house. Comparison: the 200 kWh/m² ratio inverted",
-    "where below 1. 95% intervals (jackknife). Levels compare across arms only",
+    "where below 1. 95% intervals (jackknife). Levels compare across groups only",
     "against the houses."
   )),
   col_names = c("", "SD of the taste", "Median odds ratio", "SD over the houses",

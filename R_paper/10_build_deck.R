@@ -222,15 +222,15 @@ models_text <- paste0(paste(label_of(names(FIT_DESCRIPTIONS), FIT_DESCRIPTIONS, 
                             collapse = ". "),
                       ". The options of the models, and of the analysis without a ",
                       "model, take the gas and the oil heating as one.")
-estimation_text <- paste0("Each fit is estimated per arm by simulated maximum likelihood, ",
+estimation_text <- paste0("Each fit is estimated per group by simulated maximum likelihood, ",
                           "with ", fmt_int(N_DRAWS_MODEL), " Halton draws per expert.")
 if (!is.na(N_DRAWS_FINAL)) {
-  estimation_text <- paste0("Each fit is estimated per arm by simulated maximum likelihood, ",
+  estimation_text <- paste0("Each fit is estimated per group by simulated maximum likelihood, ",
                             "with ", fmt_int(N_DRAWS_FINAL), " Halton draws per expert.")
 }
 if (IMPORTANCE_FINAL) {
   estimation_text <- paste0(
-    "Each fit is estimated per arm by simulated maximum likelihood, with ",
+    "Each fit is estimated per group by simulated maximum likelihood, with ",
     fmt_int(N_DRAWS_FINAL), " draws per expert by importance sampling: ",
     fmt_num(100 * (1 - IMPORTANCE_SHARE_PRIOR), 0), "% of them around the expert's ",
     "most likely tastes at the fit's maximum on ", fmt_int(N_DRAWS_PLAIN),
@@ -295,9 +295,9 @@ model_free_text <- paste(
   "unbounded where what it divides by cannot be told from 0."
 )
 arms_text <- paste(
-  "The arms were not drawn at random: an expert saw the district-heating option",
+  "The groups were not drawn at random: an expert saw the district-heating option",
   "if district heating exists in their service area (Q6a), so a difference",
-  "between the arms mixes the options offered with who the experts are."
+  "between the groups mixes the options offered with who the experts are."
 )
 association_text <- paste(
   "The characteristics vary only between experts: each number compares experts",

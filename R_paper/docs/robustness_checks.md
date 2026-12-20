@@ -10,7 +10,7 @@ Written on 2 and 3 December 2026 with the plan of the paper (`ToDos/paper_plan.m
 - 4.8: the screen of the barely identified 0/1 terms in `09_explained.R`.
 - 4.10: the jackknife over experts (CV3) for every fit in both arms (`06_estimate_models.R`), the standard errors of the text and of the research blocks' tests (README, "Changes to the protocol", 2026-12-04).
 - 6.3: the fit `main_band` in both arms, a robustness check of the appendix (Max, 2026-12-06 and 2026-12-07); the main model keeps the prices as stated.
-- 5.1, 5.2, 5.5 and 5.6: `fig_position`, `tab_draw` ("do experts stop at particular houses?"), `tab_completers`, and `tab_response` with `map_response` (`03_describe_sample.R`, `04_validate_survey.R`). 5.1 shows the recommendations by position, not the attributes' effects.
+- 5.1, 5.2, 5.5 and 5.6: `fig_position`, `tab_draw` ("do experts stop at particular houses?"), `tab_completers`, and the response by profession in `tab_sample_flow` (since 2026-12-20; until then `tab_response`) with `map_response` (`03_describe_sample.R`, `04_validate_survey.R`). 5.1 shows the recommendations by position, not the attributes' effects.
 - Pass 2 of the plan takes 1.7 with the second half of 4.9, 2.6, 2.8 (the figure), 5.3, and the joint test that Models 1 and 2 agree on the attributes (Max, 2026-12-07, decisions 14.14), and the Monte Carlo study of coverage, 9.1 (Max, 2026-12-08).
 
 Apart from these, no item is part of the first pass, which shows the main results only. Three groups stand out:

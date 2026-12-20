@@ -667,7 +667,7 @@ table_custom(
   table_rows, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
     note_start(sample), "The vignettes with the highest and the lowest share of",
-    "heat pump recommendations, per arm. Rank: within the arm. Couple: in their",
+    "heat pump recommendations, per group. Rank: within the group. Couple: in their",
     "40s or 60s; income: gross a year; heating: the current one; replacement: due",
     "in the next few years, or broken; demand: kWh/m²; N: answers."
   )),

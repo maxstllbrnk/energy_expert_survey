@@ -1348,7 +1348,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 
 # 12. The term for a house built in 2000 at 70 kWh/m² ---------------------------
 test_rows <- c(fw = ARM_LABELS[["fw"]], nofw = ARM_LABELS[["nofw"]],
-               pooled = "Both arms, pooled")
+               pooled = "Both groups, pooled")
 cells <- tibble()
 for (row_name in names(test_rows)) {
   test <- year_demand %>%
@@ -1379,7 +1379,7 @@ table_custom(
   # November 2026 on the sample of then (README, "How models are compared").
   notes = latex_text(paste(
     note_start(sample, "Model 2 with and without year × demand"), "Robust",
-    "likelihood-ratio test (Kent 1982); pooled: both arms' LR against both arms'",
+    "likelihood-ratio test (Kent 1982); pooled: both groups' LR against both groups'",
     "weights. Noise: the SD of LR over 12 sets of fresh draws. Valid: both fits",
     "are maxima. Adopted by the test of 30 November on that sample; this one",
     "decides nothing."

@@ -267,7 +267,7 @@ note_word_count <- note_words(note)
 outcomes <- c(outcomes, check(
   "the note says that options are left out, in at most NOTE_MAX_WORDS words",
   length(note) == 1 &&
-    grepl("Left out: an option of an arm whose parts are all unbounded.", note,
+    grepl("Left out: an option of a group whose parts are all unbounded.", note,
           fixed = TRUE) &&
     note_word_count <= NOTE_MAX_WORDS
 ))
