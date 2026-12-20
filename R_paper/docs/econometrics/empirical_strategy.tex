@@ -65,11 +65,11 @@
     \fbox{\footnotesize\texttt{#1}}%
     \GenericWarning{}{Report warning: the number #1 is not defined}%
   \fi}
-% \rncase{Name}{text 1}{text 2}{text 3}: the text for the case, 1, 2 or 3, that
-% 12_report_numbers.R wrote as the number Name (\ifcase counts from 0)
-\newcommand{\rncase}[4]{%
+% \rncase{Name}{text 1}{text 2}{text 3}{text 4}: the text for the case, 1 to 4,
+% that 12_report_numbers.R wrote as the number Name (\ifcase counts from 0)
+\newcommand{\rncase}[5]{%
   \ifcsname rn@#1\endcsname
-    \ifcase\csname rn@#1\endcsname\relax\or #2\or #3\or #4\fi
+    \ifcase\csname rn@#1\endcsname\relax\or #2\or #3\or #4\or #5\fi
   \else
     \rn{#1}%
   \fi}

@@ -52,7 +52,7 @@
 # 10th percentile over experts (the effective draws) needs MIN_N experts.
 # Run from the project root after the check file, in the final run with
 # importance sampling, with the variables of that run set in the same window:
-#   $env:EES_FINAL_DRAWS = "12000"; $env:EES_IMPORTANCE = "1"
+#   $env:EES_FINAL_DRAWS = "15000"; $env:EES_IMPORTANCE = "1"
 #   $env:EES_PLAIN_DRAWS = "5000"; Rscript R_paper/12_report_numbers.R
 
 source(file.path("R_paper", "setup.R"))
@@ -206,7 +206,10 @@ position_text <- function(rank, n) {
 #'   complete (every maximum converged), stable, effective (the experts'
 #'   effective draws of each fit at its reported maximum, as 11 saved them),
 #'   values (every estimate of every number, replicate 0 the reported one, as
-#'   11 saved them, with the arm)
+#'   11 saved them, with the arm), n_draws_plain (the plain draws of a final
+#'   run, NA otherwise), commit (the commit of the code that wrote the
+#'   replicates, NA where the arms differ or none is recorded) and as_committed
+#'   (whether the code was as committed then, in both arms)
 draws_check <- function(run_dir, kind) {
   file_name <- if (kind == "pilot") "replicates_importance.rds" else "replicates.rds"
   aggregates_run <- list()
@@ -234,6 +237,9 @@ draws_check <- function(run_dir, kind) {
   values <- tibble()
   n_replicates <- c()
   n_draws <- c()
+  n_draws_plain <- c()
+  commits <- c()
+  as_committed <- c()
   for (arm_code in ARMS) {
     replicates_file <- file.path(run_dir, "models", arm_code, file_name)
     if (!file.exists(replicates_file)) {
@@ -313,14 +319,31 @@ draws_check <- function(run_dir, kind) {
                           mutate(arm = arm_code))
     n_replicates[arm_code] <- replicates$n_replicates
     n_draws[arm_code] <- replicates$n_draws
+    # The plain draws are recorded only by a final run's replicates
+    n_draws_plain[arm_code] <- NA_real_
+    if (!is.null(replicates$n_draws_plain)) {
+      n_draws_plain[arm_code] <- replicates$n_draws_plain
+    }
+    # The state of the code that wrote the replicates (record_code_state())
+    commits[arm_code] <- NA_character_
+    as_committed[arm_code] <- FALSE
+    if (!is.null(replicates$code_state)) {
+      commits[arm_code] <- replicates$code_state$git_commit
+      as_committed[arm_code] <- isTRUE(replicates$code_state$git_clean)
+    }
   }
   if (length(unique(n_replicates)) != 1 || length(unique(n_draws)) != 1) {
     stop("The arms of ", run_dir, " differ in their replicates or draws (", file_name, ")")
   }
+  commit <- NA_character_
+  if (length(unique(commits)) == 1) {
+    commit <- unname(commits[1])
+  }
   complete <- all(rows$estimates == rows$expected)
   list(rows = rows, n_replicates = unname(n_replicates[1]), n_draws = unname(n_draws[1]),
        complete = complete, stable = complete && all(rows$below), effective = effective,
-       values = values)
+       values = values, n_draws_plain = unname(n_draws_plain[1]), commit = commit,
+       as_committed = all(as_committed))
 }
 
 #' Compiles the report: pdflatex, BibTeX, and pdflatex twice, in the folder of
@@ -589,9 +612,9 @@ numbers["ReplicateDrawsNeeded"] <- fmt_int(signif(draws_needed, 2))
 # What follows from the check, for which the report has one text per case
 # (\rncase in section 4 of the report): 1, the run is stable; 2, it is not, and
 # the rule asks for at most 20,000 draws, so the run is repeated on them (Max,
-# 2026-12-08, decisions 29.4, and 2026-12-17); 3, it asks for more, which needs
-# a decision of Max that the text does not have yet. The synthetic run takes few
-# draws, so there the third case is only said.
+# 2026-12-08, decisions 29.4, and 2026-12-17); 3, it asks for more, so Max
+# decides on the run (decisions 29.4 (b)), and no decision on it is listed
+# below; 4, the same, and Max kept the run as the paper's.
 DRAWS_LIMIT <- 20000
 replicate_case <- 1
 if (!check_final$stable && draws_needed <= DRAWS_LIMIT) {
@@ -600,11 +623,45 @@ if (!check_final$stable && draws_needed <= DRAWS_LIMIT) {
 if (!check_final$stable && draws_needed > DRAWS_LIMIT) {
   replicate_case <- 3
 }
+# Max's decisions to keep a run of the third case as the paper's, each for one
+# run: its draws with importance sampling, its plain draws, and the commit of
+# the code that wrote its replicates in both arms, as committed. A decision
+# never carries over to another run (Max, 2026-12-17: the decision of 10
+# December did not carry over). 11 loads its replicates where their
+# fingerprint is unchanged, keeping the commit they were written at, and
+# writes new ones, at the commit of the day, where any input changed; the key
+# assumes that nobody estimates the run again at the old commit with other
+# inputs.
+# Max, 2026-12-20, on Claude's recommendation: the run on 15,000 draws,
+# importance_15000_from_5000, is the paper's ("keep the 15,000 run"), as the
+# numbers above the bar had spread more across the sets of draws than in the
+# run on 12,000 draws, so more draws gave no sign of bringing them below it
+# (README, "Changes to the protocol").
+KEPT_RUNS <- tribble(
+  ~n_draws, ~n_draws_plain, ~replicates_commit, ~decided,
+  15000,    5000,           "8160e25",          "20 December 2026"
+)
+kept_run <- KEPT_RUNS %>%
+  filter(n_draws == check_final$n_draws, n_draws_plain == check_final$n_draws_plain,
+         replicates_commit == check_final$commit)
+numbers["ReplicateKeptDate"] <- "--"
+if (replicate_case == 3 && nrow(kept_run) == 1 && check_final$as_committed) {
+  replicate_case <- 4
+  numbers["ReplicateKeptDate"] <- kept_run$decided
+}
 numbers["ReplicateCase"] <- as.character(replicate_case)
+# The text of the third case says that a decision is needed; on the real data
+# that ends the script with an error, which names what the key found. The
+# synthetic run takes few draws, so there the third case is only said.
 if (replicate_case == 3 && !USE_SYNTHETIC_DATA) {
   text_problems <- c(text_problems, paste0(
     "ReplicateDrawsNeeded: the rule asks for ", fmt_int(signif(draws_needed, 2)),
-    " draws, above the limit of 20,000: the text needs Max's decision on this run"
+    " draws, above the limit of 20,000, and KEPT_RUNS has no decision of Max on this run, ",
+    "which has ", fmt_int(check_final$n_draws), " draws, ",
+    fmt_int(check_final$n_draws_plain), " plain draws, and replicates written at commit ",
+    check_final$commit, " (NA where the arms differ or none is recorded), ",
+    if_else(check_final$as_committed, "as committed", "not as committed in both arms"),
+    ": the text needs one"
   ))
 }
 # A ratio r says that the error of the draws has about r^2 times the variance

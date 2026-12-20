@@ -25,7 +25,12 @@
 #          the marked rows, the one c with its coverage, compiles the report
 #          and ends with an error, as a value does not fit its sentence. (d), run before (c): a spread.rds of 08
 #          without the shares at the reference house: 12 stops before it
-#          writes a number, and says why.
+#          writes a number, and says why. (e), run before (c): the replicates
+#          planted as those of the run on 15,000 draws that Max kept on 20
+#          December 2026, whose check asks for more than 20,000 draws: 12
+#          quotes his decision and ends without an error; with another commit
+#          in one arm, the code of one arm not as committed, or other plain
+#          draws, it finds no decision.
 #          (2) 12 on the run ends without an error; both reports compiled, both
 #          PDFs written by this run; the full report's log has no "Report
 #          warning" of a number or an exhibit, nor has the short report's; every
@@ -180,6 +185,63 @@ check("(1d) an 08 from before the shares at the reference house: 12 stops before
 check("(1d) ... and says why",
       any(grepl("spread.rds has no shares at the reference house", plant_d$log, fixed = TRUE)))
 stopifnot(file.copy(spread_file, in_plant(spread_file), overwrite = TRUE))
+
+# (e) Max's decision to keep a run whose check asks for more than 20,000
+# draws holds for that run alone (KEPT_RUNS in 12): the replicates of both arms
+# planted as those of the run he kept on 20 December 2026 (15,000 draws, 5,000
+# plain, the commit 8160e25, as committed), on which the synthetic ratios ask
+# for far more than 20,000 draws. (e1) 12 finds the decision, case 4, quotes
+# its date and ends without an error. Each part of the key changed on its own
+# finds no decision, case 3 and "--" (on the real data 12 would end with an
+# error): (e2) another commit in arm nofw, (e3) the code not as committed in
+# arm nofw, (e4) other plain draws.
+#' The copy's replicates of both arms as those of a run of 15,000 draws
+#'
+#' @param commit_nofw the commit of the code that wrote arm nofw's (arm fw's
+#'                    is 8160e25)
+#' @param clean_nofw  whether arm nofw's code was as committed
+#' @param plain       the plain draws of both arms
+plant_kept_run <- function(commit_nofw, clean_nofw, plain) {
+  commits <- c(fw = "8160e25", nofw = commit_nofw)
+  clean <- c(fw = TRUE, nofw = clean_nofw)
+  for (arm_code in ARMS) {
+    replicates_file <- file.path(MODELS_DIR, arm_code, "replicates.rds")
+    planted <- readRDS(replicates_file)
+    planted$n_draws <- 15000
+    planted$n_draws_plain <- plain
+    planted$code_state$git_commit <- commits[[arm_code]]
+    planted$code_state$git_clean <- clean[[arm_code]]
+    saveRDS(planted, in_plant(replicates_file))
+  }
+}
+kept_plants <- tribble(
+  ~plant, ~commit_nofw, ~clean_nofw, ~plain, ~case, ~date,
+  "e1",   "8160e25",    TRUE,        5000,   "4",   "20 December 2026",
+  "e2",   "1234567",    TRUE,        5000,   "3",   "--",
+  "e3",   "8160e25",    FALSE,       5000,   "3",   "--",
+  "e4",   "8160e25",    TRUE,        4000,   "3",   "--"
+)
+kept_labels <- c(e1 = "the run Max kept: case 4, his decision of 20 December 2026, no error",
+                 e2 = "another commit in arm nofw: case 3 and no decision",
+                 e3 = "the code of arm nofw not as committed: case 3 and no decision",
+                 e4 = "other plain draws: case 3 and no decision")
+for (k in seq_len(nrow(kept_plants))) {
+  plant_kept_run(kept_plants$commit_nofw[k], kept_plants$clean_nofw[k], kept_plants$plain[k])
+  plant_e <- run_12(plant_dir, file.path(synthetic_dir, paste0("test_report_numbers_plant_",
+                                                               kept_plants$plant[k], ".log")))
+  numbers_e <- c()
+  if (file.exists(plant_numbers_file)) {
+    numbers_e <- read_numbers(plant_numbers_file)
+  }
+  check(paste0("(1", kept_plants$plant[k], ") ", kept_labels[[kept_plants$plant[k]]]),
+        plant_e$status == 0 &&
+          identical(unname(numbers_e[c("ReplicateCase", "ReplicateKeptDate")]),
+                    c(kept_plants$case[k], kept_plants$date[k])))
+}
+for (arm_code in ARMS) {
+  replicates_file <- file.path(MODELS_DIR, arm_code, "replicates.rds")
+  stopifnot(file.copy(replicates_file, in_plant(replicates_file), overwrite = TRUE))
+}
 
 # (c) Counts that are 0 on the synthetic data, and a value that does not fit
 # its sentence: two cells of arm fw that one expert alone fills, a negative

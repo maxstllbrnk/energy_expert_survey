@@ -288,7 +288,8 @@ In the final run, the check finds the run \rn{ReplicateVerdict}: the largest
 ratio is \rn{ReplicateWorst}, and \rn{ReplicateBelow} of the \rn{ReplicateRows}
 numbers lie below the bar.
 % 1: stable; 2: not stable, and the rule asks for at most 20,000 draws; 3: not
-% stable, and it asks for more (12_report_numbers.R, section 5)
+% stable, and it asks for more; 4: the same, and Max kept the run
+% (12_report_numbers.R, section 5)
 \rncase{ReplicateCase}{So the run on \rn{NDrawsFinal} draws is the paper's.}{By
 the rule of the check, the run is to be repeated on about
 \rn{ReplicateDrawsNeeded} draws per expert, within the limit of 20,000
@@ -296,7 +297,12 @@ the rule of the check, the run is to be repeated on about
 they are reported as estimated, with the result of the check.}{By the rule of
 the check, the draws would have to rise to about \rn{ReplicateDrawsNeeded} per
 expert, above the limit of 20,000 that needs a new decision. The numbers are
-reported as estimated, with the result of the check.}
+reported as estimated, with the result of the check.}{By the rule of the check,
+the draws would have to rise to about \rn{ReplicateDrawsNeeded} per expert,
+above the limit of 20,000 that needs a new decision. On \rn{ReplicateKeptDate},
+Max kept the run on \rn{NDrawsFinal} draws as the paper's, without more draws
+(\cref{app:deviations}). The numbers are reported as estimated, with the result
+of the check.}
 
 Set against what the sample of experts adds: a ratio $r$ means that the error of
 the draws has about $r^2$ times the variance that the jackknife measures, which
