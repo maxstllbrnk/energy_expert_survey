@@ -100,7 +100,7 @@ These need no model. Most belong in the appendix on the survey; the plan lists w
 | 5.2 | Break-off at a vignette against the attributes shown | A break-off that depends on the house would threaten the randomisation among completers | minutes | A |
 | 5.3 | Attribute effects from a linear probability model, by profession and by arm | Model-free version of question 1 | minutes | A (proposed for the main pipeline, see the plan) |
 | 5.4 | Time per vignette against the answer given and against "no recommendation" | Speeders | minutes | B |
-| 5.5 | Completers against break-offs on everything asked before the vignettes | Selection into completing | exists | A |
+| 5.5 | The sample against break-offs on everything asked before the vignettes (until 2026-12-21 the completers; Max) | Selection into completing | exists | A |
 | 5.6 | The sample against the sampling frame by profession and state | Selection into answering | exists | A |
 
 ## 6. Added on 3 December 2026, from Max's notes on the plan

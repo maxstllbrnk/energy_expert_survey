@@ -1,6 +1,6 @@
 ################################################################################
 # 04_validate_survey.R — the appendix on the survey: the mailings and the
-#                        response, where those who started left, completers
+#                        response, where those who started left, the sample
 #                        against break-offs, durations, the checks of the draw of
 #                        the vignettes, the position of a vignette, the
 #                        availability of the characteristics, the cleaning of the
@@ -32,10 +32,12 @@
 #          2026-11-24 and 2026-12-04, project profile)
 ################################################################################
 # Every exhibit goes to the appendix. Those on how experts got into the sample
-# (the response, where they left, completers against break-offs, the draw of the
+# (the response, where they left, the sample against break-offs, the draw of the
 # vignettes and who stopped at a house) read everyone who started (experts.rds,
-# vignettes.rds) and say so in their notes; the others describe the sample of the
-# paper (sample.rds, answers.rds). Both arms and the three professions stand side
+# vignettes.rds) and say so in their notes, but the sample's side of the
+# comparison with the break-offs, which reads sample.rds and answers.rds (since
+# 2026-12-21); the others describe the sample of the paper (sample.rds,
+# answers.rds). Both arms and the three professions stand side
 # by side in one exhibit (plan of the paper, section 5.1). Ported from the
 # sections of the summary statistics (R/summary_statistics/), 2026-12-04; the
 # barriers and the customers' criteria by profession, as figures (Max,
@@ -344,10 +346,16 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   )
 ))
 
-# 5. Completers against break-offs ---------------------------------------------
+# 5. The sample against break-offs ---------------------------------------------
 # On what was asked before the vignettes (plan of the paper, section 8.5), among
 # those who reached each question: its position at most the last question they
-# answered. Completers submitted the questionnaire, break-offs never did. The
+# answered. Break-offs never submitted the questionnaire.
+# Max, 2026-12-21: the experts of the sample stand against the break-offs, here,
+# in the table of the answered vignettes and in the figure of the first
+# vignette, as the paper compares the break-offs with the sample. Until then the
+# completers did, so a completer outside the sample (without a profession, a
+# district or an answered vignette) is now in neither column. The sample side of
+# the vignettes is the sample's answers (answers.rds), as in fig_position. The
 # raw numbers only, without the normalised difference of the two groups (Max,
 # 2026-12-14): the break-offs ended at different questions, so each row
 # compares those who reached it, and a difference across rows mixes who stayed
@@ -414,9 +422,15 @@ for (variable_name in unique(completer_rows$variable[completer_rows$kind == "lev
          ": ", paste(unknown_answers, collapse = ", "))
   }
 }
+in_sample <- experts$resp_uid %in% sample$resp_uid
+stopifnot(all(experts$is_complete[in_sample]))
+# The completers outside the sample, in neither column: the notes say how many
+# (r-reviewer, 2026-12-21)
+n_outside <- sum(experts$is_complete & !in_sample)
+outside_text <- paste0("the other ", fmt_int(n_outside), " completers are in neither")
 completer_cells <- tibble()
 # The mean, share or median of each row on each side, for the numbers of the text
-completer_centre <- list(completers = numeric(0), breakoffs = numeric(0))
+completer_centre <- list(sample = numeric(0), breakoffs = numeric(0))
 for (k in seq_len(nrow(completer_rows))) {
   values <- experts[[completer_rows$variable[k]]]
   if (completer_rows$kind[k] == "level") {
@@ -434,11 +448,12 @@ for (k in seq_len(nrow(completer_rows))) {
   has_reached <- experts$is_complete | experts$last_question_position >= position |
     !is.na(values)
   values[!has_reached] <- NA
-  completer_values <- values[experts$is_complete & !is.na(values)]
+  # Until 2026-12-21: values[experts$is_complete & !is.na(values)], the completers
+  sample_values <- values[in_sample & !is.na(values)]
   breakoff_values <- values[!experts$is_complete & !is.na(values)]
   is_number <- completer_rows$kind[k] == "num"
   row_cells <- tibble(label = latex_text(completer_rows$label[k]))
-  side_values <- list(completers = completer_values, breakoffs = breakoff_values)
+  side_values <- list(sample = sample_values, breakoffs = breakoff_values)
   for (side in names(side_values)) {
     x <- side_values[[side]]
     row_cells[[paste0(side, "_n")]] <- fmt_int(length(x))
@@ -462,15 +477,17 @@ for (k in seq_len(nrow(completer_rows))) {
   }
   completer_cells <- bind_rows(completer_cells, row_cells)
 }
+# Until 2026-12-21 the last row was "Persons", the completers against the
+# break-offs, in a panel "Sample"; "Size" now, as "Sample" heads a column
 completer_cells <- bind_rows(completer_cells, tibble(
-  label = "Persons", completers_n = fmt_int(sum(experts$is_complete)),
-  completers_mean = "", breakoffs_n = fmt_int(sum(!experts$is_complete)),
+  label = "Experts", sample_n = fmt_int(sum(in_sample)),
+  sample_mean = "", breakoffs_n = fmt_int(sum(!experts$is_complete)),
   breakoffs_mean = ""
 ))
 # rle(): the runs of equal panels, in their order, as the sizes of the panels
 panel_runs <- rle(completer_rows$panel)
 completer_panels <- c(setNames(panel_runs$lengths, latex_text(panel_runs$values)),
-                      "Sample" = 1)
+                      "Size" = 1)
 id <- "tab_completers"
 table_custom(
   completer_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
@@ -493,29 +510,46 @@ table_custom(
   # reached a question count; N: those who answered it. The break-offs stopped at
   # different questions, so each row compares only those who reached it. --: no
   # answers."
+  # Until 2026-12-21 it said: "[started_sentence] Asked before the vignettes, and
+  # the invitation; rows as in the table of the experts. Completers submitted;
+  # break-offs never did. Only those who reached a question count; N: those who
+  # answered it (Q6: not offers none or other). Mean (SD), median or share. --:
+  # no answers."
   notes = latex_text(paste(
     # Until the review of 2026-12-20: "... N: those who answered it, so each row
     # compares only those who reached it. ..." Q6's "offers none" and "other"
     # are not counted as answers, as in tab_experts (r-reviewer)
-    started_sentence, "Asked before the vignettes, and the invitation; rows as in",
-    "the table of the experts. Completers submitted; break-offs never did. Only",
-    "those who reached a question count; N: those who answered it (Q6: not offers",
-    "none or other). Mean (SD), median or share. --: no answers."
+    # Since 2026-12-21 also who is in neither column, and without "Mean (SD),
+    # median or share.", which the header and the row labels say, for the length
+    started_sentence, "Sample: the experts of the paper;", outside_text,
+    "column; break-offs never submitted. Asked before the vignettes, and the",
+    "invitation; rows as in the table of the experts. Break-offs count where they",
+    "reached a question; N: those who answered it (Q6: not offers none or other).",
+    "--: no answers."
   )),
   col_names = c("", "N", "Mean (SD)", "N", "Mean (SD)"),
-  header = c(" " = 1, "Completers" = 2, "Break-offs" = 2),
+  # Until 2026-12-21: "Completers"
+  header = c(" " = 1, "Sample" = 2, "Break-offs" = 2),
   panels = completer_panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "table",
-  "Do those who completed differ from those who broke off, before the vignettes?",
+  # Until 2026-12-21: "Do those who completed differ from those who broke off,
+  # before the vignettes?"
+  "Does the sample differ from those who broke off, before the vignettes?",
   "appendix"
 ))
 # The numbers of the text on the break-offs (Max, 2026-12-20,
-# paper/exhibit_changes.md C, paragraph 4): on each side the shares of the
+# paper/exhibit_changes.md C, paragraph 4): the break-offs' shares of the
 # professions, of the DH-available group and of a revenue below €100,000, and
-# the median employees; and the gap in the DH-available group, break-offs less
-# completers, in points, with its sign
+# their median employees; and the gap in the DH-available group, break-offs less
+# the sample, in points, with its sign. Since 2026-12-21 the sample's side is
+# 03's (shareExperts<profession>, shareDistrictGroupAll, shareRevenueLowAll,
+# medianEmployeesAll), as the sample column equals 03's numbers:
+# R_paper/tests/test_pipeline.R checks the rows it shares with tab_experts
+# against that table, and the professions, which tab_experts has as columns,
+# against the sample; until then 04 wrote the completers' side as
+# share<Completers>..., which no text used.
 #' The mean, share or median of the row of this variable (and level or kind)
 completer_stat <- function(side, variable, level = NA, kind = NA) {
   is_row <- completer_rows$variable == variable
@@ -528,23 +562,24 @@ completer_stat <- function(side, variable, level = NA, kind = NA) {
   stopifnot(sum(is_row) == 1)
   completer_centre[[side]][is_row]
 }
-side_keys <- c(completers = "Completers", breakoffs = "Breakoff")
-for (side in names(side_keys)) {
-  for (g in EXPERT_GROUPS) {
-    numbers[paste0("share", side_keys[[side]], NUMBER_KEYS_PROFESSION[[g]])] <-
-      fmt_pct(completer_stat(side, "profession", level = g), 0)
-  }
-  numbers[paste0("shareDistrictGroup", side_keys[[side]])] <-
-    fmt_pct(completer_stat(side, "in_dh_group"), 0)
-  numbers[paste0("shareRevenueLow", side_keys[[side]])] <-
-    fmt_pct(completer_stat(side, "firm_revenue", level = names(REVENUE_LABELS)[1]), 0)
-  numbers[paste0("medianEmployees", side_keys[[side]])] <-
-    fmt_num(completer_stat(side, "firm_employees_valid", kind = "median"), 0)
+# With one decimal since 2026-12-21, as 03's shareExperts<profession> and
+# shareInvited<profession>, so that the text compares like with like (r-reviewer)
+for (g in EXPERT_GROUPS) {
+  numbers[paste0("shareBreakoff", NUMBER_KEYS_PROFESSION[[g]])] <-
+    fmt_pct(completer_stat("breakoffs", "profession", level = g), 1)
 }
-# With its sign, break-offs less completers (r-reviewer, 2026-12-20)
+numbers["shareDistrictGroupBreakoff"] <-
+  fmt_pct(completer_stat("breakoffs", "in_dh_group"), 0)
+numbers["shareRevenueLowBreakoff"] <- fmt_pct(
+  completer_stat("breakoffs", "firm_revenue", level = names(REVENUE_LABELS)[1]), 0
+)
+numbers["medianEmployeesBreakoff"] <-
+  fmt_num(completer_stat("breakoffs", "firm_employees_valid", kind = "median"), 0)
+# With its sign, break-offs less the sample (r-reviewer, 2026-12-20; until
+# 2026-12-21 less the completers)
 numbers["gapBreakoffDistrict"] <- fmt_num(
   100 * (completer_stat("breakoffs", "in_dh_group") -
-           completer_stat("completers", "in_dh_group")), 1
+           completer_stat("sample", "in_dh_group")), 1
 )
 
 # The recommendations in the vignettes that each group answered, by group of
@@ -554,20 +589,27 @@ started_answers <- vignettes %>%
   filter(!is.na(vig_rec), !is.na(vig_arm))
 invisible(label_of(started_answers$vig_rec, TECHNOLOGY_LABELS, "recommendation"))
 technologies <- names(TECHNOLOGY_LABELS)
+# The sample's side is its answers, as in fig_recommendations and fig_position;
+# the break-offs' side their answered vignettes (Max, 2026-12-21; until then the
+# completers' answered vignettes, filtered by is_complete)
 completion_columns <- tribble(
-  ~arm_code, ~is_completer, ~column,
-  "fw",      TRUE,          "fw_completers",
-  "fw",      FALSE,         "fw_breakoffs",
-  "nofw",    TRUE,          "nofw_completers",
-  "nofw",    FALSE,         "nofw_breakoffs"
+  ~arm_code, ~is_sample, ~column,
+  "fw",      TRUE,       "fw_sample",
+  "fw",      FALSE,      "fw_breakoffs",
+  "nofw",    TRUE,       "nofw_sample",
+  "nofw",    FALSE,      "nofw_breakoffs"
 )
 recommendation_cells <- tibble(label = latex_text(unname(TECHNOLOGY_LABELS)))
 experts_row <- tibble(label = "Experts")
 vignettes_row <- tibble(label = "Answered vignettes")
 for (k in seq_len(nrow(completion_columns))) {
-  column_rows <- started_answers %>%
-    filter(vig_arm == completion_columns$arm_code[k],
-           is_complete == completion_columns$is_completer[k])
+  if (completion_columns$is_sample[k]) {
+    column_rows <- answered %>%
+      filter(arm == completion_columns$arm_code[k])
+  } else {
+    column_rows <- started_answers %>%
+      filter(vig_arm == completion_columns$arm_code[k], !is_complete)
+  }
   column_cells <- rep("--", length(technologies))
   if (nrow(column_rows) > 0) {
     for (j in seq_along(technologies)) {
@@ -591,18 +633,25 @@ table_custom(
   file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
     started_sentence, "Shares of the recommendations in their answered vignettes.",
-    "Break-offs never submitted, so they answered fewer vignettes, the early",
+    # Until 2026-12-21 without the sentence on the sample
+    "Sample: the experts of the paper;", outside_text, "column. Break-offs",
+    "never submitted, so they",
+    "answered fewer vignettes, the early positions only. No test: one expert's",
     # Until 2026-12-20: "... Arm: by Q6a, not randomised. ..."
-    "positions only. No test: one expert's answers are not independent. Group: by",
-    "Q6a, not randomized. --: no answered vignette."
+    "answers are not independent. Group: by Q6a, not randomized. --: no answered",
+    "vignette."
   )),
-  col_names = c("", "Completers", "Break-offs", "Completers", "Break-offs"),
+  # Until 2026-12-21: "Completers" for "Sample", and the panel "Sample" for "Size"
+  col_names = c("", "Sample", "Break-offs", "Sample", "Break-offs"),
   header = arm_header,
-  panels = c("Recommendation" = length(technologies), "Sample" = 2)
+  panels = c("Recommendation" = length(technologies), "Size" = 2)
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "table",
-  "Did those who broke off answer the vignettes they saw differently?", "appendix"
+  # Until 2026-12-21: "Did those who broke off answer the vignettes they saw
+  # differently?"
+  "Did those who broke off answer the vignettes they saw differently from the sample?",
+  "appendix"
 ))
 
 # The first vignette alone, the first an expert saw, so that the two groups are
@@ -611,13 +660,20 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # vignette blank is not in it.
 # The houses were drawn at random, and an expert who started again saw the same
 # vignettes, so no check of the first house is needed (Max, 2026-12-14).
-completion_labels <- c("TRUE" = "Completers", "FALSE" = "Break-offs")
-first_answers <- started_answers %>%
+# Max, 2026-12-21: the sample's bar is the sample's answers, as in fig_position,
+# so its heat pump share is shareHeatPumpPosFirst<group>; until then the bar was
+# all completers ("Completers", by is_complete)
+side_labels <- c("Sample", "Break-offs")
+first_sample <- answered %>%
   filter(vig_num == 1) %>%
+  transmute(resp_uid, arm_code = arm, side = "Sample", vig_rec)
+first_breakoffs <- started_answers %>%
+  filter(vig_num == 1, !is_complete) %>%
+  transmute(resp_uid, arm_code = as.character(vig_arm), side = "Break-offs", vig_rec)
+first_answers <- bind_rows(first_sample, first_breakoffs) %>%
   transmute(resp_uid,
-            panel = factor(ARM_LABELS[as.character(vig_arm)], levels = ARM_LABELS),
-            bar = factor(completion_labels[as.character(is_complete)],
-                         levels = completion_labels),
+            panel = factor(ARM_LABELS[arm_code], levels = ARM_LABELS),
+            bar = factor(side, levels = side_labels),
             segment = factor(label_of(vig_rec, TECHNOLOGY_LABELS, "recommendation"),
                              levels = technology_order))
 plot <- plot_stacked_shares(stack_answers(first_answers), TECHNOLOGY_COLOURS,
@@ -626,25 +682,30 @@ id <- "fig_first_vignette"
 save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")))
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "figure",
-  "Did those who broke off answer the first vignette differently?", "appendix",
+  # Until 2026-12-21: "Did those who broke off answer the first vignette
+  # differently?"
+  "Did those who broke off answer the first vignette differently from the sample?",
+  "appendix",
   note = paste(
     # Until 2026-12-20: "... per arm; ... District heating is no option in the
-    # arm without it."
-    started_sentence, "Their answers to the first vignette, per group; n:",
-    "experts. Break-offs never submitted the questionnaire. No test, and no",
-    "intervals. District heating is no option in the no-DH group."
+    # arm without it." Until 2026-12-21: "[started_sentence] Their answers to the
+    # first vignette, per group; n: experts. Break-offs never submitted the
+    # questionnaire. ..."
+    started_sentence, "Answers to the first vignette, per group; n: experts.",
+    "Sample: the experts of the paper;", outside_text, "bar. Break-offs never",
+    "submitted the questionnaire. No test, and no intervals. District heating is",
+    "no option in the no-DH group."
   )
 ))
-# The heat pump's share of the first vignette, completers and break-offs, per
-# group (Max, 2026-12-20, paper/exhibit_changes.md C, paragraph 13)
-for (arm_code in ARMS) {
-  for (is_completer in c(TRUE, FALSE)) {
-    first_of_side <- started_answers %>%
-      filter(vig_num == 1, vig_arm == arm_code, is_complete == is_completer)
-    side_key <- if_else(is_completer, "Complete", "Breakoff")
-    numbers[paste0("shareFirstHeatPump", side_key, NUMBER_KEYS_ARM[[arm_code]])] <-
-      fmt_pct(mean(first_of_side$vig_rec == "Wärmepumpe"), 0)
-  }
+# The heat pump's share of the first vignette among the break-offs, per group
+# (Max, 2026-12-20, paper/exhibit_changes.md C, paragraph 13). The sample's is
+# shareHeatPumpPosFirst<group> of section 8, from the same answers; until
+# 2026-12-21 this wrote shareFirstHeatPumpComplete<group> for the completers.
+for (group_code in ARMS) {
+  first_of_side <- first_breakoffs %>%
+    filter(arm_code == group_code)
+  numbers[paste0("shareFirstHeatPumpBreakoff", NUMBER_KEYS_ARM[[group_code]])] <-
+    fmt_pct(mean(first_of_side$vig_rec == "Wärmepumpe"), 0)
 }
 
 # 6. How long the questionnaire took -------------------------------------------

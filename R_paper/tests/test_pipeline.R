@@ -31,7 +31,8 @@
 #          exactly its exhibits and numbers, every listed exhibit has a file of
 #          this run and records the state of the code, the deck shows them all,
 #          the employees and the households advised are in the descriptive tables
-#          as answered, with their median, and the expert part of 05 counts the
+#          as answered, with their median, the sample's side of tab_completers
+#          equals tab_experts and the sample, and the expert part of 05 counts the
 #          filled blanks of sample.rds; on
 #          a copy with a vignette drawn twice and one skipped, the counters of
 #          tab_draw show them and 05_model_free.R stops, the two tests of the
@@ -896,7 +897,10 @@ for (k in seq_len(nrow(actual_numbers))) {
     length(arm_cells) == 4
   )
 }
-completer_values <- exp(test_experts$log_employees[test_experts$is_complete]) - 1
+# The sample's side of tab_completers since 2026-12-21 (Max); until then the
+# completers', test_experts$is_complete
+in_test_sample <- test_experts$resp_uid %in% test_sample$resp_uid
+completer_values <- exp(test_experts$log_employees[in_test_sample]) - 1
 completer_cells <- table_row("tab_completers", "Employees (Q3)")
 completer_median <- table_row("tab_completers", "Employees, median")
 rows_as_expected <- c(
@@ -911,6 +915,68 @@ outcomes <- c(outcomes, check(
 if (!all(rows_as_expected)) {
   print(which(!rows_as_expected))
 }
+# Since 2026-12-21 (Max) the sample stands against the break-offs in
+# tab_completers, and the text takes the sample's numbers from 03: so every row
+# that tab_completers shares with tab_experts shows the same number on the
+# sample's side as tab_experts for all experts (the rule of 2026-12-14 on a
+# measure that equals a number another script saves).
+#' The rows of a table, each its cells with the label first, without the indent
+table_rows <- function(id) {
+  lines <- readLines(file.path(EXHIBITS_DIR, "tables", paste0(id, ".tex")),
+                     encoding = "UTF-8")
+  lines <- lines[startsWith(lines, "\\hspace{1em}")]
+  lines <- sub("^\\\\hspace\\{1em\\}", "", lines)
+  lines <- sub("\\\\\\\\$", "", lines)
+  rows <- strsplit(lines, " & ", fixed = TRUE)
+  for (k in seq_along(rows)) {
+    rows[[k]] <- trimws(rows[[k]])
+  }
+  rows
+}
+completer_table <- table_rows("tab_completers")
+expert_table <- table_rows("tab_experts")
+expert_labels <- character(0)
+for (row in expert_table) {
+  expert_labels <- c(expert_labels, row[1])
+}
+shared_rows <- 0
+shared_equal <- 0
+for (row in completer_table) {
+  in_experts <- which(expert_labels == row[1])
+  if (length(in_experts) == 1) {
+    shared_rows <- shared_rows + 1
+    expert_cell <- expert_table[[in_experts]][2]
+    # The size row "Experts" holds the sample's number in its N column
+    completer_cell <- row[3]
+    if (row[1] == "Experts") {
+      completer_cell <- row[2]
+    }
+    if (completer_cell == expert_cell) {
+      shared_equal <- shared_equal + 1
+    } else {
+      cat("  differs:", row[1], "|", completer_cell, "|", expert_cell, "\n")
+    }
+  }
+}
+# Exactly the 16 rows the two tables share on the synthetic run of 2026-12-21,
+# so that a renamed or doubled label cannot drop a row unseen (r-reviewer)
+outcomes <- c(outcomes, check(
+  sprintf("tab_completers: the sample's side equals tab_experts' all experts (%d rows)",
+          shared_rows),
+  shared_rows == 16 && shared_equal == shared_rows
+))
+# The professions, which tab_experts has as columns: the sample's shares, as
+# 03 writes them in shareExperts<profession>, with one decimal
+profession_equal <- logical(0)
+for (g in EXPERT_GROUPS) {
+  profession_cells <- table_row("tab_completers", g)
+  profession_equal <- c(profession_equal, profession_cells[3] ==
+                          fmt_pct(mean(as.character(test_sample$expert_group) == g), 1))
+}
+outcomes <- c(outcomes, check(
+  "tab_completers: the sample's shares of the professions are those of the sample",
+  length(profession_equal) == 3 && all(profession_equal)
+))
 # The numbers of the text: each script writes exactly its own, none empty.
 # The numbers of section 3 of the paper since 2026-12-20 (Max,
 # paper/exhibit_changes.md C), built here by their rules: by profession (Adv,
@@ -952,13 +1018,12 @@ expected_numbers <- list(
     paste0("medianHouseholds", c("All", "Adv", "Sweep")),
     recommendation_numbers
   ),
+  # Since 2026-12-21 the break-offs' side only; the sample's is 03's (Max)
   "04_validate_survey.R" = c(
-    paste0("share", rep(c("Completers", "Breakoff"), each = 3), profession_keys),
-    paste0(rep(c("shareDistrictGroup", "shareRevenueLow", "medianEmployees"), each = 2),
-           c("Completers", "Breakoff")),
+    paste0("shareBreakoff", profession_keys),
+    paste0(c("shareDistrictGroup", "shareRevenueLow", "medianEmployees"), "Breakoff"),
     "gapBreakoffDistrict",
-    paste0("shareFirstHeatPump", rep(c("Complete", "Breakoff"), each = 2),
-           c("Fw", "Nofw")),
+    paste0("shareFirstHeatPumpBreakoff", c("Fw", "Nofw")),
     paste0(rep(c("trendHeatPump", "trendHeatPumpP"), each = 2), c("Fw", "Nofw")),
     paste0("secondsPos", rep(position_keys, each = 4), c("All", profession_keys)),
     position_numbers

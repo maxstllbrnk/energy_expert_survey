@@ -300,8 +300,9 @@ numbers["shareTonline"] <- fmt_pct(mean(frame$is_tonline))
 # number of households above HOUSEHOLDS_MAX counts as a blank, as in the models
 # (Max, 2026-12-18).
 # Max, 2026-12-20 (paper/exhibit_changes.md A3 to A9, B6): the three tables of
-# the characteristics (by profession, by group, and completers against
-# break-offs in 04) show the same rows in the same order with the same labels,
+# the characteristics (by profession, by group, and the sample against
+# break-offs in 04; until 2026-12-21 the completers against break-offs) show
+# the same rows in the same order with the same labels,
 # as far as each holds them; the revenue classes of Q4, which no model holds; the
 # share in the DH-available group by profession; the service area in Q6's four
 # bands, where the models join the last two (SERVICE_AREA_BANDS of the
