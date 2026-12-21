@@ -542,8 +542,8 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # The numbers of the text on the break-offs (Max, 2026-12-20,
 # paper/exhibit_changes.md C, paragraph 4): the break-offs' shares of the
 # professions, of the DH-available group and of a revenue below €100,000, and
-# their median employees; and the gap in the DH-available group, break-offs less
-# the sample, in points, with its sign. Since 2026-12-21 the sample's side is
+# their median employees; and the gap in the DH-available group, in points, with
+# its sign (the sample less the break-offs, below). Since 2026-12-21 the sample's side is
 # 03's (shareExperts<profession>, shareDistrictGroupAll, shareRevenueLowAll,
 # medianEmployeesAll), as the sample column equals 03's numbers:
 # R_paper/tests/test_pipeline.R checks the rows it shares with tab_experts
@@ -570,16 +570,19 @@ for (g in EXPERT_GROUPS) {
 }
 numbers["shareDistrictGroupBreakoff"] <-
   fmt_pct(completer_stat("breakoffs", "in_dh_group"), 0)
+# One decimal, as 03's shareRevenueLow<key> since 2026-12-21 (until then none)
 numbers["shareRevenueLowBreakoff"] <- fmt_pct(
-  completer_stat("breakoffs", "firm_revenue", level = names(REVENUE_LABELS)[1]), 0
+  completer_stat("breakoffs", "firm_revenue", level = names(REVENUE_LABELS)[1]), 1
 )
 numbers["medianEmployeesBreakoff"] <-
   fmt_num(completer_stat("breakoffs", "firm_employees_valid", kind = "median"), 0)
-# With its sign, break-offs less the sample (r-reviewer, 2026-12-20; until
-# 2026-12-21 less the completers)
+# With its sign (r-reviewer, 2026-12-20), in the direction of the sentence that
+# quotes it, ¶4 of the paper ("lower" among the break-offs): the sample less the
+# break-offs (Max, 2026-12-21). Until the morning of 2026-12-21 the break-offs
+# less the sample, before that less the completers.
 numbers["gapBreakoffDistrict"] <- fmt_num(
-  100 * (completer_stat("breakoffs", "in_dh_group") -
-           completer_stat("sample", "in_dh_group")), 1
+  100 * (completer_stat("sample", "in_dh_group") -
+           completer_stat("breakoffs", "in_dh_group")), 1
 )
 
 # The recommendations in the vignettes that each group answered, by group of

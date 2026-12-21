@@ -589,8 +589,9 @@ for (group in groups) {
   numbers[paste0("shareAreaWide", key)] <-
     fmt_pct(row_stat(stats, "service_area_q6", level = "bis 100 km") +
               row_stat(stats, "service_area_q6", level = "bundesweit"), 0)
+  # One decimal, as ¶4 of the paper quotes it (Max, 2026-12-21; until then none)
   numbers[paste0("shareRevenueLow", key)] <-
-    fmt_pct(row_stat(stats, "firm_revenue", level = names(REVENUE_LABELS)[1]), 0)
+    fmt_pct(row_stat(stats, "firm_revenue", level = names(REVENUE_LABELS)[1]), 1)
   numbers[paste0("shareDistrictGroup", key)] <- fmt_pct(row_stat(stats, "in_dh_group"), 0)
   numbers[paste0("shareOwner", key)] <- fmt_pct(row_stat(stats, "is_owner"), 0)
   numbers[paste0("sharePrivateFirst", key)] <-
@@ -669,14 +670,23 @@ for (k in seq_len(nrow(characteristic_tables))) {
     "data", id, "table", characteristic_tables$arm_title[k], "main"
   ))
 }
-# The gaps between the groups in the shares of the professions, in points, the
-# no-DH group's less the DH-available group's, with their sign, so that a rerun
-# that reverses a gap cannot leave a sentence with the wrong direction unseen
-# (r-reviewer, 2026-12-20)
+# The gaps between the groups in the shares of the professions, in points, with
+# their sign, so that a rerun that reverses a gap cannot leave a sentence with
+# the wrong direction unseen (r-reviewer, 2026-12-20). Each in the direction of
+# the sentence that quotes it (Max, 2026-12-21), so that it prints positive
+# now: in ¶10 of the paper the no-DH group has a higher share of chimney sweeps
+# (no-DH less DH-available) and a lower share of energy advisers (DH-available
+# less no-DH). The HVAC installers, whom no sentence quotes, keep no-DH less
+# DH-available. Until 2026-12-21 every gap was no-DH less DH-available.
+gap_first_group <- c(Adv = "fw", Hvac = "nofw", Sweep = "nofw")
 for (g in EXPERT_GROUPS) {
   is_row <- arm_rows$variable == "expert_group" & arm_rows$level %in% g
-  numbers[paste0("gapArms", NUMBER_KEYS_PROFESSION[[g]])] <- fmt_num(
-    100 * (arm_stats$nofw$mean[is_row] - arm_stats$fw$mean[is_row]), 1
+  profession_key <- NUMBER_KEYS_PROFESSION[[g]]
+  first_group <- gap_first_group[[profession_key]]
+  second_group <- setdiff(ARMS, first_group)
+  numbers[paste0("gapArms", profession_key)] <- fmt_num(
+    100 * (arm_stats[[first_group]]$mean[is_row] -
+             arm_stats[[second_group]]$mean[is_row]), 1
   )
 }
 
