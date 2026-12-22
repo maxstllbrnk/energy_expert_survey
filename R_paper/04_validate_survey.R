@@ -12,7 +12,7 @@
 #          (load_frame()) and the dispatch log (load_versand())
 # Outputs: EXHIBITS_DIR/tables/tab_response_mailings.tex, tab_completers.tex,
 #          tab_completers_vignettes.tex, tab_duration.tex, tab_draw.tex,
-#          tab_draw_balance.tex, tab_availability.tex,
+#          tab_draw_balance.tex, tab_availability.tex, tab_model_terms.tex,
 #          tab_cleaning_professions.tex, tab_cleaning_prices.tex;
 #          figures/fig_first_vignette.pdf, fig_survival.pdf,
 #          fig_vignette_time.pdf, fig_draw.pdf, fig_position.pdf,
@@ -266,7 +266,7 @@ response_note <- paste0(
   " who completed have none."
 )
 if (any(is.na(response_by_state$value))) {
-  response_note <- paste(response_note, "Grey and \"–\": nobody invited.")
+  response_note <- paste(response_note, "Grey and ``–'': nobody invited.")
 }
 exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "map", "Where did the invited respond?", "appendix",
@@ -1536,6 +1536,55 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "data", id, "table", "Which characteristics did the experts answer?", "appendix"
 ))
 
+# The terms of Model 2 in words (Max, 2026-12-22): what the models make of each
+# characteristic, from CHARACTERISTIC_CODINGS of functions/regressors.R, which
+# keeps the words next to the code. One panel per block, in the order of the
+# blocks; the rows of a block keep their order there.
+codings <- CHARACTERISTIC_CODINGS %>%
+  mutate(block = unname(CHARACTERISTIC_BLOCKS[characteristic]),
+         block_rank = match(block, BLOCK_ORDER))
+# is.unsorted(): TRUE if the values are not in increasing order
+if (anyNA(codings$block_rank) || is.unsorted(codings$block_rank)) {
+  stop("CHARACTERISTIC_CODINGS must list the characteristics block by block, ",
+       "in the order of BLOCK_ORDER (functions/regressors.R)")
+}
+# The columns wrap their text (p{} below), left-aligned: each cell starts with
+# \raggedright, as kableExtra cannot count the columns of an alignment
+# >{\raggedright}p{}, and \arraybackslash keeps the \\ that ends a row working
+ragged <- "\\raggedright\\arraybackslash "
+codings_cells <- tibble(
+  label = paste0(ragged, latex_text(if_else(
+    is.na(codings$question), codings$label,
+    paste0(codings$label, " (", codings$question, ")")
+  ))),
+  terms = paste0(ragged, latex_text(codings$terms)),
+  base = paste0(ragged, latex_text(codings$base)),
+  blank = paste0(ragged, latex_text(codings$blank))
+)
+# The rows of each block; table(): the count of each level
+rows_per_block <- table(factor(codings$block, levels = BLOCK_ORDER))
+codings_panels <- as.integer(rows_per_block)
+names(codings_panels) <- BLOCK_LABELS[BLOCK_ORDER]
+id <- "tab_model_terms"
+table_custom(
+  codings_cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(paste(
+    note_start(sample), "The expert's terms in Model 2 (Model 1 has none), each",
+    "with one coefficient per option against the heat pump; the stated prices and",
+    "expected changes have one for all options, each in the rows of the options",
+    "that use its energy carrier. Base: what a 0/1 term is compared with."
+  )),
+  col_names = c("Characteristic", "Terms in Model 2", "Base",
+                "A blank (group: DH-available or no-DH)"),
+  # The widths add up, with the space between the columns, to a little less
+  # than the width of the paper's text (15.9 cm)
+  align = c("p{3.3cm}", "p{4.3cm}", "p{2.8cm}", "p{3.5cm}"),
+  panels = codings_panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "data", id, "table", "How does Model 2 code each characteristic?", "appendix"
+))
+
 # 10. The cleaning of the professions ------------------------------------------
 # From the answer to Q2 (R_paper/cleaning/06_experts_vignettes.R, section 2):
 # several categories may be ticked; the trades take priority over energy advice,
@@ -1563,7 +1612,7 @@ profession_rows <- list(
   "HVAC installers" = experts$profession %in% "HVAC installers",
   "Chimney sweeps" = experts$profession %in% "Chimney sweeps",
   "Energy advisers" = experts$profession %in% "Energy advisers",
-  "\\quad by a text under \"other\" alone" =
+  "\\quad by a text under ``other'' alone" =
     experts$profession %in% "Energy advisers" & !is_advice,
   "No category ticked" = experts$expert_group_note %in% "no category ticked",
   "Q2 not answered" = experts$expert_group_note %in% "Q2 not answered"
@@ -1601,9 +1650,9 @@ table_custom(
   # paper."
   notes = latex_text(paste(
     started_sentence, "Q2 allows several ticks. One profession each: HVAC",
-    "installers if \"sanitary, heating, air conditioning\"; else chimney sweeps if",
-    "\"chimney sweep\"; else energy advisers if \"energy advice office\",",
-    "\"architecture or engineering office\" or a text under \"other\". None: Q2",
+    "installers if ``sanitary, heating, air conditioning''; else chimney sweeps if",
+    "``chimney sweep''; else energy advisers if ``energy advice office'',",
+    "``architecture or engineering office'' or a text under ``other''. None: Q2",
     "unanswered or empty. Sample: the paper's experts."
   )),
   col_names = c("", "Persons", "Completed", "Sample"),
@@ -1743,7 +1792,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "vignettes' and the firm's own (Q10b, Q11b: experts who gave shares, each firm",
     "once); last map: Q10b weighted by the households the firm advised (Q10a, at",
     paste0("most ", formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","), ")."),
-    "Each map has its own colour scale. Grey and \"–\": no expert."
+    "Each map has its own colour scale. Grey and ``–'': no expert."
   )
 ))
 
@@ -1795,7 +1844,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "share of the firm's recommendations last year (Q10b), among the experts who",
     "gave shares and at most", formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","),
     "households (Q10a): left each firm once, right weighted by the households it",
-    "advised. One colour scale. Grey and \"–\": no expert."
+    "advised. One colour scale. Grey and ``–'': no expert."
   )
 ))
 
@@ -1884,7 +1933,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     " (Q11b). Weight: the middle of the revenue class; above €3 million, €4.5 ",
     "million (with €3 or €10 million, the largest change of a state is ",
     fmt_num(100 * largest_change, 1), " points). One colour scale per row. Grey and ",
-    "\"–\": no expert."
+    "``–'': no expert."
   )
 ))
 
@@ -1942,7 +1991,7 @@ for (m in seq_len(nrow(expectation_maps))) {
       note_start(sample), "By the state of the firm's postcode, both groups. Share of",
       "the experts who answered Q17 for the carrier and expect its price to",
       expectation_category_labels[[category_name]], "in five years. One colour",
-      "scale. Asked after the vignettes. Grey and \"–\": no expert."
+      "scale. Asked after the vignettes. Grey and ``–'': no expert."
     )
   ))
 }

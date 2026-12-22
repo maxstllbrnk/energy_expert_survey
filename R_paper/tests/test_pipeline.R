@@ -812,7 +812,9 @@ expected_exhibits <- list(
     "map_expectation_no_change", "map_expectation_small_rise",
     "map_expectation_large_rise",
     # Max, 2026-12-16
-    "map_heat_pump_revenue"
+    "map_heat_pump_revenue",
+    # Max, 2026-12-22
+    "tab_model_terms"
   ),
   "05_model_free.R" = c(
     # Tables only since 2026-12-10 (Max: no figure of an estimate without a model)

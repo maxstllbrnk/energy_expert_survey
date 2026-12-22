@@ -415,7 +415,7 @@ tryCatch({
         answers_behind <- round(availability$in_sample[of_variable] *
                                   availability$share_answered_in_sample[of_variable])
         is_mean <- !any(availability$blank[of_variable] %in%
-                          c("the arm's share", "the arm's shares"))
+                          c("the group's share", "the group's shares"))
         # A share per level carries the level's name; a mean or a share, none
         fill_values <- signif(fill[[variable_name]], 3)
         fill_text <- paste(fill_values, collapse = "; ")

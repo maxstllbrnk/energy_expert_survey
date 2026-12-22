@@ -109,6 +109,7 @@ Each script that writes a table, a figure or a map adds one row per file to `exh
 | appendix | The data and the survey | `tab_draw_balance` | table | 04 | Are the attributes of the vignettes unrelated to who the expert is? |
 | appendix | The data and the survey | `fig_position` | figure | 04 | Do the recommendations change with the position of the vignette? |
 | appendix | The data and the survey | `tab_availability` | table | 04 | Which characteristics did the experts answer? |
+| appendix | The data and the survey | `tab_model_terms` | table | 04 | How does Model 2 code each characteristic? |
 | appendix | The data and the survey | `tab_cleaning_professions` | table | 04 | How is the profession assigned? |
 | appendix | The data and the survey | `tab_cleaning_prices` | table | 04 | How were the stated prices cleaned? |
 | appendix | The data and the survey | `map_heat_pump` | map | 04 | Where do the experts recommend and install heat pumps? |

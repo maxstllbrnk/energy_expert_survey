@@ -55,22 +55,22 @@ AVAILABILITY_SHARE <- 0.95
 CANDIDATES <- tribble(
   ~candidate,              ~question, ~variable,                ~blank,                ~rule,
   "profession",            "Q2",      "expert_group",           "not in the sample",   FALSE,
-  "owner",                 "Q0a",     "is_owner",               "the arm's share",     TRUE,
-  "employees",             "Q3",      "log_employees",          "the arm's mean",      TRUE,
-  "households",            "Q10a",    "log_households",         "the arm's mean of those asked", FALSE,
+  "owner",                 "Q0a",     "is_owner",               "the group's share",   TRUE,
+  "employees",             "Q3",      "log_employees",          "the group's mean",    TRUE,
+  "households",            "Q10a",    "log_households",         "the group's mean of those who answered", FALSE,
   "revenue",               "Q4",      "firm_revenue",           "not a term",          FALSE,
-  "service_area",          "Q6",      "service_area",           "the arm's shares",    TRUE,
-  "main_customers",        "Q7",      "private_main_customer",  "the arm's share",     TRUE,
-  "price_gas",             "Q15",     "price_gas_kwh",          "a dummy",             FALSE,
-  "price_hpelec",          "Q15",     "price_hpelec_kwh",       "a dummy",             FALSE,
-  "price_dh",              "Q15",     "price_dh_kwh",           "a dummy",             FALSE,
+  "service_area",          "Q6",      "service_area",           "the group's shares",  TRUE,
+  "main_customers",        "Q7",      "private_main_customer",  "the group's share",   TRUE,
+  "price_gas",             "Q15",     "price_gas_kwh",          "the sample mean, with a dummy", FALSE,
+  "price_hpelec",          "Q15",     "price_hpelec_kwh",       "the sample mean, with a dummy", FALSE,
+  "price_dh",              "Q15",     "price_dh_kwh",           "the sample mean, with a dummy", FALSE,
   "price_oil",             "Q15",     "price_oil_kwh",          "not a term",          FALSE,
-  "price_pellet",          "Q15",     "price_pellet_kwh",       "a dummy",             FALSE,
-  "expectation_gas",       "Q17",     "pexp_gas",               "a dummy",             FALSE,
-  "expectation_hpelec",    "Q17",     "pexp_hpelec",            "a dummy",             FALSE,
-  "expectation_dh",        "Q17",     "pexp_dh",                "a dummy",             FALSE,
+  "price_pellet",          "Q15",     "price_pellet_kwh",       "the sample mean, with a dummy", FALSE,
+  "expectation_gas",       "Q17",     "pexp_gas",               "about the same, with a dummy", FALSE,
+  "expectation_hpelec",    "Q17",     "pexp_hpelec",            "about the same, with a dummy", FALSE,
+  "expectation_dh",        "Q17",     "pexp_dh",                "about the same, with a dummy", FALSE,
   "expectation_oil",       "Q17",     "pexp_oil",               "not a term",          FALSE,
-  "expectation_pellet",    "Q17",     "pexp_pellet",            "a dummy",             FALSE,
+  "expectation_pellet",    "Q17",     "pexp_pellet",            "about the same, with a dummy", FALSE,
   "carbon_price_heard",    "Q18",     "heard_carbon_price",     "in no model",         TRUE,
   "time_preference",       "Time",    "tp_score",               "not a term",          FALSE,
   "risk_preference",       "Risk",    "risk_score",             "not a term",          FALSE,
@@ -78,11 +78,11 @@ CANDIDATES <- tribble(
   "barriers",              "Q19b",    "barriers_dh",            "not a term",          FALSE,
   "barriers",              "Q19c",    "barriers_conventional",  "not a term",          FALSE,
   "criteria",              "Q28",     "main_criterion",         "not a term",          FALSE,
-  "heating_at_home",       "Q20",     "dem_own_heating",        "with gas or oil",     FALSE,
-  "age",                   "Q21",     "age",                    "the arm's mean",      TRUE,
-  "education",             "Q22",     "education_group",        "the arm's shares",    TRUE,
-  "years_since_training",  "Q23",     "years_since_training",   "the arm's mean",      TRUE,
-  "hp_course",             "Q24",     "cpd_hp",                 "counts as no",        FALSE,
+  "heating_at_home",       "Q20",     "dem_own_heating",        "in the base",         FALSE,
+  "age",                   "Q21",     "age",                    "the group's mean",    TRUE,
+  "education",             "Q22",     "education_group",        "the group's share",   TRUE,
+  "years_since_training",  "Q23",     "years_since_training",   "the group's mean",    TRUE,
+  "hp_course",             "Q24",     "cpd_hp",                 "counts as none",      FALSE,
   "bafa",                  "BAFA",    "bafa_log_heat_pumps",    "not a term",          FALSE
 )
 # The list of 28 to 30 November 2026: every candidate of the rule passed it, on
@@ -268,8 +268,8 @@ for (variable in CENTRED_VARIABLES) {
 # model. Only for the candidates whose blank a model fills. For the households
 # advised, whom only the advisers and sweeps answered, the mean is theirs.
 filled_variables <- CANDIDATES$variable[
-  CANDIDATES$blank %in% c("the arm's mean", "the arm's share", "the arm's shares",
-                          "the arm's mean of those asked")
+  CANDIDATES$blank %in% c("the group's mean", "the group's share", "the group's shares",
+                          "the group's mean of those who answered")
 ]
 arm_values <- list()
 for (arm_name in ARMS) {

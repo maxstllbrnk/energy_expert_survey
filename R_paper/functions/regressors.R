@@ -16,8 +16,9 @@
 # To add a variable: one line in code_attributes() or code_characteristics(), its
 # source variable in characteristic_sources() if it is the expert's, and its term
 # in section 2. A characteristic of the expert also gets its block
-# (CHARACTERISTIC_BLOCKS) and its kind (DISCRETE_CHARACTERISTICS or
-# CONTINUOUS_CHARACTERISTICS); section 2 stops if one of them is missing.
+# (CHARACTERISTIC_BLOCKS), its kind (DISCRETE_CHARACTERISTICS or
+# CONTINUOUS_CHARACTERISTICS) and its row of CHARACTERISTIC_CODINGS; section 2
+# stops if one of them is missing.
 
 # 1. The options ---------------------------------------------------------------
 # The option whose utility is normalised to 0
@@ -126,6 +127,36 @@ CHARACTERISTIC_BLOCKS <- c(
   main_customers = "Firm"
 )
 BLOCK_ORDER <- c("Profession", "Prices", "Heating degree days", "Person", "Firm")
+# What the models do with each characteristic, in words, for the table of the
+# appendix that 04_validate_survey.R writes (tab_model_terms; Max, 2026-12-22):
+# one row per characteristic of CHARACTERISTIC_TERMS and per block of
+# generic_terms(), in the order of the blocks. Part of the coding: a change in
+# code_characteristics() or generic_terms() changes its row in the same commit
+# (project profile, rule of 2026-12-07), and section 2 stops if a
+# characteristic has no row, or if its row does not name each of its terms.
+# `question`: NA where the term is not an answer. `terms`: one entry per term of
+# CHARACTERISTIC_TERMS, separated by "; ". `base`: what a 0/1 term is compared
+# with, with the answers it holds, "" for a continuous term; `blank`: what fills
+# a blank, "" where there is none; "the group" is the DH-available or the no-DH
+# group, as the table's header says.
+CHARACTERISTIC_CODINGS <- tribble(
+  ~characteristic,        ~question, ~label,                          ~terms,                                                         ~base,                                        ~blank,
+  "profession",           "Q2",      "Profession",                    "HVAC installer; chimney sweep",                                "energy adviser",                             "not in the sample",
+  "prices",               "Q15",     "Stated price per carrier", "log of the price per kWh, 0 at the sample mean",          "",                                           "the sample mean, with a dummy per carrier",
+  "expectations",         "Q17",     "Expected price change per carrier", "a rise of any size; on top of it, a rise of more than 10%; a fall of any size", "about the same", "about the same, with a dummy per carrier",
+  "hdd",                  NA,        "Heating degree days of the district", "in 1,000, 0 at the sample mean",                        "",                                           "none: every expert has a district",
+  "age",                  "Q21",     "Age",                           "in tens of years, 0 at the sample mean",                       "",                                           "the group's mean",
+  "years_since_training", "Q23",     "Years since training",          "in tens of years, 0 at the sample mean",                       "",                                           "the group's mean",
+  "education",            "Q22",     "Education",                     "a university degree",                                          "no university degree: an apprenticeship, master craftsman, technician or none", "the group's share, also for an answer under ``other''",
+  "hp_course",            "Q24",     "Course on heat pumps",          "a course on heat pumps, or as an electrician for them, in the last three years", "none",       "counts as none",
+  "heating_at_home",      "Q20",     "Heating at home",               "a heat pump; another renewable heating: pellets, district or hybrid heating", "gas, oil, another heating, or not stated", "in the base",
+  "owner",                "Q0a",     "Owner or managing director",    "owner or managing director",                                   "neither",                                    "the group's share",
+  "employees",            "Q3",      "Employees",                     "log(1 + employees), 0 at the sample mean",                     "",                                           "the group's mean",
+  "households",           "Q10a",    "Households advised in the last year", "log(1 + households) of the advisers and sweeps, 0 at the mean of those who answered", "", "the group's mean of those who answered, also above 5,000, for every HVAC installer and the advisers not asked",
+  "households_not_asked", "Q2",      "Adviser not asked Q10a", "an energy adviser whose firm ticked neither energy advice nor chimney sweeping", "every other expert",           "",
+  "service_area",         "Q6",      "Service area",                  "up to 50 km; up to 100 km or nationwide",                      "up to 20 km",                                "the group's shares, also for ``offers none'' or ``other''",
+  "main_customers",       "Q7",      "Main customers",                "a category other than private households ranked first",       "private households",                         "the group's share"
+)
 # The characteristics that take a few values, each with the variable whose
 # answered values 06_estimate_models.R counts the experts by, before any
 # estimation, as code_characteristics() returns it: the answer, or for the
@@ -146,20 +177,53 @@ DISCRETE_CHARACTERISTICS <- c(
 )
 CONTINUOUS_CHARACTERISTICS <- c("hdd", "age", "years_since_training", "employees",
                                 "households")
-# A characteristic without a block would drop out of the fit `facts`, and one
-# without a kind out of the count, both without a message. setdiff(): the
-# elements of the first that are not in the second.
+# A characteristic without a block would drop out of the fit `facts`, one
+# without a kind out of the count, and one without a row of
+# CHARACTERISTIC_CODINGS out of the table of the appendix, all without a
+# message. setdiff(): the elements of the first that are not in the second.
 characteristics_without_block <- setdiff(names(CHARACTERISTIC_TERMS),
                                          names(CHARACTERISTIC_BLOCKS))
 characteristics_without_kind <- setdiff(
   names(CHARACTERISTIC_TERMS),
   c(names(DISCRETE_CHARACTERISTICS), CONTINUOUS_CHARACTERISTICS)
 )
+characteristics_without_coding <- setdiff(
+  c(names(CHARACTERISTIC_TERMS), "prices", "expectations"),
+  CHARACTERISTIC_CODINGS$characteristic
+)
 if (length(characteristics_without_block) > 0 ||
-    length(characteristics_without_kind) > 0) {
-  stop("Characteristics of CHARACTERISTIC_TERMS without a block or a kind ",
-       "(R_paper/functions/regressors.R, section 2): ",
-       paste(c(characteristics_without_block, characteristics_without_kind),
+    length(characteristics_without_kind) > 0 ||
+    length(characteristics_without_coding) > 0) {
+  stop("Characteristics of CHARACTERISTIC_TERMS without a block, a kind or a ",
+       "row of CHARACTERISTIC_CODINGS (R_paper/functions/regressors.R, ",
+       "section 2): ",
+       paste(c(characteristics_without_block, characteristics_without_kind,
+               characteristics_without_coding), collapse = ", "))
+}
+# A row of a characteristic that is no term, a characteristic with two rows, or
+# a row that names more or fewer terms than the characteristic has, would
+# describe a model that does not exist. strsplit(): the pieces of each string;
+# lengths(): the number of elements of each piece of a list.
+codings_without_term <- setdiff(
+  CHARACTERISTIC_CODINGS$characteristic,
+  c(names(CHARACTERISTIC_TERMS), "prices", "expectations")
+)
+codings_of_terms <- CHARACTERISTIC_CODINGS[
+  CHARACTERISTIC_CODINGS$characteristic %in% names(CHARACTERISTIC_TERMS), ]
+terms_named <- lengths(strsplit(codings_of_terms$terms, "; ", fixed = TRUE))
+terms_in_model <- lengths(CHARACTERISTIC_TERMS[codings_of_terms$characteristic])
+codings_wrong_count <- codings_of_terms$characteristic[terms_named != terms_in_model]
+if (length(codings_without_term) > 0 ||
+    anyDuplicated(CHARACTERISTIC_CODINGS$characteristic) > 0 ||
+    length(codings_wrong_count) > 0) {
+  stop("CHARACTERISTIC_CODINGS has a row of no term, two rows of one ",
+       "characteristic, or a row whose terms, separated by \"; \", are not one ",
+       "per term of CHARACTERISTIC_TERMS (R_paper/functions/regressors.R, ",
+       "section 2): ",
+       paste(c(codings_without_term,
+               CHARACTERISTIC_CODINGS$characteristic[
+                 duplicated(CHARACTERISTIC_CODINGS$characteristic)],
+               codings_wrong_count),
              collapse = ", "))
 }
 
