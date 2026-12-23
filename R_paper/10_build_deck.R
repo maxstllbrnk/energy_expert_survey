@@ -14,9 +14,10 @@
 ################################################################################
 # The deck needs nothing but the exhibits folder, so it can be built again after
 # any single script (plan of the paper, section 5.6). It shows the main text part
-# by part, then the appendix in the same order, each part with a slide of its
-# contents. Ported from build_presentation() in
-# R/summary_statistics/presentation.R (2026-12-04).
+# by part, then the appendix in the same order, then what is only in the deck and
+# not for the paper (Max, 2026-12-23), each part with a slide of its contents.
+# Ported from build_presentation() in R/summary_statistics/presentation.R
+# (2026-12-04).
 # The reading guide (Max, 2026-12-07, decisions of 3 December, 24.4 (c):
 # slides on which he can see all the results): each part opens with a slide on
 # what it asks, which models and measures it uses and where the econometrics
@@ -42,7 +43,7 @@ exhibits <- read_csv(registry_file, show_col_types = FALSE,
   mutate(note = coalesce(note, ""),
          order = as.integer(order),
          has_file = file.exists(file.path(EXHIBITS_DIR, file)),
-         placement_order = match(placement, c("main", "appendix")),
+         placement_order = match(placement, PLACEMENTS),
          part_order = match(part, names(PAPER_PARTS))) %>%
   arrange(placement_order, part_order, script, order)
 if (anyNA(exhibits$part_order) || anyNA(exhibits$placement_order)) {
@@ -127,10 +128,11 @@ guide_frame <- function(title, headings, texts) {
 stopifnot(dirname(DECK_DIR) == dirname(EXHIBITS_DIR))
 exhibit_folder <- file.path("..", basename(EXHIBITS_DIR))
 
-# The sections of the deck: each part of the main text, then of the appendix
+# The sections of the deck: each part of the main text, then of the appendix,
+# then of what is not for the paper (Max, 2026-12-23)
+section_prefixes <- c(main = "", appendix = "Appendix: ", deck = "Not for the paper: ")
 exhibits <- exhibits %>%
-  mutate(section = paste0(if_else(placement == "main", "", "Appendix: "),
-                          PAPER_PARTS[part]))
+  mutate(section = paste0(section_prefixes[placement], PAPER_PARTS[part]))
 sections <- unique(exhibits$section)
 
 # 2. The first slide and the overview ------------------------------------------
@@ -202,7 +204,7 @@ lines <- c(
          "beside it if the PDF is missing), explains the methods on made-up or ",
          "synthetic numbers."),
   paste0("\\item The main text comes first, part by part, then the appendix in the ",
-         "same order."),
+         "same order, and last what is only in this deck, not for the paper."),
   paste0("\\item The notes of the exhibits are short; what they all share is on ",
          "the next slide."),
   "\\end{itemize}",

@@ -101,6 +101,9 @@ PAPER_PARTS <- c(
 )
 # The folder of each type of exhibit in EXHIBITS_DIR
 EXHIBIT_FOLDERS <- c(table = "tables", figure = "figures", map = "maps")
+# Where an exhibit is meant to go, in this order: the paper's main text, its
+# appendix, or only the deck's backup, not the paper (Max, 2026-12-23)
+PLACEMENTS <- c("main", "appendix", "deck")
 
 #' Where an exhibit's file goes, relative to EXHIBITS_DIR: the folder of its
 #' type, and its id as the file name, e.g. "tables/tab_design.tex"
@@ -119,13 +122,14 @@ exhibit_path <- function(id, type) {
 #'                  once per arm ends in _fw or _nofw (project profile)
 #' @param type      "table", "figure" or "map"
 #' @param caption   the caption, plain text
-#' @param placement "main" or "appendix" of the paper
+#' @param placement "main" or "appendix" of the paper, or "deck": only in the
+#'                  deck's backup, not for the paper (Max, 2026-12-23)
 #' @param note      figures and maps: the note below them, plain text (a table
 #'                  has its note in its file)
 #' @return tibble, one row
 exhibit_row <- function(part, id, type, caption, placement, note = "") {
   if (!(part %in% names(PAPER_PARTS)) || !(type %in% names(EXHIBIT_FOLDERS)) ||
-      !(placement %in% c("main", "appendix"))) {
+      !(placement %in% PLACEMENTS)) {
     stop("exhibit_row(): unknown part, type or placement for ", id)
   }
   tibble(part = part, id = id, type = type, file = exhibit_path(id, type),
@@ -219,11 +223,12 @@ register_exhibits <- function(exhibits, script_name) {
   if (length(clashes) > 0) {
     stop("Exhibits that another script writes too: ", paste(clashes, collapse = ", "))
   }
-  # The order of the paper: the main text part by part, then the appendix; within
-  # a part the scripts in their order, each in the order of its rows. match():
-  # the position in the vector, so that arrange() follows it.
+  # The order of the paper: the main text part by part, then the appendix, then
+  # what is not for the paper; within a part the scripts in their order, each in
+  # the order of its rows. match(): the position in the vector, so that
+  # arrange() follows it.
   registry <- bind_rows(others, exhibits) %>%
-    mutate(placement_order = match(placement, c("main", "appendix")),
+    mutate(placement_order = match(placement, PLACEMENTS),
            part_order = match(part, names(PAPER_PARTS))) %>%
     arrange(placement_order, part_order, script, order) %>%
     select(-placement_order, -part_order)

@@ -526,7 +526,9 @@ expert_cell <- function(arm_code, from, measure_name, option, kind) {
   fmt_num(row$estimate, 1)
 }
 
-# (a) The box plot (main, the first figure of question 3). Per arm and option
+# (a) The box plot (since 2026-12-23 only in the deck's backup, not for the
+# paper: Max, as its widths depend on how the residual taste is set and on where
+# an option's probability lies, so they can mislead). Per arm and option
 # two boxes: Model 1's of fig_probability_spread (08), the experts drawn from
 # the distribution of all tastes, and Model 2's, the experts of the sample at
 # their characteristics. Each width as estimated, without its interval (Max,
@@ -598,7 +600,7 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "f
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "figure",
   "How differently would experts advise if only their characteristics differed?",
-  "main",
+  "deck",
   note = paste(
     note_start(sample, "Models 1 and 2"), "Probabilities at the reference house.",
     "Model 2: each expert at their characteristics, averaged over the taste these",
@@ -608,7 +610,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   )
 ))
 
-# Its table (backup): the four widths, and Model 2's percentiles, as estimated,
+# Its table (deck only, as the figure): the four widths, and Model 2's percentiles, as estimated,
 # without intervals (Max, 2026-12-23). Model 2 over all its differences, the
 # taste that the characteristics do not explain drawn for each expert, is a
 # check: it should be close to Model 1. The fourth width is that of the
@@ -629,7 +631,8 @@ box_columns <- tribble(
   "p90",     "main",  "prob_p90_reference",     "pct",   "ProbNinety"
 )
 # (b) The shares with the taste that the characteristics do not explain at its
-# median, 0 (fig_residual_taste, main; tab_residual_taste, backup): as
+# median, 0 (fig_residual_taste and tab_residual_taste, deck only since
+# 2026-12-23, as the box: Max): as
 # fig_median_taste of 08, with the experts' characteristics kept. The step from
 # the share averaged over these tastes to that with them at 0 is within Model 2;
 # Model 1's share with every taste at its median, the characteristics' part
@@ -695,7 +698,7 @@ table_custom(
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "table",
   "How the experts' probabilities would spread with their characteristics alone",
-  "appendix"
+  "deck"
 ))
 
 # The figure of the shares: per option and arm, averaged over the taste that the
@@ -758,7 +761,7 @@ save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "f
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "figure",
   "Which share would each option have if experts differed only in their characteristics?",
-  "main",
+  "deck",
   note = paste(
     note_start(sample, "Models 1 and 2"), "Model 2, each expert at their",
     "characteristics: hollow, averaged over the taste these do not explain;",
@@ -788,7 +791,7 @@ table_custom(
 exhibits <- bind_rows(exhibits, exhibit_row(
   "characteristics", id, "table",
   "The shares of the options if experts differed only in their characteristics",
-  "appendix"
+  "deck"
 ))
 
 # 6. How much the characteristics explain --------------------------------------
