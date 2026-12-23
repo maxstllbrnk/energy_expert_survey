@@ -26,7 +26,8 @@
 #          and ends with an error, as a value does not fit its sentence. (d), run before (c): a spread.rds of 08
 #          without the shares at the reference house: 12 stops before it
 #          writes a number, and says why; and so for (d2), an explained.rds of
-#          09 whose box of Model 2 holds the correction of 15 to 22 December.
+#          09 without Model 2's box at the median of the residual taste, as from
+#          15 December to the morning of 23 December.
 #          (e), run before (c): the replicates
 #          planted as those of the run on 15,000 draws that Max kept on 20
 #          December 2026, whose check asks for more than 20,000 draws: 12
@@ -188,24 +189,21 @@ check("(1d) ... and says why",
       any(grepl("spread.rds has no shares at the reference house", plant_d$log, fixed = TRUE)))
 stopifnot(file.copy(spread_file, in_plant(spread_file), overwrite = TRUE))
 
-# (d2) An explained.rds of 09 from 15 to 22 December, whose box of Model 2 held
-# the correction of the predicted shift that went on 23 December (Max), with
-# the uncorrected width beside it: 12 stops before it writes a number, and
-# says why
+# (d2) An explained.rds of 09 from 15 December to the morning of 23 December,
+# without Model 2's box with the residual taste at its median (Max,
+# 2026-12-23; from 15 to 22 December it also held the correction of the
+# predicted shift): 12 stops before it writes a number, and says why
 explained_file <- file.path(RESULTS_DIR, "explained.rds")
 planted <- readRDS(explained_file)
-old_row <- planted$expert_spread %>%
-  filter(measure == "prob_range_reference") %>%
-  slice(1) %>%
-  mutate(measure = "raw_range_reference")
-stopifnot(nrow(old_row) == 1)
-planted$expert_spread <- bind_rows(planted$expert_spread, old_row)
+stopifnot(any(str_starts(planted$expert_spread$measure, "median_")))
+planted$expert_spread <- planted$expert_spread %>%
+  filter(!str_starts(measure, "median_"))
 saveRDS(planted, in_plant(explained_file))
 plant_d2 <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_d2.log"))
-check("(1d2) a 09 with the corrected box of 15 to 22 December: 12 stops before it writes a number",
+check("(1d2) a 09 without the box at the median: 12 stops before it writes a number",
       plant_d2$status != 0 && !file.exists(plant_numbers_file))
 check("(1d2) ... and says why",
-      any(grepl("Model 2's box with the correction of 15 December", plant_d2$log,
+      any(grepl("no box of Model 2 with the residual taste at its median", plant_d2$log,
                 fixed = TRUE)))
 stopifnot(file.copy(explained_file, in_plant(explained_file), overwrite = TRUE))
 

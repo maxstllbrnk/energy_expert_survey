@@ -611,16 +611,17 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
 #' How far apart the advice would be if the experts differed only in their
 #' characteristics, from Model 2, and each option's share with every residual
 #' taste at its median (Max, 2026-12-15, ToDos/walkthrough_plan_261214.md,
-#' section 11; since 2026-12-23 from the shifts as estimated, without intervals)
+#' section 11; since 2026-12-23 from the shifts as estimated, without intervals,
+#' and the box with the residual taste at its median)
 #'
 #' Each expert of the sample keeps the characteristics they answered: the shift
 #' s_ij that the added terms give their taste for option j against the heat
 #' pump (expert_contrasts()), at the estimated coefficients. Their residual
-#' taste a_i is drawn from the model's normal distribution, by Halton draws:
-#' N_DRAWS_EXPERT draws common to all experts for each expert's own average, so
-#' that the simulation error does not spread the experts, and a block of
-#' N_DRAWS_EXPERT_POOLED draws per expert where the experts are averaged or
-#' pooled.
+#' taste a_i is set to its median, 0, or drawn from the model's normal
+#' distribution, by Halton draws: N_DRAWS_EXPERT draws common to all experts for
+#' each expert's own average, so that the simulation error does not spread the
+#' experts, and a block of N_DRAWS_EXPERT_POOLED draws per expert where the
+#' experts are averaged or pooled.
 #'   share_median(_reference)   each option's share with every residual taste
 #'                              at 0, averaged over the experts, over the 128
 #'                              houses (each with equal weight) or at the
@@ -628,27 +629,35 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
 #'   share_average(_reference)  averaged over the residual tastes too, over the
 #'                              houses with each expert's own block of draws
 #'   share_difference(...)      the first less the second, as spread_measures()
-#'   prob_p10 to prob_p90_reference, prob_range_reference: at the reference
-#'                              house, each expert's probability averaged over
-#'                              their own draws, the probability that an expert
-#'                              with exactly these characteristics names the
-#'                              option; its percentiles over the experts, and
-#'                              the width from the 10th to the 90th in
-#'                              percentage points. Its mean is
-#'                              share_average_reference.
+#'   median_p10 to median_p90_reference, median_range_reference: the box, at the
+#'                              reference house with every residual taste at 0,
+#'                              each expert's taste what their characteristics
+#'                              predict (Max, 2026-12-23); its percentiles over
+#'                              the experts, and the width from the 10th to the
+#'                              90th in percentage points. Its mean is
+#'                              share_median_reference.
+#'   prob_p10 to prob_p90_reference, prob_range_reference: the same with each
+#'                              expert's probability averaged over the common
+#'                              draws, the share of the option among experts
+#'                              with exactly these characteristics; the box
+#'                              from 15 to 23 December, a column beside it
+#'                              since. Its mean is share_average_reference.
 #'   pooled_p10 to pooled_p90_reference, pooled_range_reference,
 #'   pooled_average_reference: every draw of every expert pooled, Model 2's
 #'                              whole spread, which should look like Model 1's
 #'                              (prob_*_reference of spread_measures())
-#' The shifts are fitted values, and the noise of the estimated coefficients
-#' spreads them further than the true ones, on average by tr(S V) in their
-#' variance over the experts (the noise part of share (a)). The box shows them
-#' as estimated, as an illustration: on average it is wider than the truth, by
-#' more where the characteristics explain little, and has no interval. The
-#' inference on question 3 rests on the shares net of noise and on the Wald
-#' tests of 09 (Max, 2026-12-23, after a correction of the shifts built on
-#' 2026-12-15 proved to be Claude's own construction, without a source, and its
-#' intervals sat off their estimates).
+#' Neither width is a share of what the characteristics explain: against that
+#' share, at 0 the box of a rare option, where the logit's curve is flat, comes
+#' out narrow and that of an option near a half wide; averaged, the box of a
+#' rare option comes out wide (econometrics report, section 8.4, and
+#' tests/report_examples/expert_spread_example.R). The shifts are fitted values, and
+#' the noise of the estimated coefficients spreads them further than the true
+#' ones, on average by tr(S V) in their variance over the experts (the noise
+#' part of share (a)). The boxes show them as estimated, as an illustration,
+#' without intervals. The inference on question 3 rests on the shares net of
+#' noise and on the Wald tests of 09 (Max, 2026-12-23, after a correction of the
+#' shifts built on 2026-12-15 proved to be Claude's own construction, without a
+#' source, and its intervals sat off their estimates).
 #'
 #' @param results    the results of the larger model (jackknife_results())
 #' @param contrasts  expert_contrasts() of the larger model against Model 1
@@ -761,9 +770,11 @@ expert_spread_measures <- function(results, contrasts, houses, model_name) {
     c(mean(inverse), colMeans(exp_expert * (inverse %*% exp_house)) / nrow(exp_house))
   }
   # (i) At the reference house. sweep(m, 2, v, "*"): each column of m times
-  # its element of v.
+  # its element of v. With every residual taste at 0, each expert's taste is
+  # what their characteristics predict: the box (Max, 2026-12-23)
   expert_reference <- sweep(exp_shift, 2, exp_reference, "*")
-  median_reference <- colMeans(probability_of(expert_reference))
+  expert_median <- probability_of(expert_reference)
+  median_reference <- colMeans(expert_median)
   # Each expert's probabilities averaged over the common draws, the heat pump
   # first: the mean over the draws r of e_ik t_rk / (1 + sum_l e_il t_rl), e of
   # the expert's part and t of the draw's, which takes two products of matrices
@@ -787,13 +798,17 @@ expert_spread_measures <- function(results, contrasts, houses, model_name) {
     values[paste0("share_average_reference", key)] <- average_reference[k]
     values[paste0("share_difference_reference", key)] <- median_reference[k] -
       average_reference[k]
+    median_percentiles <- quantile(expert_median[, k], probability_levels, names = FALSE)
     percentiles <- quantile(expert_probability[, k], probability_levels, names = FALSE)
     pooled_percentiles <- quantile(pooled[, k], probability_levels, names = FALSE)
     for (level in seq_along(probability_levels)) {
       level_name <- names(probability_levels)[level]
+      values[paste0("median_", level_name, "_reference", key)] <- median_percentiles[level]
       values[paste0("prob_", level_name, "_reference", key)] <- percentiles[level]
       values[paste0("pooled_", level_name, "_reference", key)] <- pooled_percentiles[level]
     }
+    values[paste0("median_range_reference", key)] <- 100 * (median_percentiles[5] -
+                                                              median_percentiles[1])
     values[paste0("prob_range_reference", key)] <- 100 * (percentiles[5] - percentiles[1])
     values[paste0("pooled_range_reference", key)] <- 100 * (pooled_percentiles[5] -
                                                               pooled_percentiles[1])

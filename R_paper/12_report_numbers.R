@@ -1073,17 +1073,19 @@ numbers["HouseVarianceNegative"] <- paste(fmt_int(sum(house_variance$estimate < 
 # 9. Question 3: what the characteristics explain (09) ---------------------------
 # Model 2's experts at their characteristics (Max, 2026-12-15): the heat pump's
 # width from the 10th to the 90th percentile at the reference house, next to
-# Model 1's, and its share over the houses with the residual taste at its median
-# and averaged over it (tab_spread_characteristics, tab_residual_taste); from the
-# shifts as estimated since 2026-12-23 (Max). A file of 09 from 15 to 22
-# December holds the corrected shifts, with the uncorrected width beside them.
+# Model 1's, with the residual taste at its median (the box since 2026-12-23)
+# and averaged over it, and its share over the houses with the residual taste
+# at its median and averaged over it (tab_spread_characteristics,
+# tab_residual_taste); from the shifts as estimated since 2026-12-23 (Max). A
+# file of 09 from 15 December to the morning of 23 December has no box at the
+# median, and from 15 to 22 December held the corrected shifts.
 if (is.null(explained$expert_spread)) {
   stop("explained.rds has no experts of Model 2 at their characteristics: run ",
        "09_explained.R again")
 }
-if ("raw_range_reference" %in% explained$expert_spread$measure) {
-  stop("explained.rds holds Model 2's box with the correction of 15 December, ",
-       "which is gone: run 09_explained.R again")
+if (!"median_range_reference" %in% explained$expert_spread$measure) {
+  stop("explained.rds has no box of Model 2 with the residual taste at its median ",
+       "(23 December): run 09_explained.R again")
 }
 for (arm_code in ARMS) {
   arm_suffix <- str_to_title(arm_code)
@@ -1099,6 +1101,8 @@ for (arm_code in ARMS) {
   numbers[paste0("WidthAllHeatPump", arm_suffix)] <-
     fmt_num(of_model_1$estimate[of_model_1$measure == "prob_range_reference"], 1)
   numbers[paste0("WidthCharacteristicsHeatPump", arm_suffix)] <-
+    fmt_num(of_model_2$estimate[of_model_2$measure == "median_range_reference"], 1)
+  numbers[paste0("WidthAveragedHeatPump", arm_suffix)] <-
     fmt_num(of_model_2$estimate[of_model_2$measure == "prob_range_reference"], 1)
   numbers[paste0("ResidualTasteHeatPump", arm_suffix)] <-
     fmt_pct(of_model_2$estimate[of_model_2$measure == "share_median"])

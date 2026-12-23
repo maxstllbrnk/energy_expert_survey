@@ -113,7 +113,8 @@
 #          explained.rds have no values of 14.5, and both sections say so; and
 #          section 19 says that Model 2's experts were not computed in arm fw,
 #          whose file has none of them, and asks for 09 again in arm nofw, whose
-#          file holds the corrected box of 15 to 22 December.
+#          file has no box with the residual taste at its median, as from 15
+#          December to the morning of 23 December.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09:
@@ -360,17 +361,13 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
     explained_copy$sandwich_check <- NULL
     # And Model 2's experts at their characteristics: in arm fw none, as in a
     # file of 09 from before 15 December, which section 19 must call not
-    # computed; in arm nofw a row of the uncorrected width, as in a file from 15
-    # to 22 December, which still holds the correction (Max, 2026-12-23), for
-    # which section 19 must ask for 09 again
-    old_row <- explained_copy$expert_spread %>%
-      filter(arm == "nofw", measure == "prob_range_reference") %>%
-      slice(1) %>%
-      mutate(measure = "raw_range_reference")
-    stopifnot(nrow(old_row) == 1)
+    # computed; in arm nofw no box with the residual taste at its median, as in
+    # a file from 15 December to the morning of 23 December (Max, 2026-12-23),
+    # for which section 19 must ask for 09 again
+    stopifnot(any(str_starts(explained_copy$expert_spread$measure, "median_")))
     explained_copy$expert_spread <- explained_copy$expert_spread %>%
-      filter(arm != "fw") %>%
-      bind_rows(old_row)
+      filter(arm != "fw", !str_starts(measure, "median_"))
+    stopifnot(nrow(explained_copy$expert_spread) > 0)
     spread_file <- copies[[file.path(RESULTS_DIR, "spread.rds")]]
     spread_copy <- readRDS(spread_file)
     spread_copy$sandwich_check <- NULL
@@ -2413,11 +2410,13 @@ for (arm_name in ARMS) {
   tables_19 <- list(
     "in points, as estimated (tab_spread_characteristics" = c(
       "house prob_range_reference", "main pooled_range_reference",
-      "main prob_range_reference", "facts prob_range_reference"
+      "main median_range_reference", "facts median_range_reference",
+      "main prob_range_reference"
     ),
-    "Their percentiles, as shares:" = c(
-      "main prob_p10_reference", "main prob_p25_reference", "main prob_p50_reference",
-      "main prob_p75_reference", "main prob_p90_reference"
+    "The percentiles of the box at the median, as shares:" = c(
+      "main median_p10_reference", "main median_p25_reference",
+      "main median_p50_reference", "main median_p75_reference",
+      "main median_p90_reference"
     ),
     "with it at its median (tab_residual_taste)" = c(
       "main share_average", "main share_median", "main share_difference",
@@ -2543,13 +2542,13 @@ for (arm_name in ARMS) {
                       "standard deviation at the estimate|at the estimate, the noise"))
   ))
   # Arm fw: a file of 09 without Model 2's experts at their characteristics;
-  # arm nofw: one with the corrected box of 15 to 22 December
+  # arm nofw: one without the box at the median of 23 December
   expected_line_19 <- "at their characteristics: not computed"
   if (arm_name == "nofw") {
-    expected_line_19 <- "correction of 15 December, which is gone: run 09 again"
+    expected_line_19 <- "residual taste at its median (23 December): run 09 again"
   }
   outcomes <- c(outcomes, check(
-    paste0("19, ", arm_name, ": a file of 09 without Model 2's experts as estimated ",
+    paste0("19, ", arm_name, ": a file of 09 without Model 2's box at the median ",
            "says so, and prints no table of them"),
     sum(str_detect(lines_19, fixed(expected_line_19))) == 1 &&
       !any(str_detect(lines_19, fixed("tab_spread_characteristics"))) &&

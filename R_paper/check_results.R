@@ -2039,12 +2039,13 @@ tryCatch({
               "section 7\n", sep = "")
         }
         # Model 2's experts at their characteristics (Max, 2026-12-15), from the
-        # shifts as estimated, without intervals (Max, 2026-12-23): a file of 09
-        # from before them has none, which reads as missing (project profile),
-        # and one from 15 to 22 December holds the corrected shifts, with the
-        # uncorrected width beside them (raw_range_reference), which this
-        # section does not print as the box. The percentiles are over the
-        # experts of the arm, at least 10 of them beyond each
+        # shifts as estimated, without intervals, the box with the residual
+        # taste at its median (Max, 2026-12-23): a file of 09 from before 15
+        # December has none, which reads as missing (project profile); one from
+        # 15 December to the morning of 23 December has no box at the median
+        # (median_range_reference), and from 15 to 22 December held the
+        # corrected shifts, so this section does not print it. The percentiles
+        # are over the experts of the arm, at least 10 of them beyond each
         # (expert_spread_measures() stops otherwise).
         expert_rows <- tibble()
         if (!is.null(explained$expert_spread)) {
@@ -2054,9 +2055,10 @@ tryCatch({
         if (nrow(expert_rows) == 0) {
           cat("   Model 2, the experts at their characteristics: not computed, as 09 ",
               "ran before it was built\n", sep = "")
-        } else if ("raw_range_reference" %in% expert_rows$measure) {
-          cat("   Model 2, the experts at their characteristics: computed with the ",
-              "correction of 15 December, which is gone: run 09 again\n", sep = "")
+        } else if (!"median_range_reference" %in% expert_rows$measure) {
+          cat("   Model 2, the experts at their characteristics: computed before the ",
+              "box with the residual taste at its median (23 December): run 09 ",
+              "again\n", sep = "")
         } else {
           if (!is.null(aggregates$spread)) {
             expert_rows <- bind_rows(expert_rows, aggregates$spread$measures %>%
@@ -2077,21 +2079,23 @@ tryCatch({
                           pivot_wider(names_from = column, values_from = value))
           }
           cat("   Model 2, the ", explained$n_experts_spread[[arm_name]], " experts of ",
-              "the arm at their characteristics, each averaged over the residual taste: ",
+              "the arm at their characteristics, the residual taste at its median: ",
               "the width of each option's probability at the reference house from the ",
               "10th to the 90th percentile of the experts, in points, as estimated ",
-              "(tab_spread_characteristics, fig_spread_characteristics):\n", sep = "")
+              "(tab_spread_characteristics, fig_spread_characteristics); averaged: ",
+              "each expert averaged over the residual taste:\n", sep = "")
           print_expert_rows(c(
             model_1 = "house prob_range_reference",
             pooled = "main pooled_range_reference",
-            characteristics = "main prob_range_reference",
-            without_prices = "facts prob_range_reference"
+            characteristics = "main median_range_reference",
+            without_prices = "facts median_range_reference",
+            averaged = "main prob_range_reference"
           ))
-          cat("   Their percentiles, as shares:\n")
+          cat("   The percentiles of the box at the median, as shares:\n")
           print_expert_rows(c(
-            p10 = "main prob_p10_reference", p25 = "main prob_p25_reference",
-            p50 = "main prob_p50_reference", p75 = "main prob_p75_reference",
-            p90 = "main prob_p90_reference"
+            p10 = "main median_p10_reference", p25 = "main median_p25_reference",
+            p50 = "main median_p50_reference", p75 = "main median_p75_reference",
+            p90 = "main median_p90_reference"
           ))
           cat("   Model 2, each option's share over the 128 houses, averaged over the ",
               "residual taste and with it at its median (tab_residual_taste):\n", sep = "")
@@ -2141,19 +2145,24 @@ tryCatch({
                 "the noise share above leaves their noise out\n", sep = "")
           }
           print_note(
-            "characteristics: what the figures show, each expert at their",
-            "characteristics with the estimated coefficients, averaged over the",
-            "residual taste. The noise of the coefficients makes the box wider than",
-            "the truth on average; the box has no interval and tests nothing (Max,",
-            "2026-12-23). noise_share is a share of the variance of the shift in",
+            "characteristics: what the figure shows, each expert at their",
+            "characteristics with the estimated coefficients, the residual taste at",
+            "its median (Max, 2026-12-23); averaged: over the residual taste, the box",
+            "from 15 to 23 December. Neither width is a share of what the",
+            "characteristics explain: against that share, at the median a rare",
+            "option's box comes out narrow, averaged wide (report, section 8.4).",
+            "The noise of the coefficients makes the box wider than the truth on",
+            "average; the box has no interval and tests nothing (Max, 2026-12-23).",
+            "noise_share is a share of the variance of the shift in",
             "log-odds: within an option, the larger it is, the more of the box is",
             "noise; across options it says less, as how much a width in points",
             "widens also depends on where the option's probability lies. Above 1,",
             "the shift's variance less its noise is below 0: the shift is all noise.",
             "pooled: the residual taste drawn for each expert, Model 2's whole",
             "spread, which should be close to model_1. without_prices: as",
-            "characteristics, from the fit without the stated prices and the",
-            "expected changes (facts), which were asked after the vignettes. The",
+            "characteristics, at the median, from the fit without the stated",
+            "prices and the expected changes (facts), which were asked after the",
+            "vignettes. The",
             "residual taste: what the characteristics do not explain. Whether the",
             "characteristics matter: the tests of section 15."
           )

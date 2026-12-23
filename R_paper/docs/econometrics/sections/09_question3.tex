@@ -14,10 +14,11 @@ larger model with a smaller one answer it, each in both groups:
 \item Model~2 against Model~1, both without year $\times$ demand.
 \end{itemize}
 The characteristics vary only between experts, so every number of this section
-is an association (\cref{sec:limits}). Two figures from Model~2 alone open the
-results: how far apart the experts' advice would be, and which share each option
-would have, if the experts differed only in their characteristics
-(\cref{sec:q3-spread}; Max, 15 December 2026). The measures use the jackknife's
+is an association (\cref{sec:limits}). Two figures from Model~2 alone show
+how far apart the experts' advice would be, and which share each option would
+have, if the experts differed only in their characteristics
+(\cref{sec:q3-spread}; Max, 15 December 2026); since 23 December 2026 they are
+in the deck's backup only, not in the paper (Max). The measures use the jackknife's
 variance, the Krinsky--Robb draws and the rule for the noise of estimated
 coefficients of \cref{sec:q2-common}; this section says what each measure is
 and how the rule applies to it (\cref{tab:q2q3-measures}).
@@ -165,9 +166,11 @@ December 2026): the counterparts of the probabilities of simulated experts
 (\cref{sec:q2-median}), which come from Model~1. Since 23 December 2026 both
 are only in the deck's backup, not in the paper (Max): how wide a box is
 depends on what is done with the residual taste and on where an option's
-probability lies (``The widths against the shares explained'', below), so for a
-rare option the box with the characteristics alone can come out wider than the
-box with every difference. Question~3 rests on the shares
+probability lies (``The widths against the shares explained'', below), so its
+width can mislead. Averaged over the residual taste, as from 15 to 23 December,
+the box of a rare option can come out wider than the box with every
+difference; at the residual taste's median, as since then, it can come out far
+narrower than the share explained would suggest. Question~3 rests on the shares
 of \cref{sec:q3-a,sec:q3-b} and on the effects of the characteristics. Both take the $G$ experts of
 the group's sample as they are, each with the shift $\varsigma_{gj}$ that their
 characteristics predict (\cref{sec:q3-shift}). What is left of an expert's taste
@@ -181,22 +184,32 @@ $h$ the probability of option $j$ is
 with the heat pump's terms 0 and every coefficient Model~2's.
 
 \paragraph{The spread of the advice.} For each expert, the probability at the
-reference house $h_0$ is averaged over the residual taste,
+reference house $h_0$ is taken with the residual taste at its median, 0,
+\begin{equation}\label{eq:expert-median}
+  \tilde P_{gj} = P_j(h_0, g, 0),
+\end{equation}
+the probability of an expert whose taste is exactly what their characteristics
+predict: as if each expert's taste depended only on the characteristics the
+survey measured (Max, 23 December 2026). The figure draws a box of
+$\tilde P_{gj}$ over the $G$ experts next to Model~1's box of
+\cref{sec:q2-simulated}, with the width from the 10th to the 90th percentile
+beside each, and a dot at the mean of each box. Model~1's box holds every
+difference between the experts; Model~2's shows how far apart their advice on
+one and the same house would be if they differed in nothing but what the
+survey measured. Were the characteristics to explain everything, the two boxes
+would be about equally wide; were they to explain nothing, Model~2's would be
+close to a line, but for the noise of the estimated coefficients (below). The
+table adds the width of the probability averaged over the residual taste,
 \begin{equation}\label{eq:expert-average}
   \bar P_{gj} = \frac{1}{R} \sum_{r=1}^{R} P_j\big(h_0, g, \eta^{(2)}_r\big),
 \end{equation}
-the probability that an expert with exactly these characteristics names the
-option. The figure draws a box of $\bar P_{gj}$ over the $G$ experts next to
-Model~1's box of \cref{sec:q2-simulated}, with the width from the 10th to the
-90th percentile beside each. Model~1's box holds every difference between the
-experts; Model~2's shows how far apart their advice on one and the same house
-would be if they differed in nothing but what the survey measured. Were the
-characteristics to explain everything, the two boxes would be about equally
-wide; were they to explain nothing, Model~2's would be close to a line, but
-for the noise of the estimated coefficients (below). In the DH-available group the
-heat pump's width is \rn{WidthAllHeatPumpFw} points in Model~1 and
-\rn{WidthCharacteristicsHeatPumpFw} with the characteristics alone; in the no-DH group
-\rn{WidthAllHeatPumpNofw} and \rn{WidthCharacteristicsHeatPumpNofw}.
+the share of the option among experts who all have these characteristics,
+which the box showed from 15 to 23 December. In the DH-available group the heat
+pump's width is \rn{WidthAllHeatPumpFw} points in Model~1,
+\rn{WidthCharacteristicsHeatPumpFw} with the characteristics alone and
+\rn{WidthAveragedHeatPumpFw} averaged over the residual taste; in the no-DH
+group \rn{WidthAllHeatPumpNofw}, \rn{WidthCharacteristicsHeatPumpNofw} and
+\rn{WidthAveragedHeatPumpNofw}.
 
 \paragraph{What the two boxes compare.} Both boxes describe the experts of
 the group's sample. Model~1 describes them through the normal distribution of
@@ -204,47 +217,65 @@ the tastes that it fits to them, and its 5,000 draws are a fine picture of that
 distribution; Model~2 through the characteristics of each expert of the
 sample, each with weight $1/G$. So the boxes do not differ in whom they weight.
 They differ in what each probability holds. A probability of Model~1's box
-holds a simulated expert's whole taste, and nothing is averaged away. A
-probability of Model~2's box averages over the residual taste, so it is the
-expected probability given the characteristics: the probability that an expert
-with these characteristics names the option before their residual taste is
-known, or the share of the option among many experts who all have these
-characteristics. The median of Model~2's box is therefore that probability for
-the expert of the sample whose characteristics put them in the middle, not the
-probability of one expert with a residual taste drawn at random. The two boxes
-compare the spread of the probability given everything about an expert with
-the spread of its expected value given the characteristics, the logic of an
-$R^2$: the variance of a conditional mean against the whole variance. The
-comparison is clean only where the two models describe the same distribution
-of the whole taste. Model~1 assumes that the whole taste is normal; in
-Model~2 it is the shift, which has the sample's own distribution and need not
-be normal, plus a normal residual. The pooled width (below, ``What they depend
-on'') checks this: it draws every expert's residual taste too, and should come
-close to Model~1's width.
+holds a simulated expert's whole taste; one of Model~2's box holds the part of
+an expert's taste that the characteristics predict, the rest at its median.
+Both are probabilities of single experts, and nothing is averaged away. Take
+one option against the heat pump, a normal shift, and two models that describe
+the same whole taste: the percentiles of the
+shift lie inside those of the whole taste, as its variance is smaller and both
+have their median at the same place, and the probability rises with the taste,
+so Model~2's box lies inside Model~1's, around the same median. With several
+options, a shift that is not normal and the noise of the coefficients this
+holds only roughly. The comparison is clean only where the two models describe
+the same distribution of the whole taste. Model~1 assumes that the whole taste
+is normal; in Model~2 it is the shift, which has the sample's own distribution
+and need not be normal, plus a normal residual. The pooled width (below, ``What
+they depend on'') checks this: it draws every expert's residual taste too, and
+should come close to Model~1's width.
 
-\paragraph{Why averaged over the residual taste.} Setting it to 0 would give a
-different number, as a logit's probability is not linear in the taste
-(\cref{sec:q2-median}). An option with log-odds of $-3$ against the heat pump
-and a residual taste with a standard deviation of 2 has a probability of 4.7\%
-at a residual taste of 0, but is named by 13.0\% of such experts. At 0, the box
-of every rare option would sit too low, and its width would mix the level of a
-probability with its spread. The $R = 1{,}000$ Halton draws of the residual
-taste are the same for every expert: with draws of their own, two experts with
-the same characteristics would get different averages, and the simulation alone
-would widen the box.
+\paragraph{The residual taste at its median, or averaged over it.} A logit's
+probability is not linear in the taste (\cref{sec:q2-median}), so the two give
+different numbers. An option with log-odds of $-3$ against the heat pump and a
+residual taste with a standard deviation of 2 has a probability of 4.7\% at a
+residual taste of 0, but is named by 13.0\% of such experts. So the box at the
+median, and its mean, sit at the level of the experts with a median residual
+taste, below the share of a rare option among the experts and above that of
+the heat pump where most experts name it; the mean of the box is the share at
+the reference house with the residual taste at its median (``The shares at the
+median of the residual taste'', below). Averaged, each
+probability is the expected probability given the characteristics: the
+probability that an expert with these characteristics names the option before
+their residual taste is known, or the share of the option among many experts
+who all have these characteristics. Its spread over the experts against
+Model~1's has the logic of an $R^2$ on the scale of the probability, the
+variance of a conditional mean against the whole variance, but it mixes the
+level of a probability with its spread, and a width from the 10th to the 90th
+percentile is no variance, so the averaged width of a rare option can come out
+wider than Model~1's. For the averaged width, the $R = 1{,}000$ Halton draws of the
+residual taste are the same for every expert: with draws of their own, two
+experts with the same characteristics would get different averages, and the
+simulation alone would widen it.
 
 \paragraph{The widths against the shares explained.} The ratio of Model~2's
 width to Model~1's is not the share of the variance that the characteristics
 explain (\cref{sec:q3-a,sec:q3-b}), for three reasons. First, a width is a
 distance and a share a variance, so it is the square of the ratio that can come
 near the share. Second, the scale of the probabilities bends both boxes.
-Model~1's box is held between 0 and 100, which narrows it. Near the middle,
-where the logit's curve is steep, averaging over the residual taste flattens
-it, which narrows Model~2's box; for an option that about half of the experts
-name, the two about cancel, and the square of the ratio lies a little below the
-share. For a rare option the curve is convex: averaging lifts every expert's
+Model~1's box is held between 0 and 100, which narrows it. With the residual
+taste at its median, Model~2's box sits around the median expert. For an
+option that about half of the experts name, that is the steep middle of the
+logit's curve: Model~2's narrower box stays there, while Model~1's reaches
+into the flat ends, so the square of the ratio lies above the share. For a
+rare option it is the flat foot of the curve: the characteristics move the
+probability little there, while Model~1's box reaches up into the steeper
+part, so the square of the ratio lies well below the share, and the box can
+be very narrow where the characteristics explain a sizeable part of the taste.
+Averaged
+over the residual taste, the errors run the other way: near the middle the
+averaging flattens the curve, and the square lies a little below the share;
+for a rare option the curve is convex, averaging lifts every expert's
 probability, the more the higher it is, while Model~1's experts crowd near 0,
-so the square of the ratio lies above the share. Third, the heat pump has no share to compare
+and the square lies above the share. Third, the heat pump has no share to compare
 with: every share is of a taste against it, and its probability moves with all
 of them at once. The share to set beside a box is (b$'$) before its noise is
 taken off, as the box takes Model~2's shift as estimated and Model~2's residual
@@ -252,21 +283,24 @@ taste; (a) is the same only where the two models tell one story
 (\cref{sec:q3-b}). And
 the shift over the experts of the sample need not be normal, as 0/1
 characteristics such as the profession put the experts into groups, so the
-percentiles of a box need not follow the example below. A box of Model~2 much
-narrower than Model~1's therefore agrees with a share explained well below a
-half.
+percentiles of a box need not follow the example below. So the width of a box
+does not tell how much the characteristics explain; the share net of noise
+does (\cref{sec:q3-a}).
 
 \begin{example}[The widths and the share explained]\label{ex:widths}
 Take one option besides the heat pump, a taste with a standard deviation of 2
 in Model~1, and in Model~2 a normal shift that takes the share $s$ of its
 variance and a residual taste that takes the rest, so that (a) and (b$'$) are
 both $s$. At log-odds of 0, half of the experts name the option, and Model~1's
-width is 85.7 points. With $s = 0.1$, 0.2 and 0.4, Model~2's widths are 24.9,
-35.7 and 51.8 points: ratios of 0.29, 0.42 and 0.60, whose squares, 0.08, 0.17
-and 0.37, lie a little below $s$. At log-odds of $-4$, 6.8\% of the experts name
-the option, and Model~1's width is 19.1 points. Model~2's widths are 7.5, 10.4
-and 14.2 points, and the squares of the ratios, 0.16, 0.30 and 0.55, lie well
-above $s$
+width is 85.7 points. With $s = 0.1$, 0.2 and 0.4, Model~2's widths at the
+median of the residual taste are 38.4, 51.8 and 67.0 points: ratios of 0.45,
+0.60 and 0.78, whose squares, 0.20, 0.36 and 0.61, lie above $s$. Averaged over
+the residual taste they are 24.9, 35.7 and 51.8 points, and the squares, 0.08,
+0.17 and 0.37, lie a little below $s$. At log-odds of $-4$, 6.8\% of the experts
+name the option, and Model~1's width is 19.1 points. At the median, Model~2's
+widths are 3.1, 4.9 and 8.1 points, and the squares of the ratios, 0.03, 0.07
+and 0.18, lie well below $s$; averaged, 7.5, 10.4 and 14.2 points, and the
+squares, 0.16, 0.30 and 0.55, lie well above $s$
 (\texttt{tests/\allowbreak{}report\_examples/\allowbreak{}expert\_spread\_example.R}).
 \end{example}
 
@@ -291,12 +325,12 @@ width in points grows also depends on where the option's probability lies on the
 logit's curve. In the test of
 \texttt{tests/\allowbreak{}test\_expert\_spread.R}, 50 estimates drawn
 around a truth of 0 with the jackknife's variance, on the synthetic experts of
-each group, gave boxes of Model~2 that were on average about 4 to 10 points
-wide in the DH-available group (652 synthetic experts) and 7 to 23 points in the
-no-DH group (226), depending on the option, where the true width is 0. With a
-profession effect and a large effect of a noisy dummy planted, they were about
-2 to 7 points wider than the truth in the first group and 6 to 16 in the
-second. The noise falls with the number of experts in a group, so these numbers
+each group, gave boxes of Model~2 at the median of the residual taste that were
+on average about 3 to 12 points wide in the DH-available group (652 synthetic
+experts) and 6 to 27 points in the no-DH group (226), depending on the option,
+where the true width is 0. With a profession effect and a large effect of a
+noisy dummy planted, they were about 2 to 8 points wider than the truth in the
+first group and 4 to 18 in the second. The noise falls with the number of experts in a group, so these numbers
 say nothing about the real data, for which section~19 gives the noise's share.
 From 15 to 22 December 2026 the shifts were pulled together towards their
 variance net of noise before the boxes were drawn. That correction was Claude's
@@ -321,14 +355,17 @@ need fewer. In the DH-available group the heat pump's share over the houses is
 share with every taste at its median (\cref{sec:q2-median}) stands beside them.
 It takes away the differences that go with the characteristics as well, but it
 comes from another model, with other constants, so it need not lie beyond
-Model~2's: the comparison to quote is the one within Model~2.
+Model~2's: the comparison to quote is the one within Model~2. At the reference
+house, the share at the median is the mean of the box of
+\cref{eq:expert-median}, and the share averaged over the residual taste the
+mean of \cref{eq:expert-average}.
 
 \paragraph{What they depend on.} The experts are those of the sample, and
 another mix of experts would give another width with the same coefficients.
 The stated prices and the expected changes, asked after the vignettes, are among
 the characteristics, so the spread is an association (\cref{sec:limits}). As a
-check, \texttt{tab\_spread\_characteristics} shows a third width: every expert's
-residual taste drawn too, all draws pooled. This is Model~2's whole spread, which
+check, \texttt{tab\_spread\_characteristics} shows the width with every
+expert's residual taste drawn, all draws pooled. This is Model~2's whole spread, which
 should be close to Model~1's, as both describe the same experts. Here the
 shifts as estimated are no flaw: the noise that widens them makes
 $\Omega^{(2)}$ smaller by about as much (\cref{eq:noise-part}).

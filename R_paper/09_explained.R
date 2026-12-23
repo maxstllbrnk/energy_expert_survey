@@ -50,14 +50,15 @@
 #                coefficients (the screen, review 4.7)
 # From Model 2 alone (Max, 2026-12-15, ToDos/walkthrough_plan_261214.md,
 # section 11; expert_spread_measures()): the probabilities of the experts at the
-# reference house if they differed only in their characteristics, next to Model
-# 1's over all tastes; and each option's share with the taste that the
-# characteristics do not explain at its median. The shifts are as estimated, so
-# that the noise of their coefficients widens the box; the box is an
-# illustration, without intervals, and the inference rests on the shares net of
-# noise and the Wald tests (Max, 2026-12-23). The width of the first once more
-# from the fit without the prices and expectations, which were asked after the
-# vignettes (Max, 2026-12-15, section 11.1 of the plan).
+# reference house if they differed only in their characteristics, the taste
+# that these do not explain at its median (Max, 2026-12-23), next to Model 1's
+# over all tastes; and each option's share with that taste at its median. The
+# shifts are as estimated, so that the noise of their coefficients widens the
+# box; the box is an illustration, without intervals, and the inference rests on
+# the shares net of noise and the Wald tests (Max, 2026-12-23). The width of the
+# first once more averaged over that taste, and from the fit without the prices
+# and expectations, which were asked after the vignettes (Max, 2026-12-15,
+# section 11.1 of the plan).
 # Inference: joint draws of both models from the jackknife's moves (decisions
 # of 3 December, 14.5; Claude's recommendation, agreed by Max on 2026-12-06),
 # the variance of the shift less its noise once at the estimate and twice in a
@@ -476,20 +477,20 @@ numbers <- character(0)
 # 5. If the experts differed only in their characteristics ---------------------
 # Max, 2026-12-15 (ToDos/walkthrough_plan_261214.md, section 11): the box plot and
 # the median taste of question 2, from Model 2. Each expert of the sample keeps
-# the characteristics they answered, and their probabilities are averaged over
-# the taste that these do not explain, drawn from Model 2's distribution, the
-# same draws for every expert: the probability that an expert with exactly these
-# characteristics names the option. Its spread over the experts is how far apart
-# their advice would be if they differed in nothing else. Averaged, not at a
-# residual taste of 0, which would push the rare options towards 0 and mix the
-# level of a probability with its spread. The shifts are fitted values, at the
-# estimated coefficients, whose noise spreads them further than the true ones:
-# the box is wider than the truth, by more where the characteristics
-# explain little. So the box is an illustration, without intervals, and the
-# inference rests on the shares net of noise and the Wald tests (Max,
-# 2026-12-23; expert_spread_measures()). The prices and expectations, asked
-# after the vignettes, are among the characteristics, so the spread is an
-# association.
+# the characteristics they answered, and the taste that these do not explain is
+# set to its median, 0 (Max, 2026-12-23: "as if saying each experts tastes
+# depends only on the observed characteristics"), so that each expert's taste is
+# what their characteristics predict. Its spread over the experts is how far
+# apart their advice would be if they differed in nothing else. From 15 to 23
+# December the probabilities were averaged over that taste instead, which the
+# table keeps as a column. Neither width is a share of what the characteristics
+# explain: at 0 a rare option's box sits where the logit's curve is flat (report,
+# section 8.4). The shifts are fitted values, at the estimated coefficients,
+# whose noise spreads them further than the true ones. So the box is an
+# illustration, without intervals, and the inference rests on the shares net of
+# noise and the Wald tests (Max, 2026-12-23; expert_spread_measures()). The
+# prices and expectations, asked after the vignettes, are among the
+# characteristics, so the spread is an association.
 all_options <- c(REFERENCE_OPTION, all_technologies)
 all_option_levels <- label_of(all_options, OUTCOME_LABELS, "outcome")
 arm_levels <- unname(ARM_LABELS[ARMS])
@@ -531,36 +532,47 @@ expert_cell <- function(arm_code, from, measure_name, option, kind) {
 # an option's probability lies, so they can mislead). Per arm and option
 # two boxes: Model 1's of fig_probability_spread (08), the experts drawn from
 # the distribution of all tastes, and Model 2's, the experts of the sample at
-# their characteristics. Each width as estimated, without its interval (Max,
-# 2026-12-23): the figure illustrates, and Model 1's interval is in
-# tab_probability_spread (08).
-percentile_names <- c("prob_p10_reference", "prob_p25_reference", "prob_p50_reference",
-                      "prob_p75_reference", "prob_p90_reference",
-                      "share_average_reference")
+# their characteristics with the residual taste at its median (Max,
+# 2026-12-23); the dot the mean of each box. Each width as estimated, without
+# its interval (Max, 2026-12-23): the figure illustrates, and Model 1's interval
+# is in tab_probability_spread (08). A file of 09 from before 23 December lacks
+# Model 2's box at the median: 09 makes it anew, so only check_results.R and 12
+# meet such a file.
+box_measures <- tribble(
+  ~model,  ~measure,                  ~column,
+  "house", "prob_p10_reference",      "p10",
+  "house", "prob_p25_reference",      "p25",
+  "house", "prob_p50_reference",      "p50",
+  "house", "prob_p75_reference",      "p75",
+  "house", "prob_p90_reference",      "p90",
+  "house", "share_average_reference", "mean",
+  "house", "prob_range_reference",    "range",
+  "main",  "median_p10_reference",    "p10",
+  "main",  "median_p25_reference",    "p25",
+  "main",  "median_p50_reference",    "p50",
+  "main",  "median_p75_reference",    "p75",
+  "main",  "median_p90_reference",    "p90",
+  "main",  "share_median_reference",  "mean",
+  "main",  "median_range_reference",  "range"
+)
+box_columns_of_figure <- c("p10", "p25", "p50", "p75", "p90", "mean", "range")
 box_series <- c(house = "All their differences (Model 1)",
                 main = "Only their characteristics (Model 2)")
-box_rows <- bind_rows(spread$measures %>%
-                        filter(model == "house"),
-                      expert_spread %>%
-                        filter(model == "main")) %>%
-  filter(technology_2 == REFERENCE_OPTION,
-         measure %in% c(percentile_names, "prob_range_reference")) %>%
-  select(arm, model, technology_1, measure, estimate)
-boxes <- box_rows %>%
-  filter(measure != "prob_range_reference") %>%
+boxes <- bind_rows(spread$measures, expert_spread) %>%
+  filter(technology_2 == REFERENCE_OPTION) %>%
+  # inner_join(): only the measures of the list, each of its model
+  inner_join(box_measures, by = c("model", "measure"), relationship = "many-to-one") %>%
   # In percent, as the axis shows them; the width already is in points
-  mutate(estimate = 100 * estimate) %>%
-  pivot_wider(names_from = measure, values_from = estimate) %>%
-  left_join(box_rows %>%
-              filter(measure == "prob_range_reference") %>%
-              select(arm, model, technology_1, range = estimate),
-            by = c("arm", "model", "technology_1"), relationship = "one-to-one") %>%
+  mutate(estimate = if_else(column == "range", estimate, 100 * estimate)) %>%
+  select(arm, model, technology_1, column, estimate) %>%
+  pivot_wider(names_from = column, values_from = estimate) %>%
   mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
                                levels = all_option_levels),
          arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
          series = factor(unname(box_series[model]), levels = unname(box_series)),
          range_text = fmt_num(range, 0))
-if (anyNA(boxes[, c(percentile_names, "range")]) ||
+if (!all(box_columns_of_figure %in% names(boxes)) ||
+    anyNA(boxes[, box_columns_of_figure]) ||
     nrow(boxes) != 2 * (length(unlist(technologies)) + length(ARMS))) {
   stop("The boxes of Models 1 and 2 are not complete: run 08 again")
 }
@@ -571,15 +583,14 @@ beside_boxes <- position_dodge(width = 0.75, orientation = "y", reverse = TRUE)
 # geom_linerange(): the whiskers; geom_crossbar(): the box with a line at the
 # median; the width right of each whisker
 plot <- ggplot(boxes, aes(y = option_label, group = series)) +
-  geom_linerange(aes(xmin = prob_p10_reference, xmax = prob_p90_reference,
-                     colour = series), position = beside_boxes, linewidth = 0.4) +
-  geom_crossbar(aes(x = prob_p50_reference, xmin = prob_p25_reference,
-                    xmax = prob_p75_reference, colour = series, fill = series),
+  geom_linerange(aes(xmin = p10, xmax = p90, colour = series), position = beside_boxes,
+                 linewidth = 0.4) +
+  geom_crossbar(aes(x = p50, xmin = p25, xmax = p75, colour = series, fill = series),
                 position = beside_boxes, width = 0.55, linewidth = 0.35, alpha = 0.35,
                 orientation = "y") +
-  geom_point(aes(x = share_average_reference, shape = series), position = beside_boxes,
+  geom_point(aes(x = mean, shape = series), position = beside_boxes,
              colour = COLOUR_INK, fill = "white", size = 1, stroke = 0.35) +
-  geom_text(aes(x = prob_p90_reference, label = range_text), position = beside_boxes,
+  geom_text(aes(x = p90, label = range_text), position = beside_boxes,
             hjust = -0.12, size = (figure_font_size - 2.5) / .pt, colour = COLOUR_INK) +
   scale_colour_manual(values = box_colours) +
   scale_fill_manual(values = box_colours) +
@@ -603,32 +614,37 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   "deck",
   note = paste(
     note_start(sample, "Models 1 and 2"), "Probabilities at the reference house.",
-    "Model 2: each expert at their characteristics, averaged over the taste these",
-    "do not explain; the noise of its estimates widens its box. Box: 25th",
+    "Model 2: each expert at their characteristics, the taste these do not",
+    "explain at its median; the noise of its estimates widens its box. Box: 25th",
     "to 75th percentile; line: median; whiskers: 10th to 90th, width in points;",
     "dot: mean. Associations, not effects."
   )
 ))
 
-# Its table (deck only, as the figure): the four widths, and Model 2's percentiles, as estimated,
-# without intervals (Max, 2026-12-23). Model 2 over all its differences, the
-# taste that the characteristics do not explain drawn for each expert, is a
-# check: it should be close to Model 1. The fourth width is that of the
-# characteristics in the fit without the stated prices and the expected
-# changes, which were asked after the vignettes, so that they could follow from
-# the advice (Max, 2026-12-15, section 11.1 of the plan); the figure keeps the
-# two boxes.
+# Its table (deck only, as the figure): the five widths, and the percentiles of
+# Model 2's box, as estimated, without intervals (Max, 2026-12-23). Model 2 over
+# all its differences, the taste that the characteristics do not explain drawn
+# for each expert, is a check: it should be close to Model 1. The fourth width
+# is that of the characteristics in the fit without the stated prices and the
+# expected changes, which were asked after the vignettes, so that they could
+# follow from the advice (Max, 2026-12-15, section 11.1 of the plan), at the
+# median as the box. The fifth averages each expert's probability over that
+# taste, the box from 15 to 23 December, beside the box at its median (Max,
+# 2026-12-23), labelled in full, as "the same" would point to the fourth. The
+# figure keeps the two boxes. The numbers of the box at the median are
+# named Median..., those averaged Prob..., as before 23 December.
 box_columns <- tribble(
-  ~column,   ~from,   ~measure,                 ~kind,   ~macro,
-  "model_1", "house", "prob_range_reference",   "range", "",
-  "pooled",  "main",  "pooled_range_reference", "range", "PooledRange",
-  "range",   "main",  "prob_range_reference",   "range", "ProbRange",
-  "facts",   "facts", "prob_range_reference",   "range", "ProbRangeFacts",
-  "p10",     "main",  "prob_p10_reference",     "pct",   "ProbTen",
-  "p25",     "main",  "prob_p25_reference",     "pct",   "ProbTwentyFive",
-  "p50",     "main",  "prob_p50_reference",     "pct",   "ProbMedian",
-  "p75",     "main",  "prob_p75_reference",     "pct",   "ProbSeventyFive",
-  "p90",     "main",  "prob_p90_reference",     "pct",   "ProbNinety"
+  ~column,    ~from,   ~measure,                 ~kind,   ~macro,
+  "model_1",  "house", "prob_range_reference",   "range", "",
+  "pooled",   "main",  "pooled_range_reference", "range", "PooledRange",
+  "range",    "main",  "median_range_reference", "range", "MedianRange",
+  "facts",    "facts", "median_range_reference", "range", "MedianRangeFacts",
+  "averaged", "main",  "prob_range_reference",   "range", "ProbRange",
+  "p10",      "main",  "median_p10_reference",   "pct",   "MedianTen",
+  "p25",      "main",  "median_p25_reference",   "pct",   "MedianTwentyFive",
+  "p50",      "main",  "median_p50_reference",   "pct",   "MedianMedian",
+  "p75",      "main",  "median_p75_reference",   "pct",   "MedianSeventyFive",
+  "p90",      "main",  "median_p90_reference",   "pct",   "MedianNinety"
 )
 # (b) The shares with the taste that the characteristics do not explain at its
 # median, 0 (fig_residual_taste and tab_residual_taste, deck only since
@@ -683,15 +699,17 @@ table_custom(
   notes = latex_text(paste(
     note_start(sample, "Models 1 and 2"), "Probabilities at the reference house,",
     "as estimated. Characteristics only, which the noise of the estimates widens:",
-    "each expert averaged over the taste these do not explain; also without prices",
-    "and expectations, estimated anew. All differences: that taste drawn; a check",
-    "against Model 1. Associations, not effects."
+    "the taste these do not explain at its median, also without prices and",
+    "expectations, estimated anew; last, averaged over it. All",
+    "differences: that taste drawn; a check against Model 1. Associations, not",
+    "effects."
   )),
   col_names = c("", "Model 1", "Model 2, all differences",
                 "Model 2, characteristics only", "The same, without prices and expectations",
+                "Characteristics only, averaged over the residual taste",
                 "10th", "25th", "50th", "75th", "90th") %>%
     multiline_header(width = 15),
-  header = c(" " = 1, "Width, 10th to 90th percentile (points)" = 4,
+  header = c(" " = 1, "Width, 10th to 90th percentile (points)" = 5,
              "Model 2, characteristics only: percentile" = 5),
   panels = table$panels
 )

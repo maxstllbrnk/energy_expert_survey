@@ -8,17 +8,20 @@
 #          if a check failed.
 # Checks : expert_spread_measures() (functions/model_measures.R; Max,
 #          2026-12-15, ToDos/walkthrough_plan_261214.md, section 11; the shifts
-#          as estimated since 2026-12-23), per arm:
+#          as estimated, and the box with the residual taste at its median, since
+#          2026-12-23), per arm:
 #          - the shares and the box at the estimate against a computation of
 #            its own from the experts' answers through code_characteristics()
 #            and expand_options(), as 09 builds its effects, not from the
 #            contrasts, with a loop over the draws; for Model 2 and for Model 2
 #            without the prices and expectations, whose width 09 shows too;
 #          - truth 0: with every characteristic's coefficient 0, every expert has
-#            the same probabilities, so every width is 0 and the shares at a
-#            residual taste of 0 are those of any one expert;
-#          - what the notes say of the box, that the noise of the estimates
-#            widens it, by more where the characteristics explain little: over
+#            the same probabilities, so both widths, at the median and averaged,
+#            are 0 and the shares at a residual taste of 0 are those of any one
+#            expert;
+#          - what the notes say of the box at the median and of the width
+#            averaged over the residual taste, that the noise of the estimates
+#            widens them, by more where the characteristics explain little: over
 #            simulated estimates drawn from a normal around a truth with the
 #            jackknife's covariance matrix, as share_coverage() draws them, the
 #            mean width less the true width, at truth 0 and at a planted truth
@@ -168,8 +171,10 @@ for (fit_name in names(fits_of_test)) {
       expert_probability <- expert_probability + exp_utility / rowSums(exp_utility)
     }
     expert_probability <- expert_probability / N_DRAWS_EXPERT
-    # With every residual taste at 0: at the reference house, and over the houses
-    median_reference <- colMeans(exp(reference_utility) / rowSums(exp(reference_utility)))
+    # With every residual taste at 0: at the reference house, each expert's
+    # probabilities (the box) and their mean, and over the houses
+    expert_median <- exp(reference_utility) / rowSums(exp(reference_utility))
+    median_reference <- colMeans(expert_median)
     median_houses <- numeric(length(options_of_arm))
     average_houses <- numeric(length(options_of_arm))
     pooled <- matrix(NA_real_, nrow(own_tastes), length(options_of_arm))
@@ -190,6 +195,8 @@ for (fit_name in names(fits_of_test)) {
     largest_gap <- 0
     for (option in options_of_arm) {
       k <- match(option, options_of_arm)
+      median_percentiles <- quantile(expert_median[, k], c(0.10, 0.25, 0.50, 0.75, 0.90),
+                                     names = FALSE)
       percentiles <- quantile(expert_probability[, k], c(0.10, 0.25, 0.50, 0.75, 0.90),
                               names = FALSE)
       pooled_percentiles <- quantile(pooled[, k], c(0.10, 0.50, 0.90), names = FALSE)
@@ -199,6 +206,12 @@ for (fit_name in names(fits_of_test)) {
         share_median_reference = median_reference[k],
         share_average_reference = mean(expert_probability[, k]),
         share_difference_reference = median_reference[k] - mean(expert_probability[, k]),
+        median_p10_reference = median_percentiles[1],
+        median_p25_reference = median_percentiles[2],
+        median_p50_reference = median_percentiles[3],
+        median_p75_reference = median_percentiles[4],
+        median_p90_reference = median_percentiles[5],
+        median_range_reference = 100 * (median_percentiles[5] - median_percentiles[1]),
         prob_p10_reference = percentiles[1], prob_p25_reference = percentiles[2],
         prob_p50_reference = percentiles[3], prob_p75_reference = percentiles[4],
         prob_p90_reference = percentiles[5],
@@ -212,7 +225,7 @@ for (fit_name in names(fits_of_test)) {
     }
     outcomes <- c(outcomes, check(
       paste0("(2) ", arm_code, ", ", fit_name, ": the shares and the box, by hand"),
-      length(values) == 19 * length(options_of_arm) && !anyNA(values) &&
+      length(values) == 25 * length(options_of_arm) && !anyNA(values) &&
         largest_gap < 1e-8
     ))
     cat(sprintf("    largest difference %.2e; %d experts, %d options\n", largest_gap,
@@ -244,42 +257,50 @@ truth_of <- function(arm_code, kind) {
 for (arm_code in ARMS) {
   options_of_arm <- ARM_OPTIONS[[arm_code]]
   values <- measures_of(arm_code, truth_of(arm_code, "zero"))
-  widths <- values[key("prob_range_reference", options_of_arm, arm_code)]
-  # With no shift, each expert's probability averaged over the common draws is
-  # the same, so the 10th and the 50th percentile are each that probability,
-  # and its mean too
-  same <- values[key("prob_p10_reference", options_of_arm, arm_code)] -
-    values[key("share_average_reference", options_of_arm, arm_code)]
+  widths <- values[c(key("median_range_reference", options_of_arm, arm_code),
+                     key("prob_range_reference", options_of_arm, arm_code))]
+  # With no shift, each expert's probability at the median, and averaged over
+  # the common draws, is the same, so the 10th percentile is that probability,
+  # and so is the mean of each
+  same <- c(values[key("median_p10_reference", options_of_arm, arm_code)] -
+              values[key("share_median_reference", options_of_arm, arm_code)],
+            values[key("prob_p10_reference", options_of_arm, arm_code)] -
+              values[key("share_average_reference", options_of_arm, arm_code)])
   outcomes <- c(outcomes, check(
     paste0("(3) ", arm_code, ", truth 0: every width is 0, every expert the same"),
-    max(abs(widths)) < 1e-10 && max(abs(same)) < 1e-12
+    length(widths) == 2 * length(options_of_arm) && !anyNA(c(widths, same)) &&
+      max(abs(widths)) < 1e-10 && max(abs(same)) < 1e-12
   ))
 }
 
 # 4. The box over simulated estimates around a truth ----------------------------------
 # Per arm and truth, the mean width over the simulated estimates less the true
-# width, per option. A width cannot fall below 0, so at the truth 0 the check
-# asks for a margin of three standard errors, not only a gap above 0
+# width, per option, for the box at the median and for the width averaged over
+# the residual taste, as the table's note says of both that the noise widens
+# them (r-reviewer, 2026-12-23). A width cannot fall below 0, so at the truth 0
+# the check asks for a margin of three standard errors, not only a gap above 0
 # (r-reviewer, 2026-12-23).
 gaps_of <- list()
 for (arm_code in ARMS) {
   for (kind in c("zero", "planted")) {
     truth <- truth_of(arm_code, kind)
     options_of_arm <- ARM_OPTIONS[[arm_code]]
-    width_keys <- key("prob_range_reference", options_of_arm, arm_code)
+    width_keys <- c(key("median_range_reference", options_of_arm, arm_code),
+                    key("prob_range_reference", options_of_arm, arm_code))
     true_widths <- measures_of(arm_code, truth)[width_keys]
     # The seed right before the draws (project profile)
     set.seed(20261223)
     estimates <- MASS::mvrnorm(N_SIMULATED, mu = truth,
                                Sigma = fits[[arm_code]]$results$vcov)
-    widths <- matrix(NA_real_, N_SIMULATED, length(options_of_arm))
+    widths <- matrix(NA_real_, N_SIMULATED, length(width_keys))
     for (s in seq_len(N_SIMULATED)) {
       theta <- estimates[s, ]
       names(theta) <- names(truth)
       widths[s, ] <- measures_of(arm_code, theta)[width_keys]
     }
     gaps <- tibble(
-      option = options_of_arm,
+      width = rep(c("median", "averaged"), each = length(options_of_arm)),
+      option = rep(options_of_arm, 2),
       true = unname(true_widths),
       mean_estimate = colMeans(widths),
       gap = mean_estimate - true,
@@ -287,14 +308,15 @@ for (arm_code in ARMS) {
       se_gap = apply(widths, 2, sd) / sqrt(N_SIMULATED)
     )
     gaps_of[[paste(arm_code, kind)]] <- gaps
-    cat("\n", arm_code, ", truth ", kind, ": the width of the box in points, the ",
-        "truth and the mean over ", N_SIMULATED, " simulated estimates\n", sep = "")
+    cat("\n", arm_code, ", truth ", kind, ": the width of the box at the median and ",
+        "the width averaged over the residual taste, in points, the truth and the ",
+        "mean over ", N_SIMULATED, " simulated estimates\n", sep = "")
     print(gaps %>%
             mutate(true = round(true, 2), mean_estimate = round(mean_estimate, 2),
                    gap = round(gap, 2), se_gap = round(se_gap, 2)))
     outcomes <- c(outcomes, check(
-      paste0("(4) ", arm_code, ", truth ", kind, ": in every option the box as ",
-             "estimated is wider than the truth, by 3 SE"),
+      paste0("(4) ", arm_code, ", truth ", kind, ": in every option both widths as ",
+             "estimated are wider than the truth, by 3 SE"),
       all(gaps$gap > 3 * gaps$se_gap)
     ))
   }
@@ -306,7 +328,8 @@ for (arm_code in ARMS) {
   outcomes <- c(outcomes, check(
     paste0("(4) ", arm_code, ": in every option the gap is smaller at the planted ",
            "truth than at 0"),
-    identical(zero$option, planted$option) && all(planted$true > 0) &&
+    identical(zero$option, planted$option) && identical(zero$width, planted$width) &&
+      all(planted$true > 0) &&
       all(planted$gap < zero$gap - 2 * sqrt(planted$se_gap^2 + zero$se_gap^2))
   ))
 }
