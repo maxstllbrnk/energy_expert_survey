@@ -21,8 +21,8 @@
 #          note of their figure on the hollow point (fig_profession_effects). The
 #          effects of the chimney sweeps, every other effect and arm fw keep
 #          their standard errors. The box of Model 2's experts at their
-#          characteristics is still computed, with less noise taken off that
-#          option and the same off the others. In the run itself, without the
+#          characteristics is still computed, and the same as in the run, as it
+#          does not read the covariance matrix. In the run itself, without the
 #          plant, no effect is marked. And the fits that 09 loads from the copy point to
 #          the copy, where it saves the effects (load_fit()).
 ################################################################################
@@ -254,25 +254,20 @@ outcomes <- c(outcomes, check(
   !any(str_detect(lines, fixed(MARK_ALONE))) && !any(str_detect(lines, fixed("(--)")))
 ))
 
-# The box of Model 2's experts at their characteristics: the noise of that
-# option's part is smaller without the coefficient's variance, that of the other
-# options and of the fit without the prices and expectations as in the run
-run_corrections <- readRDS(file.path(RESULTS_DIR, "explained.rds"))$expert_corrections
-# one-to-one: one row per arm, fit and option in both
-shift_noise <- run_corrections %>%
-  filter(group == "whole shift") %>%
-  inner_join(run_09$expert_corrections %>%
-               filter(group == "whole shift"),
-             by = c("arm", "model", "technology"), suffix = c("_run", "_copy"),
-             relationship = "one-to-one")
-is_planted <- shift_noise$arm == "nofw" & shift_noise$model == "main" &
-  shift_noise$technology == "Keine Empfehlung"
+# The box of Model 2's experts at their characteristics: since 2026-12-23 at the
+# estimate only, without the covariance matrix (Max), so the lone expert's
+# plant changes none of its numbers
+run_spread <- readRDS(file.path(RESULTS_DIR, "explained.rds"))$expert_spread
+# one-to-one: one row per arm, fit, measure and option in both
+spread_pairs <- run_spread %>%
+  inner_join(run_09$expert_spread,
+             by = c("arm", "model", "measure", "technology_1", "technology_2"),
+             suffix = c("_run", "_copy"), relationship = "one-to-one")
 outcomes <- c(outcomes, check(
-  "Model 2's box: less noise taken off no recommendation in nofw, the same off every other option",
-  sum(is_planted) == 1 && nrow(shift_noise) == 2 * sum(n_options) &&
-    shift_noise$noise_copy[is_planted] < shift_noise$noise_run[is_planted] &&
-    max(abs(shift_noise$noise_copy[!is_planted] - shift_noise$noise_run[!is_planted])) < 1e-12 &&
-    !anyNA(run_09$expert_spread$estimate)
+  "Model 2's box: computed, and the same as in the run",
+  nrow(spread_pairs) == nrow(run_spread) && nrow(spread_pairs) > 0 &&
+    !anyNA(spread_pairs$estimate_copy) &&
+    max(abs(spread_pairs$estimate_copy - spread_pairs$estimate_run)) < 1e-12
 ))
 
 # 4. The control: the run itself, without the plant -----------------------------

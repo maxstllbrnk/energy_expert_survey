@@ -1,62 +1,38 @@
 ################################################################################
 # test_expert_spread.R — does Model 2's spread of the advice over the experts'
-#                        characteristics come out right, and does its correction
-#                        for the noise of the coefficients find a known truth?
+#                        characteristics come out right?
 # Inputs : a synthetic run of the paper up to 06_estimate_models.R in both arms:
 #          the fits house, main and facts with their jackknife and model.rds;
 #          sample.rds and reference_values.rds
 # Outputs: the checks and their numbers in the log; no files. Stops at the end
 #          if a check failed.
 # Checks : expert_spread_measures() (functions/model_measures.R; Max,
-#          2026-12-15, ToDos/walkthrough_plan_261214.md, section 11), per arm:
-#          - the shares and the box at the estimate, without the correction,
-#            against a computation of its own from the experts' answers through
-#            code_characteristics() and expand_options(), as 09 builds its
-#            effects, not from the contrasts, with a loop over the draws; for
-#            Model 2 and for Model 2 without the prices and expectations, whose
-#            width 09 shows too;
-#          - truth 0, at the size of each arm: with every characteristic's
-#            coefficient 0, every expert has the same probabilities, and the
-#            true width is 0. Over simulated estimates drawn from a normal
-#            around that truth with the jackknife's covariance matrix, the
-#            corrected width must be on average under 40% of the width without
-#            the correction. A group of one coefficient keeps 0.48 of its
-#            noise's variance after step (1) alone, about 70% of the width, so
-#            the bar fails without step (2);
-#          - a planted truth, a profession effect on two options and a large
-#            effect of the 0/1 term with the largest standard error: the
-#            corrected widths must be nearer the true ones than those without
-#            the correction in every option, and on average within 40% of their
-#            distance;
-#          - a dense truth, every coefficient of a characteristic one standard
-#            error in size with a random sign (r-reviewer, 2026-12-15, as a
-#            correction that works on groups could pass where few matter only):
-#            the corrected widths must on average be nearer the true ones;
-#          - the Krinsky-Robb draws of the corrected width, over simulated
-#            estimates: at the planted truth their mean less the estimate must on
-#            average be under 30% of the same gap without the correction, where
-#            the draws add the noise once more (the rule agreed on 2026-12-05).
-#            At truth 0 they cannot centre, as a variance net of noise cannot
-#            fall below 0 (the rule of 14 December on measures near a kink), and
-#            the bar is 50%. At the planted truth the percentile interval must
-#            cover the true width in 90% of the estimates on average over the
-#            options; at truth 0 its coverage is printed, without a bar, as its
-#            lower end is no test of a width of 0;
-#          - the residual taste as estimated: with the noise that the shifts lose
-#            put back into its covariance matrix, as share (a) net of noise puts
-#            it back into the variance of Model 2, no width and no share may move
-#            by more than 1 point (r-reviewer, 2026-12-15);
-#          - a direction without variance: where one expert alone holds a
-#            coefficient up, the jackknife's variance is 0 in it
-#            (jackknife_experts()), so that less noise comes off than the
-#            coefficient has. With one coefficient's row and column of the
-#            covariance matrix at 0, the function must still run, and take less
-#            noise off that coefficient's option and the same off the others;
-#          - an arm of fewer than 10 x MIN_N experts stops the function;
-#          - one R session and two give the same numbers.
+#          2026-12-15, ToDos/walkthrough_plan_261214.md, section 11; the shifts
+#          as estimated since 2026-12-23), per arm:
+#          - the shares and the box at the estimate against a computation of
+#            its own from the experts' answers through code_characteristics()
+#            and expand_options(), as 09 builds its effects, not from the
+#            contrasts, with a loop over the draws; for Model 2 and for Model 2
+#            without the prices and expectations, whose width 09 shows too;
+#          - truth 0: with every characteristic's coefficient 0, every expert has
+#            the same probabilities, so every width is 0 and the shares at a
+#            residual taste of 0 are those of any one expert;
+#          - what the notes say of the box, that the noise of the estimates
+#            widens it, by more where the characteristics explain little: over
+#            simulated estimates drawn from a normal around a truth with the
+#            jackknife's covariance matrix, as share_coverage() draws them, the
+#            mean width less the true width, at truth 0 and at a planted truth
+#            (a profession effect on two options and a large effect of the 0/1
+#            term with the largest standard error). It must be above 0 by three
+#            standard errors of the mean in every option at both truths, and
+#            smaller at the planted truth than at 0 in every option; the
+#            numbers are printed, for the econometrics report;
+#          - an arm of fewer than 10 x MIN_N experts stops the function.
+#          Until 2026-12-22 the test also checked the correction of the shifts
+#          for the noise of their coefficients, which went on 2026-12-23 (Max).
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after
-# R_paper/06_estimate_models.R in both arms (about 6 minutes on 2 sessions):
+# R_paper/06_estimate_models.R in both arms (a few minutes):
 #   Rscript R_paper/tests/test_expert_spread.R
 
 source(file.path("R_paper", "setup.R"))
@@ -65,12 +41,9 @@ if (!USE_SYNTHETIC_DATA) {
 }
 
 # 1. Tools, the fits and the experts -------------------------------------------
-# The simulated estimates of checks 3 and 4, and of check 5 the estimates and
-# their Krinsky-Robb draws. With 40 estimates, a coverage of 95% has a standard
-# error of 3.4 points, one of 90% of 4.7.
-N_SIMULATED <- 200
-N_CENTRE_ESTIMATES <- 40
-N_CENTRE_DRAWS <- 100
+# The simulated estimates of check 4 per arm and truth. With 50, the mean width
+# has a standard error of a seventh of the widths' spread over the estimates.
+N_SIMULATED <- 50
 #' One line of the log, and whether the check passed
 check <- function(label, passed) {
   passed <- isTRUE(passed)
@@ -102,14 +75,16 @@ for (arm_code in ARMS) {
   fits[[arm_code]] <- load_larger(arm_code, "main")
   fits_facts[[arm_code]] <- load_larger(arm_code, "facts")
 }
-#' The measures of one arm at given values of the coefficients, the noise taken
-#' off noise_times times at each: rows x measures. fit: Model 2 unless another
-#' is given
-measures_of <- function(arm_code, theta_rows, noise_times, n_workers = N_WORKERS,
-                        fit = fits[[arm_code]]) {
-  expert_spread_measures(fit$results, fit$contrasts, fit$blocks, houses, "main",
-                         n_workers = n_workers, theta_rows = theta_rows,
-                         noise_times = noise_times)
+#' The measures of one arm at given values of the coefficients, as a named
+#' vector, "<measure>|<option>|<reference>". fit: Model 2 unless another is given
+measures_of <- function(arm_code, theta, fit = fits[[arm_code]]) {
+  results <- fit$results
+  results$coefficients <- theta
+  measures <- expert_spread_measures(results, fit$contrasts, houses, "main")$measures
+  values <- measures$estimate
+  names(values) <- paste(measures$measure, measures$technology_1, measures$technology_2,
+                         sep = "|")
+  values
 }
 #' The name of a measure of one option
 key <- function(measure, option, arm_code) {
@@ -211,71 +186,50 @@ for (fit_name in names(fits_of_test)) {
         pooled[r, ] <- exp_pooled / sum(exp_pooled)
       }
     }
-    values <- measures_of(arm_code, matrix(theta, 1), noise_times = 0, fit = fit)[1, ]
+    values <- measures_of(arm_code, theta, fit = fit)
     largest_gap <- 0
     for (option in options_of_arm) {
       k <- match(option, options_of_arm)
+      percentiles <- quantile(expert_probability[, k], c(0.10, 0.25, 0.50, 0.75, 0.90),
+                              names = FALSE)
+      pooled_percentiles <- quantile(pooled[, k], c(0.10, 0.50, 0.90), names = FALSE)
       by_hand <- c(
         share_median = median_houses[k], share_average = average_houses[k],
+        share_difference = median_houses[k] - average_houses[k],
         share_median_reference = median_reference[k],
         share_average_reference = mean(expert_probability[, k]),
-        prob_p10_reference = quantile(expert_probability[, k], 0.10, names = FALSE),
-        prob_p50_reference = quantile(expert_probability[, k], 0.50, names = FALSE),
-        prob_p90_reference = quantile(expert_probability[, k], 0.90, names = FALSE),
-        pooled_p25_reference = quantile(pooled[, k], 0.25, names = FALSE),
+        share_difference_reference = median_reference[k] - mean(expert_probability[, k]),
+        prob_p10_reference = percentiles[1], prob_p25_reference = percentiles[2],
+        prob_p50_reference = percentiles[3], prob_p75_reference = percentiles[4],
+        prob_p90_reference = percentiles[5],
+        prob_range_reference = 100 * (percentiles[5] - percentiles[1]),
+        pooled_p50_reference = pooled_percentiles[2],
+        pooled_range_reference = 100 * (pooled_percentiles[3] - pooled_percentiles[1]),
         pooled_average_reference = mean(pooled[, k])
       )
       by_function <- values[key(names(by_hand), option, arm_code)]
       largest_gap <- max(largest_gap, abs(by_hand - by_function))
     }
     outcomes <- c(outcomes, check(
-      paste0("(2) ", arm_code, ", ", fit_name, ": the shares and the box, uncorrected, by hand"),
-      largest_gap < 1e-8
+      paste0("(2) ", arm_code, ", ", fit_name, ": the shares and the box, by hand"),
+      length(values) == 19 * length(options_of_arm) && !anyNA(values) &&
+        largest_gap < 1e-8
     ))
     cat(sprintf("    largest difference %.2e; %d experts, %d options\n", largest_gap,
                 nrow(population), length(options_of_arm)))
   }
 }
 
-# 3. and 4. Simulated estimates around a known truth -------------------------------
-#' The widths of the box over simulated estimates around a truth, the estimates
-#' drawn from a normal around it with the jackknife's covariance matrix, as
-#' share_coverage() draws them: per option the true width, and the mean over the
-#' estimates of the corrected width and of that without the correction
-simulate_widths <- function(arm_code, truth, seed) {
-  results <- fits[[arm_code]]$results
-  true_values <- measures_of(arm_code, matrix(truth, 1), noise_times = 0)[1, ]
-  # The seed right before the draws (project profile)
-  set.seed(seed)
-  estimates <- MASS::mvrnorm(N_SIMULATED, mu = truth, Sigma = results$vcov)
-  values <- measures_of(arm_code, estimates, rep(1, N_SIMULATED))
-  widths <- tibble()
-  for (option in ARM_OPTIONS[[arm_code]]) {
-    corrected <- values[, key("prob_range_reference", option, arm_code)]
-    raw <- values[, key("raw_range_reference", option, arm_code)]
-    widths <- bind_rows(widths, tibble(
-      option = option, true = true_values[[key("prob_range_reference", option, arm_code)]],
-      se_corrected = sd(corrected) / sqrt(N_SIMULATED),
-      corrected = mean(corrected), raw = mean(raw)
-    ))
-  }
-  widths
-}
+# 3. Truth 0 ----------------------------------------------------------------------
 #' A truth of one arm. kind "zero": every coefficient of a characteristic 0;
 #' "planted": with a profession effect and a large one of the 0/1 term with the
-#' largest standard error; "dense": every one of them one standard error in size,
-#' with a random sign
+#' largest standard error
 truth_of <- function(arm_code, kind) {
   results <- fits[[arm_code]]$results
   added <- fits[[arm_code]]$contrasts$added
   blocks <- fits[[arm_code]]$blocks
   truth <- results$coefficients
   truth[added] <- 0
-  if (kind == "dense") {
-    set.seed(20261218)
-    signs <- sample(c(-1, 1), length(added), replace = TRUE)
-    truth[added] <- signs * sqrt(diag(results$vcov))[added]
-  }
   if (kind == "planted") {
     continuous <- c(unlist(CHARACTERISTIC_TERMS[CONTINUOUS_CHARACTERISTICS],
                            use.names = FALSE), "log_price")
@@ -288,217 +242,77 @@ truth_of <- function(arm_code, kind) {
   truth
 }
 for (arm_code in ARMS) {
-  zero <- simulate_widths(arm_code, truth_of(arm_code, "zero"), seed = 20261215)
-  cat("\n", arm_code, ", truth 0: the width of the box in points\n", sep = "")
-  print(zero %>%
-          mutate(ratio = round(corrected / raw, 2), se_corrected = round(se_corrected, 2),
-                 corrected = round(corrected, 2), raw = round(raw, 2)))
-  outcomes <- c(outcomes, check(
-    paste0("(3) ", arm_code, ", truth 0: the true width is 0 in every option"),
-    all(zero$true == 0)
-  ), check(
-    paste0("(3) ", arm_code, ", truth 0: the corrected width is under 40% of the uncorrected"),
-    all(zero$corrected < 0.4 * zero$raw)
-  ))
-  planted <- simulate_widths(arm_code, truth_of(arm_code, "planted"), seed = 20261216)
-  cat("\n", arm_code, ", planted truth: the width of the box in points\n", sep = "")
-  print(planted %>%
-          mutate(bias = round(corrected - true, 2), bias_raw = round(raw - true, 2),
-                 true = round(true, 2), se_corrected = round(se_corrected, 2),
-                 corrected = round(corrected, 2), raw = round(raw, 2)))
-  outcomes <- c(outcomes, check(
-    paste0("(4) ", arm_code, ", planted truth: nearer the true width than without, every option"),
-    all(abs(planted$corrected - planted$true) < abs(planted$raw - planted$true))
-  ), check(
-    paste0("(4) ", arm_code, ", planted truth: on average within 40% of the uncorrected distance"),
-    mean(abs(planted$corrected - planted$true)) < 0.4 * mean(abs(planted$raw - planted$true))
-  ))
-  dense <- simulate_widths(arm_code, truth_of(arm_code, "dense"), seed = 20261219)
-  cat("\n", arm_code, ", dense truth: the width of the box in points\n", sep = "")
-  print(dense %>%
-          mutate(bias = round(corrected - true, 2), bias_raw = round(raw - true, 2),
-                 true = round(true, 2), se_corrected = round(se_corrected, 2),
-                 corrected = round(corrected, 2), raw = round(raw, 2)))
-  outcomes <- c(outcomes, check(
-    paste0("(4) ", arm_code, ", dense truth: on average nearer the true width than without"),
-    mean(abs(dense$corrected - dense$true)) < mean(abs(dense$raw - dense$true))
-  ))
-}
-
-# 5. The Krinsky-Robb draws of the width ------------------------------------------
-# Over simulated estimates around a truth: how far the mean of the draws lies
-# from the estimate, with the correction and without, and how often the
-# percentile interval covers the true width
-for (arm_code in ARMS) {
-  results <- fits[[arm_code]]$results
   options_of_arm <- ARM_OPTIONS[[arm_code]]
-  for (kind in c("planted", "zero")) {
-    truth <- truth_of(arm_code, kind)
-    true_values <- measures_of(arm_code, matrix(truth, 1), noise_times = 0)[1, ]
-    # Per simulated estimate a block of rows: the estimate, its noise taken off
-    # once, and its draws below it, theirs twice. All in one matrix, so that the
-    # R sessions start once.
-    block <- N_CENTRE_DRAWS + 1
-    theta_rows <- matrix(NA_real_, N_CENTRE_ESTIMATES * block, length(truth))
-    for (n in seq_len(N_CENTRE_ESTIMATES)) {
-      # Each estimate sets its own seed (project profile)
-      set.seed(20261217 + n)
-      estimate <- MASS::mvrnorm(1, mu = truth, Sigma = results$vcov)
-      draws <- MASS::mvrnorm(N_CENTRE_DRAWS, mu = estimate, Sigma = results$vcov)
-      theta_rows[(n - 1) * block + seq_len(block), ] <- rbind(estimate, draws)
-    }
-    values <- measures_of(arm_code, theta_rows,
-                          rep(c(1, rep(2, N_CENTRE_DRAWS)), N_CENTRE_ESTIMATES))
-    rows <- tibble()
-    for (n in seq_len(N_CENTRE_ESTIMATES)) {
-      of_estimate <- (n - 1) * block + seq_len(block)
-      for (option in options_of_arm) {
-        corrected <- values[of_estimate, key("prob_range_reference", option, arm_code)]
-        raw <- values[of_estimate, key("raw_range_reference", option, arm_code)]
-        interval <- quantile(corrected[-1], c(0.025, 0.975), names = FALSE)
-        true_width <- true_values[[key("prob_range_reference", option, arm_code)]]
-        rows <- bind_rows(rows, tibble(
-          option = option, gap = mean(corrected[-1]) - corrected[[1]],
-          gap_raw = mean(raw[-1]) - raw[[1]],
-          covered = interval[1] <= true_width & true_width <= interval[2]
-        ))
-      }
-    }
-    by_option <- rows %>%
-      group_by(option) %>%
-      summarise(gap = mean(gap), gap_raw = mean(gap_raw),
-                coverage = mean(covered), .groups = "drop")
-    cat("\n", arm_code, ", truth ", kind, ": the mean of the draws of the width less the ",
-        "estimate, in points, with the correction and without, and the coverage of the ",
-        "95% interval with it\n", sep = "")
-    print(by_option %>%
-            mutate(gap = round(gap, 2), gap_raw = round(gap_raw, 2),
-                   coverage = round(coverage, 3)))
-    ratio <- mean(abs(by_option$gap)) / mean(abs(by_option$gap_raw))
-    cat(sprintf("    the gap with the correction over that without: %.2f; mean coverage %.3f\n",
-                ratio, mean(by_option$coverage)))
-    if (kind == "planted") {
-      outcomes <- c(outcomes, check(
-        paste0("(5) ", arm_code, ", planted truth: the draws of the corrected width centre"),
-        ratio < 0.3
-      ), check(
-        paste0("(5) ", arm_code, ", planted truth: the interval covers the true width in 90%"),
-        mean(by_option$coverage) >= 0.90
-      ))
-    } else {
-      outcomes <- c(outcomes, check(
-        paste0("(5) ", arm_code, ", truth 0: the draws lie under half as far off as without"),
-        ratio < 0.5
-      ))
-    }
-  }
+  values <- measures_of(arm_code, truth_of(arm_code, "zero"))
+  widths <- values[key("prob_range_reference", options_of_arm, arm_code)]
+  # With no shift, each expert's probability averaged over the common draws is
+  # the same, so the 10th and the 50th percentile are each that probability,
+  # and its mean too
+  same <- values[key("prob_p10_reference", options_of_arm, arm_code)] -
+    values[key("share_average_reference", options_of_arm, arm_code)]
+  outcomes <- c(outcomes, check(
+    paste0("(3) ", arm_code, ", truth 0: every width is 0, every expert the same"),
+    max(abs(widths)) < 1e-10 && max(abs(same)) < 1e-12
+  ))
 }
 
-# 6. The residual taste as estimated ------------------------------------------------
-# The shifts lose the noise of their coefficients, the covariance matrix of the
-# residual taste keeps its estimate (the rule of 14 December, decisions 37.13, Q8
-# (a)), though that noise makes it smaller by about as much. What the measures
-# would be with the noise put back, at the estimate.
-#' The noise of the predicted shifts, technologies x technologies in the order of
-#' results$random: the covariance over the experts of the shifts that the
-#' coefficients' estimation error alone gives
-shift_noise <- function(arm_code) {
-  fit <- fits[[arm_code]]
-  added <- fit$contrasts$added
-  V_added <- fit$results$vcov[added, added]
-  random_options <- fit$results$random$technology
-  n_experts <- length(fit$contrasts$experts)
-  noise <- matrix(0, length(random_options), length(random_options))
-  for (j in seq_along(random_options)) {
-    centred_j <- scale(fit$contrasts$contrasts[[random_options[j]]], scale = FALSE)
-    for (l in seq_along(random_options)) {
-      centred_l <- scale(fit$contrasts$contrasts[[random_options[l]]], scale = FALSE)
-      noise[j, l] <- sum((centred_j %*% V_added) * centred_l) / n_experts
-    }
-  }
-  noise
-}
+# 4. The box over simulated estimates around a truth ----------------------------------
+# Per arm and truth, the mean width over the simulated estimates less the true
+# width, per option. A width cannot fall below 0, so at the truth 0 the check
+# asks for a margin of three standard errors, not only a gap above 0
+# (r-reviewer, 2026-12-23).
+gaps_of <- list()
 for (arm_code in ARMS) {
-  results <- fits[[arm_code]]$results
-  K_r <- nrow(results$random)
-  L <- matrix(0, K_r, K_r)
-  for (i in seq_len(K_r)) {
-    for (j in seq_len(i)) {
-      parameter <- paste0("chol.", results$random$name[j], ":", results$random$name[i])
-      L[i, j] <- results$coefficients[[parameter]]
+  for (kind in c("zero", "planted")) {
+    truth <- truth_of(arm_code, kind)
+    options_of_arm <- ARM_OPTIONS[[arm_code]]
+    width_keys <- key("prob_range_reference", options_of_arm, arm_code)
+    true_widths <- measures_of(arm_code, truth)[width_keys]
+    # The seed right before the draws (project profile)
+    set.seed(20261223)
+    estimates <- MASS::mvrnorm(N_SIMULATED, mu = truth,
+                               Sigma = fits[[arm_code]]$results$vcov)
+    widths <- matrix(NA_real_, N_SIMULATED, length(options_of_arm))
+    for (s in seq_len(N_SIMULATED)) {
+      theta <- estimates[s, ]
+      names(theta) <- names(truth)
+      widths[s, ] <- measures_of(arm_code, theta)[width_keys]
     }
-  }
-  # chol(): the upper triangular factor, t() of it the lower one, as L; of both
-  # matrices, so that both have the same signs and so the same draws
-  L_estimated <- t(chol(L %*% t(L)))
-  L_with_noise <- t(chol(L %*% t(L) + shift_noise(arm_code)))
-  as_estimated <- results$coefficients
-  with_noise <- results$coefficients
-  for (i in seq_len(K_r)) {
-    for (j in seq_len(i)) {
-      parameter <- paste0("chol.", results$random$name[j], ":", results$random$name[i])
-      as_estimated[[parameter]] <- L_estimated[i, j]
-      with_noise[[parameter]] <- L_with_noise[i, j]
-    }
-  }
-  values <- measures_of(arm_code, rbind(as_estimated, with_noise), c(1, 1))
-  changes <- tibble()
-  for (option in ARM_OPTIONS[[arm_code]]) {
-    # As estimated in the first row, with the noise put back in the second; the
-    # names differ from the columns', which tibble() would take instead
-    width_rows <- values[, key("prob_range_reference", option, arm_code)]
-    reference_rows <- 100 * values[, key("share_average_reference", option, arm_code)]
-    houses_rows <- 100 * values[, key("share_average", option, arm_code)]
-    changes <- bind_rows(changes, tibble(
-      option = option, width = width_rows[[1]],
-      width_change = width_rows[[2]] - width_rows[[1]],
-      reference_change = reference_rows[[2]] - reference_rows[[1]],
-      houses_change = houses_rows[[2]] - houses_rows[[1]]
+    gaps <- tibble(
+      option = options_of_arm,
+      true = unname(true_widths),
+      mean_estimate = colMeans(widths),
+      gap = mean_estimate - true,
+      # apply(m, 2, sd): the standard deviation of each column
+      se_gap = apply(widths, 2, sd) / sqrt(N_SIMULATED)
+    )
+    gaps_of[[paste(arm_code, kind)]] <- gaps
+    cat("\n", arm_code, ", truth ", kind, ": the width of the box in points, the ",
+        "truth and the mean over ", N_SIMULATED, " simulated estimates\n", sep = "")
+    print(gaps %>%
+            mutate(true = round(true, 2), mean_estimate = round(mean_estimate, 2),
+                   gap = round(gap, 2), se_gap = round(se_gap, 2)))
+    outcomes <- c(outcomes, check(
+      paste0("(4) ", arm_code, ", truth ", kind, ": in every option the box as ",
+             "estimated is wider than the truth, by 3 SE"),
+      all(gaps$gap > 3 * gaps$se_gap)
     ))
   }
-  cat("\n", arm_code, ": the width, and what the noise put back into the residual taste ",
-      "changes in it and in the shares averaged over that taste, in points\n", sep = "")
-  print(changes %>%
-          mutate(width = round(width, 2), width_change = round(width_change, 2),
-                 reference_change = round(reference_change, 2),
-                 houses_change = round(houses_change, 2)))
-  largest_change <- max(abs(c(changes$width_change, changes$reference_change,
-                              changes$houses_change)))
+  # What the notes and the report say: the box is wider by more where the
+  # characteristics explain little. At the planted truth they explain more in
+  # every option than at the truth 0, so the gap must be smaller in every one
+  zero <- gaps_of[[paste(arm_code, "zero")]]
+  planted <- gaps_of[[paste(arm_code, "planted")]]
   outcomes <- c(outcomes, check(
-    paste0("(6) ", arm_code, ": the noise put back into the residual taste moves nothing by 1"),
-    largest_change < 1
+    paste0("(4) ", arm_code, ": in every option the gap is smaller at the planted ",
+           "truth than at 0"),
+    identical(zero$option, planted$option) && all(planted$true > 0) &&
+      all(planted$gap < zero$gap - 2 * sqrt(planted$se_gap^2 + zero$se_gap^2))
   ))
 }
 
-# 7. A direction without variance, and an arm that is too small ---------------------
-arm_code <- "nofw"
-fit <- fits[[arm_code]]
-held_up <- "is_hvac:Keine Empfehlung"
-lone <- fit$results
-stopifnot(held_up %in% fit$contrasts$added)
-lone$vcov[held_up, ] <- 0
-lone$vcov[, held_up] <- 0
-lone$theta_draws[, held_up] <- lone$coefficients[[held_up]]
-with_variance <- expert_spread_measures(fit$results, fit$contrasts, fit$blocks, houses,
-                                        "main")
-without_variance <- expert_spread_measures(lone, fit$contrasts, fit$blocks, houses, "main")
-# one-to-one: both hold the same options and groups
-noises <- with_variance$corrections %>%
-  inner_join(without_variance$corrections, by = c("technology", "group"),
-             suffix = c("", "_lone"), relationship = "one-to-one")
-moved <- noises$technology == "Keine Empfehlung" &
-  noises$group %in% c("profession", "whole shift")
-cat("\nnofw, the noise of no recommendation's shift: ",
-    round(noises$noise[moved & noises$group == "whole shift"], 3), ", and ",
-    round(noises$noise_lone[moved & noises$group == "whole shift"], 3),
-    " with ", held_up, " without variance\n", sep = "")
-outcomes <- c(outcomes, check(
-  "(7) a coefficient without variance: less noise comes off its option, the same off the others",
-  sum(moved) == 2 && nrow(noises) == nrow(with_variance$corrections) &&
-    all(noises$noise_lone[moved] < noises$noise[moved]) &&
-    max(abs(noises$noise_lone[!moved] - noises$noise[!moved])) < 1e-12 &&
-    !anyNA(without_variance$measures$estimate)
-))
+# 5. An arm that is too small ----------------------------------------------------------
+fit <- fits[["nofw"]]
 # One expert fewer than the percentiles need
 few <- fit$contrasts
 kept <- seq_len(10 * MIN_N - 1)
@@ -508,23 +322,15 @@ for (technology in names(few$contrasts)) {
 }
 # tryCatch(): the message of the error, where one stops the function
 message_few <- tryCatch({
-  expert_spread_measures(fit$results, few, fit$blocks, houses, "main")
+  expert_spread_measures(fit$results, few, houses, "main")
   "no error"
 }, error = function(e) conditionMessage(e))
 outcomes <- c(outcomes, check(
-  paste0("(7) ", 10 * MIN_N - 1, " experts: the function stops"),
+  paste0("(5) ", 10 * MIN_N - 1, " experts: the function stops"),
   str_detect(message_few, fixed("would rest on fewer than"))
 ))
 
-# 8. One R session and two --------------------------------------------------------
-arm_code <- ARMS[length(ARMS)]
-draws <- fits[[arm_code]]$results$theta_draws[1:20, ]
-one <- measures_of(arm_code, draws, rep(2, 20), n_workers = 1)
-two <- measures_of(arm_code, draws, rep(2, 20), n_workers = 2)
-outcomes <- c(outcomes, check("(8) One R session and two give the same numbers",
-                              identical(one, two)))
-
-# 9. The verdict -------------------------------------------------------------------
+# 6. The verdict -------------------------------------------------------------------
 cat("\n", sum(outcomes), " of ", length(outcomes), " checks passed\n", sep = "")
 if (!all(outcomes)) {
   stop(sum(!outcomes), " checks of R_paper/tests/test_expert_spread.R failed")

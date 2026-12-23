@@ -186,11 +186,35 @@ Model~1's box of \cref{sec:q2-simulated}, with the width from the 10th to the
 experts; Model~2's shows how far apart their advice on one and the same house
 would be if they differed in nothing but what the survey measured. Were the
 characteristics to explain everything, the two boxes would be about equally
-wide; were they to explain nothing, Model~2's would be close to a line, with
-the noise that the correction below leaves. In the DH-available group the
+wide; were they to explain nothing, Model~2's would be close to a line, but
+for the noise of the estimated coefficients (below). In the DH-available group the
 heat pump's width is \rn{WidthAllHeatPumpFw} points in Model~1 and
 \rn{WidthCharacteristicsHeatPumpFw} with the characteristics alone; in the no-DH group
 \rn{WidthAllHeatPumpNofw} and \rn{WidthCharacteristicsHeatPumpNofw}.
+
+\paragraph{What the two boxes compare.} Both boxes describe the experts of
+the group's sample. Model~1 describes them through the normal distribution of
+the tastes that it fits to them, and its 5,000 draws are a fine picture of that
+distribution; Model~2 through the characteristics of each expert of the
+sample, each with weight $1/G$. So the boxes do not differ in whom they weight.
+They differ in what each probability holds. A probability of Model~1's box
+holds a simulated expert's whole taste, and nothing is averaged away. A
+probability of Model~2's box averages over the residual taste, so it is the
+expected probability given the characteristics: the probability that an expert
+with these characteristics names the option before their residual taste is
+known, or the share of the option among many experts who all have these
+characteristics. The median of Model~2's box is therefore that probability for
+the expert of the sample whose characteristics put them in the middle, not the
+probability of one expert with a residual taste drawn at random. The two boxes
+compare the spread of the probability given everything about an expert with
+the spread of its expected value given the characteristics, the logic of an
+$R^2$: the variance of a conditional mean against the whole variance. The
+comparison is clean only where the two models describe the same distribution
+of the whole taste. Model~1 assumes that the whole taste is normal; in
+Model~2 it is the shift, which has the sample's own distribution and need not
+be normal, plus a normal residual. The pooled width (below, ``What they depend
+on'') checks this: it draws every expert's residual taste too, and should come
+close to Model~1's width.
 
 \paragraph{Why averaged over the residual taste.} Setting it to 0 would give a
 different number, as a logit's probability is not linear in the taste
@@ -203,90 +227,84 @@ taste are the same for every expert: with draws of their own, two experts with
 the same characteristics would get different averages, and the simulation alone
 would widen the box.
 
-\paragraph{The noise of the predicted shift.} The shifts are fitted values, so
-the rule of \cref{sec:q2-common} applies: the noise of their coefficients
-spreads the experts even where no characteristic matters. A variance can have
-$\tr(SV)$ taken off; percentiles need the experts' shifts themselves to be
-pulled together. This takes two steps, with $k = 1$ at the estimate and
-$k = 2$ in a Krinsky--Robb draw, as a draw adds the noise once more.
-\begin{enumerate}
-\item \emph{The shape.} The added coefficients fall into sets $c$ that code one
-  answer each: a characteristic; the log price; the three expected changes; each
-  dummy of a blank answer. Let $q_{gjc}$ be set $c$'s part of the shift,
-  $\bar q_{jc}$ its mean over the experts, $s^2_{jc}$ its variance and
-  $\nu_{jc} = \tr(S_c V_c)$ its noise. Its deviations from the mean are
-  multiplied by
-  \[
-    f_{jc} = \sqrt{\max\big(0,\; 1 - k\, \nu_{jc} / s^2_{jc}\big)} .
-  \]
-  A set whose part is all noise drops out; one that is measured well stays as
-  it is. One factor for the whole shift would pull both in alike.
-\item \emph{The level.} The deviations that the first step leaves are scaled,
-  option by option, so that their variance is the shift's variance less $k$
-  times its noise, at least 0: the variance $\widehat{\Var}(\varsigma_j)$ of
-  (b$'$). The first step alone would leave too much: a single coefficient whose
-  truth is 0 has $s^2/\nu$ distributed as $\chi^2_1$, so the first step keeps
-  $\E[\max(0, \chi^2_1 - 1)] = 0.48$ of its noise on average, not 0.
-\end{enumerate}
-The mean of the shift stays. $\Omega^{(2)}$ is used as estimated, by the same
-rule (\cref{sec:q2-common}), though the noise that the shifts lose makes it
-smaller by about as much (\cref{eq:noise-part}). Put back into $\Omega^{(2)}$,
-that noise would move no width by more than 0.3 points and no share by more
-than 0.7 points on the synthetic data of the test below. Two limits remain. The noise
-is taken off each shift against the heat pump, not off the difference between
-two other options. And where one expert alone holds a coefficient up, the
-jackknife has no variance in that direction (\cref{sec:inference}), so too
-little comes off; the check file warns where the model of the DH-available or of the no-DH
-group has such a coefficient.
+\paragraph{The widths against the shares explained.} The ratio of Model~2's
+width to Model~1's is not the share of the variance that the characteristics
+explain (\cref{sec:q3-a,sec:q3-b}), for three reasons. First, a width is a
+distance and a share a variance, so it is the square of the ratio that can come
+near the share. Second, the scale of the probabilities bends both boxes.
+Model~1's box is held between 0 and 100, which narrows it. Near the middle,
+where the logit's curve is steep, averaging over the residual taste flattens
+it, which narrows Model~2's box; for an option that about half of the experts
+name, the two about cancel, and the square of the ratio lies a little below the
+share. For a rare option the curve is convex: averaging lifts every expert's
+probability, the more the higher it is, while Model~1's experts crowd near 0,
+so the square of the ratio lies above the share. Third, the heat pump has no share to compare
+with: every share is of a taste against it, and its probability moves with all
+of them at once. The share to set beside a box is (b$'$) before its noise is
+taken off, as the box takes Model~2's shift as estimated and Model~2's residual
+taste; (a) is the same only where the two models tell one story
+(\cref{sec:q3-b}). And
+the shift over the experts of the sample need not be normal, as 0/1
+characteristics such as the profession put the experts into groups, so the
+percentiles of a box need not follow the example below. A box of Model~2 much
+narrower than Model~1's therefore agrees with a share explained well below a
+half.
 
-\begin{example}[Pulling the shifts together]\label{ex:expert-spread}
-Take the four experts with two 0/1 characteristics of \cref{sec:q3-b}. The parts
-have the variances 0.36 and 0.04 and the noises 0.04 and 0.01, so
-$f_1 = \sqrt{1 - 0.04/0.36} = 0.94$ and $f_2 = \sqrt{1 - 0.01/0.04} = 0.87$: the
-characteristic measured less precisely is pulled in more. The deviations of the
-shift from its mean go from $-0.80$, 0.40, $-0.40$ and 0.80 to $-0.74$, 0.39,
-$-0.39$ and 0.74, and their variance from 0.40 to 0.35. That is the variance net
-of noise already, as the two characteristics are uncorrelated and neither
-factor is 0, so the second step changes nothing here. With one option besides
-the heat pump, log-odds of 0 at the mean shift and a residual taste with a
-standard deviation of 1, the experts' probabilities run from 35.1\% to 64.9\%,
-in place of 34.0\% to 66.0\%
+\begin{example}[The widths and the share explained]\label{ex:widths}
+Take one option besides the heat pump, a taste with a standard deviation of 2
+in Model~1, and in Model~2 a normal shift that takes the share $s$ of its
+variance and a residual taste that takes the rest, so that (a) and (b$'$) are
+both $s$. At log-odds of 0, half of the experts name the option, and Model~1's
+width is 85.7 points. With $s = 0.1$, 0.2 and 0.4, Model~2's widths are 24.9,
+35.7 and 51.8 points: ratios of 0.29, 0.42 and 0.60, whose squares, 0.08, 0.17
+and 0.37, lie a little below $s$. At log-odds of $-4$, 6.8\% of the experts name
+the option, and Model~1's width is 19.1 points. Model~2's widths are 7.5, 10.4
+and 14.2 points, and the squares of the ratios, 0.16, 0.30 and 0.55, lie well
+above $s$
 (\texttt{tests/\allowbreak{}report\_examples/\allowbreak{}expert\_spread\_example.R}).
 \end{example}
 
-\paragraph{Does it work?} Max agreed on 15 December 2026 to take the noise off
-characteristic by characteristic, on the condition that a test with planted
-truths supports it. He agreed the same day to the second step, Claude's
-proposal, once the test had shown that the first leaves too much. The test
-(\texttt{tests/\allowbreak{}test\_expert\_spread.R}) draws 200 estimates
-around a known truth with the jackknife's variance, on the synthetic experts of
-each of the two groups. With every characteristic's coefficient 0, the true width is 0; the
-corrected width was on average about 30\% of the uncorrected one in every option
-of both groups. So a narrow box can still hold some noise. With a profession
-effect and a large effect of the dummy with the largest standard error planted,
-the corrected width was nearer the true one in every option of both groups; with
-every coefficient one standard error in size, it was nearer on average over the
-options. With these two truths the errors go both ways, up to about 3 points:
-the correction can take off too much as well as too little.
-
-\paragraph{How to read the interval of the width.} The test also draws from the
-jackknife's distribution around 40 such estimates, as the Krinsky--Robb draws
-do. At the planted truth, the 95\% intervals covered the true width in 95 to
-100\% of the estimates, depending on the option. At a truth of 0 they covered it
-in 55\% of the estimates in the DH-available group and in 90\% in the no-DH group. A variance net of
-noise cannot fall below 0, so the draws then lie above the estimate, by about a
-third of the distance without the correction, and the lower end is 0 only if at
-least 2.5\% of the draws leave no option any variance at all. So a lower end
-above 0 does not show that the characteristics matter; that is for the Wald
-tests (\cref{sec:q3-tests}).
+\paragraph{The noise of the predicted shift.} The shifts are fitted values, so
+the noise of their coefficients spreads the experts even where no characteristic
+matters: by \cref{eq:noise-bias}, the variance of an option's shift over the
+experts exceeds the true one by $\tr(SV)$ on average, the noise of
+\cref{eq:noise-part}. A variance can have the noise taken off, as the share net
+of noise and (b$'$) do. The percentiles of a box cannot: they need each expert's
+shift, and of the shifts only their variance is known to be too large. So the
+boxes of Model~2 are drawn at the estimated coefficients, as an illustration
+(Max, 23 December 2026). On average they are wider than the truth, by
+more where the characteristics explain little, and they carry no interval: a
+Krinsky--Robb draw adds the noise once more, so the draws of a width lie above
+its estimate, and their percentiles would not hold it in the middle. How much
+the characteristics explain is read from the share net of noise
+(\cref{sec:q3-a}), and whether they matter at all from the Wald tests
+(\cref{sec:q3-tests}). Section~19 of the check file prints, for each option,
+the noise's share of the variance of its shift: within an option, the larger it
+is, the more of the box is noise. Across options it says less, as how much a
+width in points grows also depends on where the option's probability lies on the
+logit's curve. In the test of
+\texttt{tests/\allowbreak{}test\_expert\_spread.R}, 50 estimates drawn
+around a truth of 0 with the jackknife's variance, on the synthetic experts of
+each group, gave boxes of Model~2 that were on average about 4 to 10 points
+wide in the DH-available group (652 synthetic experts) and 7 to 23 points in the
+no-DH group (226), depending on the option, where the true width is 0. With a
+profession effect and a large effect of a noisy dummy planted, they were about
+2 to 7 points wider than the truth in the first group and 6 to 16 in the
+second. The noise falls with the number of experts in a group, so these numbers
+say nothing about the real data, for which section~19 gives the noise's share.
+From 15 to 22 December 2026 the shifts were pulled together towards their
+variance net of noise before the boxes were drawn. That correction was Claude's
+own construction, without a source, and the intervals of the widths, with it as
+without it, did not center on their estimates. So Max dropped it on 23 December
+2026, together with the intervals of the boxes.
 
 \paragraph{The shares at the median of the residual taste.} The second figure
 sets the residual taste to its median, 0, and keeps the characteristics:
 \[
   s^{\mathrm{res}}_j = \frac{1}{128\, G} \sum_h \sum_g P_j(h, g, 0),
 \]
-next to the share averaged over the residual taste too, both with the corrected
-shifts, over the 128 houses and at the reference house. The difference between
+next to the share averaged over the residual taste too, both with the shifts as
+estimated, over the 128 houses and at the reference house. The difference between
 the two is the part of the mix of the advice that comes from differences between
 the experts that the characteristics do not explain. Over the houses, each expert
 has four draws of the residual taste of their own, as averages over the experts
@@ -299,16 +317,15 @@ It takes away the differences that go with the characteristics as well, but it
 comes from another model, with other constants, so it need not lie beyond
 Model~2's: the comparison to quote is the one within Model~2.
 
-\paragraph{What they depend on.} The experts are those of the sample: the
-intervals hold the uncertainty of the coefficients, not which experts answered,
-and another mix of experts would give another width with the same coefficients.
+\paragraph{What they depend on.} The experts are those of the sample, and
+another mix of experts would give another width with the same coefficients.
 The stated prices and the expected changes, asked after the vignettes, are among
 the characteristics, so the spread is an association (\cref{sec:limits}). As a
 check, \texttt{tab\_spread\_characteristics} shows a third width: every expert's
 residual taste drawn too, all draws pooled. This is Model~2's whole spread, which
-should be close to Model~1's, as both describe the same experts. It takes the
-shifts as estimated, without the correction, because the noise that widens them
-makes $\Omega^{(2)}$ smaller by about as much (\cref{eq:noise-part}).
+should be close to Model~1's, as both describe the same experts. Here the
+shifts as estimated are no flaw: the noise that widens them makes
+$\Omega^{(2)}$ smaller by about as much (\cref{eq:noise-part}).
 
 \paragraph{Without the prices and expectations.} The stated prices and the
 expected changes rest on the experts' judgment and were asked after the
@@ -326,40 +343,95 @@ changes), the profession, the heating degree days, the person (age, years since
 training, education, a course on heat pumps, the heating at home) and the firm
 (owner or managing director, employees, the households advised and the dummy
 of the energy advisers not asked them, service area, main customers). Write
-$\psi_b$ for the coefficients of block $b$. For option $j$ against the heat
-pump, with $S = S_{j0}$ and $V = V_\psi$, the part of block $b$ is
+$\psi_b$ for the coefficients of block $b$, and $\varsigma_{gb} =
+c_{gb}^\top\psi_b$ for block $b$'s part of expert $g$'s shift for option $j$
+against the heat pump, so that $\varsigma_{gj} = \sum_b \varsigma_{gb}$. The
+coefficients stay at the larger model's estimates throughout: no model is
+fitted again.
+
+\paragraph{Two covariances.} Two different covariances enter, and only the
+first is split between the blocks. The first is that of the characteristics
+over the experts, $S$: the HVAC installers, say, run larger firms than the
+energy advisers, so the parts of the profession and of the firm move together
+over the experts. The second is that of the estimated coefficients, $V$, which
+enters only the noise that is taken off.
+
+\paragraph{The problem: the order.} Over the experts of the group,
+\[
+  \Var(\varsigma_j) = \sum_b \Var(\varsigma_b)
+    + \sum_b \sum_{b' \neq b} \Cov(\varsigma_b, \varsigma_{b'}) .
+\]
+A block's own variance belongs to it; a covariance belongs to two blocks at
+once. Adding the blocks one at a time, and crediting each with the rise in the
+variance of the shift, hands each covariance to the block that comes second:
+with two blocks, the first gets $\Var(\varsigma_1)$ and the second
+$\Var(\varsigma_2) + 2\Cov(\varsigma_1, \varsigma_2)$. The parts would then
+depend on the order in which the blocks are added.
+
+\paragraph{The solution: the average over every order.} The Shapley value of a
+block is its rise averaged over every order in which the blocks can be added
+(\missingcite{Fields 2003}; \missingcite{Shorrocks 2013}). For a variance this
+average has a closed form. Added after a set $A$ of other blocks, block $b$
+raises the variance by $\Var(\varsigma_b) + 2\sum_{b' \in A}\Cov(\varsigma_b,
+\varsigma_{b'})$. Each other block $b'$ comes before $b$ in half of all
+orders, so the average rise is
+\[
+  \Var(\varsigma_b) + \sum_{b' \neq b} \Cov(\varsigma_b, \varsigma_{b'})
+    = \Cov(\varsigma_b, \varsigma_j) = \psi_b^\top (S\psi)_b :
+\]
+the block's own variance plus half of every covariance it shares, which is the
+covariance of the block's part with the whole shift. No order has to be
+computed, and the parts do not depend on one (\cref{app:prop-parts}). With the
+noise taken off, the part of block $b$, for option $j$ against the heat pump
+with $S = S_{j0}$ and $V = V_\psi$, is
 \begin{equation}\label{eq:parts}
-  \pi_b = \psi_b^\top (S\psi)_b - \sum_{k \in b} (SV)_{kk},
+  \pi_b = \psi_b^\top (S\psi)_b - \sum_{k \in b} (SV)_{kk}.
 \end{equation}
-the covariance of the block's shift with the whole shift, less the block's
-share of the noise. Divided by $\widehat{\Var}(\varsigma_j)$, the parts add up to
-100\%, and each part is the block's Shapley value: the mean of its contribution
-over every order in which the blocks can be added
-(\missingcite{Fields 2003}; \missingcite{Shorrocks 2013}). So the parts do not
-depend on the order of the blocks (\cref{app:prop-parts}). The same holds per
-characteristic.
+The second term is the noise in the block's covariance with the whole shift:
+by \cref{eq:noise-bias}, the estimated $\hat\psi_k (S\hat\psi)_k$ exceeds the
+true one by $(SV)_{kk}$ on average. The blocks' noises add up to $\tr(SV)$, the
+noise of the whole shift, so divided by $\widehat{\Var}(\varsigma_j)$ the parts
+add up to 100\%. The same holds per characteristic.
 
 \begin{example}[The parts]\label{ex:parts}
 In \cref{ex:noise}, read as two characteristics of four experts, each a block of
-its own: $S\hat\psi = 0.25\,(1.2, 0.4)^\top = (0.3, 0.1)^\top$ and
-$(SV)_{kk} = (0.04, 0.01)$. The parts are $1.2 \cdot 0.3 - 0.04 = 0.32$ and
-$0.4 \cdot 0.1 - 0.01 = 0.03$. They add up to 0.35, the variance of the shift,
-and are 91\% and 9\% of it. Now let the characteristics be correlated: the four
-experts hold $(0,0)$, $(1,0)$, $(1,1)$ and $(1,1)$. Then
+its own, the characteristics are uncorrelated, so each part is the block's own
+variance less its noise: $1.2^2 \cdot 0.25 - 0.04 = 0.32$ and
+$0.4^2 \cdot 0.25 - 0.01 = 0.03$, which add up to 0.35, the variance of the
+shift. Now let the characteristics be correlated: the four experts hold
+$(0,0)$, $(1,0)$, $(1,1)$ and $(1,1)$. Then
 \[
-  S = \begin{pmatrix} 0.1875 & 0.125 \\ 0.125 & 0.25 \end{pmatrix}, \qquad
-  S\hat\psi = (0.275, 0.25)^\top, \qquad (SV)_{kk} = (0.03, 0.01).
+  S = \begin{pmatrix} 0.1875 & 0.125 \\ 0.125 & 0.25 \end{pmatrix},
 \]
-The uncorrected parts are $1.2 \cdot 0.275 = 0.33$ and $0.4 \cdot 0.25 = 0.10$:
-the covariance term $2 \cdot 1.2 \cdot 0.4 \cdot 0.125 = 0.12$ is split equally
-between the two. The corrected parts, 0.30 and 0.09, add up to
-$0.43 - 0.04 = 0.39$ and are 77\% and 23\% of it.
+the own variances are $1.2^2 \cdot 0.1875 = 0.27$ and $0.4^2 \cdot 0.25 =
+0.04$, and the covariance is $1.2 \cdot 0.4 \cdot 0.125 = 0.06$, so the
+variance of the shift is $0.27 + 0.04 + 2 \cdot 0.06 = 0.43$. Adding the
+blocks one at a time:
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Order & Block 1 & Block 2 \\
+\midrule
+Block 1 first & 0.27 & $0.04 + 0.12 = 0.16$ \\
+Block 2 first & $0.27 + 0.12 = 0.39$ & 0.04 \\
+Average over the orders & 0.33 & 0.10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The averages are the closed form: $0.27 + 0.06 = 0.33$ and $0.04 + 0.06 = 0.10$,
+each block's own variance plus half of the covariance term $0.12$. With
+$V = \diag(0.16, 0.04)$ the noises are $(SV)_{kk} = (0.03, 0.01)$, so the parts
+are 0.30 and 0.09. They add up to $0.43 - 0.04 = 0.39$, the variance of the
+shift net of noise, and are 77\% and 23\% of it.
 \end{example}
 
-\paragraph{How to read it.} A part says which characteristics carry the
-prediction, not how much of the experts' differences each explains: that would
-need the larger model fitted again without the block. A part can be negative,
-where a block works against the blocks it is correlated with. The hybrid
+\paragraph{What a part is not.} A part says which blocks carry the larger
+model's prediction, with all coefficients estimated together. It is not how
+much a block would explain in a model of its own: that would need the model
+fitted again without the other blocks, and there the problem of the order
+returns, as the block fitted first takes up what it shares with the others. A
+part can be negative, where a block's part of the shift moves against the
+whole shift, through its covariances with the other blocks. The hybrid
 heating's part of the prices and expectations is 0, as the hybrid and the heat
 pump share their energy carrier. The paper shows the parts of the blocks in a
 figure and those of the characteristics in its appendix, with every coefficient

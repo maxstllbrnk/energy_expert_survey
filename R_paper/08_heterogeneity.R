@@ -189,12 +189,13 @@ text_size <- (figure_font_size - 2) / .pt
 # 10th and the 90th percentile, and the dot is the mean, the share averaged
 # over the tastes of tab_median_taste. The median expert's probability is not
 # the share with the median taste: there every taste is 0 at once. The boxes
-# are at the estimate; the uncertainty of the estimate is in the width from the
-# 10th to the 90th percentile, in percentage points, with its 95% interval
-# beside each box, and in the table, every percentile with its interval, from
-# the Krinsky-Robb draws of the jackknife's covariance matrix, the tastes'
-# draws the same in each (spread_measures(); D4 (a), agreed by Max on
-# 2026-12-14).
+# are at the estimate, with the width from the 10th to the 90th percentile, in
+# percentage points, beside each box, without its interval: the figure
+# illustrates, as 09's box of Model 2 beside it does (Max, 2026-12-23). The
+# uncertainty of the estimate is in the table, every percentile and the width
+# with its interval, from the Krinsky-Robb draws of the jackknife's covariance
+# matrix, the tastes' draws the same in each (spread_measures(); D4 (a), agreed
+# by Max on 2026-12-14).
 probability_measures <- c("prob_p10_reference", "prob_p25_reference",
                           "prob_p50_reference", "prob_p75_reference",
                           "prob_p90_reference", "share_average_reference",
@@ -202,21 +203,18 @@ probability_measures <- c("prob_p10_reference", "prob_p25_reference",
 probability_points <- measures %>%
   filter(model == "house", technology_2 == REFERENCE_OPTION,
          measure %in% probability_measures) %>%
-  select(arm, technology_1, measure, estimate, ci_low, ci_high)
+  select(arm, technology_1, measure, estimate)
 probability_boxes <- probability_points %>%
   filter(measure != "prob_range_reference") %>%
-  select(arm, technology_1, measure, estimate) %>%
   pivot_wider(names_from = measure, values_from = estimate) %>%
   left_join(probability_points %>%
               filter(measure == "prob_range_reference") %>%
-              select(arm, technology_1, range = estimate, range_low = ci_low,
-                     range_high = ci_high),
+              select(arm, technology_1, range = estimate),
             by = c("arm", "technology_1"), relationship = "one-to-one") %>%
   mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
                                levels = option_levels),
          arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
-         range_text = paste0(fmt_num(range, 0), " [", fmt_num(range_low, 0), ", ",
-                             fmt_num(range_high, 0), "]"))
+         range_text = fmt_num(range, 0))
 # The percentiles of one option and arm in their order, as a box needs them; a
 # box whose percentiles were out of order would be drawn wrong without a message
 is_ordered <- with(probability_boxes,
@@ -253,7 +251,7 @@ plot <- ggplot(probability_boxes, aes(y = option_label, group = arm_label)) +
   scale_shape_manual(values = SERIES_SHAPES[1:2], limits = arm_levels) +
   scale_y_discrete(limits = rev(option_levels)) +
   # Room right of 100 for the widths
-  scale_x_continuous(limits = c(0, 118), breaks = seq(0, 100, 20),
+  scale_x_continuous(limits = c(0, 112), breaks = seq(0, 100, 20),
                      expand = expansion(mult = c(0, 0))) +
   labs(x = "Probability of the recommendation at the reference house (%)", y = NULL,
        colour = NULL, fill = NULL, shape = NULL) +
@@ -267,7 +265,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     note_start(sample, "Model 1"), "Each option's probability at the reference",
     "house over experts drawn from the estimated distribution of tastes: box, 25th",
     "to 75th percentile; line, the median expert; whiskers, 10th to 90th; dot, the",
-    "mean. Beside: 10th to 90th in points, 95% interval (jackknife).",
+    "mean. Beside: 10th to 90th in points.",
     ARMS_NOT_RANDOM_SENTENCE
   )
 ))

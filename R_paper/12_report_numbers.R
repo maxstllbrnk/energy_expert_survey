@@ -1074,10 +1074,16 @@ numbers["HouseVarianceNegative"] <- paste(fmt_int(sum(house_variance$estimate < 
 # Model 2's experts at their characteristics (Max, 2026-12-15): the heat pump's
 # width from the 10th to the 90th percentile at the reference house, next to
 # Model 1's, and its share over the houses with the residual taste at its median
-# and averaged over it (tab_spread_characteristics, tab_residual_taste)
+# and averaged over it (tab_spread_characteristics, tab_residual_taste); from the
+# shifts as estimated since 2026-12-23 (Max). A file of 09 from 15 to 22
+# December holds the corrected shifts, with the uncorrected width beside them.
 if (is.null(explained$expert_spread)) {
   stop("explained.rds has no experts of Model 2 at their characteristics: run ",
        "09_explained.R again")
+}
+if ("raw_range_reference" %in% explained$expert_spread$measure) {
+  stop("explained.rds holds Model 2's box with the correction of 15 December, ",
+       "which is gone: run 09_explained.R again")
 }
 for (arm_code in ARMS) {
   arm_suffix <- str_to_title(arm_code)

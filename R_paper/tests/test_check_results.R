@@ -102,15 +102,18 @@
 #          are of the fits on the drive (sections 12 and 17). Sections 18 and
 #          19 print the values of 14.5 (the corrections from the sandwich's
 #          variance) as 08 and 09 saved them, every row. Section 19 prints
-#          Model 2's experts at their characteristics (Max, 2026-12-15) as 09
-#          saved them, with Model 1's numbers of 08 beside them, a row per
-#          option in each of its four tables, the correction's noise, what is
-#          kept and its groups, the variance it scales to against (b')'s, and
-#          the warning where one expert alone holds coefficients up (planted in
-#          nofw); a file of 09 without them says so. On a second copy, the
-#          same groups have MIN_N experts and their values print: the searches
-#          of the first copy would have found them; its spread.rds and
-#          explained.rds have no values of 14.5, and both sections say so.
+#          Model 2's experts at their characteristics (Max, 2026-12-15; as
+#          estimated since 2026-12-23) as 09 saved them, with Model 1's numbers
+#          of 08 beside them, a row per option in each of its four tables, and
+#          the noise's share of the variance of each option's predicted shift,
+#          computed here from the measures of 09, with the warning where one
+#          expert alone holds coefficients up (planted in nofw). On a second
+#          copy, the same groups have MIN_N experts and their values print: the
+#          searches of the first copy would have found them; its spread.rds and
+#          explained.rds have no values of 14.5, and both sections say so; and
+#          section 19 says that Model 2's experts were not computed in arm fw,
+#          whose file has none of them, and asks for 09 again in arm nofw, whose
+#          file holds the corrected box of 15 to 22 December.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09:
@@ -334,13 +337,6 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
     explained_copy$explained$low_coverage[low_row] <- TRUE
     explained_copy$explained$coverage[low_row] <- 0.853
   }
-  # And in arm nofw, two coefficients of Model 2 that 09 saved as held up by one
-  # expert alone, which the synthetic data never have: section 19 must warn that
-  # the jackknife has no variance there (r-reviewer, 2026-12-15)
-  if (!without_check_145) {
-    stopifnot(!any(explained_copy$support$nofw$alone))
-    explained_copy$support$nofw$alone[1:2] <- TRUE
-  }
   # Section 15: in each arm, the p after Holm of the jackknife's first test set
   # to 1e-100. setup.R turns scientific notation off, so the check script must
   # format a p itself, or this one prints with a hundred digits.
@@ -350,14 +346,31 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
     stopifnot(!is.na(row))
     explained_copy$tests$p_holm[row] <- 1e-100
   }
+  # And in arm nofw, two coefficients of Model 2 that 09 saved as held up by one
+  # expert alone, which the synthetic data never have: section 19 must warn that
+  # the jackknife has no variance there, so that the noise share leaves their
+  # noise out (r-reviewer, 2026-12-15 and 2026-12-23)
+  if (!without_check_145) {
+    stopifnot(!any(explained_copy$support$nofw$alone))
+    explained_copy$support$nofw$alone[1:2] <- TRUE
+  }
   # The check of 14.5 (Max, 2026-12-06) taken out, where asked: sections 18
   # and 19 must say that it was not computed, never print a 0 (project profile)
   if (without_check_145) {
     explained_copy$sandwich_check <- NULL
-    # And, as a file of 09 from before 15 December, no experts of Model 2 at
-    # their characteristics, which section 19 must call not computed
-    explained_copy$expert_spread <- NULL
-    explained_copy$expert_corrections <- NULL
+    # And Model 2's experts at their characteristics: in arm fw none, as in a
+    # file of 09 from before 15 December, which section 19 must call not
+    # computed; in arm nofw a row of the uncorrected width, as in a file from 15
+    # to 22 December, which still holds the correction (Max, 2026-12-23), for
+    # which section 19 must ask for 09 again
+    old_row <- explained_copy$expert_spread %>%
+      filter(arm == "nofw", measure == "prob_range_reference") %>%
+      slice(1) %>%
+      mutate(measure = "raw_range_reference")
+    stopifnot(nrow(old_row) == 1)
+    explained_copy$expert_spread <- explained_copy$expert_spread %>%
+      filter(arm != "fw") %>%
+      bind_rows(old_row)
     spread_file <- copies[[file.path(RESULTS_DIR, "spread.rds")]]
     spread_copy <- readRDS(spread_file)
     spread_copy$sandwich_check <- NULL
@@ -2393,35 +2406,32 @@ for (arm_name in ARMS) {
       all(expected_19_145$row %in% rows_19_145) &&
       !any(str_detect(rows_19_145, fixed("not computed")))
   ))
-  # Model 2's experts at their characteristics (Max, 2026-12-15): four tables,
-  # each looked for only in the lines below its heading, a row per option of the
-  # arm with every value as 09 saved it ("house ...": as 08 saved Model 1's),
-  # "estimate [low, high]", written out here
+  # Model 2's experts at their characteristics (Max, 2026-12-15; as estimated
+  # since 2026-12-23): four tables, each looked for only in the lines below its
+  # heading, a row per option of the arm with every value as 09 saved it
+  # ("house ...": as 08 saved Model 1's), the estimate only, written out here
   tables_19 <- list(
-    "in points (tab_spread_characteristics" = c(
+    "in points, as estimated (tab_spread_characteristics" = c(
       "house prob_range_reference", "main pooled_range_reference",
-      "main raw_range_reference", "main prob_range_reference",
-      "facts prob_range_reference"
+      "main prob_range_reference", "facts prob_range_reference"
     ),
-    "Their percentiles, net of noise" = c(
+    "Their percentiles, as shares:" = c(
       "main prob_p10_reference", "main prob_p25_reference", "main prob_p50_reference",
       "main prob_p75_reference", "main prob_p90_reference"
     ),
     "with it at its median (tab_residual_taste)" = c(
       "main share_average", "main share_median", "main share_difference",
-      "main raw_share_median", "house share_median"
+      "house share_median"
     ),
     "The same at the reference house:" = c(
       "main share_average_reference", "main share_median_reference",
-      "main share_difference_reference", "main raw_share_median_reference",
-      "house share_median_reference"
+      "main share_difference_reference", "house share_median_reference"
     )
   )
   saved_19 <- bind_rows(explained_saved_145$expert_spread, spread_saved$measures) %>%
     filter(arm == arm_name, technology_2 == REFERENCE_OPTION) %>%
     mutate(key = paste(model, measure),
-           value = paste0(small_text(estimate, 3), " [", small_text(ci_low, 3), ", ",
-                          small_text(ci_high, 3), "]"))
+           value = small_text(estimate, 3))
   for (heading in names(tables_19)) {
     expected_rows <- c()
     for (option in c(REFERENCE_OPTION, setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION))) {
@@ -2443,62 +2453,36 @@ for (arm_name in ARMS) {
         setequal(printed_rows, expected_rows)
     ))
   }
-  corrections_19 <- explained_saved_145$expert_corrections %>%
-    filter(arm == arm_name)
-  # Model 2 and Model 2 without the prices and expectations, a row per option each
-  expected_corrections <- c()
+  # The noise's share of the variance of each option's predicted shift, for
+  # Model 2 and for Model 2 without the prices and expectations, a computation
+  # of its own from the measures of 09: tr(S V) is the noise part of (a) times
+  # Model 1's variance, and the shift's variance before the noise is taken off
+  # is var_shift plus it
+  expected_noise <- c()
   for (fit_name in c("main", "facts")) {
     for (option in setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION)) {
-      of_option <- corrections_19 %>%
-        filter(model == fit_name, technology == option)
-      whole <- of_option %>%
-        filter(group == "whole shift")
-      groups <- of_option %>%
-        filter(group != "whole shift")
-      kept <- round(sqrt(max(0, 1 - whole$noise / whole$variance)), 2)
-      expected_corrections <- c(expected_corrections, paste(
-        fit_name, option, small_text(whole$variance, 3), small_text(whole$noise, 3),
-        kept, nrow(groups), sum(groups$factor == 0)
+      of_option <- explained_saved_145$explained %>%
+        filter(arm == arm_name, comparison == paste0("house_", fit_name),
+               technology_1 == option, technology_2 == REFERENCE_OPTION)
+      noise <- of_option$estimate[of_option$measure == "noise_part"] *
+        of_option$estimate[of_option$measure == "var_smaller"]
+      shift_variance <- of_option$estimate[of_option$measure == "var_shift"] + noise
+      expected_noise <- c(expected_noise, paste(
+        fit_name, option, small_text(shift_variance, 3), small_text(noise, 3),
+        formatC(noise / shift_variance, format = "f", digits = 2)
       ))
     }
   }
-  # The table's rows: a whole number may print with decimals ("1.00"), as print
-  # gives a column one number of them; so the numbers are compared as numbers
-  start <- which(str_detect(rows_19_145, fixed("The correction at the estimate:")))
-  printed_corrections <- rows_19_145[start[1] + 1 + seq_len(2 * options_145)]
-  same_corrections <- length(start) == 1 &&
-    length(expected_corrections) == 2 * options_145
-  for (expected_row in expected_corrections) {
-    # word(x, -5, -1): the last five words; the fit and the option are what is
-    # left
-    of_option <- printed_corrections[
-      word(printed_corrections, 1, -6) == word(expected_row, 1, -6)
-    ]
-    same_corrections <- same_corrections && length(of_option) == 1 &&
-      identical(as.numeric(str_split(word(of_option, -5, -1), " ")[[1]]),
-                as.numeric(str_split(word(expected_row, -5, -1), " ")[[1]]))
+  start <- which(str_detect(rows_19_145, fixed("its noise tr(S V) and the noise's share")))
+  printed_noise <- c()
+  if (length(start) == 1) {
+    printed_noise <- rows_19_145[start + 1 + seq_len(2 * options_145)]
   }
   outcomes <- c(outcomes, check(
-    paste0("19, ", arm_name, ": the correction of the shift, its noise, what is kept and the ",
-           "groups at 0"),
-    same_corrections
-  ))
-  # The variance net of noise to which the correction scales each option's shift
-  # is the variance of the predicted shift that explained_measures() takes for
-  # (b'), a computation of its own (the rule of Q9 (a), 2026-12-14)
-  whole_shift <- corrections_19 %>%
-    filter(group == "whole shift") %>%
-    mutate(comparison = paste0("house_", model)) %>%
-    # one-to-one: one row per fit and option in both
-    inner_join(explained_saved_145$explained %>%
-                 filter(arm == arm_name, comparison %in% c("house_main", "house_facts"),
-                        measure == "var_shift", technology_2 == REFERENCE_OPTION) %>%
-                 select(comparison, technology = technology_1, var_shift = estimate),
-               by = c("comparison", "technology"), relationship = "one-to-one")
-  outcomes <- c(outcomes, check(
-    paste0("09, ", arm_name, ": the shift's variance less its noise is (b')'s var_shift"),
-    nrow(whole_shift) == 2 * options_145 &&
-      max(abs(whole_shift$variance - whole_shift$noise - whole_shift$var_shift)) < 1e-10
+    paste0("19, ", arm_name, ": the noise's share of each option's predicted shift, ",
+           "as computed here"),
+    length(expected_noise) == 2 * options_145 && !any(str_detect(expected_noise, "NA")) &&
+      setequal(printed_noise, expected_noise)
   ))
   # The warning of the coefficients one expert alone holds up: planted in nofw
   expected_warnings <- 0
@@ -2558,11 +2542,18 @@ for (arm_name in ARMS) {
       !any(str_detect(c(lines_18, lines_19),
                       "standard deviation at the estimate|at the estimate, the noise"))
   ))
+  # Arm fw: a file of 09 without Model 2's experts at their characteristics;
+  # arm nofw: one with the corrected box of 15 to 22 December
+  expected_line_19 <- "at their characteristics: not computed"
+  if (arm_name == "nofw") {
+    expected_line_19 <- "correction of 15 December, which is gone: run 09 again"
+  }
   outcomes <- c(outcomes, check(
-    paste0("19, ", arm_name, ": a file of 09 without Model 2's experts at their ",
-           "characteristics says so, and prints no table of them"),
-    sum(str_detect(lines_19, fixed("at their characteristics: not computed"))) == 1 &&
-      !any(str_detect(lines_19, fixed("tab_spread_characteristics")))
+    paste0("19, ", arm_name, ": a file of 09 without Model 2's experts as estimated ",
+           "says so, and prints no table of them"),
+    sum(str_detect(lines_19, fixed(expected_line_19))) == 1 &&
+      !any(str_detect(lines_19, fixed("tab_spread_characteristics"))) &&
+      !any(str_detect(lines_19, fixed("noise's share")))
   ))
 }
 

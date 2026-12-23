@@ -276,12 +276,11 @@ All & What leaves the secure drive & Groups of 7 experts behind each kind of
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_expert\_spread.R}} \\
 All & Model~2's spread over the characteristics & The shares and the box against
-  a computation from the experts' answers with a loop over the draws; over 200
-  simulated estimates around a truth of 0, a planted and a dense one, at the size
-  of each of the two groups, the corrected width against the true one and the uncorrected; the
-  draws and the interval of the width; the noise put back into the residual taste;
-  a coefficient without variance; too few experts in one of the two
-  groups &
+  a computation from the experts' answers with a loop over the draws; every
+  width 0 where no characteristic matters; over 50 simulated estimates around a
+  truth of 0 and a planted one, at the size of each of the two groups, the box
+  as estimated wider than the true one in every option, by less at the planted
+  truth; too few experts in one of the two groups &
   \cref{sec:q3-spread} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
@@ -289,7 +288,7 @@ All & An expert alone in a cell, through 09 & One HVAC installer alone ever
   chose no recommendation in the no-DH group, with no variance of that coefficient in
   the jackknife: the coefficient marked b without a
   jackknife standard error, the profession tested with one degree of freedom
-  fewer, less noise taken off that option in Model~2's box & \cref{sec:inference,sec:q3} \\
+  fewer, Model~2's box computed and unchanged & \cref{sec:inference,sec:q3} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_explained\_branches.R}} \\
 All & Branches of 09 that the synthetic data never reach & Bounded parts
@@ -402,7 +401,7 @@ All & The examples of the report & Each script reproduces the numbers of one
   information on a correlation lies (\cref{ex:information}), the sandwich and
   the jackknife with few experts (\cref{ex:k-experts}), the move as the term of
   Mancl and DeRouen, importance sampling for one expert (\cref{ex:plain}), and
-  the correction of the predicted shift (\cref{ex:expert-spread}) &
+  the widths of the two boxes against the share explained (\cref{ex:widths}) &
   \cref{sec:model,sec:estimation,sec:inference,sec:q3} \\
 \bottomrule
 \end{tabular}

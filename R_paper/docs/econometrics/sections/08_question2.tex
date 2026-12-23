@@ -40,7 +40,8 @@ variance $V$, and a fixed matrix $S$,
     = \theta^\top S \theta + \tr(SV)
 \end{equation}
 (\cref{app:prop-bias}). The noise $\tr(SV)$ is taken off where it can make
-up much of the measure, and reported where it is a small part of it:
+up much of the measure, and reported where it is a small part of it or cannot
+be taken off:
 \begin{itemize}
 \item \textbf{A variance of fitted values}, over the houses (the house's
   spread, \cref{sec:q2-house}) or over the experts (the shift that the
@@ -58,6 +59,12 @@ up much of the measure, and reported where it is a small part of it:
   excess is printed (agreed by Max on 2 December 2026). This covers
   $\sigma_j$, the median odds ratio, the pairs and the correlations, and the
   two variances that share (a) compares.
+\item \textbf{Percentiles of fitted values}, the box of the probabilities that
+  Model~2 predicts from each expert's characteristics (\cref{sec:q3-spread}),
+  carry the same excess, but the noise cannot be taken off percentiles. The box
+  is drawn at the estimate, as an illustration without an interval, and the
+  noise's share of the variance of each shift is printed (Max, 23 December
+  2026).
 \end{itemize}
 
 \Cref{tab:q2q3-measures} lists every measure of \cref{sec:q2,sec:q3} with
@@ -94,9 +101,9 @@ The share within Model~2, (b$'$), and the parts of the shift (\cref{sec:q3-b,sec
   once at the estimate, twice in a draw & Percentiles; unbounded near a 0
   denominator \\ \addlinespace
 The spread of the advice over the characteristics and the shares at the median
-  of the residual taste (\cref{sec:q3-spread}) & Taken off the predicted shift:
-  once at the estimate, twice in a draw; $\Omega^{(2)}$ as estimated &
-  Percentiles \\ \addlinespace
+  of the residual taste (\cref{sec:q3-spread}) & Not taken off: the predicted
+  shift and $\Omega^{(2)}$ as estimated; the noise's share of the shift's
+  variance printed & None: an illustration \\ \addlinespace
 The effects of the characteristics (\cref{sec:q3-effects}) & None & Percentiles
   of Model~2's draws \\
 \bottomrule
@@ -152,10 +159,12 @@ to a line at $1/3$.
 \paragraph{The uncertainty of the estimate.} The boxes are at the estimate.
 Each percentile and the width are computed again at every Krinsky--Robb draw of
 the coefficients, with the same draws of the tastes, and their 95\% intervals
-are the percentiles of these draws (\cref{sec:q2-common}); the figure prints
-the width's interval beside each box, and
-\texttt{tab\_probability\_spread} every percentile's. A box carries no
-interval, as its edges are percentiles of the experts, not of the estimate.
+are the percentiles of these draws (\cref{sec:q2-common}). The figure prints
+the width beside each box, without its interval, as an illustration, like the
+boxes of Model~2 beside it in \cref{sec:q3-spread}; \texttt{tab\_probability\_spread}
+gives every percentile and the width with its interval (Max, 23 December 2026).
+A box carries no interval, as its edges are percentiles of the experts, not of
+the estimate.
 The tastes' $\hat\Omega$ is used as estimated (\cref{sec:q2-common}).
 
 \subsection{The Spread of the Tastes}\label{sec:q2-sd}
