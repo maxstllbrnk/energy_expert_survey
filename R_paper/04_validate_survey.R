@@ -1205,7 +1205,10 @@ regressors <- regressors[is_varying]
 # district and the arm. This is the test of the draw (Claude's recommendation
 # after the r-reviewer, agreed by Max, 2026-12-04). Since 2026-12-14 also the
 # dummy for the energy advisers whom Q2 did not route to Q10a, as Q2 decides it
-# (Claude's recommendation, agreed by Max, 2026-12-14). Then every characteristic,
+# (Claude's recommendation, agreed by Max, 2026-12-14). Since 2026-12-24 also
+# the revenue (Q4), asked before the vignettes like Q3, now that Model 2 holds
+# its term (Claude's reading, agreed by Max, 2026-12-24). Then every
+# characteristic,
 # most of them asked after the vignettes, where a level that predicts an answer
 # may show a vignette that shaped a later answer (anchoring) rather than a draw
 # that failed. The F distribution with G - 1 degrees of freedom rejects too
@@ -1218,7 +1221,8 @@ regressors <- regressors[is_varying]
 # exactly (the r-reviewer). The seed is set right before the permutations
 # (project profile).
 before_terms <- c(CHARACTERISTIC_TERMS$profession, CHARACTERISTIC_TERMS$owner,
-                  CHARACTERISTIC_TERMS$employees, CHARACTERISTIC_TERMS$service_area,
+                  CHARACTERISTIC_TERMS$employees, CHARACTERISTIC_TERMS$revenue,
+                  CHARACTERISTIC_TERMS$service_area,
                   CHARACTERISTIC_TERMS$households_not_asked,
                   CHARACTERISTIC_TERMS$hdd, "is_fw")
 test_terms <- list(before = intersect(before_terms, regressors), all = regressors)
@@ -1268,9 +1272,10 @@ stopifnot(identical(rownames(level_counts), as.character(expert_ids)))
 # the vignettes such a term stops the script, as it would change the test of the
 # draw. In the test on all characteristics it is left out and named in the note
 # (Claude's recommendation, agreed by Max, 2026-12-04): there it can be a fuel's
-# dummy for a rise, a fall or a blank. The models give these one coefficient for
-# all options, the rises and falls pooled over the fuels, and since 2026-12-05
-# 06_estimate_models.R counts the cells of those terms and stops at an empty one.
+# dummy for a rise or a fall (until 2026-12-24 also for a blank, which has no
+# dummy since). The models give these one coefficient for all options, the rises
+# and falls pooled over the fuels, and since 2026-12-05 06_estimate_models.R
+# counts the cells of those terms and stops at an empty one.
 lone_terms <- character(0)
 for (term in regressors) {
   values <- balance_data[[term]][first_row]
@@ -1290,13 +1295,11 @@ test_terms$all <- setdiff(test_terms$all, lone_terms)
 term_names <- TERM_LABELS$label
 names(term_names) <- TERM_LABELS$term
 for (fuel in names(FUEL_LABELS)) {
-  fuel_columns <- c(paste0("price_", fuel, "_na"), paste0("pexp_", fuel, "_na"),
-                    paste0("rise_", fuel), paste0("large_rise_", fuel),
+  fuel_columns <- c(paste0("rise_", fuel), paste0("large_rise_", fuel),
                     paste0("fall_", fuel))
   term_names[fuel_columns] <- paste0(
     FUEL_LABELS[[fuel]],
-    c(": no price stated", ": no expected change stated", ": a rise expected",
-      ": a rise of more than 10% expected", ": a fall expected")
+    c(": a rise expected", ": a rise of more than 10% expected", ": a fall expected")
   )
 }
 lone_note <- ""
@@ -1547,6 +1550,16 @@ codings <- CHARACTERISTIC_CODINGS %>%
 if (anyNA(codings$block_rank) || is.unsorted(codings$block_rank)) {
   stop("CHARACTERISTIC_CODINGS must list the characteristics block by block, ",
        "in the order of BLOCK_ORDER (functions/regressors.R)")
+}
+# The row of the prices names the factor of the cleaning's bounds in words. It
+# must be the factor the cleaning applied (price_rule.rds), as the words are
+# kept beside the code and not computed from it (project profile, rule of
+# 2026-12-22). grepl(fixed = TRUE): whether the text contains the words.
+factor_words <- paste("more than", price_rule$settings$valid_factor, "times")
+if (!grepl(factor_words, codings$blank[codings$characteristic == "prices"],
+           fixed = TRUE)) {
+  stop("CHARACTERISTIC_CODINGS (functions/regressors.R): the row of the prices ",
+       "does not say \"", factor_words, "\", the factor of the cleaning's bounds")
 }
 # The columns wrap their text (p{} below), left-aligned: each cell starts with
 # \raggedright, as kableExtra cannot count the columns of an alignment
@@ -1856,17 +1869,12 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # Q4 asks for a class, so that the weight is the middle of the class. The top
 # class has no upper end: it counts as 1.5 times its lower end. The note gives the
 # largest change of a state if it counted as its lower end or as 10 million
-# instead (Claude's proposal, agreed by Max, 2026-12-16).
+# instead (Claude's proposal, agreed by Max, 2026-12-16). The middles are
+# REVENUE_MIDPOINTS of config.R, which Model 2's term of the revenue takes too
+# (Max, 2026-12-24).
 # Q4 asks for the revenue of all the firm's business, not of heating alone.
 open_class <- "über 3 Millionen €"
-revenue_weights <- c(
-  "unter 100.000 €" = 50000,
-  "100.000 € bis unter 250.000 €" = 175000,
-  "250.000 € bis unter 500.000 €" = 375000,
-  "500.000 € bis unter 1 Million €" = 750000,
-  "1 Million € bis unter 3 Millionen €" = 2000000,
-  "über 3 Millionen €" = 4500000
-)
+revenue_weights <- REVENUE_MIDPOINTS
 open_class_alternatives <- c(3000000, 10000000)
 if (!identical(names(revenue_weights), names(REVENUE_LABELS))) {
   stop("The weights do not list the revenue classes of Q4 (REVENUE_LABELS)")

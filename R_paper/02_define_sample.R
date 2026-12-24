@@ -12,7 +12,10 @@
 #                                               what fills a blank, the rule of
 #                                               95% (aggregates)
 #          REPORT_DIR/sample_flow.rds           from the started questionnaires
-#                                               to the sample (aggregates)
+#                                               to the sample, and counts by arm
+#                                               and profession of what a bound
+#                                               hits and of the complete cases
+#                                               (aggregates)
 # Checks : unique keys; row counts around every join; every answer has an option
 #          of its arm; MIN_N answers behind every reference value; the rule of
 #          95% gives the verdicts of the list
@@ -37,10 +40,16 @@ AVAILABILITY_SHARE <- 0.95
 # Every candidate that was asked of every expert, with the column that is NA
 # where it was left blank, and what the models do with a blank. `rule`: the share
 # of 95% decides whether it enters the main model. The others are in or out by
-# argument: the profession is in the sample; a blank price and a blank in Q17
-# have a dummy, the heating at home "not stated" joins the reference group of the
-# models (Max, 2026-12-06; functions/regressors.R) and a blank course counts as
-# no; revenue is a second measure of size; the time and risk
+# argument: the profession is in the sample; the stated prices, the expected
+# changes, the heating at home and the course on heat pumps are in, and a blank
+# in any of them is filled as a blank in every other term, with the group's
+# mean or share, without a dummy (Max, 2026-12-24; README, "Changes to the
+# protocol"; until then a blank price and a blank in Q17 had a dummy, the
+# heating at home "not stated" was in the reference group of the models, and a
+# blank course counted as no); the revenue (Q4) is in Model 2 by argument since
+# 24 December 2026, as the log of the middle of its class (Max; README,
+# "Changes to the protocol"; until then out, as a second measure of size), and
+# its blank takes the group's mean; the time and risk
 # preferences, the barriers, the criteria and BAFA are in no model of the paper.
 # Their shares are reported all the same. Having heard of the carbon price passes
 # the rule but is in no model of the paper (Max, 2026-12-04;
@@ -58,19 +67,19 @@ CANDIDATES <- tribble(
   "owner",                 "Q0a",     "is_owner",               "the group's share",   TRUE,
   "employees",             "Q3",      "log_employees",          "the group's mean",    TRUE,
   "households",            "Q10a",    "log_households",         "the group's mean of those who answered", FALSE,
-  "revenue",               "Q4",      "firm_revenue",           "not a term",          FALSE,
+  "revenue",               "Q4",      "log_revenue",            "the group's mean",    FALSE,
   "service_area",          "Q6",      "service_area",           "the group's shares",  TRUE,
   "main_customers",        "Q7",      "private_main_customer",  "the group's share",   TRUE,
-  "price_gas",             "Q15",     "price_gas_kwh",          "the sample mean, with a dummy", FALSE,
-  "price_hpelec",          "Q15",     "price_hpelec_kwh",       "the sample mean, with a dummy", FALSE,
-  "price_dh",              "Q15",     "price_dh_kwh",           "the sample mean, with a dummy", FALSE,
+  "price_gas",             "Q15",     "price_gas_kwh",          "the group's mean of the log price", FALSE,
+  "price_hpelec",          "Q15",     "price_hpelec_kwh",       "the group's mean of the log price", FALSE,
+  "price_dh",              "Q15",     "price_dh_kwh",           "the group's mean of the log price", FALSE,
   "price_oil",             "Q15",     "price_oil_kwh",          "not a term",          FALSE,
-  "price_pellet",          "Q15",     "price_pellet_kwh",       "the sample mean, with a dummy", FALSE,
-  "expectation_gas",       "Q17",     "pexp_gas",               "about the same, with a dummy", FALSE,
-  "expectation_hpelec",    "Q17",     "pexp_hpelec",            "about the same, with a dummy", FALSE,
-  "expectation_dh",        "Q17",     "pexp_dh",                "about the same, with a dummy", FALSE,
+  "price_pellet",          "Q15",     "price_pellet_kwh",       "the group's mean of the log price", FALSE,
+  "expectation_gas",       "Q17",     "pexp_gas",               "the group's share of each change", FALSE,
+  "expectation_hpelec",    "Q17",     "pexp_hpelec",            "the group's share of each change", FALSE,
+  "expectation_dh",        "Q17",     "pexp_dh",                "the group's share of each change", FALSE,
   "expectation_oil",       "Q17",     "pexp_oil",               "not a term",          FALSE,
-  "expectation_pellet",    "Q17",     "pexp_pellet",            "about the same, with a dummy", FALSE,
+  "expectation_pellet",    "Q17",     "pexp_pellet",            "the group's share of each change", FALSE,
   "carbon_price_heard",    "Q18",     "heard_carbon_price",     "in no model",         TRUE,
   "time_preference",       "Time",    "tp_score",               "not a term",          FALSE,
   "risk_preference",       "Risk",    "risk_score",             "not a term",          FALSE,
@@ -78,11 +87,11 @@ CANDIDATES <- tribble(
   "barriers",              "Q19b",    "barriers_dh",            "not a term",          FALSE,
   "barriers",              "Q19c",    "barriers_conventional",  "not a term",          FALSE,
   "criteria",              "Q28",     "main_criterion",         "not a term",          FALSE,
-  "heating_at_home",       "Q20",     "dem_own_heating",        "in the base",         FALSE,
+  "heating_at_home",       "Q20",     "own_heating_group",      "the group's shares",  FALSE,
   "age",                   "Q21",     "age",                    "the group's mean",    TRUE,
   "education",             "Q22",     "education_group",        "the group's share",   TRUE,
   "years_since_training",  "Q23",     "years_since_training",   "the group's mean",    TRUE,
-  "hp_course",             "Q24",     "cpd_hp",                 "counts as none",      FALSE,
+  "hp_course",             "Q24",     "hp_course",              "the group's share",   FALSE,
   "bafa",                  "BAFA",    "bafa_log_heat_pumps",    "not a term",          FALSE
 )
 # The list of 28 to 30 November 2026: every candidate of the rule passed it, on
@@ -93,11 +102,12 @@ CANDIDATES_THAT_PASS <- c("owner", "employees", "service_area", "main_customers"
                           "years_since_training")
 # The levels of the categorical terms, whose blank takes the arm's share of each
 CATEGORY_LEVELS <- list(service_area = SERVICE_AREA_LEVELS,
-                        education_group = EDUCATION_LEVELS)
+                        education_group = EDUCATION_LEVELS,
+                        own_heating_group = OWN_HEATING_LEVELS)
 # The continuous characteristics of the models, centred at their means, with the
 # quartiles that define a change from the 25th to the 75th percentile
 CENTRED_VARIABLES <- c("age", "years_since_training", "log_employees",
-                       "log_households")
+                       "log_revenue", "log_households")
 
 # 2. Data ----------------------------------------------------------------------
 experts <- readRDS(file.path(CLEAN_DATA_DIR, "experts.rds"))
@@ -167,6 +177,51 @@ households_above_bound <- sample_by_arm %>%
   left_join(above_bound_counts, by = c("arm", "expert_group")) %>%
   mutate(answers = coalesce(answers, 0L))
 print(households_above_bound)
+# The stated prices that the bounds of the cleaning count as not usable, per
+# fuel of the models, by arm and profession, and of them those that the bounds
+# newly hit since they are a factor of 4 around the median, not 5 (Max,
+# 2026-12-24; the rule of 2026-12-18, as above), for the check file
+prices_not_usable <- tibble()
+for (fuel in unique(FUEL_OF_OPTION)) {
+  treatment <- experts_sample[[paste0("price_", fuel, "_treatment")]]
+  newly_unusable <- experts_sample[[paste0("price_", fuel, "_newly_unusable")]]
+  counts_of_fuel <- experts_sample %>%
+    select(arm, expert_group) %>%
+    mutate(is_stated = treatment != "blank",
+           is_not_usable = treatment == "not usable",
+           is_newly = newly_unusable) %>%
+    group_by(arm, expert_group) %>%
+    summarise(stated = sum(is_stated), not_usable = sum(is_not_usable),
+              newly_not_usable = sum(is_newly)) %>%
+    ungroup() %>%
+    mutate(fuel = fuel)
+  prices_not_usable <- bind_rows(prices_not_usable, counts_of_fuel)
+}
+print(prices_not_usable, n = Inf)
+# The experts who answered every question behind a term of Model 2
+# (is_complete_case() in functions/regressors.R), by arm and profession: the
+# sample of the fits on the complete cases, a robustness check of how a blank
+# is filled (Max, 2026-12-24), for the check file. complete_hash: a short code
+# of who they are in each arm, as sample_hash below is of the arm's sample, so
+# that the check file can say whether those fits stand on the complete cases of
+# this sample. hash(): a short code that changes whenever its object does.
+complete_cases <- tibble()
+complete_hash <- character(0)
+for (arm_name in ARMS) {
+  experts_of_arm <- experts_sample %>%
+    filter(arm == arm_name)
+  experts_of_arm$is_complete_case <- is_complete_case(experts_of_arm, arm_name)
+  complete_cases <- bind_rows(
+    complete_cases,
+    experts_of_arm %>%
+      group_by(arm, expert_group) %>%
+      summarise(experts = n(), complete = sum(is_complete_case)) %>%
+      ungroup()
+  )
+  complete_ids <- as.character(experts_of_arm$resp_uid[experts_of_arm$is_complete_case])
+  complete_hash[arm_name] <- rlang::hash(sort(complete_ids, method = "radix"))
+}
+print(complete_cases)
 
 # 4. The federal state of the sample, read off the NUTS 3 code -----------------
 # The cleaning takes the state from a lookup of postcodes (GeoNames, BKG) and
@@ -261,6 +316,27 @@ for (variable in CENTRED_VARIABLES) {
   reference_covariates[[variable]] <- reference_of(experts_sample[[variable]],
                                                    variable)
 }
+# The revenue has six values, the middles of its classes. Its effect is a
+# change from the sample's 25th to its 75th percentile, which must be two of
+# these values: if one class held both, the effect would be 0 whatever the
+# coefficient, and where a percentile falls exactly on the border between two
+# classes, quantile() returns a value between their middles, which is no class.
+# == and %in% are exact here: quantile() returns one of the answers themselves
+# unless it interpolates between two different ones, and the answers are the
+# cleaning's log(REVENUE_MIDPOINTS).
+revenue_quartiles <- c(reference_covariates$log_revenue$q25,
+                       reference_covariates$log_revenue$q75)
+if (revenue_quartiles[1] == revenue_quartiles[2]) {
+  stop("The 25th and the 75th percentile of the revenue are the same class, so ",
+       "the effect of a change between them is 0: the researchers decide which ",
+       "change the effect of the revenue shows")
+}
+if (!all(revenue_quartiles %in% log(unname(REVENUE_MIDPOINTS)))) {
+  stop("The 25th or the 75th percentile of the revenue falls between two ",
+       "classes, so the effect of a change between them compares no two ",
+       "classes: the researchers decide which change the effect of the revenue ",
+       "shows")
+}
 
 # (d) What fills a blank: the mean of the arm's experts in the sample who
 # answered, the share for a 0/1 term, the share of each level for a category
@@ -296,6 +372,31 @@ for (arm_name in ARMS) {
     } else {
       arm_values[[arm_name]][[variable]] <- mean(values)
     }
+  }
+  # The stated prices and the expected changes of the arm's fuels (Max,
+  # 2026-12-24; README, "Changes to the protocol"): a blank price takes the
+  # mean of the log price of the arm's experts who stated one, as the models
+  # take the price in logs, and a blank expected change the share of each of the
+  # three dummies of the models (EXPECTATION_CATEGORY in functions/regressors.R:
+  # a rise of any size, a rise of more than 10%, a fall), so that an expert who
+  # left one blank is at the arm's mean of each term.
+  for (fuel in ARM_FUELS[[arm_name]]) {
+    prices_stated <- experts_sample[[paste0("price_", fuel, "_kwh")]][in_arm]
+    prices_stated <- prices_stated[!is.na(prices_stated)]
+    category <- unname(EXPECTATION_CATEGORY[
+      as.character(experts_sample[[paste0("pexp_", fuel)]][in_arm])
+    ])
+    category <- category[!is.na(category)]
+    if (length(prices_stated) < MIN_N || length(category) < MIN_N) {
+      stop("Fewer than ", MIN_N, " stated prices or expected changes of ", fuel,
+           " in arm ", arm_name, " behind the value that fills their blanks")
+    }
+    arm_values[[arm_name]][[paste0("log_price_", fuel)]] <- mean(log(prices_stated))
+    arm_values[[arm_name]][[paste0("pexp_", fuel)]] <- c(
+      rise = mean(category %in% c("small rise", "large rise")),
+      large_rise = mean(category == "large rise"),
+      fall = mean(category == "fall")
+    )
   }
 }
 
@@ -400,7 +501,10 @@ saveRDS(answers, file.path(CLEAN_DATA_DIR, "answers.rds"))
 saveRDS(reference_values, file.path(CLEAN_DATA_DIR, "reference_values.rds"))
 saveRDS(list(flow = sample_flow, by_arm = sample_by_arm,
              answered = answered_counts, n_state_moved = n_state_moved,
-             households_above_bound = households_above_bound, date = Sys.Date()),
+             households_above_bound = households_above_bound,
+             prices_not_usable = prices_not_usable,
+             complete_cases = complete_cases, complete_hash = complete_hash,
+             date = Sys.Date()),
         file.path(REPORT_DIR, "sample_flow.rds"))
 message("The sample: ", nrow(experts_sample), " experts (",
         paste(names(n_experts_by_arm), n_experts_by_arm, collapse = ", "), "), ",

@@ -17,15 +17,29 @@
 #          without an answer; count_unread() counts the values that were not
 #          read; the soft launch's "weiß nicht" at rank 1 of Q7 is a blank of
 #          the main customers, which the models fill with the arm's share;
-#          the coding keeps every column of the sample and puts the heating at
-#          home "other or not stated" in the reference group; the band of
+#          the coding keeps every column of the sample; a blank takes the
+#          group's mean or share and no term of Model 2 marks it (Max,
+#          2026-12-24): the heating at home not stated (with "other" in the
+#          reference group), a blank course on heat pumps (step 06 of the
+#          cleaning stops at an answer to Q24 that is neither "Ja" nor "Nein",
+#          on a copy with a tick box's label), a blank price (the
+#          group's mean of the log price) and a blank expected change, each
+#          fill by hand; the revenue (Q4) as the log of its class's middle, a
+#          blank at the group's mean, by hand; is_complete_case() keeps the experts without a blank
+#          and sample_flow.rds counts them; a gas price typed between 4 and 5
+#          times the median is not usable and counted as newly hit, one below
+#          4 times stays; the band of
 #          main_band turns a stated price just outside half or twice the
 #          median into a blank, keeps one at the edges, does so for every
-#          fuel's prices outside the band, and changes nothing else;
-#          02_define_sample.R stops when the rule of 95% gives another verdict;
+#          fuel's prices outside the band, fills every blank with the mean of
+#          the log prices inside the band, and changes nothing else;
+#          02_define_sample.R stops when the rule of 95% gives another verdict,
+#          and where the revenue's two quartiles are one class or one of them
+#          falls between two classes;
 #          06_estimate_models.R stops at an empty cell of a characteristic,
-#          counted in the groups of the models, and at an empty side of a 0/1
-#          term with one coefficient for all options;
+#          counted in the groups of the models without the experts who left it
+#          blank, and at an empty side of a 0/1 term with one coefficient for
+#          all options (an expected fall);
 #          the rule of the prices that 04_validate_survey.R reads is the one the
 #          cleaning applied; the scripts 03, 04, 05 and 10 run, each lists
 #          exactly its exhibits and numbers, every listed exhibit has a file of
@@ -298,6 +312,38 @@ outcomes <- c(outcomes, check(
     grepl("did not route", stop_message, fixed = TRUE) &&
     !file.exists(file.path(stressed_data_dir, "experts.rds"))
 ))
+# The stop of step 06 at an answer to Q24 that is neither "Ja" nor "Nein": a
+# copy in which one expert's course on heat pumps holds a tick box's "Nicht
+# Gewählt", with which nobody who saw Q24 would be a blank (r-reviewer,
+# 2026-12-24). Step 06 stops at section 12, as above before BAFA's files.
+stressed_dir <- file.path(synthetic_dir, "test_pipeline", "course_label")
+stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
+unlink(stressed_dir, recursive = TRUE)
+dir.create(stressed_data_dir, recursive = TRUE)
+stressed_main <- test_main
+stressed_main$cpd_hp <- as.character(stressed_main$cpd_hp)
+labelled_row <- which(stressed_main$cpd_hp %in% "Nein")[1]
+stressed_main$cpd_hp[labelled_row] <- "Nicht Gewählt"
+saveRDS(stressed_main, file.path(stressed_data_dir, "survey_main.rds"))
+saveRDS(test_long, file.path(stressed_data_dir, "vignettes_long.rds"))
+Sys.setenv(EES_SYNTHETIC_DIR = stressed_dir)
+course_message <- tryCatch({
+  source(file.path("R_paper", "setup.R"))
+  cleaning_env <- new.env()
+  source(file.path("R_paper", "cleaning", "00_preferences.R"), encoding = "UTF-8",
+         local = cleaning_env)
+  source(file.path("R_paper", "cleaning", "06_experts_vignettes.R"), encoding = "UTF-8",
+         local = cleaning_env)
+  "no stop"
+}, error = function(e) conditionMessage(e))
+Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+source(file.path("R_paper", "setup.R"))
+outcomes <- c(outcomes, check(
+  "Step 06 stops at an answer to Q24 that is neither Ja nor Nein, and names its column",
+  !is.na(labelled_row) &&
+    grepl("cpd_hp has answers other than Ja and Nein", course_message, fixed = TRUE) &&
+    !file.exists(file.path(stressed_data_dir, "experts.rds"))
+))
 
 # 4. The sample ----------------------------------------------------------------
 answered_of_sample <- test_vignettes %>%
@@ -445,37 +491,203 @@ outcomes <- c(outcomes, check(
 # The coding adds its terms as columns of their own and leaves every column of
 # the sample as it is (r-reviewer, agreed by Max, 2026-12-04), the answers of
 # the owner and of the main customers included, so that their blanks stay
-# blanks; and the models count "other or not stated" with the conventional
-# heating at home, their reference (Max, 2026-12-06)
+# blanks. A blank takes the group's mean or share in every characteristic, and
+# no term of Model 2 marks it (Max, 2026-12-24), each fill computed here by
+# hand over the arm's experts who answered:
+# - the heating at home not stated is a blank of own_heating_group, whose two
+#   terms take the group's shares; "other" stays in the reference group with
+#   the conventional heating (Max, 2026-12-06);
+# - an expert who answered neither of the two courses of Q24 has a blank
+#   course, whose term takes the group's share (the simulator leaves Q24 blank
+#   in fixed rows);
+# - the revenue (Q4, in classes) is the log of the middle of its class, less
+#   the sample's mean, and a blank takes the group's mean (Max, 2026-12-24; the
+#   simulator leaves Q4 blank in fixed rows);
+# - a blank price takes the group's mean of the log price, less the log of the
+#   sample's mean price at which the term is centred, and a blank expected
+#   change the group's share of each of its three dummies.
 columns_kept <- logical(0)
-heating_grouped <- logical(0)
+heating_coded <- logical(0)
+course_coded <- logical(0)
+revenue_coded <- logical(0)
+prices_coded <- logical(0)
+no_blank_terms <- logical(0)
+# The middle of each revenue class by hand, in euros: the open class above 3
+# million counts as 4.5 million
+revenue_middle_by_hand <- c(
+  "unter 100.000 €" = 50000,
+  "100.000 € bis unter 250.000 €" = 175000,
+  "250.000 € bis unter 500.000 €" = 375000,
+  "500.000 € bis unter 1 Million €" = 750000,
+  "1 Million € bis unter 3 Millionen €" = 2000000,
+  "über 3 Millionen €" = 4500000
+)
+sample_log_revenue <- log(unname(
+  revenue_middle_by_hand[as.character(test_sample$firm_revenue)]
+))
 for (arm_code in ARMS) {
   arm_sample <- test_sample[as.character(test_sample$arm) == arm_code, ]
   arm_coded <- code_characteristics(arm_sample, test_reference, arm_code)
   columns_kept[arm_code] <- identical(arm_coded[names(arm_sample)], arm_sample)
-  is_other <- arm_coded$own_heating_group == "Other or not stated"
-  is_conventional <- arm_coded$own_heating_group == "Conventional"
-  heating_grouped[arm_code] <- sum(is_other) > 0 &&
-    all(arm_coded$own_heat_pump[is_other | is_conventional] == 0) &&
-    all(arm_coded$own_renewable[is_other | is_conventional] == 0) &&
-    length(unique(arm_coded$own_heating_model[is_other | is_conventional])) == 1 &&
-    !"own_other_heating" %in% names(arm_coded)
+  heating <- as.character(arm_sample$own_heating_group)
+  is_blank <- is.na(heating)
+  is_base <- heating %in% c("Conventional", "Other")
+  heating_coded[arm_code] <- sum(is_blank) > 0 && sum(heating %in% "Other") > 0 &&
+    all(arm_coded$own_heat_pump[is_base] == 0) &&
+    all(arm_coded$own_renewable[is_base] == 0) &&
+    length(unique(arm_coded$own_heating_model[is_base])) == 1 &&
+    all(is.na(arm_coded$own_heating_model[is_blank])) &&
+    isTRUE(all.equal(unique(arm_coded$own_heat_pump[is_blank]),
+                     mean(heating[!is_blank] == "Heat pump"))) &&
+    isTRUE(all.equal(unique(arm_coded$own_renewable[is_blank]),
+                     mean(heating[!is_blank] == "Other renewable")))
+  course <- as.numeric(arm_sample$hp_course)
+  course_coded[arm_code] <- sum(is.na(course)) > 0 &&
+    isTRUE(all.equal(arm_coded$hp_course_taken[!is.na(course)], course[!is.na(course)])) &&
+    isTRUE(all.equal(unique(arm_coded$hp_course_taken[is.na(course)]),
+                     mean(course, na.rm = TRUE)))
+  log_revenue <- log(unname(
+    revenue_middle_by_hand[as.character(arm_sample$firm_revenue)]
+  ))
+  no_revenue <- is.na(arm_sample$firm_revenue)
+  # The arm's mean differs from the sample's, or a blank filled with the
+  # sample's mean would pass too
+  revenue_coded[arm_code] <- sum(no_revenue) > 0 && sum(!no_revenue) > 0 &&
+    abs(mean(log_revenue, na.rm = TRUE) -
+          mean(sample_log_revenue, na.rm = TRUE)) > 1e-6 &&
+    identical(is.na(arm_sample$log_revenue), no_revenue) &&
+    isTRUE(all.equal(arm_sample$log_revenue, log_revenue)) &&
+    isTRUE(all.equal(arm_coded$log_revenue_c[!no_revenue],
+                     log_revenue[!no_revenue] - mean(sample_log_revenue, na.rm = TRUE))) &&
+    isTRUE(all.equal(unique(arm_coded$log_revenue_c[no_revenue]),
+                     mean(log_revenue, na.rm = TRUE) -
+                       mean(sample_log_revenue, na.rm = TRUE)))
+  prices_coded[arm_code] <- TRUE
+  for (fuel in ARM_FUELS[[arm_code]]) {
+    price <- arm_sample[[paste0("price_", fuel, "_kwh")]]
+    price_mean <- test_reference$prices$mean[test_reference$prices$fuel == fuel]
+    category <- unname(
+      EXPECTATION_CATEGORY[as.character(arm_sample[[paste0("pexp_", fuel)]])]
+    )
+    no_answer <- is.na(category)
+    prices_coded[arm_code] <- prices_coded[arm_code] &&
+      sum(is.na(price)) > 0 && sum(no_answer) > 0 &&
+      isTRUE(all.equal(unique(arm_coded[[paste0("log_price_", fuel)]][is.na(price)]),
+                       mean(log(price), na.rm = TRUE) - log(price_mean))) &&
+      isTRUE(all.equal(unique(arm_coded[[paste0("rise_", fuel)]][no_answer]),
+                       mean(category[!no_answer] %in% c("small rise", "large rise")))) &&
+      isTRUE(all.equal(unique(arm_coded[[paste0("large_rise_", fuel)]][no_answer]),
+                       mean(category[!no_answer] == "large rise"))) &&
+      isTRUE(all.equal(unique(arm_coded[[paste0("fall_", fuel)]][no_answer]),
+                       mean(category[!no_answer] == "fall")))
+  }
+  # Model 2 has no term for a blank; the robustness fit main_dummies has one
+  # per fuel for a blank price and one for a blank expected change
+  terms_model <- c(unlist(CHARACTERISTIC_TERMS), unlist(generic_terms(arm_code)))
+  terms_dummies <- unlist(generic_terms(arm_code, blank_dummies = TRUE))
+  blank_dummies <- c(paste0(ARM_FUELS[[arm_code]], "_price_na"),
+                     paste0(ARM_FUELS[[arm_code]], "_rise_na"))
+  no_blank_terms[arm_code] <- !any(blank_dummies %in% terms_model) &&
+    all(blank_dummies %in% terms_dummies) &&
+    length(terms_dummies) == length(unlist(generic_terms(arm_code))) + length(blank_dummies)
 }
 outcomes <- c(outcomes, check(
   "code_characteristics() keeps every column of the sample as it is, in both arms",
   all(columns_kept)
 ))
 outcomes <- c(outcomes, check(
-  "The heating at home 'other or not stated' is in the reference group of the models",
-  all(heating_grouped)
+  "The heating at home: 'other' in the reference group, not stated at the group's shares",
+  all(heating_coded)
+))
+outcomes <- c(outcomes, check(
+  "A blank course on heat pumps takes the group's share, an answer stays",
+  all(course_coded)
+))
+outcomes <- c(outcomes, check(
+  "The revenue: the log of its class's middle, 0 at the sample mean, a blank at the group's mean",
+  all(revenue_coded)
+))
+outcomes <- c(outcomes, check(
+  "A blank price takes the group's mean log price, a blank expectation the group's shares",
+  all(prices_coded)
+))
+outcomes <- c(outcomes, check(
+  "Model 2 has no term for a blank; main_dummies has two per fuel",
+  all(no_blank_terms)
+))
+# The experts without a blank (is_complete_case()), the sample of the fits on
+# the complete cases: none of them has a blank in a source of Model 2, each
+# expert left out has one, and sample_flow.rds counts them by arm and
+# profession (02_define_sample.R)
+complete_checked <- logical(0)
+for (arm_code in ARMS) {
+  arm_sample <- test_sample[as.character(test_sample$arm) == arm_code, ]
+  is_complete <- is_complete_case(arm_sample, arm_code)
+  sources <- setdiff(characteristic_sources(arm_code),
+                     c("log_households", "households_not_asked"))
+  # rowSums(): the sum of each row, here the blanks of each expert; unname():
+  # without the row names
+  n_blank <- unname(rowSums(is.na(arm_sample[sources])))
+  asked_q10a <- arm_sample$expert_group == "Chimney sweeps" |
+    arm_sample$households_not_asked %in% 0
+  n_blank <- n_blank + as.numeric(asked_q10a & is.na(arm_sample$log_households))
+  counted <- test_flow$complete_cases %>%
+    filter(arm == arm_code)
+  complete_checked[arm_code] <- sum(is_complete) >= MIN_N && sum(!is_complete) > 0 &&
+    identical(is_complete, n_blank == 0) &&
+    sum(counted$complete) == sum(is_complete) && sum(counted$experts) == nrow(arm_sample)
+}
+outcomes <- c(outcomes, check(
+  "is_complete_case(): no blank behind a term of Model 2, and sample_flow.rds counts them",
+  all(complete_checked)
+))
+# The bounds of the stated prices, a factor of 4 around the median (Max,
+# 2026-12-24; 5 until then). The simulator types gas prices of 54 and 42 cent in
+# fixed rows, at a median of about 12: 54 lies between 4 and 5 times the median,
+# so it is not usable and counted as newly hit; 42 lies inside and stays.
+price_settings <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))
+gas_median <- price_settings$rule$median[price_settings$rule$fuel == "gas"]
+stopifnot("price_gas" %in% names(test_experts))
+typed_54 <- test_experts %>%
+  filter(price_gas %in% 54)
+typed_42 <- test_experts %>%
+  filter(price_gas %in% 42)
+outcomes <- c(outcomes, check(
+  paste0("Planted: gas prices of 54 cent (", nrow(typed_54), ") and 42 cent (",
+         nrow(typed_42), "), between 4 and 5 times the median and below 4 times"),
+  nrow(typed_54) > 0 && nrow(typed_42) > 0 &&
+    price_settings$settings$valid_factor == 4 &&
+    price_settings$settings$former_factor == 5 &&
+    54 > 4 * gas_median && 54 <= 5 * gas_median && 42 <= 4 * gas_median
+))
+outcomes <- c(outcomes, check(
+  "The price above 4 times the median is not usable and newly hit; the one below stays",
+  all(is.na(typed_54$price_gas_kwh)) && all(typed_54$price_gas_treatment == "not usable") &&
+    all(typed_54$price_gas_newly_unusable) &&
+    all(typed_42$price_gas_kwh == 42) && all(typed_42$price_gas_treatment == "as reported") &&
+    !any(typed_42$price_gas_newly_unusable)
+))
+gas_counts <- test_flow$prices_not_usable %>%
+  filter(fuel == "gas")
+outcomes <- c(outcomes, check(
+  "sample_flow.rds counts the gas prices not usable and those newly hit, by arm and profession",
+  nrow(gas_counts) == length(ARMS) * length(EXPERT_GROUPS) &&
+    sum(gas_counts$newly_not_usable) == sum(test_sample$price_gas_newly_unusable) &&
+    sum(gas_counts$newly_not_usable) > 0 &&
+    sum(gas_counts$not_usable) == sum(test_sample$price_gas_treatment == "not usable") &&
+    sum(gas_counts$stated) == sum(test_sample$price_gas_treatment != "blank")
 ))
 # The band of main_band (Max, 2026-12-06, decisions of 3 December, 17.6 (iv)):
 # a stated price below half or above twice the cleaning's median of its fuel
 # counts as not stated. On a copy of arm fw, four experts with a stated gas
 # price get a price just below half, just above twice, exactly half and
-# exactly twice the median: the first two become blanks, with the dummy and the
-# fill of a blank price, the two at the edges stay stated, and every other
-# column, the answer column of the price included, is as without the band.
+# exactly twice the median: the first two become blanks, with the dummy of a
+# blank price (a term of main_dummies only), the two at the edges stay stated,
+# and every other column, the answer column of the price included, is as
+# without the band. Under the band every blank, the newly blank included,
+# takes the mean of the log prices inside the band (Max, 2026-12-24: a blank
+# takes the group's mean; Claude's reading for the band), computed here as 06
+# computes it, in place of the group's mean of all stated prices.
 # The run's own file, kept for the copies of section 10, as each run of 06
 # there sources setup.R again with the copy's folders
 run_price_rule_file <- file.path(REPORT_DIR, "price_rule.rds")
@@ -489,10 +701,19 @@ band_sample$price_gas_kwh[planted_rows] <- c(0.99 * gas_median / PRICE_BAND,
                                              1.01 * gas_median * PRICE_BAND,
                                              gas_median / PRICE_BAND,
                                              gas_median * PRICE_BAND)
+test_band$log_price_fill <- numeric(0)
+for (fuel in ARM_FUELS[["fw"]]) {
+  price <- band_sample[[paste0("price_", fuel, "_kwh")]]
+  is_inside <- !is.na(price) & price >= test_band$median[[fuel]] / PRICE_BAND &
+    price <= test_band$median[[fuel]] * PRICE_BAND
+  test_band$log_price_fill[fuel] <- mean(log(price[is_inside]))
+}
 coded_without_band <- code_characteristics(band_sample, test_reference, "fw")
 coded_with_band <- code_characteristics(band_sample, test_reference, "fw", band = test_band)
 # Each fuel's prices outside the band, counted here (the synthetic data hold
-# some of other fuels too); for gas, exactly the two planted
+# some too, since 2026-12-24 also gas prices of 42 cent, typed for the cleaning's
+# bounds); for gas, the two planted just outside are among them and the two at
+# the edges are not
 fuel_columns <- c(paste0("price_", ARM_FUELS[["fw"]], "_na"),
                   paste0("log_price_", ARM_FUELS[["fw"]]))
 other_columns <- setdiff(names(coded_without_band), fuel_columns)
@@ -505,16 +726,21 @@ for (fuel in ARM_FUELS[["fw"]]) {
   na_column <- paste0("price_", fuel, "_na")
   log_column <- paste0("log_price_", fuel)
   outside_count[fuel] <- sum(is_outside)
+  is_stated_inside <- !is.na(price) & !is_outside
+  price_mean <- test_reference$prices$mean[test_reference$prices$fuel == fuel]
   band_by_fuel[fuel] <- all(coded_with_band[[na_column]][is_outside] == 1) &&
-    all(coded_with_band[[log_column]][is_outside] == 0) &&
     all(coded_without_band[[na_column]][is_outside] == 0) &&
     identical(coded_with_band[[na_column]][!is_outside],
               coded_without_band[[na_column]][!is_outside]) &&
-    identical(coded_with_band[[log_column]][!is_outside],
-              coded_without_band[[log_column]][!is_outside])
+    # a price inside the band is as without it; every blank, the newly blank
+    # included, is at the mean of the log prices inside the band
+    identical(coded_with_band[[log_column]][is_stated_inside],
+              coded_without_band[[log_column]][is_stated_inside]) &&
+    isTRUE(all.equal(unique(coded_with_band[[log_column]][!is_stated_inside]),
+                     test_band$log_price_fill[[fuel]] - log(price_mean)))
   if (fuel == "gas") {
     band_by_fuel[fuel] <- band_by_fuel[fuel] &&
-      identical(which(is_outside), planted_rows[1:2])
+      all(is_outside[planted_rows[1:2]]) && !any(is_outside[planted_rows[3:4]])
   }
 }
 outcomes <- c(outcomes, check(
@@ -560,6 +786,62 @@ outcomes <- c(outcomes, check(
   "It stops before it writes a sample",
   !file.exists(file.path(stressed_data_dir, "sample.rds"))
 ))
+
+# 8b. The two stops at the revenue's quartiles ---------------------------------
+# The effect of the revenue is a change from the sample's 25th to its 75th
+# percentile, which must be the middles of two classes (2026-12-24). Two copies
+# of the cleaned data. In the first, every expert who gave a revenue is in one
+# class: both percentiles are the same value, and the effect would be 0
+# whatever the coefficient. In the second, the experts of the sample who gave a
+# revenue are split between two classes so that the 25th percentile falls
+# exactly on their border: quantile() then returns a value between the two
+# middles, which is no class. 02_define_sample.R stops at each.
+with_revenue <- test_sample$resp_uid[!is.na(test_sample$log_revenue)]
+# The 25th percentile of n answers lies at position 1 + (n - 1) / 4 of the
+# sorted answers; it is interpolated where that is no whole number and the two
+# answers around it differ. With n - 1 a multiple of 4, one expert fewer has a
+# revenue.
+if ((length(with_revenue) - 1) %% 4 == 0) {
+  with_revenue <- with_revenue[-1]
+}
+n_low <- floor(1 + (length(with_revenue) - 1) / 4)
+revenue_plants <- list(
+  revenue_one_class = "the same class",
+  revenue_between_classes = "falls between two classes"
+)
+for (plant in names(revenue_plants)) {
+  stressed_dir <- file.path(synthetic_dir, "test_pipeline", plant)
+  stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
+  unlink(stressed_dir, recursive = TRUE)
+  dir.create(stressed_data_dir, recursive = TRUE)
+  saveRDS(test_main, file.path(stressed_data_dir, "survey_main.rds"))
+  saveRDS(test_vignettes, file.path(stressed_data_dir, "vignettes.rds"))
+  stressed_experts <- test_experts
+  if (plant == "revenue_one_class") {
+    stressed_experts$log_revenue[!is.na(stressed_experts$log_revenue)] <- log(375000)
+  } else {
+    in_sample <- stressed_experts$resp_uid %in% test_sample$resp_uid
+    stressed_experts$log_revenue[in_sample] <- NA
+    is_low <- stressed_experts$resp_uid %in% with_revenue[seq_len(n_low)]
+    is_high <- stressed_experts$resp_uid %in% with_revenue[-seq_len(n_low)]
+    stressed_experts$log_revenue[is_low] <- log(175000)
+    stressed_experts$log_revenue[is_high] <- log(2000000)
+  }
+  saveRDS(stressed_experts, file.path(stressed_data_dir, "experts.rds"))
+  Sys.setenv(EES_SYNTHETIC_DIR = stressed_dir)
+  stop_message <- tryCatch({
+    source(file.path("R_paper", "02_define_sample.R"), encoding = "UTF-8",
+           local = new.env())
+    "no stop"
+  }, error = function(e) conditionMessage(e))
+  Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+  outcomes <- c(outcomes, check(
+    paste0("02_define_sample.R stops where the revenue's quartiles are not two classes (",
+           plant, ")"),
+    grepl("percentile of the revenue", stop_message, fixed = TRUE) &&
+      grepl(revenue_plants[[plant]], stop_message, fixed = TRUE)
+  ))
+}
 
 # 9. The last two conditions of the sample -------------------------------------
 # The questionnaire required an arm and the answers, so the two conditions lose
@@ -620,9 +902,10 @@ if (file.exists(stressed_flow_file) && file.exists(stressed_sample_file)) {
 # A copy of the sample in which no expert of arm nofw with another renewable
 # heating at home ever recommends the pellet heating: 06_estimate_models.R
 # counts the cell before it estimates, stops and names it. In the same copy, no
-# expert of arm nofw with the heating at home "other or not stated" ever gives
-# no recommendation: as the models count them with the conventional heating
-# (Max, 2026-12-06), that is no empty cell, and the run names only the first.
+# expert of arm nofw with the heating at home "other" ever gives no
+# recommendation: as the models count them with the conventional heating (Max,
+# 2026-12-06), that is no empty cell, and the run names only the first. An
+# expert who did not state a heating is in no cell of it (Max, 2026-12-24).
 stressed_dir <- file.path(synthetic_dir, "test_pipeline", "empty_cell")
 stressed_data_dir <- file.path(stressed_dir, PAPER_FOLDER, "data")
 unlink(stressed_dir, recursive = TRUE)
@@ -634,16 +917,15 @@ saveRDS(test_reference, file.path(stressed_data_dir, "reference_values.rds"))
 dir.create(file.path(stressed_dir, PAPER_FOLDER, "cleaning"), recursive = TRUE)
 stopifnot(file.copy(run_price_rule_file,
                     file.path(stressed_dir, PAPER_FOLDER, "cleaning", "price_rule.rds")))
-with_renewable <-test_sample$resp_uid[test_sample$arm == "nofw" &
-                                         test_sample$own_heating_group ==
+with_renewable <- test_sample$resp_uid[test_sample$arm == "nofw" &
+                                         test_sample$own_heating_group %in%
                                            "Other renewable"]
 stressed_answers <- test_answers
 emptied <- stressed_answers$resp_uid %in% with_renewable &
   stressed_answers$option == "Pelletheizung"
 stressed_answers$option[emptied] <- "Wärmepumpe"
 with_other <- test_sample$resp_uid[test_sample$arm == "nofw" &
-                                     test_sample$own_heating_group ==
-                                       "Other or not stated"]
+                                     test_sample$own_heating_group %in% "Other"]
 emptied_other <- stressed_answers$resp_uid %in% with_other &
   stressed_answers$option == "Keine Empfehlung"
 stressed_answers$option[emptied_other] <- "Wärmepumpe"
@@ -654,7 +936,7 @@ outcomes <- c(outcomes, check(
   length(with_renewable) > 0 && sum(emptied) > 0
 ))
 outcomes <- c(outcomes, check(
-  paste0("Planted: experts with the heating at home 'other or not stated' (",
+  paste0("Planted: experts with the heating at home 'other' (",
          length(with_other), "), their answers of no recommendation taken away (",
          sum(emptied_other), ")"),
   length(with_other) > 0 && sum(emptied_other) > 0
@@ -687,19 +969,33 @@ outcomes <- c(outcomes, check(
   setequal(heating_cells$value, unique(OWN_HEATING_MODEL_GROUP)) &&
     nrow(heating_cells) == 3 &&
     identical(heating_cells$value[is.na(heating_cells$term)],
-              OWN_HEATING_MODEL_GROUP[["Other or not stated"]])
+              OWN_HEATING_MODEL_GROUP[["Other"]])
+))
+# An expert who did not state a heating is in no cell of it: the experts of the
+# three groups add up to those who stated one
+heating_experts <- stressed_cells %>%
+  filter(characteristic == "heating_at_home") %>%
+  distinct(value, experts)
+outcomes <- c(outcomes, check(
+  "The cells of the heating at home count only the experts who stated one",
+  sum(heating_experts$experts) ==
+    sum(test_sample$arm == "nofw" & !is.na(test_sample$own_heating_group)) &&
+    sum(test_sample$arm == "nofw" & is.na(test_sample$own_heating_group)) > 0
 ))
 outcomes <- c(outcomes, check(
   "It stops before any model is estimated",
   length(list.dirs(file.path(stressed_dir, PAPER_FOLDER, "models", "nofw"),
                    recursive = FALSE)) == 0
 ))
-# A second copy, for a 0/1 term with one coefficient for all options: every
-# expert of arm nofw states a price of heat pump electricity but one, who never
-# recommends the heat pump or the hybrid heating, the two options that this
-# price enters. fit_mixed_logit() cannot see this, as the dummy enters two
-# options; 06_estimate_models.R counts the two sides of the term before it
-# estimates, stops and names the empty side.
+# A second copy, for a 0/1 term with one coefficient for all options: in arm
+# nofw nobody expects a price to fall but one expert, who expects it of heat
+# pump electricity and never recommends the heat pump or the hybrid heating, the
+# two options that electricity prices. fit_mixed_logit() cannot see this, as
+# the fuels share the dummy; 06_estimate_models.R counts the two sides of the
+# term before it estimates, stops and names the empty side. Until 2026-12-24 the
+# copy planted an expert alone without a price of electricity: the dummy for a
+# blank price is a term of the robustness fit main_dummies only since then, and
+# its empty side stops that fit alone (R_paper/tests/test_band_failure.R).
 generic_dir <- file.path(synthetic_dir, "test_pipeline", "empty_generic_cell")
 generic_data_dir <- file.path(generic_dir, PAPER_FOLDER, "data")
 unlink(generic_dir, recursive = TRUE)
@@ -711,24 +1007,37 @@ stopifnot(file.copy(run_price_rule_file,
 nofw_six_uids <- sort(as.character(
   test_sample$resp_uid[test_sample$arm == "nofw" & test_sample$n_answered == N_VIGNETTES]
 ))
-blank_uid <- nofw_six_uids[1]
+fall_uid <- nofw_six_uids[1]
 generic_sample <- test_sample
 in_nofw <- generic_sample$arm == "nofw"
-stated_prices <- generic_sample$price_hpelec_kwh[in_nofw &
-                                                   !is.na(generic_sample$price_hpelec_kwh)]
-generic_sample$price_hpelec_kwh[in_nofw & is.na(generic_sample$price_hpelec_kwh)] <-
-  median(stated_prices)
-generic_sample$price_hpelec_kwh[generic_sample$resp_uid == blank_uid] <- NA
+fall_answers <- names(EXPECTATION_CATEGORY)[EXPECTATION_CATEGORY == "fall"]
+n_falls_removed <- 0
+for (fuel in ARM_FUELS[["nofw"]]) {
+  column <- paste0("pexp_", fuel)
+  expects_fall <- in_nofw & as.character(generic_sample[[column]]) %in% fall_answers
+  n_falls_removed <- n_falls_removed + sum(expects_fall)
+  generic_sample[[column]][expects_fall | generic_sample$resp_uid == fall_uid] <-
+    "ungefähr gleich"
+}
+generic_sample$pexp_hpelec[generic_sample$resp_uid == fall_uid] <- fall_answers[1]
 saveRDS(generic_sample, file.path(generic_data_dir, "sample.rds"))
 generic_answers <- test_answers
-of_blank <- generic_answers$resp_uid == blank_uid
-generic_answers$vig_rec[of_blank] <- "Gasheizung"
-generic_answers$option[of_blank] <- "Gas- oder Ölheizung"
+of_fall <- generic_answers$resp_uid == fall_uid
+generic_answers$vig_rec[of_fall] <- "Gasheizung"
+generic_answers$option[of_fall] <- "Gas- oder Ölheizung"
 saveRDS(generic_answers, file.path(generic_data_dir, "answers.rds"))
+n_expecting_fall <- 0
+for (fuel in ARM_FUELS[["nofw"]]) {
+  n_expecting_fall <- n_expecting_fall +
+    sum(as.character(generic_sample[[paste0("pexp_", fuel)]][in_nofw]) %in% fall_answers)
+}
 outcomes <- c(outcomes, check(
-  paste0("Planted: one expert of arm nofw alone without a price of electricity, ",
-         "who recommends only the gas heating (", sum(of_blank), " answers)"),
-  sum(is.na(generic_sample$price_hpelec_kwh[in_nofw])) == 1 && sum(of_blank) > 0
+  paste0("Planted: one expert of arm nofw alone expects a fall, of electricity (",
+         n_falls_removed, " other falls removed), and recommends only the gas heating (",
+         sum(of_fall), " answers)"),
+  n_expecting_fall == 1 && n_falls_removed > 0 && sum(of_fall) > 0 &&
+    as.character(generic_sample$pexp_hpelec[generic_sample$resp_uid == fall_uid]) %in%
+      fall_answers
 ))
 Sys.setenv(EES_SYNTHETIC_DIR = generic_dir, EES_ARM = "nofw")
 generic_message <- tryCatch({
@@ -740,7 +1049,7 @@ Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
 Sys.unsetenv("EES_ARM")
 outcomes <- c(outcomes, check(
   "06_estimate_models.R stops at the empty side of a term with one coefficient, and names it",
-  grepl("hpelec_price_na = 1 x its options", generic_message, fixed = TRUE)
+  grepl("expects_fall = 1 x its options", generic_message, fixed = TRUE)
 ))
 generic_cells <- readRDS(file.path(generic_dir, PAPER_FOLDER, "models", "nofw", "cells.rds"))
 outcomes <- c(outcomes, check(
@@ -748,6 +1057,16 @@ outcomes <- c(outcomes, check(
   sum(generic_cells$experts_choosing == 0) == 1 &&
     length(list.dirs(file.path(generic_dir, PAPER_FOLDER, "models", "nofw"),
                      recursive = FALSE)) == 0
+))
+# The cells of the models hold no dummy for a blank (Max, 2026-12-24): a term
+# of main_dummies only, whose cells 06 saves beside that fit
+outcomes <- c(outcomes, check(
+  "cells.rds holds no cell of a dummy for a blank price or a blank expected change",
+  !any(generic_cells$characteristic %in%
+         c(paste0(ARM_FUELS[["nofw"]], "_price_na"),
+           paste0(ARM_FUELS[["nofw"]], "_rise_na"))) &&
+    all(c("expects_rise", "expects_rise_large", "expects_fall") %in%
+          generic_cells$characteristic)
 ))
 
 # 11. The exhibits and the deck ------------------------------------------------
@@ -1062,8 +1381,10 @@ outcomes <- c(outcomes, check(
 model_free <- readRDS(file.path(RESULTS_DIR, "model_free.rds"))
 filled_columns <- c(age = "age", years_since_training = "years_since_training",
                     education = "education_group", owner = "is_owner",
-                    employees = "log_employees", service_area = "service_area",
-                    main_customers = "private_main_customer")
+                    employees = "log_employees", revenue = "log_revenue",
+                    service_area = "service_area",
+                    main_customers = "private_main_customer",
+                    heating_at_home = "own_heating_group", hp_course = "hp_course")
 blanks_as_expected <- logical(0)
 for (arm_code in ARMS) {
   two_or_more <- test_answers %>%
@@ -1079,10 +1400,13 @@ for (arm_code in ARMS) {
   blanks_as_expected[arm_code] <-
     identical(names(saved_blanks), names(expected_blanks)) &&
     all(saved_blanks == expected_blanks) &&
-    expected_blanks[["owner"]] > 0 && expected_blanks[["main_customers"]] > 0
+    expected_blanks[["owner"]] > 0 && expected_blanks[["main_customers"]] > 0 &&
+    expected_blanks[["heating_at_home"]] > 0 && expected_blanks[["hp_course"]] > 0 &&
+    expected_blanks[["revenue"]] > 0
 }
 outcomes <- c(outcomes, check(
-  "model_free.rds: the filled blanks of sample.rds, the owner's and main customers' too",
+  paste0("model_free.rds: the filled blanks of sample.rds, the owner's, the main ",
+         "customers', the heating's, the course's and the revenue's too"),
   all(blanks_as_expected)
 ))
 # The deck: compiled in this run, a slide for every exhibit of the list, none

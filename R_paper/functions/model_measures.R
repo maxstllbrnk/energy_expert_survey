@@ -281,8 +281,10 @@ added_blocks <- function(added, outcomes, arm_name) {
   # Every name a coefficient of a characteristic can have, with its term and
   # its characteristic: "<term>:<option>", or the term itself for the terms
   # with one coefficient for all options, which belong to the prices and the
-  # expectations (generic_terms())
-  characteristic_terms <- c(CHARACTERISTIC_TERMS, generic_terms(arm_name))
+  # expectations (generic_terms()); with the dummies for a blank, which only
+  # the robustness fit main_dummies adds (blank_prices, blank_expectations)
+  characteristic_terms <- c(CHARACTERISTIC_TERMS,
+                            generic_terms(arm_name, blank_dummies = TRUE))
   known <- tibble()
   for (characteristic in names(characteristic_terms)) {
     for (column in characteristic_terms[[characteristic]]) {

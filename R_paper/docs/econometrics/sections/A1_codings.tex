@@ -28,13 +28,17 @@ Years since training (Q23) & decades, 0 at the sample mean &
   blank: the mean in the expert's group \\
 Degree (Q22) & a university degree & vocational training; blank: the share
   in the expert's group \\
-Course on heat pumps (Q24) & a course in the last three years & no course; a
-  blank counts as no \\
-Heating at home (Q20) & a heat pump; another renewable heating & gas, oil,
-  another heating, or not stated \\
+Course on heat pumps (Q24) & a course in the last three years & no course;
+  blank: the share in the expert's group \\
+Heating at home (Q20) & a heat pump; another renewable heating & gas, oil, or
+  another heating; not stated: the share of each of the two in the expert's
+  group \\
 Owner or managing director (Q0a) & owner or managing director & blank: the
   share in the expert's group \\
 Employees (Q3) & $\log(1 + \text{employees})$, 0 at the sample mean &
+  blank: the mean in the expert's group \\
+Revenue of the last fiscal year (Q4), in classes & log of the middle of the
+  class in euros (above 3 million euros: 4.5 million), 0 at the sample mean &
   blank: the mean in the expert's group \\
 Households advised in the last year (Q10a), routed & $\log(1 +
   \text{households})$, 0 at the mean of the advisers and sweeps who answered &
@@ -47,9 +51,11 @@ Service area (Q6) & up to 50 km; up to 100 km or nationwide & up to 20 km;
 Main customers (Q7) & a category other than private households ranked first &
   private households; blank: the share in the expert's group \\
 Stated price (Q15), per carrier & log of the price, 0 at the sample mean
-  price & a blank counts as the sample mean, with a dummy per carrier \\
+  price & blank, or more than 4 times above or below the carrier's median: the
+  mean of the log price in the expert's group \\
 Expected change (Q17), per carrier & a rise; a rise of more than 10\%; a fall &
-  about the same; a blank counts as about the same, with a dummy per carrier \\
+  about the same; blank: the share of each of the three in the expert's
+  group \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -116,28 +122,135 @@ model by itself. Q18 passes but is in no model of the paper
 
 Other questions enter or stay out by argument. The profession enters, as the
 sample requires it, and so do the stated prices, the expected changes, the
-heating at home, and the course on heat pumps, each with a rule of its own for a
-blank (below). The households advised (Q10a) enter Model~2 by argument since 14
-December 2026, though Q10a was routed (below and \cref{app:deviations}). The revenue (Q4) stays out as a second measure of the firm's
-size, and the time and risk preferences until their staircases are checked on
-the data. The barriers (Q19), the customers' criteria (Q28), and the heat pump
+heating at home, and the course on heat pumps; since 24 December 2026 their
+blanks are filled as those of every other characteristic (below). The households advised (Q10a) enter Model~2 by argument since 14
+December 2026, though Q10a was routed (below and \cref{app:deviations}). The revenue (Q4), which the protocol kept out as a second measure of the
+firm's size, enters Model~2 by argument since 24 December 2026 (below and
+\cref{app:deviations}). The time and risk preferences stay out until their
+staircases are checked on the data. The barriers (Q19), the customers' criteria (Q28), and the heat pump
 share of the expert's own practice stay out, as they restate the taste that the
 random constants measure, or follow from it, so that a model with them would
 explain the taste by itself. The heat pumps that BAFA funded at the expert's
 postcode validate the vignettes. Every routed question stays out, the stated
 level of the carbon price (Q18b) among them.
 
-\paragraph{The fills.} A blank in a characteristic that passed the rule is filled
-with the mean of the answers in the expert's group, DH-available or no-DH, a
-0/1 term with the share in that group, and each dummy of a category with that
-group's share of its level, without a dummy for the blank (agreed by Max on 28 November 2026). The fill keeps every expert in both
-models: question 3 compares the tastes of Model 1 and Model 2, which compares
-like with like only if both models hold the same experts. A dummy for each blank
-would keep them too, but would cost one coefficient per option, resting on the
-few experts with a blank. If the experts with a blank differ in their tastes
-from those at the group's mean, the fill biases the coefficient; by the rule,
-at most 5\% of a group's completers left the term blank, and the fit on the complete
-cases is its check, promised as check 3.3 of the robustness list.
+\paragraph{The fills.} A blank in a characteristic is filled with the mean of
+the answers in the expert's group, DH-available or no-DH, a 0/1 term with the
+share in that group, and each dummy of a category with that group's share of
+its level, and no term marks the blank. For the characteristics that passed
+the rule, Max agreed this on 28 November 2026. Since 24 December 2026 it holds
+for every characteristic (Max; \cref{app:deviations}). The course on heat
+pumps (Q24) is blank where the expert answered neither of its two items, the
+course on heat pumps and the course as an electrician for them; it then takes
+the group's share with a course. A heating at home ``not
+stated'' (Q20) takes the group's shares of its two dummies. A stated price
+(Q15) that is blank, or that the cleaning cannot use, takes the mean of the log
+price in the expert's group. A blank expected change (Q17) takes the group's
+share of each of its three dummies. Until then these four had rules of their
+own: a blank course counted as no course, a heating not stated joined the base,
+a blank price counted as the sample mean and a blank expected change as ``about
+the same'', the last two with a dummy per carrier that the models estimated.
+The energy advisers who were not asked Q10a keep their dummy (below): the
+question was never shown to them, so theirs is no blank.
+
+The fill keeps every expert in both models: question 3 compares the tastes of
+Model 1 and Model 2, which compares like with like only if both models hold the
+same experts. With the fill, an expert who left a question blank is at the
+group's mean of its terms, so the terms shift that expert's predicted taste as
+they shift the average expert's, and only stated answers make one expert's
+prediction differ from another's.
+
+\paragraph{Why no dummy for a blank.} A dummy for a blank would keep every
+expert too. But its coefficients are estimated like any other, so the model
+would predict a different taste for the experts who did not answer, and
+question 3 would count that difference as explained by the characteristics.
+Not answering is no characteristic that the expert stated. Max raised this on
+24 December 2026, after the models with the dummies had been estimated: the
+share explained should rest on what the experts said, not on whether they said
+it. A dummy also costs one coefficient that rests on the few experts with that
+blank.
+
+\paragraph{What the fill costs.} The fill has two costs. First, the experts
+with a blank add nothing to the spread of a term, so the variance of the
+predicted shift is smaller than it would be if their answers were known.
+Second, if the experts with a blank differ in their tastes from those at the
+group's mean, the fill biases the term's coefficient, and through the
+characteristics related to it those of other terms.
+
+\begin{example}[The cost of the fill]\label{ex:fill}
+A 0/1 characteristic has the coefficient 1 for an option, and half of the
+experts have it (made-up numbers). If every expert answers, its part of the
+predicted shift has the variance $1^2 \cdot 0.5 \cdot 0.5 = 0.25$. Now let 20\%
+of the experts leave the question blank, for reasons unrelated to their
+tastes. They take the share, 0.5, and their term does not vary. The variance
+over all experts is $0.8 \cdot 0.25 + 0.2 \cdot 0 = 0.20$: a fifth lower, the
+share of the blanks. Had these experts answered, the characteristic would
+explain 0.25. So with blanks unrelated to the tastes, the fill understates
+what a characteristic explains by about its share of blanks.
+\end{example}
+
+The example is the simplest case. In a logit with many characteristics the
+coefficients also move a little, and blanks need not be unrelated to the
+tastes. Neither cost can be computed from the data, as it depends on the
+answers that are missing. By the rule, at most 5\% of a group's completers left
+a characteristic of the rule blank; the characteristics that enter by argument
+can have more, the stated prices and the expected changes most of all, and
+\texttt{tab\_availability} gives the share answered of each.
+
+\paragraph{Two checks of the fill.} Two other treatments of a blank bracket
+the fill, and both are estimated in each of the two groups (Max, 24 December
+2026).
+\begin{itemize}
+  \item \emph{With dummies.} The fit \texttt{main\_dummies} is Model 2 with a
+    dummy per carrier for a blank price and one for a blank expected change,
+    the coding until 24 December. Compared with Model 1, it shows what the
+    characteristics explain when not answering counts.
+  \item \emph{Without a blank.} The fits \texttt{house\_complete} and
+    \texttt{main\_complete} are Models 1 and 2 on the experts who answered
+    every question behind a term of Model 2, with the households advised
+    counted only for those who were asked: \rn{CompleteCasesFw} of
+    \rn{NExpertsFw} experts in the DH-available group and
+    \rn{CompleteCasesNofw} of \rn{NExpertsNofw} in the no-DH group. Nothing is
+    filled there. But these are other experts, fewer and selected by having
+    answered everything, so a difference to Model 2 mixes the fill with who
+    they are, and the intervals are wider.
+\end{itemize}
+\Cref{tab:blank-robustness} shows the share explained net of noise
+(\cref{sec:q3}) under the three treatments. If the three columns of an option
+lie within each other's intervals, the treatment of a blank does not drive the
+answer to question 3. A column with dummies above Model 2's shows how much
+not answering predicts. The tests of the characteristics and the parts of the
+blocks under each treatment are in section 19b of the check file, and the
+coefficients side by side in its section 14d. The three fits are estimated as
+every other fit and have a jackknife of their own. No other result reads
+them, so where one of them fails, the run goes on and the table shows ``--''.
+A third way, to draw each blank several times from the answers of similar
+experts and to estimate Model 2 on each completed data set (multiple
+imputation), is check 10.1 of the robustness list and is not built.
+
+\reportexhibit{tab:blank-robustness}{tab_blank_robustness}{What the
+characteristics explain under three treatments of a blank answer}
+
+\paragraph{The revenue.} Q4 asked for the revenue of the last fiscal year in
+six classes, from below 100,000 euros to above 3 million euros. Model~2 holds
+one term of it: the log of the middle of the expert's class in euros, 0 at the
+sample mean. The open class above 3 million euros counts as 4.5 million euros,
+1.5 times its lower end, the value the maps weighted by revenue use. One term
+and not a dummy per class, as the classes are ordered and the employees, the
+other measure of the firm's size, enter in logs too; a dummy per class would
+take five coefficients per option. The term assumes that the taste moves evenly
+with the log of the revenue. Two of its six values are set and not the middle
+of two bounds: that of the open class, and that of the lowest class, below
+100,000 euros, which counts as 50,000 euros. In logs the lowest class lies
+further from the next than any two other neighbors, so the coefficient rests
+more on the lowest class against the rest than a term in euros would. A check
+with the classes in groups is on the robustness list. Fewer than 95\% of the
+completers answered Q4 in either group (\texttt{tab\_availability}), so the
+rule would keep the revenue out; it enters by argument, and an expert who left
+it blank takes the mean of the expert's group. The effect of the revenue is a
+change from the 25th to the 75th percentile of the sample, which are the
+middles of two classes; the script that defines the sample stops where they
+are not. The descriptive tables show the classes as answered.
 
 \paragraph{The households advised.} Q10a, the number of households the firm
 advised in the last year, was shown only to firms that ticked energy advice or
@@ -177,30 +290,28 @@ advisers that goes with how many households they advise moves from the sweeps'
 coefficients to the households'.
 \end{example}
 
-Four blanks keep rules of their own. A blank course on heat pumps (Q24) counts
-as no course. A heating at home ``not stated'' (Q20) joins the base. A blank
-price (Q15) means that none of the expert's clients uses the carrier, or that
-the expert does not know its price, which says something about the expert's
-practice: it counts as the carrier's mean price in the sample, with a log term
-of 0, and gets a dummy per carrier, which reads as ``price not known''. A blank
-expected change (Q17) counts as ``about the same'', with a dummy per carrier.
-
 \paragraph{The stated prices and their band.} Q15 asks what households among the
 expert's clients paid per kWh of each carrier in January and February 2026, in
 cents. The cleaning converts answers in other units: an answer below 1 is read
 as euros, an oil price up to 1.4 as euros per liter, an oil price from 40 to 140
 as cents per liter (about 10 kWh), and a pellet price from 20 to 70 as cents per
-kilogram (about 5 kWh). A price more than 5 times above or below the median
-answer for its carrier counts as not stated. The bounds are wide on purpose, as
-the survey measures beliefs (Max, 9 November 2026), and Model 2 keeps the prices
-as stated, with no editing by hand (Max, 4 December 2026).
+kilogram (about 5 kWh). A price more than 4 times above or below the median
+answer for its carrier counts as not stated and takes the fill of a blank.
+Until 24 December 2026 the factor was 5, which Max found too wide
+(\cref{app:deviations}). In the final run the bounds count \rn{PricesNotUsable}
+of the \rn{PricesStated} stated prices of the models' carriers as not usable,
+\rn{PricesNewlyNotUsable} of them only since the factor is 4. The bounds stay
+wide, as the survey measures beliefs (Max, 9 November 2026), and within them
+Model 2 keeps the prices as stated, with no editing by hand (Max, 4 December
+2026).
 
 The coefficient of the log price compares ratios of stated prices
 (\cref{ex:prices}). A price far from the median can be a belief or an answer in
 a unit the cleaning did not catch, and a few such prices can carry much of the
 coefficient. The fit \texttt{main\_band} shows how much: it is Model 2 with a
 price outside half to twice the cleaning's median of its carrier counted as not
-stated, with the dummy and the fill of a blank price. It is fitted in both groups
+stated. Every blank price then takes the mean of the log prices inside the band
+in the expert's group. It is fitted in both groups
 (Max, 6 December 2026) and is a robustness check: no later script reads it, so
 an error in its fit stops nothing. The further the two coefficients of the log
 price lie apart, in standard errors, the more the prices far from the median
@@ -213,9 +324,12 @@ coefficient in each of the two groups (Max, 7 December 2026): in the final run, 
 \rn{LogPriceBandShiftNofw}, with \rn{BandBlanksFw} and \rn{BandBlanksNofw}
 prices turned into blanks.
 
-\paragraph{Two codings changed after the results.} On 6 December 2026, after the
+\paragraph{Codings changed after the results.} On 6 December 2026, after the
 models had been estimated, Max changed two codings of Model 2: the heating at
 home ``other or not stated'' joins the base, and the main customers enter as a
-category other than the private households ranked first. \Cref{app:deviations}
-gives the reasons; the registered coding of the heating at home is check 8.1 of
-the robustness list.
+category other than the private households ranked first. On 24 December 2026
+he changed how the blanks are treated (above): the dummies for a blank price
+and a blank expected change left Model 2, a blank course on heat pumps and a
+heating at home not stated take the group's shares, and the bounds of the
+stated prices are a factor of 4. \Cref{app:deviations} gives the reasons; the
+registered coding of the heating at home is check 8.1 of the robustness list.

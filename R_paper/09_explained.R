@@ -10,7 +10,9 @@
 # Inputs : MODELS_DIR/<arm>/<fit>/results.rds, jackknife.rds and
 #          jackknife_moves.rds of the five fits, and model.rds of main, facts
 #          and main_without_yd; MODELS_DIR/<arm>/cells.rds and
-#          likelihood_noise.rds (06_estimate_models.R); RESULTS_DIR/spread.rds
+#          likelihood_noise.rds (06_estimate_models.R); where they exist, the
+#          robustness fits main_dummies, house_complete and main_complete with
+#          their robustness.rds; RESULTS_DIR/spread.rds
 #          (08_heterogeneity.R) and model_free.rds (05_model_free.R);
 #          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
 # Outputs: EXHIBITS_DIR/figures/fig_spread_characteristics.pdf,
@@ -20,6 +22,7 @@
 #          with more rows than a figure holds in parts, _2, _3);
 #          EXHIBITS_DIR/tables/tab_spread_characteristics.tex,
 #          tab_residual_taste.tex, tab_explained_<arm>.tex,
+#          tab_blank_robustness.tex,
 #          tab_characteristics_tests.tex, tab_explained_parts_<arm>.tex,
 #          tab_explained_pairs.tex, tab_main_coefficients_<arm>.tex,
 #          tab_main_prices.tex, tab_year_demand.tex,
@@ -53,8 +56,11 @@
 # reference house if they differed only in their characteristics, the taste
 # that these do not explain at its median (Max, 2026-12-23), next to Model 1's
 # over all tastes; and each option's share with that taste at its median. The
-# shifts are as estimated, so that the noise of their coefficients widens the
-# box; the box is an illustration, without intervals, and the inference rests on
+# shifts are as estimated, so the box holds the noise of their coefficients,
+# which widens it where the characteristics explain little and can narrow a box
+# that is wide in truth (tests/test_expert_spread.R; worded with that condition
+# since 2026-12-24); the box is an illustration, without intervals, and the
+# inference rests on
 # the shares net of noise and the Wald tests (Max, 2026-12-23). The width of the
 # first once more averaged over that taste, and from the fit without the prices
 # and expectations, which were asked after the vignettes (Max, 2026-12-15,
@@ -95,6 +101,19 @@ COMPARISONS <- tribble(
   "house_facts", "house",            "facts",
   "without_yd",  "house_without_yd", "main_without_yd"
 )
+# How a blank is treated (Max, 2026-12-24; README, "Changes to the protocol"):
+# Model 2 sets a blank to the group's mean or share, without a dummy. The same
+# measures from the two robustness checks of 06 (ROBUSTNESS_FITS in
+# functions/model_exhibits.R): Model 2 with a dummy for each blank price and
+# each blank expected change, against Model 1; and both models on the experts
+# who answered every question behind a term of Model 2. same_sample: whether
+# the fits are of every expert of the group. label: the column of
+# tab_blank_robustness.
+ROBUSTNESS_COMPARISONS <- tribble(
+  ~comparison,          ~smaller,         ~larger,         ~same_sample, ~label,
+  "house_main_dummies", "house",          "main_dummies",  TRUE,         "With a dummy for each blank price and expectation",
+  "complete_cases",     "house_complete", "main_complete", FALSE,        "Only experts without a blank"
+)
 
 # 1. Data ----------------------------------------------------------------------
 sample <- readRDS(file.path(CLEAN_DATA_DIR, "sample.rds"))
@@ -128,6 +147,11 @@ tests <- tibble()
 arm_tests <- list()
 technologies <- list()
 fingerprints <- list()
+robustness_explained <- tibble()
+robustness_parts <- tibble()
+robustness_tests <- tibble()
+robustness_fits <- tibble()
+robustness_problems <- character(0)
 for (arm_code in ARMS) {
   fits[[arm_code]] <- list()
   fingerprints[[arm_code]] <- list()
@@ -235,9 +259,113 @@ for (arm_code in ARMS) {
   }
   arm_tests[[arm_code]] <- nested_test(fits[[arm_code]]$main_without_yd$results,
                                        main$results, noise = noise$sd)
+
+  # (e) How a blank is treated (Max, 2026-12-24): the same measures and tests
+  # from the robustness fits of 06 (ROBUSTNESS_COMPARISONS, section 1 above).
+  # A robustness fit cannot stop a run (project profile, rule of 2026-12-07):
+  # where a fit stopped in 06, is of another run than Models 1 and 2, or
+  # anything here stops, the comparison is left out and its reason kept
+  # (robustness_problems), which the table and check_results.R show.
+  # tryCatch(): runs the lines between the braces, and on an error returns what
+  # `error =` gives, here the error's message; the lines assign as they would
+  # outside it.
+  for (k in seq_len(nrow(ROBUSTNESS_COMPARISONS))) {
+    comparison_name <- ROBUSTNESS_COMPARISONS$comparison[k]
+    problem <- tryCatch({
+      loaded <- list()
+      loaded_moves <- list()
+      for (fit_name in c(ROBUSTNESS_COMPARISONS$smaller[k],
+                         ROBUSTNESS_COMPARISONS$larger[k])) {
+        if (!fit_name %in% ROBUSTNESS_FITS) {
+          loaded[[fit_name]] <- fits[[arm_code]][[fit_name]]
+          loaded_moves[[fit_name]] <- moves[[fit_name]]
+          next
+        }
+        info_file <- file.path(MODELS_DIR, arm_code, fit_name,
+                               ROBUSTNESS_INFO_FILE[[fit_name]])
+        if (!file.exists(info_file)) {
+          stop("06 has not estimated ", fit_name)
+        }
+        info <- readRDS(info_file)
+        if (!is.na(info$error)) {
+          stop(fit_name, " stopped in 06: ", info$error)
+        }
+        if (!is.na(info$jackknife_error)) {
+          stop("the jackknife of ", fit_name, " stopped in 06: ", info$jackknife_error)
+        }
+        # The experts the fit has to rest on: the arm's sample, or the complete
+        # cases that 02 counted (r-reviewer, 2026-12-24)
+        sample_hash <- reference_values$sample_hash[[arm_code]]
+        if (!ROBUSTNESS_COMPARISONS$same_sample[k]) {
+          complete_hash <- readRDS(file.path(REPORT_DIR, "sample_flow.rds"))$complete_hash
+          if (is.null(complete_hash)) {
+            stop("sample_flow.rds has no complete cases: run 02_define_sample.R again")
+          }
+          sample_hash <- complete_hash[[arm_code]]
+        }
+        fit <- load_fit(arm_code, fit_name, reference_values, sample_hash = sample_hash)
+        if (!identical(info$fingerprint, fit$results$fingerprint) ||
+            !identical(info$fingerprint_house,
+                       fits[[arm_code]]$house$results$fingerprint) ||
+            !identical(info$fingerprint_main, main$results$fingerprint)) {
+          stop(fit_name, " is of another run of 06 than Models 1 and 2")
+        }
+        fit_moves <- readRDS(file.path(MODELS_DIR, arm_code, fit_name,
+                                       "jackknife_moves.rds"))
+        if (!identical(fit_moves$fingerprint, fit$jackknife$fingerprint) ||
+            !identical(fit_moves$maxima_fingerprint, fit$jackknife$maxima_fingerprint)) {
+          stop("the moves of ", fit_name, " are not of its jackknife")
+        }
+        fit$cells <- info$cells
+        loaded[[fit_name]] <- fit
+        loaded_moves[[fit_name]] <- fit_moves
+      }
+      smaller <- loaded[[ROBUSTNESS_COMPARISONS$smaller[k]]]
+      larger <- loaded[[ROBUSTNESS_COMPARISONS$larger[k]]]
+      model_large <- readRDS(file.path(MODELS_DIR, arm_code,
+                                       ROBUSTNESS_COMPARISONS$larger[k], "model.rds"))
+      contrasts <- expert_contrasts(model_large, smaller$copy, larger$copy)
+      rm(model_large)
+      blocks <- added_blocks(contrasts$added, larger$copy$outcomes, arm_code)
+      # Without the coverage check and the check of the sandwich: the rows take
+      # the interval that the check of Model 2 chooses (step (f))
+      measures <- explained_measures(
+        smaller$copy, larger$copy, loaded_moves[[ROBUSTNESS_COMPARISONS$smaller[k]]],
+        loaded_moves[[ROBUSTNESS_COMPARISONS$larger[k]]], contrasts, blocks,
+        comparison_name
+      )
+      # The tests of the larger fit, as (c), with the cells 06 counted for it
+      families_larger <- test_families(larger$results, arm_code)
+      families_larger <- families_larger[c("The characteristics",
+                                           "Prices and expectations")]
+      tests_larger <- wald_tests(
+        larger$results, larger$jackknife$vcov, families_larger,
+        directions = alone_directions(larger$results, larger$cells)
+      )
+      robustness_explained <- bind_rows(robustness_explained, measures$explained %>%
+                                          mutate(arm = arm_code))
+      robustness_parts <- bind_rows(robustness_parts, measures$parts %>%
+                                      mutate(arm = arm_code))
+      robustness_tests <- bind_rows(robustness_tests, tests_larger %>%
+                                      mutate(arm = arm_code, comparison = comparison_name))
+      robustness_fits <- bind_rows(robustness_fits, tibble(
+        arm = arm_code,
+        comparison = comparison_name,
+        experts = larger$results$fit$n_experts,
+        log_likelihood = larger$results$fit$log_likelihood,
+        fingerprint_smaller = smaller$results$fingerprint,
+        fingerprint_larger = larger$results$fingerprint
+      ))
+      NA_character_
+    }, error = function(e) conditionMessage(e))
+    if (!is.na(problem)) {
+      robustness_problems[paste(arm_code, comparison_name)] <- problem
+      message("Arm ", arm_code, ", ", comparison_name, " is left out: ", problem)
+    }
+  }
 }
 
-# (e) The interval of (a), its noise part and (a) less it, one method for every
+# (f) The interval of (a), its noise part and (a) less it, one method for every
 # row (Max, 2026-12-06, decisions of 3 December, 15.4 (b)): Efron's
 # bias-corrected interval (BC) if the coverage check of explained_measures()
 # finds it nearer 95% than the percentile interval for the technologies;
@@ -285,6 +413,17 @@ if (share_interval == "bc") {
   explained <- explained %>%
     mutate(ci_low = if_else(measure %in% SHARE_MEASURES, bc_low, ci_low),
            ci_high = if_else(measure %in% SHARE_MEASURES, bc_high, ci_high))
+}
+# The rows of the robustness checks of (e) take the same interval, without a
+# coverage check of their own, so they carry no mark c
+if (nrow(robustness_explained) > 0) {
+  robustness_explained <- robustness_explained %>%
+    mutate(percentile_low = ci_low, percentile_high = ci_high)
+  if (share_interval == "bc") {
+    robustness_explained <- robustness_explained %>%
+      mutate(ci_low = if_else(measure %in% SHARE_MEASURES, bc_low, ci_low),
+             ci_high = if_else(measure %in% SHARE_MEASURES, bc_high, ci_high))
+  }
 }
 # Each row's coverage of the chosen interval among the bounded estimates, and
 # the marks (17.4 (b), 17.5 (b)), on the rows whose interval is shown: c, it
@@ -351,7 +490,16 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
                                 pooled = N_DRAWS_EXPERT_POOLED),
              year_demand = year_demand,
              arm_tests = arm_tests,
-             support = support_main),
+             support = support_main,
+             # How a blank is treated ((e) of section 2): fits, one row per
+             # arm x comparison that could be computed, with the fingerprints
+             # of its two fits; problems, why another could not
+             robustness = list(comparisons = ROBUSTNESS_COMPARISONS,
+                               explained = robustness_explained,
+                               parts = robustness_parts,
+                               tests = robustness_tests,
+                               fits = robustness_fits,
+                               problems = robustness_problems)),
         file.path(RESULTS_DIR, "explained.rds"))
 
 # 4. What the tables share -----------------------------------------------------
@@ -435,8 +583,16 @@ share_interval_text <- function(shown, kind = "table", others = NULL) {
 #' does not depend on its order, so either order is the pair (until 2026-12-06
 #' only the first was looked up, and the pairs held in the other order were
 #' left blank)
-explained_row <- function(arm_code, comparison_name, measure_name, option_1, option_2) {
-  row <- explained %>%
+#'
+#' @param rows the measures to look in: explained, or those of the robustness
+#'             checks of how a blank is treated (robustness_explained)
+explained_row <- function(arm_code, comparison_name, measure_name, option_1, option_2,
+                          rows = explained) {
+  # No comparison of the robustness checks could be computed
+  if (nrow(rows) == 0) {
+    return(rows)
+  }
+  row <- rows %>%
     filter(arm == arm_code, comparison == comparison_name, measure == measure_name,
            (technology_1 == option_1 & technology_2 == option_2) |
              (technology_1 == option_2 & technology_2 == option_1))
@@ -463,8 +619,10 @@ row_marks <- function(row, as_letters = FALSE) {
   paste(latex[marks], collapse = "")
 }
 #' A row's estimate and interval, the interval with its marks
-explained_cells <- function(arm_code, comparison_name, measure_name, option_1, option_2) {
-  row <- explained_row(arm_code, comparison_name, measure_name, option_1, option_2)
+explained_cells <- function(arm_code, comparison_name, measure_name, option_1, option_2,
+                            rows = explained) {
+  row <- explained_row(arm_code, comparison_name, measure_name, option_1, option_2,
+                       rows = rows)
   if (nrow(row) == 0) {
     return(c("", ""))
   }
@@ -615,7 +773,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
   note = paste(
     note_start(sample, "Models 1 and 2"), "Probabilities at the reference house.",
     "Model 2: each expert at their characteristics, the taste these do not",
-    "explain at its median; the noise of its estimates widens its box. Box: 25th",
+    "explain at its median; its box also holds the estimates' noise. Box: 25th",
     "to 75th percentile; line: median; whiskers: 10th to 90th, width in points;",
     "dot: mean. Associations, not effects."
   )
@@ -698,7 +856,7 @@ table_custom(
   table$cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   notes = latex_text(paste(
     note_start(sample, "Models 1 and 2"), "Probabilities at the reference house,",
-    "as estimated. Characteristics only, which the noise of the estimates widens:",
+    "as estimated. Characteristics only, the estimates' noise included:",
     "the taste these do not explain at its median, also without prices and",
     "expectations, estimated anew; last, averaged over it. All",
     "differences: that taste drawn; a check against Model 1. Associations, not",
@@ -984,6 +1142,115 @@ for (arm_code in ARMS) {
     }
   }
 }
+
+# How a blank is treated (Max, 2026-12-24; README, "Changes to the protocol"):
+# the share explained net of noise, all characteristics, under Model 2's
+# treatment (the group's mean or share, no dummy) and under the two robustness
+# checks of 06 ((e) of section 2): with a dummy for each blank price and each
+# blank expected change, which is how these blanks were coded until then, and
+# on the experts without a blank, where nothing is filled. With a mean or a
+# share, an expert who left a question blank is at the group's mean of its
+# terms and adds nothing to what they explain, so the share errs low (with
+# blanks unrelated to the tastes by about the share of blanks, as the report's
+# example of the fill shows on made-up numbers; not measured on the data, as it
+# depends on the missing answers); a dummy adds what those who left a blank have in common,
+# which is no answer of theirs; the complete cases are another, smaller set of
+# experts. One table, a panel per group, in the appendix. A comparison that
+# could not be computed shows "--", and section 19b of the check file says why.
+# The robustness rows take Model 2's interval method and have no coverage check
+# of their own, so they carry no mark c.
+if (nrow(robustness_explained) > 0) {
+  robustness_explained <- robustness_explained %>%
+    mutate(low_coverage = FALSE,
+           one_sided = measure %in% SHARE_MEASURES & is.finite(ci_low) &
+             one_sided %in% TRUE)
+}
+robustness_macros <- c(house_main_dummies = "Dummies", complete_cases = "Complete")
+cells <- tibble()
+panels <- c()
+for (arm_code in ARMS) {
+  row_experts <- tibble(
+    label = "Experts",
+    model_2 = fmt_int(fits[[arm_code]]$main$results$fit$n_experts)
+  )
+  for (k in seq_len(nrow(ROBUSTNESS_COMPARISONS))) {
+    comparison_name <- ROBUSTNESS_COMPARISONS$comparison[k]
+    n_experts <- "--"
+    if (nrow(robustness_fits) > 0) {
+      of_comparison <- robustness_fits %>%
+        filter(arm == arm_code, comparison == comparison_name)
+      if (nrow(of_comparison) == 1) {
+        n_experts <- fmt_int(of_comparison$experts)
+      }
+    }
+    row_experts[[comparison_name]] <- n_experts
+    numbers[paste0("robustnessExperts", robustness_macros[[comparison_name]],
+                   str_to_title(arm_code))] <- n_experts
+  }
+  cells <- bind_rows(cells, row_experts)
+  for (option in technologies[[arm_code]]) {
+    values <- explained_cells(arm_code, "house_main", "share_adjusted", option,
+                              REFERENCE_OPTION)
+    row_estimate <- tibble(label = latex_text(OUTCOME_LABELS[[option]]),
+                           model_2 = values[1])
+    row_interval <- tibble(label = "", model_2 = values[2])
+    for (k in seq_len(nrow(ROBUSTNESS_COMPARISONS))) {
+      comparison_name <- ROBUSTNESS_COMPARISONS$comparison[k]
+      row <- explained_row(arm_code, comparison_name, "share_adjusted", option,
+                           REFERENCE_OPTION, rows = robustness_explained)
+      # "--" where the comparison could not be computed; the number of the text
+      # has the interval without its mark, which the table shows
+      values <- c("--", "")
+      interval <- "--"
+      if (nrow(row) == 1) {
+        interval <- interval_text(100 * row$ci_low, 100 * row$ci_high, 1)
+        values <- c(fmt_pct(row$estimate), paste0(interval, row_marks(row)))
+      }
+      row_estimate[[comparison_name]] <- values[1]
+      row_interval[[comparison_name]] <- values[2]
+      name <- paste0("explainedAdjusted", robustness_macros[[comparison_name]],
+                     OUTCOME_MACRO_NAMES[[option]], str_to_title(arm_code))
+      numbers[name] <- values[1]
+      numbers[paste0(name, "Interval")] <- interval
+    }
+    cells <- bind_rows(cells, row_estimate, row_interval)
+  }
+  panels[latex_text(ARM_LABELS[[arm_code]])] <- 1 + 2 * length(technologies[[arm_code]])
+}
+shown_rows <- explained %>%
+  filter(comparison == "house_main", measure == "share_adjusted",
+         technology_2 == REFERENCE_OPTION)
+if (nrow(robustness_explained) > 0) {
+  shown_rows <- bind_rows(shown_rows, robustness_explained %>%
+                            filter(measure == "share_adjusted",
+                                   technology_2 == REFERENCE_OPTION))
+}
+# The headers say how each column treats a blank; the note says who the last
+# column leaves out (the rule of 2026-12-21). Short, so that it stays within
+# NOTE_MAX_WORDS with the marks c and d and the last sentence on, which
+# tests/test_explained_branches.R counts (r-reviewer, 2026-12-24)
+notes_text <- paste(
+  note_start(sample), "Share explained net of noise, in percent. Last column:",
+  "Models 1 and 2 both without the experts with a blank answer.",
+  share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE
+)
+if (length(robustness_problems) > 0) {
+  notes_text <- paste(notes_text, "--: not estimated.")
+}
+id <- "tab_blank_robustness"
+table_custom(
+  cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
+  notes = latex_text(notes_text),
+  col_names = c("", "Model 2: the group's mean or share",
+                ROBUSTNESS_COMPARISONS$label) %>%
+    multiline_header(width = 22),
+  panels = panels
+)
+exhibits <- bind_rows(exhibits, exhibit_row(
+  "characteristics", id, "table",
+  "How much the characteristics explain under other treatments of a blank answer",
+  "appendix"
+))
 
 # 7. Which blocks carry the prediction -----------------------------------------
 # An option of an arm whose parts all have unbounded intervals stays out of the
@@ -1286,9 +1553,10 @@ for (arm_code in ARMS) {
     # In full: the stated prices and the expected changes, with one
     # coefficient for all options, are in tab_main_prices; the continuous
     # characteristics are centred at their means over the sample, so the
-    # constant is that of an energy adviser at the means, with a gas or oil
-    # heating at home, another heating or none stated, private households the
-    # main customers, and the base level of every other characteristic
+    # constant is that of an energy adviser at the means, with a gas, oil or
+    # another heating at home (a heating not stated is a blank since
+    # 2026-12-24), private households the main customers, and the base level
+    # of every other characteristic
     notes = latex_text(paste(
       note_start(sample, "Model 2", arm_code), "Per option against the heat pump,",
       "in log-odds. Constant: an energy adviser at the means and base levels.",
@@ -1339,14 +1607,16 @@ id <- "tab_main_prices"
 table_custom(
   cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
   # In full: the log of the price the expert states for the energy carrier of
-  # each option, 0 at its mean and for no recommendation; a dummy per energy
-  # carrier for a price not stated, which counts as the mean; the expected
-  # change of that carrier's price against "about the same", and a dummy per
-  # carrier for no answer. District heating is an option in one arm only.
+  # each option, 0 at its mean and for no recommendation; the expected change
+  # of that carrier's price against "about the same". A price not stated takes
+  # the group's mean of the log price and no answer on the expected change the
+  # group's share of each change, without a dummy (Max, 2026-12-24; until then
+  # a dummy per carrier for each). District heating is an option in one arm
+  # only.
   notes = latex_text(paste(
     note_start(sample, "Model 2"), "One coefficient for all options: the log",
     "stated price, 0 at its mean; the expected change against \"about the",
-    "same\"; dummies for blanks.", coefficient_note
+    "same\". Blanks: the group's mean or share.", coefficient_note
   )),
   col_names = c("", multiline_header(ARM_LABELS[ARMS], width = 22))
 )
@@ -1677,9 +1947,10 @@ exhibits <- bind_rows(exhibits, effect_figures(
 # 15. Every characteristic -----------------------------------------------------
 # Where each change starts, all else held fixed: the profession from an energy
 # adviser; the stated price of an energy carrier from its 25th to its 75th
-# percentile over the sample, which moves every option that it prices; a price
-# not stated against the mean; the expected change of a carrier's price from
-# "about the same"; the other continuous characteristics from their 25th to
+# percentile over the sample, which moves every option that it prices; the
+# expected change of a carrier's price from "about the same" (no change to a
+# blank since 2026-12-24, when a blank became the group's mean or share and
+# lost its dummy: Max); the other continuous characteristics from their 25th to
 # their 75th percentile; the 0/1 characteristics from 0 to 1; a category from
 # its base level. An expert whose own answer to the question a change sets is
 # blank is left out of that change's average.
@@ -1719,8 +1990,8 @@ for (arm_code in ARMS) {
   id <- paste0("tab_characteristics_effects_", arm_code)
   notes_text <- paste(
     note_start(sample, "Model 2", arm_code), "Percentage points, all else held",
-    "fixed: prices, continuous ones P25 to P75; a blank price against the mean;",
-    "others from base. Standard errors in parentheses."
+    "fixed: prices, continuous ones P25 to P75; others from base. Standard",
+    "errors in parentheses."
   )
   if (length(effects[[arm_code]]$alone) > 0) {
     notes_text <- paste(notes_text, ALONE_EFFECTS_NOTE)
@@ -1745,8 +2016,8 @@ for (arm_code in ARMS) {
 # above; a group with more rows than a figure holds goes on in parts
 figure_groups <- list(
   prices = list(blocks = "Prices", title = "prices and expectations",
-                starts = paste("prices from P25 to P75, a blank price against the",
-                               "mean, expectations against \"about the same\".")),
+                starts = paste("prices from P25 to P75, expectations against",
+                               "\"about the same\".")),
   person = list(blocks = "Person", title = "the person",
                 starts = paste("continuous characteristics from P25 to P75, the",
                                "others from their base.")),

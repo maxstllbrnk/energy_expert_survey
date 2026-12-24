@@ -303,7 +303,8 @@ numbers["shareTonline"] <- fmt_pct(mean(frame$is_tonline))
 # the characteristics (by profession, by group, and the sample against
 # break-offs in 04; until 2026-12-21 the completers against break-offs) show
 # the same rows in the same order with the same labels,
-# as far as each holds them; the revenue classes of Q4, which no model holds; the
+# as far as each holds them; the revenue classes of Q4 as answered (Model 2
+# takes the log of the middle of the class since 2026-12-24); the
 # share in the DH-available group by profession; the service area in Q6's four
 # bands, where the models join the last two (SERVICE_AREA_BANDS of the
 # cleaning), with "offers none" and "other" blank, as in the models; each
@@ -340,10 +341,15 @@ characteristic_rows <- bind_rows(
     "The expert",  "education_group",      "level", "University degree", "University degree (Q22)",      1,
     "The expert",  "hp_course",            "dummy", NA,                  "Course on heat pumps (Q24)",   1
   ),
+  # Since 2026-12-24 "not stated" is a blank, in the column Blank, and the
+  # shares are among those who stated a heating; until then it was a level with
+  # "other" ("Other or not stated"). The same for a course on heat pumps, where
+  # an expert who answered neither of its two items of Q24 is a blank and
+  # counted as "no course" until then (Max, 2026-12-24)
   tibble(panel = "Heating at home (Q20)", variable = "own_heating_group",
          kind = "level", level = OWN_HEATING_LEVELS,
-         label = c("Conventional", "Heat pump", "Other renewable",
-                   "Other or not stated"), digits = 1),
+         label = c("Conventional", "Heat pump", "Other renewable", "Other"),
+         digits = 1),
   tribble(
     ~panel,      ~variable,               ~kind,    ~level, ~label,                             ~digits,
     "The firm",  "is_owner",              "dummy",  NA,     "Owner or managing director (Q0a)", 1,
@@ -515,13 +521,17 @@ characteristic_notes <- c(
   # blank. Households advised: above 5,000 is blank. Q4 is in no model; the
   # models join the last two bands of Q6. Q0a, Q2 to Q6a and the degree days
   # preceded the vignettes." The rows of Q10a take Blank among those asked, and
-  # Q6's "offers none" and "other" count as blank (r-reviewer)
+  # Q6's "offers none" and "other" count as blank (r-reviewer). Until
+  # 2026-12-24 it said "Q4: in no model."; since then Model 2 holds the log of
+  # the middle of the revenue class (Max), and three words went elsewhere to
+  # keep the note within 60.
   experts = paste(
     "Of those who answered: mean (SD), median or share; Blank: share left blank",
-    "(Q10a: of those asked). Households advised above",
+    "(Q10a: those asked). Households advised above",
     formatC(HOUSEHOLDS_MAX, format = "d", big.mark = ","), "are blank. Q6: offers",
-    "none or other is blank; the models join its last two bands. Q4: in no model.",
-    "Q0a to Q6a and the degree days preceded the vignettes."
+    "none or other is blank; models join its last two bands. Q4: models take its",
+    "class's middle, in logs. Q0a to Q6a and the degree days preceded the",
+    "vignettes."
   ),
   prices = paste(
     "Of those who answered: mean (SD) or share; Blank: share of all experts who",

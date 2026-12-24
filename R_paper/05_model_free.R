@@ -529,7 +529,8 @@ for (part_name in names(parts)) {
   # price one coefficient. Standard deviations: of the expert effects, and of the
   # part the characteristics explain, the root of the explained variance less
   # its noise. Associations, not causes: every question but the profession, Q0a,
-  # Q3, Q6 and the degree days (of the district) was asked after the vignettes.
+  # Q3, Q4, Q6 and the degree days (of the district) was asked after the
+  # vignettes.
   # Shares on the scale of probabilities are not the shares of the mixed logit."
   # With the blanks of each characteristic set to the arm's mean or share, as in
   # the models, counted in the note until 2026-12-09; since then the counts are

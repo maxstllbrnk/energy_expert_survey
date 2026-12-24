@@ -149,7 +149,10 @@ replicate_standard_errors <- function(replicates) {
 #' characteristic: those of the main model, and each fuel's price and expected
 #' change as characteristics of their own, as the expert part regresses the
 #' share of each option on them, where the models give an option's own price one
-#' coefficient
+#' coefficient. As in Model 2 since 2026-12-24, a blank price or expected change
+#' holds the group's mean or shares and has no dummy (until then price_<fuel>_na
+#' and pexp_<fuel>_na were among the columns; Claude's reading of Max's decision
+#' for Model 2, 2026-12-24).
 #'
 #' @param arm_name "fw" or "nofw"
 #' @return named list, one vector of columns per characteristic, in the order of
@@ -157,9 +160,9 @@ replicate_standard_errors <- function(replicates) {
 characteristic_columns <- function(arm_name) {
   fuels <- ARM_FUELS[[arm_name]]
   columns <- CHARACTERISTIC_TERMS
-  columns$prices <- c(paste0("log_price_", fuels), paste0("price_", fuels, "_na"))
+  columns$prices <- paste0("log_price_", fuels)
   columns$expectations <- c(paste0("rise_", fuels), paste0("large_rise_", fuels),
-                            paste0("fall_", fuels), paste0("pexp_", fuels, "_na"))
+                            paste0("fall_", fuels))
   # A characteristic without a label would drop out of the expert part
   # without a message. setequal(): the same elements, in any order.
   if (!setequal(names(columns), names(CHARACTERISTIC_LABELS))) {
@@ -506,17 +509,20 @@ prepare_answers <- function(sample, answers, arm_code, reference_values = NULL,
     is_varying[k] <- n_distinct(Z_all[in_sample, k]) > 1
   }
   # The blanks that code_characteristics() filled with the arm's value, among
-  # these experts, saved in model_free.rds and shown nowhere (in 05's note until
-  # 2026-12-09; since then 04's table of the availability covers them, Max,
-  # 2026-12-09, as 05's comment on the note says; a blank price or expected
-  # change has a dummy,
-  # a blank heating at home is in the group "other or not stated", a blank
-  # course counts as no). Counted on the answers, before the coding (r-reviewer,
-  # agreed by Max, 2026-12-04).
+  # these experts, in the characteristics with one answer per expert that every
+  # expert was asked; saved in model_free.rds and shown nowhere (in 05's note
+  # until 2026-12-09; since then 04's table of the availability covers them,
+  # Max, 2026-12-09, as 05's comment on the note says). Since 2026-12-24 the
+  # heating at home and the course are among them (Max); the stated prices and
+  # the expected changes, with one answer per fuel, are filled too, and
+  # sample_flow.rds of 02 counts the experts without any blank. Counted on the
+  # answers, before the coding (r-reviewer, agreed by Max, 2026-12-04).
   filled <- c(age = "age", years_since_training = "years_since_training",
               education = "education_group", owner = "is_owner",
-              employees = "log_employees", service_area = "service_area",
-              main_customers = "private_main_customer")
+              employees = "log_employees", revenue = "log_revenue",
+              service_area = "service_area",
+              main_customers = "private_main_customer",
+              heating_at_home = "own_heating_group", hp_course = "hp_course")
   n_blank <- integer(0)
   for (term in names(filled)) {
     n_blank[term] <- sum(is.na(states[[filled[[term]]]][in_sample]))

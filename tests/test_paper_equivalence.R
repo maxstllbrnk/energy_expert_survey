@@ -2,11 +2,11 @@
 # test_paper_equivalence.R — the scripts of the paper (R_paper/) against the
 #                            scripts of the run of December 2026 (R/): the same
 #                            cleaned data and the same regressors, apart from
-#                            the changes decided on 3 December 2026, on 6
-#                            December 2026 and on 14 December 2026
+#                            the changes decided on 3, 6, 14 and 24 December
+#                            2026
 # Inputs : the cleaned data of both: CLEAN_DATA_DIR (R/run_cleaning.R) and
 #          SECURE_DIR/<PAPER_FOLDER>/data (R_paper/01_clean_data.R; PAPER_FOLDER
-#          of R_paper/config.R, paper_updated/ since 2026-12-14), with its
+#          of R_paper/config.R, paper_261224/ since 2026-12-24), with its
 #          reference values for the households advised (B);
 #          R/estimation/*_grouped.R and R_paper/06_estimate_models.R, of which
 #          only the settings, the formulas, make_regressors() and the long data
@@ -20,20 +20,27 @@
 #          expert (Max, 2026-12-04). No answer and no respondent ID, so the log
 #          may be shared. Stops at the end if a check failed.
 # Checks : (A) survey_main, vignettes_long and vignettes are the same in both;
-#          experts differs only in the three columns that were changed, and
-#          there only as intended, and has four new columns, named exactly. (B) On the data and the sample of December,
+#          experts differs only in the columns that were changed, named
+#          exactly, and there only as intended, and has ten new columns, named
+#          exactly. (B) On the data and the sample of December,
 #          make_regressors() of R_paper/06_estimate_models.R gives the columns
-#          that make_regressors() of each grouped script gives; the formulas
-#          hold the same terms, apart from "heard of the carbon price", the
-#          three terms changed on 6 December 2026 and the two terms of the
-#          households advised added on 14 December 2026 (below), and `facts` is
-#          `main` without the prices. (C) mlogit gets the same design matrix,
-#          index and choices, apart from the columns of those terms, each by
-#          its exact name. (D) At December's estimates, the new regressors give
-#          December's log-likelihood, so December's models stand on these data
-#          and this coding; the columns of the four terms the paper changed or
-#          left out are December's there. (E) The function files that
-#          R_paper/ copies without a change are the same as in R/functions/.
+#          that make_regressors() of each grouped script gives, once it is
+#          given December's fill of a blank price and a blank expected change
+#          (the sample's mean price and "about the same"; what fills a blank
+#          since 24 December 2026 is tested in R_paper/tests/test_pipeline.R);
+#          the formulas hold the same terms, apart from "heard of the carbon
+#          price", the three terms changed on 6 December 2026, the two terms of
+#          the households advised added on 14 December 2026, and the dummies
+#          for a blank and the course's term, changed on 24 December 2026, and
+#          the revenue's term, added that day (below), and `facts` is `main`
+#          without the prices. (C) mlogit gets
+#          the same design matrix, index and choices, apart from the columns of
+#          those terms, each by its exact name. (D) At December's estimates,
+#          the new regressors give December's log-likelihood, so December's
+#          models stand on these data and this coding; the columns of the terms
+#          the paper changed or left out are December's there. (E) The function
+#          files that R_paper/ copies without a change are the same as in
+#          R/functions/.
 ################################################################################
 # On the real data, after R_paper/01_clean_data.R: source this script, from the
 # project root. It changes nothing. (D) evaluates the likelihood of December's
@@ -43,7 +50,7 @@
 # stage:
 #   Rscript R_paper/tests/simulate_data.R
 #   Rscript R_paper/01_clean_data.R
-#   copy survey_main.rds and vignettes_long.rds from SECURE_DIR/paper_updated/data to
+#   copy survey_main.rds and vignettes_long.rds from SECURE_DIR/paper_261224/data to
 #   CLEAN_DATA_DIR, then Rscript R/run_cleaning.R
 #   Rscript tests/test_paper_equivalence.R
 # This test goes when the scripts of December do.
@@ -52,8 +59,8 @@ source(file.path("R", "setup.R"))
 # The coding functions of the paper, next to the functions of R/: the file
 # defines only names that R/ does not use
 source(file.path("R_paper", "functions", "regressors.R"), encoding = "UTF-8")
-# The folder of the paper's runs, PAPER_FOLDER of R_paper/config.R (paper_updated
-# since 2026-12-14), read from that file without running the rest of it, which
+# The folder of the paper's runs, PAPER_FOLDER of R_paper/config.R (paper_261224
+# since 2026-12-24), read from that file without running the rest of it, which
 # would set the folders of R/ anew: parse() gives the expressions of a file
 # without running them, eval() runs the one assignment to PAPER_FOLDER
 paper_config <- new.env()
@@ -115,9 +122,14 @@ outcomes <- c(outcomes, check(
 ))
 # The new columns, by their exact names: the employees as answered (3
 # December), the households advised as answered up to HOUSEHOLDS_MAX (14 and 18
-# December) and the two columns of their term in Model 2 (14 December)
+# December), the two columns of their term in Model 2 (14 December), the log
+# of the middle of the revenue class (24 December) and, per energy carrier,
+# whether the narrower bounds of the stated prices newly remove the answer (24
+# December; the carriers of PRICE_FUELS in the paper's cleaning)
+price_fuels <- c("gas", "hpelec", "dh", "oil", "pellet")
 new_expert_columns <- c("firm_employees_valid", "adv_households_valid", "log_households",
-                        "households_not_asked")
+                        "households_not_asked", "log_revenue",
+                        paste0("price_", price_fuels, "_newly_unusable"))
 outcomes <- c(outcomes, check(
   paste0("experts.rds: the new columns are ", paste(new_expert_columns, collapse = ", "),
          ", and none is gone"),
@@ -127,9 +139,15 @@ outcomes <- c(outcomes, check(
 changed_columns <- columns_that_differ(old_experts, new_experts)
 cat("   Columns of experts.rds that differ:",
     if (length(changed_columns) == 0) "none" else changed_columns, "\n")
-intended_columns <- c("n_vignettes_answered", "reached_vignettes", "log_employees")
+# The columns that were changed, by their exact names: (1) and (2) below (3
+# December); (3) the stated prices and what happened to them, the course on
+# heat pumps and the heating at home (24 December)
+intended_columns <- c("n_vignettes_answered", "reached_vignettes", "log_employees",
+                      paste0("price_", price_fuels, "_kwh"),
+                      paste0("price_", price_fuels, "_treatment"),
+                      "hp_course", "own_heating_group")
 outcomes <- c(outcomes, check(
-  "experts.rds: no column differs but the three that were changed",
+  "experts.rds: no column differs but those that were changed, named exactly",
   all(changed_columns %in% intended_columns)
 ))
 
@@ -188,6 +206,59 @@ outcomes <- c(outcomes, check(
                      log(1 + new_experts$firm_employees[has_new_value])))
 ))
 
+# (3) The changes of 24 December 2026 (Max; README, "Changes to the protocol").
+# The stated prices: a price of December is gone only where the narrower bounds
+# newly remove it, and there it reads "not usable"; every other price, and what
+# happened to it, is December's
+prices_as_intended <- TRUE
+for (fuel in price_fuels) {
+  old_price <- old_experts[[paste0("price_", fuel, "_kwh")]]
+  new_price <- new_experts[[paste0("price_", fuel, "_kwh")]]
+  old_treatment <- old_experts[[paste0("price_", fuel, "_treatment")]]
+  new_treatment <- new_experts[[paste0("price_", fuel, "_treatment")]]
+  is_newly_unusable <- new_experts[[paste0("price_", fuel, "_newly_unusable")]]
+  cat("   Prices of", fuel, "that the narrower bounds newly remove:",
+      shown(sum(is_newly_unusable)), "\n")
+  prices_as_intended <- prices_as_intended && !anyNA(is_newly_unusable) &&
+    all(is.na(new_price[is_newly_unusable])) &&
+    !anyNA(old_price[is_newly_unusable]) &&
+    all(new_treatment[is_newly_unusable] == "not usable") &&
+    identical(new_price[!is_newly_unusable], old_price[!is_newly_unusable]) &&
+    identical(new_treatment[!is_newly_unusable], old_treatment[!is_newly_unusable])
+}
+outcomes <- c(outcomes, check(
+  "The stated prices: gone only where the narrower bounds newly remove them",
+  prices_as_intended
+))
+# The course on heat pumps: December's value wherever a course of Q24 is
+# answered; a blank, which December counted as no course, where neither is
+is_blank_course <- is.na(new_experts$cpd_hp) & is.na(new_experts$cpd_hp_electrician)
+cat("   Experts whose course on heat pumps is a blank, no course in December:",
+    shown(sum(is_blank_course)), "\n")
+outcomes <- c(outcomes, check(
+  "hp_course: a blank where neither course of Q24 is answered, December's value elsewhere",
+  all(is.na(new_experts$hp_course[is_blank_course])) &&
+    all(old_experts$hp_course[is_blank_course] == 0) &&
+    identical(new_experts$hp_course[!is_blank_course],
+              old_experts$hp_course[!is_blank_course])
+))
+# The heating at home: December's group "Other or not stated" is "Other" for the
+# answer "Sonstiges" and a blank for an expert who did not state a heating or
+# never saw Q20; every other group is December's
+old_heating_group <- as.character(old_experts$own_heating_group)
+new_heating_group <- as.character(new_experts$own_heating_group)
+was_other <- old_heating_group %in% "Other or not stated"
+is_other_answer <- new_experts$own_heating %in% "Sonstiges"
+cat("   Experts whose heating at home is a blank, \"Other or not stated\" in December:",
+    shown(sum(was_other & !is_other_answer)), "\n")
+outcomes <- c(outcomes, check(
+  "own_heating_group: \"Other\" for the answer other, a blank where not stated, else December's",
+  identical(new_heating_group[!was_other], old_heating_group[!was_other]) &&
+    all(new_heating_group[was_other & is_other_answer] == "Other") &&
+    all(is.na(new_heating_group[was_other & !is_other_answer])) &&
+    all(new_experts$own_heating[was_other] %in% c("Sonstiges", "Keine Angabe", NA))
+))
+
 # B to D. The regressors and the models, per arm -------------------------------
 #' The objects of a script without what would estimate: its assignments to the
 #' names in `wanted`, in its order, and its top-level for loops that mention a
@@ -241,12 +312,26 @@ carbon_price_terms <- "heard_carbon_price"
 # in place, with December's values; the main customers' term is 1 if another
 # group than the private households is ranked first, 1 less December's.
 dropped_terms <- c(carbon_price_terms, "own_other_heating")
-renamed_terms <- c(is_owner = "owner_or_manager")
+# Since 24 December 2026 the course on heat pumps has a column of its own too,
+# as a blank there takes the arm's share (Max; README, "Changes to the
+# protocol"); December's data hold no blank in it, so its values are December's.
+renamed_terms <- c(is_owner = "owner_or_manager", hp_course = "hp_course_taken")
 flipped_terms <- c(private_main_customer = "other_main_customer")
 # The terms of the households advised, which the paper added to Model 2 on 14
-# December 2026 (Max; README, "Changes to the protocol"), by their exact names:
-# December's models have no column of them
-added_terms <- c("log_households_c", "adviser_not_asked")
+# December 2026, and the revenue's term, added on 24 December 2026 (Max; README,
+# "Changes to the protocol"), by their exact names: December's models have no
+# column of them
+added_terms <- c("log_households_c", "adviser_not_asked", "log_revenue_c")
+# The dummies for a blank price and a blank expected change, one of each per
+# energy carrier of the arm, left the paper's Model 2 on 24 December 2026 (Max;
+# README, "Changes to the protocol"); by their exact names, per arm. The paper's
+# long data still hold their columns, for the robustness fit main_dummies, so
+# (B) compares their values and (D) evaluates December's formula with them.
+blank_dummies <- list()
+for (arm_name in names(ARM_FUELS)) {
+  blank_dummies[[arm_name]] <- c(paste0(ARM_FUELS[[arm_name]], "_price_na"),
+                                 paste0(ARM_FUELS[[arm_name]], "_rise_na"))
+}
 paper_reference <- readRDS(file.path(paper_data_dir, "reference_values.rds"))
 # The fits of the paper, each next to the model of December that it continues.
 # has_characteristics: the fits with the characteristics of the expert, which
@@ -273,10 +358,21 @@ for (arm_name in names(old_scripts)) {
   # the decisions and the reference values of December. The old code sets a
   # blank in the degree days to their mean; the new code has none in its sample
   # and stops at one. `option` is the new name of the old `outcome`. December's
-  # data have no households advised: their two columns come from the paper's
-  # cleaned data, and their mean and fill from the paper's reference values, so
-  # that the coding of the new terms can run; (B) and (C) excuse the new terms
+  # data have no households advised and no log of the revenue: their columns
+  # come from the paper's cleaned data, and their mean and fill from the paper's
+  # reference values, so that the coding of the new terms can run; (B) and (C) excuse the new terms
   # by name, and (D) evaluates December's formulas, which do not hold them.
+  # December's fill of a blank (README, "Changes to the protocol", 2026-12-24): a
+  # blank price sat at the sample's mean price, where its term is 0, and a blank
+  # expected change at "about the same", each beside its dummy. The paper's
+  # coding takes what fills a blank from the reference values, so with
+  # December's fill it must give December's columns; what fills a blank in the
+  # paper's runs is tested in R_paper/tests/test_pipeline.R. December's data
+  # hold no blank in the course on heat pumps or the heating at home (a blank
+  # counted as no course, and sat in the group "Other or not stated"), which a
+  # check below confirms, so their fill is NA here and never used. December's
+  # group "Other or not stated" is the paper's "Other" there: in the models the
+  # reference group, in December's and in the paper's coding.
   new <- new.env(parent = globalenv())
   new$arm_name <- arm_name
   new$reference_values <- old$reference_values
@@ -284,11 +380,33 @@ for (arm_name in names(old_scripts)) {
     paper_reference$covariates$log_households
   new$reference_values$arm_values[[arm_name]]$log_households <-
     paper_reference$arm_values[[arm_name]]$log_households
+  new$reference_values$covariates$log_revenue <-
+    paper_reference$covariates$log_revenue
+  new$reference_values$arm_values[[arm_name]]$log_revenue <-
+    paper_reference$arm_values[[arm_name]]$log_revenue
+  december_prices <- old$reference_values$prices
+  for (fuel in ARM_FUELS[[arm_name]]) {
+    new$reference_values$arm_values[[arm_name]][[paste0("log_price_", fuel)]] <-
+      log(december_prices$mean[december_prices$fuel == fuel])
+    new$reference_values$arm_values[[arm_name]][[paste0("pexp_", fuel)]] <-
+      c(rise = 0, large_rise = 0, fall = 0)
+  }
+  new$reference_values$arm_values[[arm_name]]$hp_course <- NA_real_
+  new$reference_values$arm_values[[arm_name]]$own_heating_group <-
+    c("Heat pump" = NA_real_, "Other renewable" = NA_real_)
   new$decisions <- old$decisions %>%
     mutate(hdd = coalesce(hdd, old$hdd_mean),
-           option = outcome) %>%
-    left_join(new_experts %>% select(resp_uid, log_households, households_not_asked),
+           option = outcome,
+           own_heating_group = as.character(own_heating_group),
+           own_heating_group = if_else(own_heating_group %in% "Other or not stated",
+                                       "Other", own_heating_group)) %>%
+    left_join(new_experts %>%
+                select(resp_uid, log_households, households_not_asked, log_revenue),
               by = "resp_uid", relationship = "many-to-one")
+  outcomes <- c(outcomes, check(
+    "December's data hold no blank in the course on heat pumps or the heating at home",
+    !anyNA(new$decisions$hp_course) && !anyNA(new$decisions$own_heating_group)
+  ))
   new <- script_objects(
     file.path("R_paper", "06_estimate_models.R"),
     wanted = c("make_regressors", "choice_long", "terms_house", "terms_expert",
@@ -351,10 +469,10 @@ for (arm_name in names(old_scripts)) {
   ))
   changed_terms <- c(names(renamed_terms), names(flipped_terms))
   outcomes <- c(outcomes, check(
-    paste0("The formula of `main` holds the terms of December's r2_yd, but the four ",
-           "left out or renamed, and the two added"),
+    paste0("The formula of `main` holds the terms of December's r2_yd, but those ",
+           "left out or renamed, each by name, and the ", length(added_terms), " added"),
     setequal(setdiff(all.vars(old$formula_r2_yd), new_main_terms),
-             c(dropped_terms, changed_terms)) &&
+             c(dropped_terms, blank_dummies[[arm_name]], changed_terms)) &&
       setequal(setdiff(new_main_terms, all.vars(old$formula_r2_yd)),
                c(renamed_terms, flipped_terms, added_terms))
   ))
@@ -380,13 +498,16 @@ for (arm_name in names(old_scripts)) {
     # names, one per option but the heat pump, and only in a fit with the
     # characteristics: December's that the new design matrix leaves out, and
     # December's that it has under a new name (named: December's; value: the
-    # new), with the same values or, flipped, the option's constant less them
+    # new), with the same values or, flipped, the option's constant less them.
+    # The dummies for a blank have one coefficient for all options, so their
+    # columns carry the term's name alone.
     excused_columns <- character(0)
     renamed_columns <- character(0)
     flipped_columns <- character(0)
     option_of_flipped <- character(0)
     added_columns <- character(0)
     if (pairs$has_characteristics[k]) {
+      excused_columns <- blank_dummies[[arm_name]]
       for (option_name in setdiff(ARM_OPTIONS[[arm_name]], REFERENCE_OPTION)) {
         excused_columns <- c(excused_columns, paste0(dropped_terms, ":", option_name))
         added_columns <- c(added_columns, paste0(added_terms, ":", option_name))
@@ -448,7 +569,8 @@ for (arm_name in names(old_scripts)) {
         # changed: those columns are December's, by their exact names, in a fit
         # with the characteristics ((B) and (C) compare them with the new ones).
         # The rows are the same, in the same order (B), so every other term is
-        # the new script's.
+        # the new script's, the dummies for a blank among them, with December's
+        # fill of a blank (above).
         likelihood_long <- new_long
         if (pairs$has_characteristics[k]) {
           for (term in c(dropped_terms, changed_terms)) {

@@ -312,10 +312,12 @@ experts exceeds the true one by $\tr(SV)$ on average, the noise of
 of noise and (b$'$) do. The percentiles of a box cannot: they need each expert's
 shift, and of the shifts only their variance is known to be too large. So the
 boxes of Model~2 are drawn at the estimated coefficients, as an illustration
-(Max, 23 December 2026). On average they are wider than the truth, by
-more where the characteristics explain little, and they carry no interval: a
-Krinsky--Robb draw adds the noise once more, so the draws of a width lie above
-its estimate, and their percentiles would not hold it in the middle. How much
+(Max, 23 December 2026). Where the characteristics explain little, they are
+on average wider than the truth. Where the true box of an option is wide, they
+need not be: noise in the utilities also pulls high and low probabilities
+together, which can narrow a box that one large difference between two groups
+of experts holds open. They carry no interval: a Krinsky--Robb draw adds the
+noise once more, so the draws of a width do not center on its estimate. How much
 the characteristics explain is read from the share net of noise
 (\cref{sec:q3-a}), and whether they matter at all from the Wald tests
 (\cref{sec:q3-tests}). Section~19 of the check file prints, for each option,
@@ -327,11 +329,15 @@ logit's curve. In the test of
 around a truth of 0 with the jackknife's variance, on the synthetic experts of
 each group, gave boxes of Model~2 at the median of the residual taste that were
 on average about 3 to 12 points wide in the DH-available group (652 synthetic
-experts) and 6 to 27 points in the no-DH group (226), depending on the option,
-where the true width is 0. With a profession effect and a large effect of a
-noisy dummy planted, they were about 2 to 8 points wider than the truth in the
-first group and 4 to 18 in the second. The noise falls with the number of experts in a group, so these numbers
-say nothing about the real data, for which section~19 gives the noise's share.
+experts) and 6 to 25 points in the no-DH group (226), depending on the option,
+where the true width is 0. With a profession effect on two options and a large
+effect of expecting a fall planted, so that the true boxes were 3 to 27 points
+wide, the boxes as estimated were on average 2 to 18 points wider than the
+truth in the no-DH group. In the DH-available group they were 1 to 9 points
+wider, except for the hybrid heating, whose box came out 2 points narrower than
+its true 24 points. The noise falls with the number of experts in a group, so
+these numbers say nothing about the real data, for which section~19 gives the
+noise's share.
 From 15 to 22 December 2026 the shifts were pulled together towards their
 variance net of noise before the boxes were drawn. That correction was Claude's
 own construction, without a source, and the intervals of the widths, with it as
@@ -384,8 +390,9 @@ Which characteristics carry the prediction? The added coefficients fall into
 five blocks: the prices and expectations (the stated prices and the expected
 changes), the profession, the heating degree days, the person (age, years since
 training, education, a course on heat pumps, the heating at home) and the firm
-(owner or managing director, employees, the households advised and the dummy
-of the energy advisers not asked them, service area, main customers). Write
+(owner or managing director, employees, revenue, the households advised and
+the dummy of the energy advisers not asked them, service area, main
+customers). Write
 $\psi_b$ for the coefficients of block $b$, and $\varsigma_{gb} =
 c_{gb}^\top\psi_b$ for block $b$'s part of expert $g$'s shift for option $j$
 against the heat pump, so that $\varsigma_{gj} = \sum_b \varsigma_{gb}$. The
@@ -578,11 +585,12 @@ The protocol's Wald tests of the characteristics in Model~2, built as in
 \cref{eq:wald}, come in two families. The first holds each characteristic as a
 block of its own: the profession, age, years since training, education, a course
 on heat pumps, the heating at home, owner or managing director, the employees,
-the households advised, the energy advisers not asked them, the service area and
-the main customers. The degree days are a control without a
-test. The second holds the stated prices (the log price and the dummies for a
-price not stated) and the expectations (the three dummies of the expected change
-and the dummies for no answer), as two blocks. Holm's correction runs within each
+the revenue, the households advised, the energy advisers not asked them, the
+service area and the main customers. The degree days are a control without a
+test. The second holds the stated prices (the log price) and the expectations
+(the three dummies of the expected change), as two blocks; until 24 December
+2026 each also held the carriers' dummies for a blank, which left Model~2
+(\cref{app:codings}). Holm's correction runs within each
 family (\cref{sec:q1-tests}). These families are the protocol's, not the paper's
 three questions. After Holm, \rn{CharTestsRejectFw} tests of the first family
 reject at 5\% in the DH-available group and \rn{CharTestsRejectNofw} in the no-DH group, and

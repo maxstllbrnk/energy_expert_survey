@@ -139,6 +139,7 @@ masked <- paste0("<", MIN_N)
 PLANTED_SECTION_4 <- c("87.65", "76.54", "98.77", "66.68", "55.43", "77.88",
                        "3457", "3211", "3699")
 PLANTED_FILL <- "91.2"
+PLANTED_PRICE_FILL <- "83.5"
 PLANTED_SECTION_17 <- c("77.7 (3.3)", "65.4 (1.1)")
 # An effect without a count of its experts, which must print masked in both
 # copies, as the mask fails closed (project profile)
@@ -182,7 +183,8 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
       inputs <- c(inputs,
                   file.path(fit_folder, c("results.rds", "code_state.rds",
                                           "jackknife.rds", "newton_check.rds",
-                                          "thin_check.rds", "band.rds")),
+                                          "thin_check.rds", "band.rds",
+                                          "robustness.rds")),
                   file.path(fit_folder, "jackknife", "results.rds"))
       if (arm_name == THIN_CHECK$arm) {
         inputs <- c(inputs, file.path(fit_folder, "jackknife_moves.rds"))
@@ -200,6 +202,12 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
                         c("thin_check.rds", "thin_check_moves.rds", "model.rds")),
               file.path(MODELS_DIR, NEWTON_CHECK$arm, NEWTON_CHECK$fits, "newton_check.rds"),
               file.path(MODELS_DIR, ARMS, "main_band", "band.rds"))
+  # The three robustness fits of how a blank is treated (Max, 2026-12-24), each
+  # with the record 06 saves beside it
+  for (fit_name in c("main_dummies", "house_complete", "main_complete")) {
+    needed <- c(needed, file.path(MODELS_DIR, ARMS, fit_name, "robustness.rds"),
+                file.path(MODELS_DIR, ARMS, fit_name, "jackknife.rds"))
+  }
   if (!all(file.exists(needed))) {
     stop("Run the scripts 01 to 09 on the synthetic data first; missing: ",
          paste(needed[!file.exists(needed)], collapse = ", "))
@@ -217,14 +225,20 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
   # 2. Section 4: a stated price, a continuous characteristic and the degree
   # days over planted_n answers, with values that no other number of the file
   # has (PLANTED_SECTION_4); the arm's mean that fills a blank of the age in
-  # arm nofw over planted_n answers of the arm's experts in the sample
+  # arm nofw over planted_n answers of the arm's experts in the sample, and the
+  # arm's mean of the log price of gas that fills a blank price there (since
+  # 2026-12-24) over planted_n stated prices
   reference_file <- copies[[file.path(CLEAN_DATA_DIR, "reference_values.rds")]]
   reference_values <- readRDS(reference_file)
   gas_row <- reference_values$prices$fuel == "gas"
   age_nofw <- reference_values$availability$variable == "age" &
     reference_values$availability$arm == "nofw"
+  gas_price_nofw <- reference_values$availability$variable == "price_gas_kwh" &
+    reference_values$availability$arm == "nofw"
   stopifnot(sum(gas_row) == 1, "age" %in% names(reference_values$covariates),
-            sum(age_nofw) == 1, "age" %in% names(reference_values$arm_values$nofw))
+            sum(age_nofw) == 1, "age" %in% names(reference_values$arm_values$nofw),
+            sum(gas_price_nofw) == 1,
+            "log_price_gas" %in% names(reference_values$arm_values$nofw))
   reference_values$prices$n[gas_row] <- planted_n
   reference_values$prices$mean[gas_row] <- 87.6543
   reference_values$prices$q25[gas_row] <- 76.5432
@@ -240,6 +254,9 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
   reference_values$availability$share_answered_in_sample[age_nofw] <-
     planted_n / reference_values$availability$in_sample[age_nofw]
   reference_values$arm_values$nofw$age <- 91.2345
+  reference_values$availability$share_answered_in_sample[gas_price_nofw] <-
+    planted_n / reference_values$availability$in_sample[gas_price_nofw]
+  reference_values$arm_values$nofw$log_price_gas <- 83.4567
   saveRDS(reference_values, reference_file)
 
   # 3. Section 17: the probability of the chimney sweeps of arm nofw, and the
@@ -531,6 +548,12 @@ outcomes <- c(outcomes, check(
   paste0("4: the arm's mean of the age that fills a blank in nofw prints as ", masked),
   any(section_4 == paste0("      nofw, age: ", masked))
 ))
+outcomes <- c(outcomes, check(
+  paste0("4: the arm's mean of the log price of gas that fills a blank price in nofw ",
+         "prints as ", masked, ", and its planted value nowhere"),
+  any(section_4 == paste0("      nofw, log_price_gas: ", masked)) &&
+    length(numbers_found(file_text, PLANTED_PRICE_FILL)) == 0
+))
 found_4 <- numbers_found(file_text, PLANTED_SECTION_4)
 outcomes <- c(outcomes, check(
   "4: none of the planted means and quartiles is in the file",
@@ -576,9 +599,11 @@ outcomes <- c(outcomes, check(
   identical(as.integer(heading_counts), as.integer(expected_headings))
 ))
 outcomes <- c(outcomes, check(
-  "and 14b and 14c once per arm",
+  "and 14b, 14c, 14d and 19b once per arm",
   sum(str_detect(printed, "^-- 14b\\. ")) == length(ARMS) &&
-    sum(str_detect(printed, "^-- 14c\\. ")) == length(ARMS)
+    sum(str_detect(printed, "^-- 14c\\. ")) == length(ARMS) &&
+    sum(str_detect(printed, "^-- 14d\\. ")) == length(ARMS) &&
+    sum(str_detect(printed, "^-- 19b\\. ")) == length(ARMS)
 ))
 # Section 22, the check of the draws: the copy holds no replicates of
 # 11_replicate_draws.R, so it gives no verdict, which is no failure;
@@ -722,12 +747,61 @@ for (arm_name in ARMS) {
                                        format(n_above, big.mark = ",")))
   }
 }
+# The stated prices outside the cleaning's bounds, a factor of 4 around the
+# median since 2026-12-24 (Max), per fuel of the models, counted here on the
+# sample of the run from the cleaning's columns; the simulator plants prices of
+# gas that only the narrower bounds hit
+expected_1 <- c(expected_1, paste0("   Stated prices outside the cleaning's bounds, which ",
+                                   "count as not stated, by fuel, arm and profession ",
+                                   "(newly: inside the bounds of a factor of 5 that held ",
+                                   "until 2026-12-24):"))
+n_newly <- 0
+for (fuel in unique(FUEL_OF_OPTION)) {
+  treatment <- run_sample[[paste0("price_", fuel, "_treatment")]]
+  newly_unusable <- run_sample[[paste0("price_", fuel, "_newly_unusable")]]
+  for (arm_name in ARMS) {
+    for (group in EXPERT_GROUPS) {
+      of_group <- run_sample$arm == arm_name & run_sample$expert_group %in% group
+      expected_1 <- c(expected_1, paste0(
+        "      ", fuel, ", ", arm_name, ", ", group, ": stated ",
+        format(sum(treatment[of_group] != "blank"), big.mark = ","), ", not usable ",
+        format(sum(treatment[of_group] == "not usable"), big.mark = ","), ", newly ",
+        format(sum(newly_unusable[of_group]), big.mark = ",")
+      ))
+      n_newly <- n_newly + sum(newly_unusable[of_group])
+    }
+  }
+}
+# The complete cases, the sample of house_complete and main_complete, as 02
+# saved them (test_pipeline.R counts them by hand); below, sections 7 and 12
+# compare them with the experts of those fits
+expected_1 <- c(expected_1, paste0("   Experts without a blank in any question behind a ",
+                                   "term of Model 2 (the complete cases, a robustness ",
+                                   "check of how a blank is filled; Max, 2026-12-24), by ",
+                                   "arm and profession:"))
+complete_cases <- sample_flow$complete_cases
+complete_of_arm <- c()
+for (arm_name in ARMS) {
+  for (group in EXPERT_GROUPS) {
+    row <- which(complete_cases$arm == arm_name & complete_cases$expert_group == group)
+    stopifnot(length(row) == 1)
+    expected_1 <- c(expected_1, paste0("      ", arm_name, ", ", group, ": ",
+                                       format(complete_cases$complete[row], big.mark = ","),
+                                       " of ",
+                                       format(complete_cases$experts[row], big.mark = ",")))
+  }
+  complete_of_arm[arm_name] <- sum(complete_cases$complete[complete_cases$arm == arm_name])
+}
 printed_1 <- section_text(printed, "1")
 outcomes <- c(outcomes, check(
   paste0("1: the flow, the sample by arm and profession and by answered vignettes, ",
-         "and the answers above the bound on the households (", sum(is_above_bound), ")"),
+         "the answers above the bound on the households (", sum(is_above_bound),
+         "), the stated prices outside the bounds (newly: ", n_newly,
+         ") and the complete cases (", sum(complete_of_arm), ")"),
   length(printed_1) == length(expected_1) && setequal(printed_1, expected_1) &&
-    flow$n[nrow(flow)] == n_distinct(answers$resp_uid) && sum(is_above_bound) > 0
+    flow$n[nrow(flow)] == n_distinct(answers$resp_uid) && sum(is_above_bound) > 0 &&
+    n_newly > 0 && all(complete_of_arm >= MIN_N) &&
+    all(complete_of_arm < experts_of_arm[names(complete_of_arm)])
 ))
 
 # Section 3: the arm's experts in the sample, counted here; the completers of
@@ -788,6 +862,27 @@ for (arm_name in ARMS) {
   }
   answers_arm <- answers %>%
     filter(arm == arm_name)
+  # The fits on the complete cases (Max, 2026-12-24) stand on part of the arm's
+  # experts: those without a blank, as is_complete_case() names them on the
+  # sample of the run (test_pipeline.R checks it by hand, and section 1 above
+  # their number against 02's). Their names are written out here.
+  fits_on_complete <- c("house_complete", "main_complete")
+  fits_of_all <- setdiff(names(fits), fits_on_complete)
+  sample_of_arm <- run_sample %>%
+    filter(arm == arm_name)
+  complete_ids <- sample_of_arm$resp_uid[is_complete_case(sample_of_arm, arm_name)]
+  experts_of_fit <- c()
+  answers_of_fit <- c()
+  for (fit_name in names(fits)) {
+    experts_of_fit[fit_name] <- experts_of_arm[[arm_name]]
+    answers_of_fit[fit_name] <- answers_of_arm[[arm_name]]
+    if (fit_name %in% fits_on_complete) {
+      experts_of_fit[fit_name] <- length(complete_ids)
+      answers_of_fit[fit_name] <- sum(answers_arm$resp_uid %in% complete_ids)
+    }
+  }
+  stopifnot(all(fits_on_complete %in% names(fits)),
+            length(complete_ids) == complete_of_arm[[arm_name]])
 
   # Section 6: the counts of the cells, as 06 saved them in cells.rds
   cells_arm <- readRDS(in_copy(file.path(est_dir, "cells.rds")))
@@ -834,12 +929,17 @@ for (arm_name in ARMS) {
   for (fit_name in rows_7[, 2]) {
     parameters[fit_name] <- length(fits[[fit_name]]$coefficients)
   }
+  # same_experts: every fit stands on the experts of the sample now, the fits
+  # on the complete cases on the complete cases of it (the code of who they are
+  # that 02 saves in sample_flow.rds)
   outcomes <- c(outcomes, check(
     paste0("7, ", arm_name, ": experts, answers and coefficients of each of the ",
-           length(fits), " fits"),
+           length(fits), " fits, those on the complete cases with ", length(complete_ids),
+           " experts, and each on the experts of the sample now"),
     nrow(rows_7) == length(fits) &&
-      all(as.numeric(rows_7[, 3]) == experts_of_arm[[arm_name]]) &&
-      all(as.numeric(rows_7[, 4]) == answers_of_arm[[arm_name]]) &&
+      all(as.numeric(rows_7[, 3]) == experts_of_fit[rows_7[, 2]]) &&
+      all(as.numeric(rows_7[, 4]) == answers_of_fit[rows_7[, 2]]) &&
+      all(rows_7[, 5] == "TRUE") &&
       all(as.numeric(rows_7[, 6]) == parameters[rows_7[, 2]])
   ))
 
@@ -912,7 +1012,7 @@ for (arm_name in ARMS) {
            "replace their steps, the maxima not converged, and those whose H - H_g ",
            "is not positive definite"),
     nrow(rows_12) == length(fits) &&
-      all(as.numeric(rows_12[, 4]) == experts_of_arm[[arm_name]]) &&
+      all(as.numeric(rows_12[, 4]) == experts_of_fit[rows_12[, 2]]) &&
       all(as.numeric(rows_12[, 5]) == replaced[rows_12[, 2]]) &&
       all(as.numeric(rows_12[, 6]) == not_converged[rows_12[, 2]]) &&
       all(as.numeric(rows_12[, 7]) == not_positive[rows_12[, 2]]) &&
@@ -923,8 +1023,9 @@ for (arm_name in ARMS) {
   # those held up by one expert alone (coefficient_cells(), which
   # test_model_measures.R checks by hand); in nofw, the planted cell holds up
   # the one coefficient of HVAC installers x no recommendation in each fit
-  # with the profession. main_band is left out, with the note that says why,
-  # as 06 counts the cells on Model 2's data (r-reviewer, 2026-12-06)
+  # with the profession. The four robustness fits are left out, with the note
+  # that says why, as 06 counts the cells of cells.rds on the data and the terms
+  # of Models 1 and 2 (r-reviewer, 2026-12-06, for main_band)
   mixers_arm <- option_mixers(answers_arm)
   rows_13 <- matched_rows(section_text(printed, "13", arm_name), paste0(
     "^   (\\S+): ([0-9]+) coefficients; on fewer than ", MIN_N,
@@ -942,11 +1043,13 @@ for (arm_name in ARMS) {
   outcomes <- c(outcomes, check(
     paste0("13, ", arm_name, ": per fit its coefficients, those on fewer than ", MIN_N,
            " experts and those held up alone"),
-    nrow(rows_13) == length(fits) - 1 && !"main_band" %in% rows_13[, 2] &&
-      "main_band" %in% names(fits) &&
+    setequal(rows_13[, 2], setdiff(names(fits), c("main_band", "main_dummies",
+                                                  fits_on_complete))) &&
+      all(c("main_band", "main_dummies") %in% names(fits)) &&
       # str_squish(): the note's lines joined, whatever its line breaks
       str_detect(str_squish(paste(section_text(printed, "13", arm_name), collapse = " ")),
-                 fixed("main_band is not counted here")) &&
+                 fixed(paste("main_band is not counted here, nor are main_dummies,",
+                             "house_complete and main_complete"))) &&
       all(as.numeric(rows_13[, 3]) == expected_13$coefficients) &&
       all(as.numeric(rows_13[, 4]) == expected_13$thin) &&
       all(as.numeric(rows_13[, 5]) == expected_13$alone) &&
@@ -1394,6 +1497,155 @@ for (arm_name in ARMS) {
       all(rows_side[, 7] == expected_side$change[row_of_side])
   ))
 
+  # Section 14d, the robustness fits of how a blank is treated (Max,
+  # 2026-12-24), each next to the fit it is compared with: its experts and
+  # coefficients, counted here; its thin cells, as 06 saved them beside it;
+  # its coefficients common to all options, each once, and the ten that change
+  # most, with the change in the other fit's jackknife standard errors and the
+  # ratio of the standard errors, from the jackknives saved; and the two
+  # medians over the coefficients that both fits have, computed here; all
+  # without the elements of L, whose columns' signs the likelihood does not
+  # identify, so that none of them may be among the rows
+  section_14d <- section_text(printed, "14d", arm_name)
+  compared_with <- c(main_dummies = "main", house_complete = "house",
+                     main_complete = "main")
+  head_lines_14d <- which(str_detect(section_14d, paste0(
+    "^   (", paste(names(compared_with), collapse = "|"), ") \\(")))
+  note_line_14d <- which(str_detect(section_14d, "^   fit, base: the robustness fit"))[1]
+  two_decimals <- function(x) formatC(x, format = "f", digits = 2)
+  shown_14d <- length(head_lines_14d) == length(compared_with) && !is.na(note_line_14d) &&
+    !any(str_detect(section_14d, fixed("is not shown")))
+  heads_14d <- shown_14d
+  cells_14d <- shown_14d
+  tables_14d <- shown_14d
+  medians_14d <- shown_14d
+  for (k in seq_along(head_lines_14d)) {
+    if (!shown_14d) {
+      next
+    }
+    fit_name <- names(compared_with)[k]
+    base_name <- compared_with[[fit_name]]
+    end <- c(head_lines_14d[-1], note_line_14d)[k]
+    lines_of_fit <- section_14d[head_lines_14d[k]:(end - 1)]
+    info <- readRDS(in_copy(file.path(est_dir, fit_name, "robustness.rds")))
+    # The head line: the experts and coefficients of both fits, and whether
+    # the two stand on the same answers
+    words_same <- " (other experts, so the two are not comparable)"
+    if (!fit_name %in% fits_on_complete) {
+      words_same <- " (the same answers)"
+    }
+    head_parts <- str_match(lines_of_fit[1], paste0(
+      "^   ", fit_name, " \\(.+\\): ([0-9,]+) experts, ([0-9]+) parameters, ",
+      "log-likelihood -?[0-9.]+; ", base_name, ": ([0-9,]+) experts, ([0-9]+) ",
+      "parameters, log-likelihood -?[0-9.]+(.*)$"))
+    heads_14d <- heads_14d && !is.na(head_parts[1, 1]) &&
+      as.numeric(str_remove_all(head_parts[1, 2], ",")) == experts_of_fit[[fit_name]] &&
+      as.numeric(head_parts[1, 3]) == length(fits[[fit_name]]$coefficients) &&
+      as.numeric(str_remove_all(head_parts[1, 4], ",")) == experts_of_fit[[base_name]] &&
+      as.numeric(head_parts[1, 5]) == length(fits[[base_name]]$coefficients) &&
+      head_parts[1, 6] == words_same && info$n_experts == experts_of_fit[[fit_name]]
+    # Its cells, where 06 counted them for the fit (the terms or the experts
+    # are not the models')
+    cells_line <- matched_rows(lines_of_fit, paste0(
+      "^   Its cells \\(as section 6\\): ([0-9]+); with fewer than ", MIN_N,
+      " experts choosing: ([0-9]+); with one: ([0-9]+)$"))
+    if (is.null(info$cells)) {
+      cells_14d <- cells_14d && nrow(cells_line) == 0
+    } else {
+      cells_14d <- cells_14d && nrow(cells_line) == 1 &&
+        as.numeric(cells_line[1, 2]) == nrow(info$cells) &&
+        as.numeric(cells_line[1, 3]) == sum(info$cells$experts_choosing < MIN_N) &&
+        as.numeric(cells_line[1, 4]) == sum(info$cells$experts_choosing == 1)
+    }
+    # Side by side, from the two jackknives: a coefficient that only one of the
+    # fits has prints "." for the other, and has no change
+    jackknife_fit <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))$se
+    jackknife_base <- readRDS(in_copy(file.path(est_dir, base_name, "jackknife.rds")))$se
+    expected_side <- jackknife_fit %>%
+      select(parameter, estimate_fit = estimate, se_fit = se_jackknife) %>%
+      full_join(jackknife_base %>%
+                  select(parameter, estimate_base = estimate, se_base = se_jackknife),
+                by = "parameter", relationship = "one-to-one") %>%
+      filter(!str_detect(parameter, "^chol\\.")) %>%
+      mutate(change = (estimate_fit - estimate_base) / se_base,
+             ratio = se_fit / se_base,
+             change_text = if_else(is.na(change), ".", two_decimals(change)),
+             ratio_text = if_else(is.na(ratio), ".", two_decimals(ratio)))
+    # A coefficient common to all options has no option in its name, so no ":"
+    common_here <- names(fits[[fit_name]]$coefficients)
+    common_here <- common_here[!str_detect(common_here, fixed(":"))]
+    ten_line <- which(str_detect(lines_of_fit, "^   The ten coefficients that change most"))
+    side_pattern <- paste0(
+      "^ *(.+?) +(\\.|-?[0-9.]+ \\((?:-?[0-9.]+|NA|NaN|-?Inf)\\)) +",
+      "(\\.|-?[0-9.]+ \\((?:-?[0-9.]+|NA|NaN|-?Inf)\\)) +(\\.|-?[0-9.]+) +(\\.|[0-9.]+)$")
+    if (length(ten_line) != 1) {
+      tables_14d <- FALSE
+      medians_14d <- FALSE
+      next
+    }
+    rows_common <- matched_rows(lines_of_fit[seq_len(ten_line - 1)][-1], side_pattern)
+    rows_ten <- matched_rows(lines_of_fit[-seq_len(ten_line)], side_pattern)
+    row_of_common <- match(rows_common[, 2], expected_side$parameter)
+    row_of_ten <- match(rows_ten[, 2], expected_side$parameter)
+    both <- expected_side %>%
+      filter(!is.na(change))
+    largest_changes <- sort(abs(both$change), decreasing = TRUE)[seq_len(min(10, nrow(both)))]
+    tables_14d <- tables_14d &&
+      setequal(rows_common[, 2], common_here) && !anyDuplicated(rows_common[, 2]) &&
+      !anyNA(row_of_common) &&
+      all(rows_common[, 5] == expected_side$change_text[row_of_common]) &&
+      all(rows_common[, 6] == expected_side$ratio_text[row_of_common]) &&
+      nrow(rows_ten) == length(largest_changes) && !anyNA(row_of_ten) &&
+      all(rows_ten[, 5] == expected_side$change_text[row_of_ten]) &&
+      all(rows_ten[, 6] == expected_side$ratio_text[row_of_ten]) &&
+      # the ten printed are the ten largest changes, largest first
+      isTRUE(all.equal(abs(expected_side$change[row_of_ten]), largest_changes))
+    median_parts <- str_match(lines_of_fit[ten_line], paste0(
+      "of ([0-9]+) that both fits have \\(median of the absolute change: ([0-9.]+); ",
+      "median of se_ratio: ([0-9.]+)\\):$"))
+    medians_14d <- medians_14d && !is.na(median_parts[1, 1]) &&
+      as.numeric(median_parts[1, 2]) == nrow(both) &&
+      median_parts[1, 3] == two_decimals(median(abs(both$change))) &&
+      median_parts[1, 4] == two_decimals(median(both$ratio))
+  }
+  # main_dummies has a dummy per fuel for a blank price and one for a blank
+  # expected change that Model 2 has not, each a row of the first table with "."
+  # for Model 2; the fits on the complete cases have the terms of their models
+  dummies_here <- setdiff(names(fits$main_dummies$coefficients), names(fits$main$coefficients))
+  section_squished <- str_squish(section_14d)
+  dummies_shown <- TRUE
+  for (dummy in dummies_here) {
+    dummies_shown <- dummies_shown &&
+      sum(str_detect(section_squished, paste0("^", dummy, " -?[0-9.]+ \\(.+\\) \\. \\. \\.$"))) == 1
+  }
+  outcomes <- c(outcomes, check(
+    paste0("14d, ", arm_name, ": the three robustness fits of a blank, each with the ",
+           "experts and coefficients of both fits counted here (the complete cases: ",
+           length(complete_ids), " experts)"),
+    heads_14d
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14d, ", arm_name, ": the cells of each fit as 06 saved them beside it"),
+    cells_14d
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14d, ", arm_name, ": each coefficient common to all options once, and the ten ",
+           "that change most, with the change and the ratio of the standard errors from ",
+           "the jackknives saved, no element of L among them"),
+    tables_14d && !any(str_detect(section_14d, fixed("chol.")))
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14d, ", arm_name, ": the coefficients both fits have and the two medians over ",
+           "them, computed here"),
+    medians_14d
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14d, ", arm_name, ": the ", length(dummies_here), " dummies for a blank that ",
+           "only main_dummies has, each once with no estimate of Model 2 beside it"),
+    length(dummies_here) == 2 * length(ARM_FUELS[[arm_name]]) &&
+      all(str_detect(dummies_here, "_(price|rise)_na$")) && dummies_shown
+  ))
+
   # Section 14c, the element of L that few experts carry from four sides (Max,
   # 2026-12-07, 21.4 (a) and 22.3 (iv)), in the arm of its check: part 1, the
   # move of the element without each expert the check left out, in each fit,
@@ -1407,7 +1659,9 @@ for (arm_name in ARMS) {
   # expert left out with their likelihood simulated again, from Halton draws
   # and scores computed here by hand. A median over fewer than MIN_N experts
   # stops the section, and one over MIN_N does not. In the other arm, the line
-  # that says where it runs.
+  # that says where it runs. Part 1 shows the fits on all experts of the arm
+  # (fits_of_all), not those on the complete cases, among whose experts one the
+  # check left out need not be.
   section_14c <- section_text(printed, "14c", arm_name)
   if (arm_name == THIN_CHECK$arm) {
     thin <- readRDS(in_copy(file.path(est_dir, THIN_CHECK$fit, "thin_check.rds")))
@@ -1447,7 +1701,7 @@ for (arm_name in ARMS) {
     # Part 1, one row per fit and expert left out, as the file prints them
     expected_14c_1 <- tibble()
     larger_of_fit <- list()
-    for (fit_name in names(fits)) {
+    for (fit_name in fits_of_all) {
       moves_saved <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife_moves.rds")))
       jackknife_saved <- readRDS(in_copy(file.path(est_dir, fit_name, "jackknife.rds")))
       m <- moves_saved$moves[, element]
@@ -1482,7 +1736,7 @@ for (arm_name in ARMS) {
                             share_pct = rows_14c_1[, 8], pct_larger = rows_14c_1[, 9])
     outcomes <- c(outcomes, check(
       paste0("14c, ", arm_name, ": part 1, the move, share and place of each of the ",
-             length(left_out), " experts left out in each of the ", length(fits),
+             length(left_out), " experts left out in each of the ", length(fits_of_all),
              " fits, counted here from the saved moves"),
       nrow(printed_14c_1) == nrow(expected_14c_1) && nrow(expected_14c_1) > 0 &&
         nrow(anti_join(expected_14c_1, printed_14c_1,
@@ -1493,7 +1747,7 @@ for (arm_name in ARMS) {
     # its experts by their moves there: the band must still hold more
     bands_1 <- TRUE
     filled_1 <- FALSE
-    for (fit_name in names(fits)) {
+    for (fit_name in fits_of_all) {
       printed_fit <- printed_14c_1$pct_larger[printed_14c_1$fit == fit_name]
       bands_1 <- bands_1 && bands_hold_more(printed_fit, larger_of_fit[[fit_name]])
       filled_1 <- filled_1 || sum(str_detect(printed_fit, "^<")) >= length(left_out) - 1
@@ -1808,11 +2062,11 @@ for (arm_name in ARMS) {
     # MIN_N - 3, the function behind the section stops; with MIN_N, it gives
     # the median of the MIN_N
     stops_14c <- tryCatch({
-      thin_element_diagnostic(in_copy(est_dir), names(fits), thin, answers_arm,
+      thin_element_diagnostic(in_copy(est_dir), fits_of_all, thin, answers_arm,
                               n_top = MIN_N - 3)
       FALSE
     }, error = function(e) grepl(paste0("fewer than ", MIN_N), conditionMessage(e)))
-    at_min_n <- thin_element_diagnostic(in_copy(est_dir), names(fits), thin, answers_arm,
+    at_min_n <- thin_element_diagnostic(in_copy(est_dir), fits_of_all, thin, answers_arm,
                                         n_top = MIN_N)$draws
     rows_min_n <- match(MIN_N, at_min_n$experts)
     outcomes <- c(outcomes, check(
@@ -1838,7 +2092,7 @@ for (arm_name in ARMS) {
     # draws do not give the fit's log-likelihood
     forced_dir <- file.path(synthetic_dir, "test_check_results_14c")
     unlink(forced_dir, recursive = TRUE)
-    for (fit_name in names(fits)) {
+    for (fit_name in fits_of_all) {
       dir.create(file.path(forced_dir, fit_name), recursive = TRUE)
       for (file_name in c("jackknife.rds", "jackknife_moves.rds", "results.rds")) {
         file.copy(in_copy(file.path(est_dir, fit_name, file_name)),
@@ -1849,7 +2103,7 @@ for (arm_name in ARMS) {
       file.copy(in_copy(file.path(est_dir, THIN_CHECK$fit, file_name)),
                 file.path(forced_dir, THIN_CHECK$fit, file_name))
     }
-    other_fits <- setdiff(names(fits), THIN_CHECK$fit)
+    other_fits <- setdiff(fits_of_all, THIN_CHECK$fit)
     stopifnot(length(other_fits) >= 3)
     stale_file <- file.path(forced_dir, other_fits[1], "jackknife_moves.rds")
     stale_moves <- readRDS(stale_file)
@@ -1875,7 +2129,7 @@ for (arm_name in ARMS) {
     ends_fit_moves$moves[rows_planted[1], element] <- 10 * largest_move
     ends_fit_moves$moves[rows_planted[2], element] <- 0
     saveRDS(ends_fit_moves, ends_fit_file)
-    forced <- thin_element_diagnostic(forced_dir, c(names(fits), "no_such_fit"), thin,
+    forced <- thin_element_diagnostic(forced_dir, c(fits_of_all, "no_such_fit"), thin,
                                       answers_arm)
     expected_skipped <- c(paste0(other_fits[1], ": its moves are not those of its jackknife"),
                           paste0(other_fits[2], ": the fit has no ", element),
@@ -1884,7 +2138,7 @@ for (arm_name in ARMS) {
       paste0("14c, ", arm_name, ": a fit with the moves of another jackknife, one without ",
              "the element and one without a jackknife are not shown, and named"),
       setequal(forced$skipped, expected_skipped) &&
-        setequal(unique(forced$fits$fit), setdiff(names(fits), other_fits[1:2]))
+        setequal(unique(forced$fits$fit), setdiff(fits_of_all, other_fits[1:2]))
     ))
     # The two ends, as the bands for two rows print them (here "<1" and ">99")
     ends_text <- within_ends(c(0, prepared$n_experts - 1), prepared$n_experts)
@@ -1903,7 +2157,7 @@ for (arm_name in ARMS) {
     ))
     stops_with <- function(thin_given, pattern) {
       tryCatch({
-        thin_element_diagnostic(forced_dir, names(fits), thin_given, answers_arm)
+        thin_element_diagnostic(forced_dir, fits_of_all, thin_given, answers_arm)
         FALSE
       }, error = function(e) grepl(pattern, conditionMessage(e), fixed = TRUE))
     }
@@ -1917,7 +2171,7 @@ for (arm_name in ARMS) {
     saveRDS(results_moved, results_file)
     # Part 4 splits its draws in two halves
     stops_odd <- tryCatch({
-      thin_element_diagnostic(forced_dir, names(fits), thin, answers_arm, n_new = 3)
+      thin_element_diagnostic(forced_dir, fits_of_all, thin, answers_arm, n_new = 3)
       FALSE
     }, error = function(e) grepl("must be an even number", conditionMessage(e), fixed = TRUE))
     outcomes <- c(outcomes, check(
@@ -2146,6 +2400,108 @@ for (arm_name in ARMS) {
       all(expected_marked %in% str_squish(section_19)) &&
       any(marked_saved$low_coverage & marked_saved$coverage == 0.853) &&
       any(marked_saved$one_sided) && nrow(unbounded_marked) >= 1
+  ))
+
+  # Section 19b, what the characteristics explain under the other treatments of
+  # a blank (Max, 2026-12-24), from the robustness fits: per comparison its two
+  # fits, the experts of the larger one, counted here, and that it is of the
+  # fits on the drive; per option the six measures of Model 2 and of the two
+  # comparisons side by side, as 09 saved them; the Wald tests of each larger
+  # fit and each block's share, as 09 saved them
+  section_19b <- section_text(printed, "19b", arm_name)
+  squished_19b <- str_squish(section_19b)
+  robustness <- explained_saved$robustness
+  comparisons_19b <- c(house_main_dummies = "main_dummies", complete_cases = "main_complete")
+  smaller_19b <- c(house_main_dummies = "house", complete_cases = "house_complete")
+  lines_ok <- !is.null(robustness) && !any(str_detect(section_19b, fixed("is not shown"))) &&
+    !any(str_detect(section_19b, fixed("Not computed")))
+  for (comparison_name in names(comparisons_19b)) {
+    larger_name <- comparisons_19b[[comparison_name]]
+    lines_ok <- lines_ok && any(section_19b == paste0(
+      "   ", comparison_name, " (", smaller_19b[[comparison_name]], " against ", larger_name,
+      "): ", format(experts_of_fit[[larger_name]], big.mark = ","),
+      " experts; of the fits now on the drive: TRUE"))
+  }
+  outcomes <- c(outcomes, check(
+    paste0("19b, ", arm_name, ": both comparisons shown, each with its two fits, the ",
+           "experts of the larger one counted here, and of the fits on the drive"),
+    lines_ok
+  ))
+  # An estimate with its interval as the file prints it, written out here
+  with_interval <- function(estimate, low, high) {
+    text <- paste0(small_text(estimate, 3), " [", small_text(low, 3), ", ",
+                   small_text(high, 3), "]")
+    text[is.infinite(low) | is.infinite(high)] <-
+      paste0(small_text(estimate[is.infinite(low) | is.infinite(high)], 3), " [unbounded]")
+    text
+  }
+  measures_19b <- c("var_smaller", "var_larger", "share_residual", "noise_part",
+                    "share_adjusted", "share_within")
+  rows_19b <- bind_rows(explained_saved$explained %>%
+                          filter(comparison == "house_main"),
+                        robustness$explained) %>%
+    filter(arm == arm_name, technology_2 == REFERENCE_OPTION, measure %in% measures_19b) %>%
+    mutate(value = with_interval(estimate, ci_low, ci_high))
+  options_19b <- unique(rows_19b$technology_1)
+  expected_rows_19b <- character(0)
+  for (option in options_19b) {
+    for (measure_name in measures_19b) {
+      values <- c()
+      for (comparison_name in c("house_main", names(comparisons_19b))) {
+        value <- rows_19b$value[rows_19b$technology_1 == option &
+                                  rows_19b$measure == measure_name &
+                                  rows_19b$comparison == comparison_name]
+        stopifnot(length(value) == 1)
+        values <- c(values, value)
+      }
+      expected_rows_19b <- c(expected_rows_19b, paste(measure_name, paste(values, collapse = " ")))
+    }
+  }
+  printed_measures_19b <- squished_19b[str_detect(
+    squished_19b, paste0("^(", paste(measures_19b, collapse = "|"), ") "))]
+  outcomes <- c(outcomes, check(
+    paste0("19b, ", arm_name, ": per option against the heat pump (", length(options_19b),
+           ") the six measures of Model 2 and of both comparisons, as 09 saved them"),
+    length(options_19b) > 0 && all(paste0("   ", options_19b, ":") %in% section_19b) &&
+      length(printed_measures_19b) == length(expected_rows_19b) &&
+      setequal(printed_measures_19b, expected_rows_19b)
+  ))
+  # The Wald tests: per family and block one row, the larger fit of each
+  # comparison in a column of its own; and each block's share, one row per
+  # comparison and block
+  tests_19b <- bind_rows(explained_saved$tests %>%
+                           filter(variance == "jackknife") %>%
+                           mutate(comparison = "house_main"),
+                         robustness$tests) %>%
+    filter(arm == arm_name) %>%
+    mutate(value = paste0(round(statistic, 2), " on ", df, " df, p ", small_text(p, 3),
+                          " (Holm ", small_text(p_holm, 3), ")"))
+  tests_found <- TRUE
+  for (i in seq_len(nrow(tests_19b))) {
+    tests_found <- tests_found &&
+      any(str_detect(squished_19b, fixed(tests_19b$value[i])))
+  }
+  blocks_with_dummies <- setdiff(
+    robustness$tests$block[robustness$tests$arm == arm_name &
+                             robustness$tests$comparison == "house_main_dummies"],
+    explained_saved$tests$block[explained_saved$tests$arm == arm_name]
+  )
+  parts_19b <- bind_rows(explained_saved$parts %>%
+                           filter(comparison == "house_main"),
+                         robustness$parts) %>%
+    filter(arm == arm_name, kind == "block", !screened)
+  part_rows <- matched_rows(section_19b, paste0(
+    "^ *(house_main|house_main_dummies|complete_cases) +(.+?) +-?[0-9.e+-]+ \\["))
+  outcomes <- c(outcomes, check(
+    paste0("19b, ", arm_name, ": the Wald tests of each larger fit as 09 saved them, p ",
+           "before and after Holm (",
+           nrow(tests_19b), "), the fit with the dummies with ", length(blocks_with_dummies),
+           " more, and a row per comparison and block of the shares (",
+           nrow(distinct(parts_19b, comparison, name)), ")"),
+    nrow(tests_19b) > 0 && tests_found && length(blocks_with_dummies) == 2 &&
+      nrow(part_rows) == nrow(distinct(parts_19b, comparison, name)) &&
+      setequal(paste(part_rows[, 2], part_rows[, 3]),
+               paste(parts_19b$comparison, parts_19b$name))
   ))
 }
 
@@ -2511,6 +2867,11 @@ outcomes <- c(outcomes, check(
 outcomes <- c(outcomes, check(
   "4: the planted arm's mean of the age in nofw is in the file",
   any(section_lines(control$printed, "4") == paste0("      nofw, age: ", PLANTED_FILL))
+))
+outcomes <- c(outcomes, check(
+  "4: the planted arm's mean of the log price of gas in nofw is in the file",
+  any(section_lines(control$printed, "4") ==
+        paste0("      nofw, log_price_gas: ", PLANTED_PRICE_FILL))
 ))
 outcomes <- c(outcomes, check(
   "17: the planted probability and effect are in the file",

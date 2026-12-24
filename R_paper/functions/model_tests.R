@@ -125,9 +125,14 @@ test_families <- function(results, arm_name) {
   for (characteristic in setdiff(names(CHARACTERISTIC_TERMS), "hdd")) {
     characteristics[[characteristic]] <- of_term(CHARACTERISTIC_TERMS[[characteristic]])
   }
-  generic <- generic_terms(arm_name)
+  # With the dummies for a blank, which only the robustness fit main_dummies
+  # has: two more blocks there, and none in the models, as a block without a
+  # coefficient is left out below
+  generic <- generic_terms(arm_name, blank_dummies = TRUE)
   prices <- list(prices = of_term(generic$prices),
-                 expectations = of_term(generic$expectations))
+                 expectations = of_term(generic$expectations),
+                 blank_prices = of_term(generic$blank_prices),
+                 blank_expectations = of_term(generic$blank_expectations))
   attributes <- list()
   for (term in c(ATTRIBUTE_TERMS, YEAR_X_DEMAND)) {
     attributes[[term]] <- of_term(term)

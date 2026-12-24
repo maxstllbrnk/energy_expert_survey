@@ -72,10 +72,10 @@ the paper's sample before the paper is submitted.
 
 \subsection{The Changes to the Protocol}
 
-The README records fifteen changes since the protocol, all decided by Max.
+The README records sixteen changes since the protocol, all decided by Max.
 Each came after the results of the run of December 2026 had been read. Those of
 2 to 4 December came before any model of the paper was estimated; those of 6 to
-18 December came after the paper's models had been estimated and their check
+24 December came after the paper's models had been estimated and their check
 file read.
 
 \begin{description}[style=unboxed, leftmargin=0pt, itemsep=3pt]
@@ -247,6 +247,44 @@ file read.
   estimates of the check. The decision holds for this run alone, as that of 10
   December did. Reason: the simulation error of those numbers, not their size
   or significance.
+\item[24 December 2026: how a blank is treated, and the revenue.] Decided after the run on
+  15,000 draws had been read, the coefficients of the dummies for a blank
+  among its results, and before any model was estimated again. While writing
+  the empirical strategy, Max asked what it means to explain the experts'
+  differences with a term that says the expert gave no answer, whether the
+  bounds of the stated prices are too wide, and that the revenue should be
+  among the characteristics. Five changes (\cref{app:codings}). (1) The dummies per carrier for a blank stated price
+  and for a blank expected change leave Model~2; the blank itself takes the
+  mean of the log price, or the share of each change, in the expert's group.
+  (2) A blank course on heat pumps takes the group's share, in place of ``no
+  course''. (3) A heating at home not stated takes the group's shares, in
+  place of the base. (4) A stated price counts as not stated more than 4
+  times above or below the median of its carrier, in place of 5 times; the
+  check with half and twice the median, \texttt{main\_band}, stays. (5) The
+  revenue of the last fiscal year (Q4), which the protocol kept out as a
+  second measure of the firm's size, enters Model~2 as the log of the middle
+  of its class; no model until then held it, so no estimate of it was among
+  the results read. So every
+  blank is treated in one way, and only stated answers count as explaining why
+  experts differ. The fill understates what a characteristic explains, by about
+  its share of blanks where the blanks are unrelated to the taste and to the
+  other characteristics (\cref{ex:fill}), so two checks are estimated beside
+  Model~2: with the dummies as they were, and on the experts without a blank
+  (\cref{tab:blank-robustness}). Every fit that holds a characteristic is
+  estimated again, from the cleaning on, and the run has a check of the draws
+  of its own, to which the decision of 20 December does not carry over. The
+  change can move the tests of the prices and of the expectations, whose
+  blocks lose the dummies, those of the course and of the heating at home,
+  that of the employees, the other measure of the firm's size, every test of
+  the characteristics after Holm, whose family gains the revenue's test,
+  and through the other coefficients every test of the characteristics and
+  Model~2's tests of the attributes, the shares of question 3 and the check of
+  the draws; the README names those nearest a threshold, and gives their
+  values before the change when the paper is out. Reason: what a term for not
+  answering means, that one rule holds for every blank, how far from the
+  median a stated price can lie and still be read as a price, and that the
+  revenue is a characteristic of the firm asked of every expert before the
+  vignettes.
 \end{description}
 
 \subsection{The First Rule}

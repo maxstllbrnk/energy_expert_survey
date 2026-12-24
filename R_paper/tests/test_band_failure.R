@@ -1,31 +1,44 @@
 ################################################################################
-# test_band_failure.R — does 06 go on without main_band when its fit or its
-#                       jackknife stops with an error, and does the check file
-#                       say so?
+# test_band_failure.R — does 06 go on without a robustness fit (main_band,
+#                       main_dummies, house_complete, main_complete) when its
+#                       fit, its cells or its jackknife stop, and do 09 and the
+#                       check file say so?
 # Inputs : a synthetic run of the paper up to its check file:
 #          R_paper/tests/simulate_data.R, 01, 02, 06 in both arms, 07, 08, 09
-# Outputs: one line per check in the log; a copy of the run's paper/ folder, two
+# Outputs: one line per check in the log; a copy of the run's folder, two
 #          copies of 06 with an error planted, their logs, and the check file
 #          written on the copy, in <synthetic folder>/test_band_failure/. Stops
 #          at the end if a check failed.
-# Checks : main_band is the robustness check of the band, which no later script
-#          reads, so an error in it must not cost the night's other results
-#          (r-reviewer, 2026-12-06). On the copy, 06 in arm nofw:
-#          - with an error planted in main_band's fit: 06 ends without an
-#            error and says that it went on without main_band; band.rds holds
-#            the error; Model 2's jackknife is of its results and holds the
-#            maxima of its check; the arm is done;
-#          - then with an error planted in main_band's jackknife, its fit
-#            loaded: 06 ends without an error and says so; band.rds holds the
-#            jackknife's error and not the fit's; main_band's jackknife and its
-#            moves of the earlier run are gone.
-#          The check file on the copy then prints, in section 14b of arm nofw,
-#          the line that says that main_band's jackknife stopped, and in arm fw
-#          its table; no section fails. And the check file's line for the
-#          error of the fit, from a band.rds of the first run kept for it.
+# Checks : the robustness fits (ROBUSTNESS_FITS) are checks of the band of the
+#          prices and of how a blank is treated. 07 and 08 do not read them and
+#          09 reads them only for the table of the treatments of a blank, so an
+#          error in one must not cost the night's other results (r-reviewer,
+#          2026-12-06, for main_band; the same rule for the three fits of
+#          2026-12-24). On the copy, in arm nofw, one expert alone has no price
+#          of heat pump electricity and never recommends the heat pump or the
+#          hybrid heating, so that one side of main_dummies' dummy for a blank
+#          price of electricity is empty. 06 in arm nofw:
+#          - with an error planted in the fit of every robustness fit: 06 ends
+#            without an error and says of each that it went on without it;
+#            band.rds and each robustness.rds hold the error; Model 2's
+#            jackknife is of its results and holds the maxima of its check;
+#            the arm is done;
+#          - then with an error planted in their jackknives: 06 ends without an
+#            error; main_dummies stops before its estimation at the empty side
+#            of its dummy, which its robustness.rds names with its cells, while
+#            cells.rds of the models has no empty cell; the three others are
+#            estimated, their files hold the jackknife's error and not the
+#            fit's, and their jackknives and moves of the earlier run are gone.
+#          09 on the copy then runs, leaves out both comparisons of arm nofw
+#          with their reasons, keeps those of arm fw, and its table shows "--"
+#          for arm nofw with the note that says so. The check file on the copy
+#          prints, in sections 14b and 14d of arm nofw, the line of each fit,
+#          in arm fw their tables, and in section 19b the comparisons left out;
+#          no section fails. And the check file's line for an error of
+#          main_band's fit, from a band.rds of the first run kept for it.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
-# run of the scripts 01 to 09 (about four minutes):
+# run of the scripts 01 to 09 (about fifteen minutes):
 #   Rscript R_paper/tests/test_band_failure.R
 source(file.path("R_paper", "setup.R"))
 if (!USE_SYNTHETIC_DATA) {
@@ -75,15 +88,23 @@ run_06_with <- function(old, new, name) {
   status <- system2(file.path(R.home("bin"), "Rscript"), c(shQuote(script_file), "nofw"),
                     stdout = log_file, stderr = log_file)
   Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
-  list(status = status, log = readLines(log_file, encoding = "UTF-8"))
+  # The log wraps a long message over several lines: joined with single spaces,
+  # so that a message is found whole. gsub(): replaces every match of a pattern.
+  log <- readLines(log_file, encoding = "UTF-8")
+  list(status = status, log = log,
+       text = gsub(" +", " ", paste(trimws(log), collapse = " ")))
 }
 
 outcomes <- logical(0)
 
 # 1. The copy ------------------------------------------------------------------
 est_dir <- file.path(MODELS_DIR, "nofw")
-needed <- file.path(est_dir, c("main/jackknife.rds", "main_band/model.rds",
-                               "main_band/band.rds", "main_band/jackknife.rds"))
+info_files <- file.path(est_dir, ROBUSTNESS_FITS, ROBUSTNESS_INFO_FILE[ROBUSTNESS_FITS])
+names(info_files) <- ROBUSTNESS_FITS
+needed <- c(file.path(est_dir, "main", "jackknife.rds"),
+            file.path(est_dir, ROBUSTNESS_FITS, "model.rds"),
+            file.path(est_dir, ROBUSTNESS_FITS, "jackknife.rds"), info_files,
+            file.path(RESULTS_DIR, "explained.rds"))
 if (!all(file.exists(needed))) {
   stop("Run the scripts 01 to 09 on the synthetic data first; missing: ",
        paste(needed[!file.exists(needed)], collapse = ", "))
@@ -92,33 +113,81 @@ unlink(copy_dir, recursive = TRUE)
 dir.create(copy_dir, recursive = TRUE)
 # file.copy(recursive = TRUE): copies a folder with everything in it
 invisible(file.copy(PAPER_DIR, copy_dir, recursive = TRUE))
-band_file <- in_copy(file.path(est_dir, "main_band", "band.rds"))
-band_jackknife_files <- in_copy(file.path(est_dir, "main_band",
-                                          c("jackknife.rds", "jackknife_moves.rds")))
-stopifnot(all(file.exists(band_jackknife_files)))
+jackknife_files <- list()
+for (fit_name in ROBUSTNESS_FITS) {
+  jackknife_files[[fit_name]] <- in_copy(file.path(
+    est_dir, fit_name, c("jackknife.rds", "jackknife_moves.rds")
+  ))
+  stopifnot(all(file.exists(jackknife_files[[fit_name]])))
+}
 
-# 2. An error in main_band's fit -----------------------------------------------
-cat("\n06 in arm nofw with an error planted in main_band's fit:\n")
+# The plant, in the copy's sample and answers: every expert of arm nofw states
+# a price of heat pump electricity but one, who never recommends the heat pump
+# or the hybrid heating, the two options that this price enters. So nobody with
+# main_dummies' dummy for a blank price of electricity at 1 ever chose an
+# option where it is 1: the dummy has no finite estimate, 06 finds the empty
+# side before it estimates, and main_dummies alone is not estimated. Models 1
+# and 2 have no such dummy (Max, 2026-12-24) and are estimated. Until then the
+# models held the dummy and 06 stopped the whole run at this plant
+# (R_paper/tests/test_pipeline.R, section 10, of then).
+copy_data_dir <- in_copy(CLEAN_DATA_DIR)
+planted_sample <- readRDS(file.path(copy_data_dir, "sample.rds"))
+planted_answers <- readRDS(file.path(copy_data_dir, "answers.rds"))
+nofw_six_uids <- sort(as.character(
+  planted_sample$resp_uid[planted_sample$arm == "nofw" &
+                            planted_sample$n_answered == N_VIGNETTES]
+))
+blank_uid <- nofw_six_uids[1]
+in_nofw <- planted_sample$arm == "nofw"
+stated_prices <- planted_sample$price_hpelec_kwh[in_nofw &
+                                                   !is.na(planted_sample$price_hpelec_kwh)]
+planted_sample$price_hpelec_kwh[in_nofw & is.na(planted_sample$price_hpelec_kwh)] <-
+  median(stated_prices)
+planted_sample$price_hpelec_kwh[planted_sample$resp_uid == blank_uid] <- NA
+of_blank <- planted_answers$resp_uid == blank_uid
+planted_answers$vig_rec[of_blank] <- "Gasheizung"
+planted_answers$option[of_blank] <- "Gas- oder Ölheizung"
+saveRDS(planted_sample, file.path(copy_data_dir, "sample.rds"))
+saveRDS(planted_answers, file.path(copy_data_dir, "answers.rds"))
+outcomes <- c(outcomes, check(
+  paste0("Planted: one expert of arm nofw alone without a price of electricity, who ",
+         "recommends only the gas heating (", sum(of_blank), " answers)"),
+  sum(is.na(planted_sample$price_hpelec_kwh[in_nofw])) == 1 && sum(of_blank) > 0
+))
+empty_side <- "hpelec_price_na = 1 x its options"
+
+# 2. An error in the fit of every robustness fit -------------------------------
+# The planted line stops each of them at the start of its estimation; the fits
+# of the models are estimated again, as the plant changed their data
+cat("\n06 in arm nofw with an error planted in the fits of the robustness fits:\n")
 fit_run <- run_06_with(
-  "  band_error <- tryCatch({",
-  c("  band_error <- tryCatch({",
+  "  fit_error <- tryCatch({",
+  c("  fit_error <- tryCatch({",
     paste0("    stop(\"", planted_error, "\")")),
   "06_error_in_fit"
 )
-band_after_fit <- readRDS(band_file)
+info_after_fit <- list()
+said_so <- logical(0)
+holds_error <- logical(0)
+for (fit_name in ROBUSTNESS_FITS) {
+  info_after_fit[[fit_name]] <- readRDS(in_copy(info_files[[fit_name]]))
+  said_so[fit_name] <- str_detect(fit_run$text, fixed(paste0(
+    fit_name, " stopped with an error, and the run goes on without it (",
+    ROBUSTNESS_INFO_FILE[[fit_name]], " says so): ", planted_error
+  )))
+  holds_error[fit_name] <- identical(info_after_fit[[fit_name]]$error, planted_error) &&
+    is.na(info_after_fit[[fit_name]]$jackknife_error) &&
+    is.na(info_after_fit[[fit_name]]$fingerprint)
+}
 outcomes <- c(outcomes, check(
-  "06 ends without an error, says that it went on without main_band, and the arm is done",
-  fit_run$status == 0 &&
-    any(str_detect(fit_run$log, fixed(paste0(
-      "main_band stopped with an error, and the run goes on without it (band.rds ",
-      "says so): ", planted_error)))) &&
+  "06 ends without an error, says of each fit that it went on without it, and the arm is done",
+  fit_run$status == 0 && all(said_so) &&
     any(str_detect(fit_run$log, fixed("Arm nofw is done")))
 ))
 outcomes <- c(outcomes, check(
-  "band.rds holds the error of the fit, no error of the jackknife, and the counts",
-  identical(band_after_fit$error, planted_error) &&
-    is.na(band_after_fit$jackknife_error) && is.na(band_after_fit$fingerprint) &&
-    nrow(band_after_fit$counts) == length(ARM_FUELS$nofw)
+  "Each file beside a fit holds the error of the fit, no error of the jackknife; band.rds the counts",
+  all(holds_error) &&
+    nrow(info_after_fit$main_band$counts) == length(ARM_FUELS$nofw)
 ))
 # Model 2's jackknife as 06 left it: of its results, with the maxima of its
 # check of the Newton step
@@ -133,41 +202,113 @@ outcomes <- c(outcomes, check(
     newton_main$fingerprint %in% jackknife_main$check_fingerprints &&
     jackknife_main$replaced > 0
 ))
-# Kept for the check file's line on an error of the fit (section 5)
-band_of_fit_error <- band_after_fit
+# Kept for the check file's line on an error of the fit (section 6)
+band_of_fit_error <- info_after_fit$main_band
 
-# 3. An error in main_band's jackknife -----------------------------------------
-# main_band's fit loads, as nothing of it changed
-cat("\n06 in arm nofw with an error planted in main_band's jackknife:\n")
+# 3. An error in their jackknives, and the empty side of main_dummies ------------
+# The fits of the models load, as nothing of them changed. main_dummies stops
+# at its cells, before its estimation; the three others are estimated, and
+# their jackknives stop at the planted line.
+cat("\n06 in arm nofw with an error planted in the jackknives of the robustness fits:\n")
 jackknife_run <- run_06_with(
   "    jackknife_error <- tryCatch({",
   c("    jackknife_error <- tryCatch({",
     paste0("      stop(\"", planted_error, "\")")),
   "06_error_in_jackknife"
 )
-band_after_jackknife <- readRDS(band_file)
-results_band <- readRDS(in_copy(file.path(est_dir, "main_band", "results.rds")))
+info_after_jackknife <- list()
+for (fit_name in ROBUSTNESS_FITS) {
+  info_after_jackknife[[fit_name]] <- readRDS(in_copy(info_files[[fit_name]]))
+}
+estimated_fits <- setdiff(ROBUSTNESS_FITS, "main_dummies")
+said_so <- logical(0)
+holds_error <- logical(0)
+jackknife_gone <- logical(0)
+for (fit_name in estimated_fits) {
+  info <- info_after_jackknife[[fit_name]]
+  results_of_fit <- readRDS(in_copy(file.path(est_dir, fit_name, "results.rds")))
+  said_so[fit_name] <- str_detect(jackknife_run$text, fixed(paste0(
+    "The jackknife of ", fit_name, " stopped with an error, and the run goes on ",
+    "without it (", ROBUSTNESS_INFO_FILE[[fit_name]], " says so): ", planted_error
+  )))
+  holds_error[fit_name] <- is.na(info$error) &&
+    identical(info$jackknife_error, planted_error) &&
+    identical(info$fingerprint, results_of_fit$fingerprint) &&
+    identical(info$fingerprint_main, results_main$fingerprint)
+  jackknife_gone[fit_name] <- !any(file.exists(jackknife_files[[fit_name]]))
+}
 outcomes <- c(outcomes, check(
-  "06 ends without an error, says that it went on without main_band's jackknife",
-  jackknife_run$status == 0 &&
-    any(str_detect(jackknife_run$log, fixed(paste0(
-      "The jackknife of main_band stopped with an error, and the run goes on ",
-      "without it (band.rds says so): ", planted_error)))) &&
+  "06 ends without an error and says of three fits that it went on without their jackknife",
+  jackknife_run$status == 0 && all(said_so) &&
     any(str_detect(jackknife_run$log, fixed("Arm nofw is done")))
 ))
 outcomes <- c(outcomes, check(
-  "band.rds holds the error of the jackknife, not that of the fit, and main_band's results",
-  is.na(band_after_jackknife$error) &&
-    identical(band_after_jackknife$jackknife_error, planted_error) &&
-    identical(band_after_jackknife$fingerprint, results_band$fingerprint) &&
-    identical(band_after_jackknife$fingerprint_main, results_main$fingerprint)
+  "Their files hold the error of the jackknife, not that of the fit, and the fits' results",
+  all(holds_error)
 ))
 outcomes <- c(outcomes, check(
-  "main_band's jackknife and its moves of the earlier run are gone",
-  !any(file.exists(band_jackknife_files))
+  "Their jackknives and moves of the earlier run are gone",
+  all(jackknife_gone)
+))
+# main_dummies: the empty side of its dummy, named in the log and in its file,
+# with its cells; the cells of the models have no empty cell and no such dummy
+dummies_info <- info_after_jackknife$main_dummies
+cells_models <- readRDS(in_copy(file.path(est_dir, "cells.rds")))
+outcomes <- c(outcomes, check(
+  "main_dummies is not estimated: the log and robustness.rds name the empty side of its dummy",
+  str_detect(jackknife_run$text, fixed("main_dummies stopped with an error, and the run goes on")) &&
+    str_detect(jackknife_run$text, fixed(empty_side)) &&
+    str_detect(dummies_info$error, fixed(empty_side)) &&
+    is.na(dummies_info$fingerprint)
+))
+outcomes <- c(outcomes, check(
+  "robustness.rds holds main_dummies' cells with that one empty; cells.rds of the models has none",
+  sum(dummies_info$cells$experts_choosing == 0) == 1 &&
+    any(dummies_info$cells$characteristic == "hpelec_price_na") &&
+    sum(cells_models$experts_choosing == 0) == 0 &&
+    !any(str_detect(cells_models$characteristic, "_na$"))
 ))
 
-# 4. The check file on the copy ------------------------------------------------
+# 4. 09 on the copy ------------------------------------------------------------
+# No robustness fit of arm nofw has results and a jackknife now, so 09 leaves
+# out both comparisons of that arm, with their reasons, and goes on; arm fw's
+# are of the run as copied. The other scripts' results on the copy are of the
+# first run of the models there, so 07 and 08 run first.
+cat("\n07 to 09 on the copy:\n")
+script_status <- integer(0)
+Sys.setenv(EES_SYNTHETIC_DIR = copy_dir)
+for (script in c("07_house_effects.R", "08_heterogeneity.R", "09_explained.R")) {
+  script_log <- file.path(copy_dir, sub("\\.R$", ".log", script))
+  script_status[script] <- system2(file.path(R.home("bin"), "Rscript"),
+                                   shQuote(file.path("R_paper", script)),
+                                   stdout = script_log, stderr = script_log)
+}
+Sys.setenv(EES_SYNTHETIC_DIR = synthetic_dir)
+outcomes <- c(outcomes, check(
+  "07, 08 and 09 end without an error on the copy",
+  all(script_status == 0)
+))
+explained_copy <- readRDS(in_copy(file.path(RESULTS_DIR, "explained.rds")))
+robustness <- explained_copy$robustness
+comparisons <- robustness$comparisons$comparison
+outcomes <- c(outcomes, check(
+  "09 leaves out both comparisons of arm nofw, with a reason each, and keeps those of arm fw",
+  setequal(names(robustness$problems), paste("nofw", comparisons)) &&
+    all(nchar(robustness$problems) > 0) &&
+    setequal(robustness$fits$comparison[robustness$fits$arm == "fw"], comparisons) &&
+    !any(robustness$explained$arm == "nofw") &&
+    setequal(unique(robustness$explained$comparison), comparisons)
+))
+table_lines <- readLines(in_copy(file.path(EXHIBITS_DIR,
+                                           exhibit_path("tab_blank_robustness", "table"))),
+                         encoding = "UTF-8")
+outcomes <- c(outcomes, check(
+  "tab_blank_robustness is written, with \"--\" for arm nofw and the note that says so",
+  any(str_detect(table_lines, fixed("--: not estimated."))) &&
+    any(str_detect(table_lines, "& *-- *& *-- *\\\\\\\\"))
+))
+
+# 5. The check file on the copy ------------------------------------------------
 # It takes its folders from config.R, which reads EES_SYNTHETIC_DIR when it
 # sources R_paper/setup.R; setup.R again afterwards gives back the folders of
 # the synthetic run. Sys.setenv(): sets an environment variable for this R
@@ -182,10 +323,10 @@ check_file_lines <- function() {
   stopifnot(startsWith(check_file, copy_dir))
   readLines(check_file, encoding = "UTF-8")
 }
-#' The lines of section 14b of an arm
-section_14b <- function(printed, arm_name) {
+#' The lines of a section of an arm
+section_lines <- function(printed, section_name, arm_name) {
   from <- which(str_detect(printed, paste0("^=+ arm ", arm_name, " =+$")))
-  headings <- which(str_detect(printed, "^-- 14b\\. "))
+  headings <- which(str_detect(printed, paste0("^-- ", section_name, "\\. ")))
   heading <- headings[headings > from][1]
   ends <- which(str_detect(printed, "^-- |^=+ "))
   end <- ends[ends > heading][1]
@@ -193,41 +334,69 @@ section_14b <- function(printed, arm_name) {
 }
 went_wrong <- "could not be (shown|counted|summarised):|could not be read: [^0-9]"
 
-cat("\nThe check file, main_band's jackknife stopped in arm nofw:\n")
+cat("\nThe check file, the jackknives stopped in arm nofw:\n")
 printed <- check_file_lines()
 outcomes <- c(outcomes, check(
   "14b, nofw: the line that says that main_band's jackknife stopped, and no table",
-  sum(section_14b(printed, "nofw") == paste0(
+  sum(section_lines(printed, "14b", "nofw") == paste0(
     "   main_band is not shown: its jackknife stopped with an error, and 06 went on ",
     "without it: ", planted_error, ". Run 06 nofw again for it.")) == 1 &&
-    !any(str_detect(section_14b(printed, "nofw"), fixed("The stated prices that the band")))
+    !any(str_detect(section_lines(printed, "14b", "nofw"),
+                    fixed("The stated prices that the band")))
 ))
 outcomes <- c(outcomes, check(
   "14b, fw: the table of main_band next to Model 2",
-  any(str_detect(section_14b(printed, "fw"), fixed("The stated prices that the band")))
+  any(str_detect(section_lines(printed, "14b", "fw"), fixed("The stated prices that the band")))
+))
+lines_14d <- section_lines(printed, "14d", "nofw")
+jackknife_lines <- logical(0)
+for (fit_name in c("house_complete", "main_complete")) {
+  jackknife_lines[fit_name] <- sum(lines_14d == paste0(
+    "   ", fit_name, " is not shown: its jackknife stopped with an error, and 06 went ",
+    "on without it: ", planted_error, ". Run 06 nofw again for it.")) == 1
+}
+outcomes <- c(outcomes, check(
+  "14d, nofw: the lines of the two fits whose jackknife stopped, of main_dummies' empty side",
+  all(jackknife_lines) &&
+    sum(str_detect(lines_14d, fixed("main_dummies is not shown: its fit stopped with an error")) &
+          str_detect(lines_14d, fixed(empty_side))) == 1 &&
+    !any(str_detect(lines_14d, fixed("The ten coefficients that change most")))
+))
+outcomes <- c(outcomes, check(
+  "14d, fw: the three fits next to the fits they are compared with",
+  sum(str_detect(section_lines(printed, "14d", "fw"),
+                 fixed("The ten coefficients that change most"))) == 3
+))
+lines_19b <- section_lines(printed, "19b", "nofw")
+outcomes <- c(outcomes, check(
+  "19b, nofw: both comparisons named as not shown; fw: both of the fits on the drive",
+  sum(str_detect(lines_19b, " is not shown: ")) == length(comparisons) &&
+    sum(str_detect(section_lines(printed, "19b", "fw"),
+                   fixed("of the fits now on the drive: TRUE"))) == length(comparisons)
 ))
 outcomes <- c(outcomes, check(
   "no section of the check file fails",
   !any(str_detect(printed, went_wrong))
 ))
 
-# 5. The check file's line on an error of the fit ------------------------------
+# 6. The check file's line on an error of the fit ------------------------------
 cat("\nThe check file, main_band's fit stopped in arm nofw:\n")
-saveRDS(band_of_fit_error, band_file)
+saveRDS(band_of_fit_error, in_copy(info_files[["main_band"]]))
 printed <- check_file_lines()
 outcomes <- c(outcomes, check(
   "14b, nofw: the line that says that main_band's fit stopped, and no table",
-  sum(section_14b(printed, "nofw") == paste0(
+  sum(section_lines(printed, "14b", "nofw") == paste0(
     "   main_band is not shown: its fit stopped with an error, and 06 went on ",
     "without it: ", planted_error, ". Run 06 nofw again for it.")) == 1 &&
-    !any(str_detect(section_14b(printed, "nofw"), fixed("The stated prices that the band")))
+    !any(str_detect(section_lines(printed, "14b", "nofw"),
+                    fixed("The stated prices that the band")))
 ))
 outcomes <- c(outcomes, check(
   "no section of the check file fails",
   !any(str_detect(printed, went_wrong))
 ))
 
-# 6. The verdict ---------------------------------------------------------------
+# 7. The verdict ---------------------------------------------------------------
 if (!all(outcomes)) {
   stop(sum(!outcomes), " of ", length(outcomes),
        " checks of R_paper/tests/test_band_failure.R failed")

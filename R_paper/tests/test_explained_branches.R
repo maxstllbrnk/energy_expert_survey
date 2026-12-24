@@ -44,7 +44,9 @@
 #            2026-12-07, 19.3 (b); r-reviewer, 2026-12-06). With the marks
 #            planted, each table's note holds at most NOTE_MAX_WORDS words,
 #            counted by note_words() of functions/exhibits.R (r-reviewer,
-#            2026-12-14).
+#            2026-12-14). tab_blank_robustness (2026-12-24) shows one planted
+#            row of each mark too, and its note is counted with its sentence
+#            for a robustness fit that is missing.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09 (about two minutes):
@@ -115,10 +117,12 @@ planted_low <- bind_rows(
   first_bounded("fw", "house_main", "share_adjusted", TRUE)
 )
 # The rows each table shows, marked d (planted_one_sided) and c (planted_low)
+# tab_blank_robustness (since 2026-12-24) shows (a) less its noise of Model 2
+# against Model 1 for the options against the heat pump, so one row of each
 expected_d <- c(tab_explained_fw = 1, tab_explained_nofw = 2, tab_explained_pairs = 2,
-                tab_year_demand_measures = 1)
+                tab_year_demand_measures = 1, tab_blank_robustness = 1)
 expected_c <- c(tab_explained_fw = 2, tab_explained_nofw = 1, tab_explained_pairs = 2,
-                tab_year_demand_measures = 1)
+                tab_year_demand_measures = 1, tab_blank_robustness = 1)
 # And a row bounded in none of its simulated estimates, which cannot be judged
 # and is marked c, "not measured": (a) less its noise of the facts against
 # Model 1, an option against the heat pump (nofw), which only
@@ -127,7 +131,8 @@ planted_unmeasured <- first_bounded("nofw", "house_facts", "share_adjusted", TRU
 stopifnot(nrow(semi_join(planted_unmeasured, bind_rows(planted_one_sided, planted_low),
                          by = names(planted_unmeasured))) == 0)
 unmeasured_counts <- c(tab_explained_fw = 0, tab_explained_nofw = 1,
-                       tab_explained_pairs = 0, tab_year_demand_measures = 0)
+                       tab_explained_pairs = 0, tab_year_demand_measures = 0,
+                       tab_blank_robustness = 0)
 
 # 3. Sections 1 to 12 of 09, with the plants -----------------------------------
 # The lines of 09 up to its section 13, the effects, with four insertions:
@@ -332,6 +337,16 @@ for (id in names(expected_d)) {
     # as tests/test_note_length.R counts it (r-reviewer, 2026-12-14)
     words = note_words(table_note(table_files[[id]]))
   ))
+}
+# The note of tab_blank_robustness gains "--: not estimated." where a robustness
+# fit is missing, which this run need not reach: its two words are added where
+# the sentence is off, so that the longest form is counted (r-reviewer,
+# 2026-12-24)
+robustness_note <- table_note(table_files[["tab_blank_robustness"]])
+if (!str_detect(robustness_note, fixed("not estimated."))) {
+  is_robustness <- found_marks$id == "tab_blank_robustness"
+  found_marks$words[is_robustness] <- found_marks$words[is_robustness] +
+    note_words("--: not estimated.")
 }
 outcomes <- c(outcomes, check(
   paste0("each table marks the rows it shows: d ", paste(expected_d, collapse = ", "),

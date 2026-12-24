@@ -19,21 +19,25 @@
 #          12 stops, says why, and leaves no report_numbers.tex nor the report
 #          of the earlier run that the copy holds. (c) Two cells that one
 #          expert alone fills, a negative variance of the house, a failed
-#          main_band and two more rows of tab_explained_<arm> marked c and d
+#          main_band, a comparison of the treatments of a blank that 09 left
+#          out, and two more rows of tab_explained_<arm> marked c and d
 #          planted, beside those the run marks itself: 12
-#          counts the first two, writes "not available" for the band, lists
+#          counts the first two, writes "not available" for the band, names
+#          the comparison left out with its reason, lists
 #          the marked rows, the one c with its coverage, compiles the report
-#          and ends with an error, as a value does not fit its sentence. (d), run before (c): a spread.rds of 08
+#          and ends with an error, as two values do not fit their sentences. (d), run before (c): a spread.rds of 08
 #          without the shares at the reference house: 12 stops before it
 #          writes a number, and says why; and so for (d2), an explained.rds of
 #          09 without Model 2's box at the median of the residual taste, as from
 #          15 December to the morning of 23 December.
 #          (e), run before (c): the replicates
 #          planted as those of the run on 15,000 draws that Max kept on 20
-#          December 2026, whose check asks for more than 20,000 draws: 12
-#          quotes his decision and ends without an error; with another commit
-#          in one arm, the code of one arm not as committed, or other plain
-#          draws, it finds no decision.
+#          December 2026, with one number planted so far above the bar that
+#          the check asks for more than 20,000 draws and every other number at
+#          a ratio of 0: 12 quotes his decision and ends without an error;
+#          with another commit in one arm, the code of one arm not as
+#          committed, or other plain draws, it finds no decision; nor with the
+#          number planted just above the bar (case 2) or at 0 (case 1, stable).
 #          (2) 12 on the run ends without an error; both reports compiled, both
 #          PDFs written by this run; the full report's log has no "Report
 #          warning" of a number or an exhibit, nor has the short report's; every
@@ -50,12 +54,16 @@
 #          computed here from the raw p-values), the rows of the check of the
 #          draws that lie below the bar, the draws its rule asks for, and where
 #          the reported estimate of each number above the bar lies among the
-#          estimates of the check (Max, 2026-12-10 and 14); the rows of the
+#          estimates of the check (Max, 2026-12-10 and 14), on the run and on
+#          the plants (e2), (e5) and (e6), so that each case of the check is
+#          counted by hand whatever the run's own check gives; the rows of the
 #          coverage check of (a) with 09's own criterion and each method's
 #          range; the sentence on the taste of arm fw that the check of 06
 #          looks at, without "few"; the test of the heating at home in arm nofw
 #          and its band; the fewest experts in effect behind a jackknife
-#          variance; and the band's change of the log price in standard errors.
+#          variance; the band's change of the log price in standard errors;
+#          and the experts without a blank and the stated prices outside the
+#          bounds, counted here from the sample.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 and the variables
 # of the synthetic final run with importance sampling, after its check file
@@ -121,7 +129,7 @@ unlink(plant_dir, recursive = TRUE)
 in_plant <- function(path) {
   file.path(plant_dir, substring(path, nchar(synthetic_dir) + 2))
 }
-for (folder in unique(c(CLEAN_DATA_DIR, RUN_DIR, REPORT_PLAIN_RUN_DIR,
+for (folder in unique(c(CLEAN_DATA_DIR, REPORT_DIR, RUN_DIR, REPORT_PLAIN_RUN_DIR,
                         REPORT_PILOT_RUN_DIR))) {
   dir.create(dirname(in_plant(folder)), recursive = TRUE, showWarnings = FALSE)
   stopifnot(file.copy(folder, dirname(in_plant(folder)), recursive = TRUE))
@@ -210,21 +218,41 @@ stopifnot(file.copy(explained_file, in_plant(explained_file), overwrite = TRUE))
 # (e) Max's decision to keep a run whose check asks for more than 20,000
 # draws holds for that run alone (KEPT_RUNS in 12): the replicates of both arms
 # planted as those of the run he kept on 20 December 2026 (15,000 draws, 5,000
-# plain, the commit 8160e25, as committed), on which the synthetic ratios ask
-# for far more than 20,000 draws. (e1) 12 finds the decision, case 4, quotes
-# its date and ends without an error. Each part of the key changed on its own
-# finds no decision, case 3 and "--" (on the real data 12 would end with an
-# error): (e2) another commit in arm nofw, (e3) the code not as committed in
-# arm nofw, (e4) other plain draws.
-#' The copy's replicates of both arms as those of a run of 15,000 draws
+# plain, the commit 8160e25, as committed). The plants do not rest on how the
+# run's own check came out (the synthetic run of 24 December 2026 was stable,
+# those before it were not): every replicate of every number is set to its
+# reported estimate, and the replicates of one number, share (a) of an option
+# of arm fw, Model 2 against Model 1, are spread around it at a planted ratio.
+# At a ratio of 0.3 the rule asks for 135,000 draws: (e1) 12 finds the
+# decision, case 4, quotes its date and ends without an error. Each part of the
+# key changed on its own finds no decision, case 3 and "--" (on the real data
+# 12 would end with an error): (e2) another commit in arm nofw, (e3) the code
+# not as committed in arm nofw, (e4) other plain draws. With the key of the run
+# he kept, (e5) a ratio of 0.11, at which the rule asks for 18,150 draws, is
+# case 2, and (e6) a ratio of 0 is case 1, the stable run; neither quotes his
+# decision, which is on a run above the limit. Section 3 compares the numbers
+# of (e2), (e5) and (e6) with a count by hand.
+# The number whose replicates the plants spread, with its jackknife standard
+# error (draw_sd of 09), which the check of the draws divides by
+planted_number <- readRDS(file.path(RESULTS_DIR, "explained.rds"))$explained %>%
+  filter(arm == "fw", comparison == "house_main", measure == "share_residual",
+         technology_2 == REFERENCE_OPTION)
+planted_number <- planted_number[1, ]
+stopifnot(is.finite(planted_number$draw_sd), planted_number$draw_sd > 0)
+#' The copy's replicates of both arms as those of a run of 15,000 draws, with
+#' every number at a ratio of 0 but the planted one
 #'
 #' @param commit_nofw the commit of the code that wrote arm nofw's (arm fw's
 #'                    is 8160e25)
 #' @param clean_nofw  whether arm nofw's code was as committed
 #' @param plain       the plain draws of both arms
-plant_kept_run <- function(commit_nofw, clean_nofw, plain) {
+#' @param ratio       the ratio of the planted number: the standard deviation of
+#'                    its estimates over its jackknife standard error
+#' @return the replicates as planted, by arm
+plant_kept_run <- function(commit_nofw, clean_nofw, plain, ratio) {
   commits <- c(fw = "8160e25", nofw = commit_nofw)
   clean <- c(fw = TRUE, nofw = clean_nofw)
+  planted_arms <- list()
   for (arm_code in ARMS) {
     replicates_file <- file.path(MODELS_DIR, arm_code, "replicates.rds")
     planted <- readRDS(replicates_file)
@@ -232,29 +260,68 @@ plant_kept_run <- function(commit_nofw, clean_nofw, plain) {
     planted$n_draws_plain <- plain
     planted$code_state$git_commit <- commits[[arm_code]]
     planted$code_state$git_clean <- clean[[arm_code]]
+    # Every replicate at the reported estimate of its number (replicate 0), so
+    # that its ratio is 0; a replicate without an estimate stays without one
+    reported <- planted$measures %>%
+      filter(replicate == 0) %>%
+      select(fit, measure, technology_1, technology_2, reported = value)
+    planted$measures <- planted$measures %>%
+      left_join(reported, by = c("fit", "measure", "technology_1", "technology_2"),
+                relationship = "many-to-one") %>%
+      mutate(value = if_else(is.na(value), value, reported)) %>%
+      select(-reported)
+    # The planted number, in arm fw: two replicates below the reported estimate
+    # and the others above it, so that it is the third lowest; scaled so that
+    # the standard deviation of all its estimates, the reported one included,
+    # is the ratio times its standard error
+    if (arm_code == "fw") {
+      of_number <- planted$measures$fit == "house_main" &
+        planted$measures$measure == "share (a)" &
+        planted$measures$technology_1 == planted_number$technology_1 &
+        planted$measures$technology_2 == REFERENCE_OPTION &
+        planted$measures$replicate > 0
+      stopifnot(sum(of_number) >= 3, !anyNA(planted$measures$value[of_number]))
+      steps <- seq_len(sum(of_number)) - 2.5
+      planted$measures$value[of_number] <- planted$measures$value[of_number] +
+        steps * ratio * planted_number$draw_sd / sd(c(0, steps))
+    }
     saveRDS(planted, in_plant(replicates_file))
+    planted_arms[[arm_code]] <- planted
   }
+  planted_arms
 }
 kept_plants <- tribble(
-  ~plant, ~commit_nofw, ~clean_nofw, ~plain, ~case, ~date,
-  "e1",   "8160e25",    TRUE,        5000,   "4",   "20 December 2026",
-  "e2",   "1234567",    TRUE,        5000,   "3",   "--",
-  "e3",   "8160e25",    FALSE,       5000,   "3",   "--",
-  "e4",   "8160e25",    TRUE,        4000,   "3",   "--"
+  ~plant, ~commit_nofw, ~clean_nofw, ~plain, ~ratio, ~case, ~date,
+  "e1",   "8160e25",    TRUE,        5000,   0.3,    "4",   "20 December 2026",
+  "e2",   "1234567",    TRUE,        5000,   0.3,    "3",   "--",
+  "e3",   "8160e25",    FALSE,       5000,   0.3,    "3",   "--",
+  "e4",   "8160e25",    TRUE,        4000,   0.3,    "3",   "--",
+  "e5",   "8160e25",    TRUE,        5000,   0.11,   "2",   "--",
+  "e6",   "8160e25",    TRUE,        5000,   0,      "1",   "--"
 )
 kept_labels <- c(e1 = "the run Max kept: case 4, his decision of 20 December 2026, no error",
                  e2 = "another commit in arm nofw: case 3 and no decision",
                  e3 = "the code of arm nofw not as committed: case 3 and no decision",
-                 e4 = "other plain draws: case 3 and no decision")
+                 e4 = "other plain draws: case 3 and no decision",
+                 e5 = paste("the run Max kept, its check asking for at most 20,000 draws:",
+                            "case 2 and no decision"),
+                 e6 = "the run Max kept, its check stable: case 1 and no decision")
+# The numbers 12 wrote on each plant and the replicates it read, for section 3
+kept_numbers <- list()
+kept_replicates <- list()
 for (k in seq_len(nrow(kept_plants))) {
-  plant_kept_run(kept_plants$commit_nofw[k], kept_plants$clean_nofw[k], kept_plants$plain[k])
+  plant_name <- kept_plants$plant[k]
+  kept_replicates[[plant_name]] <- plant_kept_run(kept_plants$commit_nofw[k],
+                                                  kept_plants$clean_nofw[k],
+                                                  kept_plants$plain[k], kept_plants$ratio[k])
   plant_e <- run_12(plant_dir, file.path(synthetic_dir, paste0("test_report_numbers_plant_",
-                                                               kept_plants$plant[k], ".log")))
+                                                               plant_name, ".log")))
   numbers_e <- c()
   if (file.exists(plant_numbers_file)) {
     numbers_e <- read_numbers(plant_numbers_file)
   }
-  check(paste0("(1", kept_plants$plant[k], ") ", kept_labels[[kept_plants$plant[k]]]),
+  kept_numbers[[plant_name]] <- numbers_e
+  check(paste0("(1", plant_name, ") ", kept_labels[[plant_name]]),
         plant_e$status == 0 &&
           identical(unname(numbers_e[c("ReplicateCase", "ReplicateKeptDate")]),
                     c(kept_plants$case[k], kept_plants$date[k])))
@@ -266,8 +333,10 @@ for (arm_code in ARMS) {
 
 # (c) Counts that are 0 on the synthetic data, and a value that does not fit
 # its sentence: two cells of arm fw that one expert alone fills, a negative
-# variance of the house in Model 1, and main_band of arm nofw failed. 12 must
-# count them, write "not available", compile the report, and end with an error.
+# variance of the house in Model 1, main_band of arm nofw failed, and the
+# comparison on the complete cases of arm nofw left out by 09 (Max, 2026-12-24).
+# 12 must count them, write "not available", name the comparison left out,
+# compile the report, and end with an error.
 cells_file <- file.path(MODELS_DIR, "fw", "cells.rds")
 planted <- readRDS(cells_file)
 planted$experts_choosing[1:2] <- 1
@@ -286,7 +355,10 @@ saveRDS(planted, in_plant(band_file))
 # one d (the list of the marked rows, which left 09's notes with the short
 # notes, Max, 2026-12-09). The run may mark rows of its own (run B of 14
 # December marks seven c), so the plant takes two rows it does not mark, and
-# the counts below are those of the run plus the two.
+# the counts below are those of the run plus the two. A row with both marks is
+# written "(c, coverage x; d)" (the synthetic run of 24 December 2026 has nine),
+# so the entries of the list are counted by the parenthesis that closes each,
+# and the run's own c with 87.3% with or without a d.
 explained_file <- file.path(RESULTS_DIR, "explained.rds")
 planted <- readRDS(explained_file)
 #' The rows that the tables of 09 show with an interval and that are marked c
@@ -316,6 +388,14 @@ stopifnot(length(shown_rows) >= 2)
 planted$explained$low_coverage[shown_rows[1]] <- TRUE
 planted$explained$coverage[shown_rows[1]] <- 0.873
 planted$explained$one_sided[shown_rows[2]] <- TRUE
+# The comparison on the complete cases of arm nofw, as 09 leaves one out: no
+# row of its fits, and its reason
+stopifnot(sum(planted$robustness$fits$arm == "nofw" &
+                planted$robustness$fits$comparison == "complete_cases") == 1,
+          length(planted$robustness$problems) == 0)
+planted$robustness$fits <- planted$robustness$fits %>%
+  filter(!(arm == "nofw" & comparison == "complete_cases"))
+planted$robustness$problems["nofw complete_cases"] <- "a reason planted by the test"
 saveRDS(planted, in_plant(explained_file))
 marked_after <- marked_rows(planted)
 plant_c <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_c.log"))
@@ -341,15 +421,18 @@ check(paste0("(1c) two rows marked beside the run's ", nrow(marked_before), ": S
       nrow(marked_after) == nrow(marked_before) + 2 &&
         identical(unname(numbers_c["ShareRowsMarked"]), fmt_int(nrow(marked_after))) &&
         !is.na(marked_list) &&
-        length(strsplit(marked_list, "; ", fixed = TRUE)[[1]]) == nrow(marked_after) &&
-        str_count(marked_list, fixed("(c, coverage 87.3\\%)")) == own_coverage + 1 &&
+        length(strsplit(marked_list, "); ", fixed = TRUE)[[1]]) == nrow(marked_after) &&
+        str_count(marked_list, fixed("(c, coverage 87.3\\%")) == own_coverage + 1 &&
         # a d alone, "(d)", or after a c, "; d)"
         str_count(marked_list, fixed("(d)")) + str_count(marked_list, fixed("; d)")) ==
           own_one_sided + 1 &&
         str_count(marked_list, fixed("(a) less noise")) == own_less_noise + 2)
+check("(1c) the comparison on the complete cases left out in arm nofw: 12 names it and its reason",
+      any(grepl(paste("tab_blank_robustness has no numbers of complete_cases in arm nofw:",
+                      "a reason planted by the test"), plant_c$log, fixed = TRUE)))
 check("(1c) ... and 12 compiles the report, then ends with an error that says why",
       plant_c$status != 0 && file.exists(plant_pdf_file) &&
-        any(grepl("1 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
+        any(grepl("2 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
 unlink(plant_dir, recursive = TRUE)
 
 # 2. 12 on the run, and the report it compiles ----------------------------------
@@ -480,67 +563,6 @@ judged <- bind_rows(
     transmute(arm, fit = comparison, measure = "share (a)", technology_1, technology_2,
               se = draw_sd)
 )
-ratios <- c()
-# Per row: its ratio, and the reported estimate's rank among its estimates and
-# its distance from their median, in its standard errors (decisions 37.6)
-by_row <- tibble()
-for (arm_code in ARMS) {
-  replicates <- readRDS(file.path(MODELS_DIR, arm_code, "replicates.rds"))
-  judged_arm <- judged %>%
-    filter(arm == arm_code)
-  for (k in seq_len(nrow(judged_arm))) {
-    of_row <- replicates$measures$fit == judged_arm$fit[k] &
-      replicates$measures$measure == judged_arm$measure[k] &
-      replicates$measures$technology_1 == judged_arm$technology_1[k] &
-      replicates$measures$technology_2 == judged_arm$technology_2[k] &
-      !is.na(replicates$measures$value)
-    values <- replicates$measures$value[of_row]
-    reported <- replicates$measures$value[of_row & replicates$measures$replicate == 0]
-    ratios <- c(ratios, sd(values) / judged_arm$se[k])
-    by_row <- bind_rows(by_row, tibble(
-      arm = arm_code, fit = judged_arm$fit[k], measure = judged_arm$measure[k],
-      technology_1 = judged_arm$technology_1[k], technology_2 = judged_arm$technology_2[k],
-      ratio = sd(values) / judged_arm$se[k],
-      rank = sum(values < reported) + 1, n = length(values),
-      distance = (reported - median(values)) / judged_arm$se[k]
-    ))
-  }
-  n_draws_final <- replicates$n_draws
-}
-check("(3) ReplicateRows and ReplicateBelow: the rows of the check of the draws below the bar",
-      numbers[["ReplicateRows"]] == fmt_int(length(ratios)) &&
-        numbers[["ReplicateBelow"]] == fmt_int(sum(ratios < REPLICATE_BAR)) &&
-        numbers[["ReplicateWorst"]] == fmt_num(max(ratios), 2))
-# The draws the rule of the check asks for, and the share of the variance that
-# the draws add to the numbers above the bar
-check("(3) ReplicateDrawsNeeded and ReplicateAboveVariance: the rule of the check, by hand",
-      numbers[["ReplicateDrawsNeeded"]] ==
-        fmt_int(signif(n_draws_final * (max(ratios) / REPLICATE_BAR)^2, 2)) &&
-        numbers[["ReplicateAboveVariance"]] ==
-          fmt_pct(max(ratios[ratios >= REPLICATE_BAR])^2))
-# The text of the case: 1 stable, 2 not stable and at most 20,000 draws asked
-# for, 3 more
-needed_by_hand <- n_draws_final * (max(ratios) / REPLICATE_BAR)^2
-case_by_hand <- if (all(ratios < REPLICATE_BAR)) 1 else if (needed_by_hand <= 20000) 2 else 3
-check(paste0("(3) ReplicateCase: the case by hand, ", case_by_hand, " (",
-             fmt_int(signif(needed_by_hand, 2)), " draws asked for)"),
-      numbers[["ReplicateCase"]] == as.character(case_by_hand))
-# The rows the positions describe: those above the bar, and share (a) of the
-# same option and arm in the other comparisons, in the order of 12 (the arms,
-# the options as the tables order them, the fits). Entry k must name row k's
-# option and arm and end with its ratio, the reported estimate's place among
-# all the estimates and its distance from their median, written out here.
-above_options <- by_row %>%
-  filter(ratio >= REPLICATE_BAR, measure == "share (a)") %>%
-  distinct(arm, technology_1)
-fit_order <- c("house", "house_without_yd", "house_main", "without_yd", "house_facts")
-described <- by_row %>%
-  filter(ratio >= REPLICATE_BAR |
-           (measure == "share (a)" &
-              paste(arm, technology_1) %in% paste(above_options$arm, above_options$technology_1))) %>%
-  arrange(match(arm, ARMS), match(technology_1, names(OUTCOME_LABELS)),
-          match(technology_2, names(OUTCOME_LABELS)), match(fit, fit_order))
-entries <- strsplit(numbers[["ReplicatePositions"]], "; ", fixed = TRUE)[[1]]
 place_words <- function(rank, n) {
   ordinals <- c("", "second ", "third ", "fourth ", "fifth ", "sixth ", "seventh ", "eighth ")
   if (2 * rank - 1 == n) {
@@ -551,35 +573,147 @@ place_words <- function(rank, n) {
   }
   paste0("the ", ordinals[n - rank + 1], "highest")
 }
-entry_fits <- logical(0)
-for (k in seq_len(nrow(described))) {
-  n_all <- fmt_int(described$n[k])
-  distance_words <- paste(fmt_num(abs(described$distance[k]), 2), "standard errors",
-                          if_else(described$distance[k] < 0, "below", "above"),
-                          "the median of all", n_all)
-  if (fmt_num(abs(described$distance[k]), 2) == "0.00") {
-    distance_words <- paste("at the median of all", n_all)
+
+#' The numbers of the check of the draws that 12 wrote, against a count by hand
+#'
+#' @param numbers        the numbers 12 wrote (read_numbers())
+#' @param replicates     the replicates 12 read, by arm (replicates.rds)
+#' @param judged         the numbers the check judges, with their jackknife
+#'                       standard errors (above)
+#' @param label          what 12 ran on, for the lines of the checks
+#' @param rows_described how many numbers the positions must describe; NA
+#'                       where the run decides
+check_replicate_numbers <- function(numbers, replicates, judged, label, rows_described) {
+  written <- c("ReplicateRows", "ReplicateBelow", "ReplicateWorst", "ReplicateDrawsNeeded",
+               "ReplicateAboveVariance", "ReplicateCase", "ReplicatePositions",
+               "ReplicateEstimates")
+  if (!all(written %in% names(numbers))) {
+    check(paste0("(3) ", label, ": 12 wrote the numbers of the check of the draws"), FALSE)
+    return(invisible(NULL))
   }
-  ending <- paste0(": ratio ", fmt_num(described$ratio[k], 2), ", the reported estimate ",
-                   place_words(described$rank[k], described$n[k]), ", ", distance_words)
-  # The option named last before the group: the second of a correlation
-  first_option <- str_to_lower(OUTCOME_LABELS[[described$technology_1[k]]])
-  last_option <- first_option
-  if (described$measure[k] == "correlation") {
-    last_option <- str_to_lower(OUTCOME_LABELS[[described$technology_2[k]]])
+  ratios <- c()
+  # Per row: its ratio, and the reported estimate's rank among its estimates and
+  # its distance from their median, in its standard errors (decisions 37.6)
+  by_row <- tibble()
+  for (arm_code in ARMS) {
+    replicates_arm <- replicates[[arm_code]]
+    judged_arm <- judged %>%
+      filter(arm == arm_code)
+    for (k in seq_len(nrow(judged_arm))) {
+      of_row <- replicates_arm$measures$fit == judged_arm$fit[k] &
+        replicates_arm$measures$measure == judged_arm$measure[k] &
+        replicates_arm$measures$technology_1 == judged_arm$technology_1[k] &
+        replicates_arm$measures$technology_2 == judged_arm$technology_2[k] &
+        !is.na(replicates_arm$measures$value)
+      values <- replicates_arm$measures$value[of_row]
+      reported <- replicates_arm$measures$value[of_row & replicates_arm$measures$replicate == 0]
+      ratios <- c(ratios, sd(values) / judged_arm$se[k])
+      by_row <- bind_rows(by_row, tibble(
+        arm = arm_code, fit = judged_arm$fit[k], measure = judged_arm$measure[k],
+        technology_1 = judged_arm$technology_1[k], technology_2 = judged_arm$technology_2[k],
+        ratio = sd(values) / judged_arm$se[k],
+        rank = sum(values < reported) + 1, n = length(values),
+        distance = (reported - median(values)) / judged_arm$se[k]
+      ))
+    }
+    n_draws_final <- replicates_arm$n_draws
   }
-  # The group in the paper's words since 2026-12-20; until then
-  # "<last option> in arm <arm code>"
-  entry_fits[k] <- k <= length(entries) && endsWith(entries[k], ending) &&
-    str_detect(entries[k], fixed(first_option)) &&
-    str_detect(entries[k], fixed(paste0(last_option, " in the ",
-                                        ARM_TEXT[[described$arm[k]]])))
+  check(paste0("(3) ", label, ": ReplicateRows and ReplicateBelow, the rows of the check of ",
+               "the draws below the bar"),
+        numbers[["ReplicateRows"]] == fmt_int(length(ratios)) &&
+          numbers[["ReplicateBelow"]] == fmt_int(sum(ratios < REPLICATE_BAR)) &&
+          numbers[["ReplicateWorst"]] == fmt_num(max(ratios), 2))
+  # The draws the rule of the check asks for, and the share of the variance that
+  # the draws add to the numbers above the bar, "--" where none is above it
+  above_variance <- "--"
+  if (any(ratios >= REPLICATE_BAR)) {
+    above_variance <- fmt_pct(max(ratios)^2)
+  }
+  check(paste0("(3) ", label, ": ReplicateDrawsNeeded and ReplicateAboveVariance, the rule ",
+               "of the check, by hand"),
+        numbers[["ReplicateDrawsNeeded"]] ==
+          fmt_int(signif(n_draws_final * (max(ratios) / REPLICATE_BAR)^2, 2)) &&
+          numbers[["ReplicateAboveVariance"]] == above_variance)
+  # The text of the case: 1 stable, 2 not stable and at most 20,000 draws asked
+  # for, 3 more
+  needed_by_hand <- n_draws_final * (max(ratios) / REPLICATE_BAR)^2
+  case_by_hand <- if (all(ratios < REPLICATE_BAR)) 1 else if (needed_by_hand <= 20000) 2 else 3
+  check(paste0("(3) ", label, ": ReplicateCase, the case by hand, ", case_by_hand, " (",
+               fmt_int(signif(needed_by_hand, 2)), " draws asked for)"),
+        numbers[["ReplicateCase"]] == as.character(case_by_hand))
+  # The rows the positions describe: those above the bar, and share (a) of the
+  # same option and arm in the other comparisons, in the order of 12 (the arms,
+  # the options as the tables order them, the fits). Entry k must name row k's
+  # option and arm and end with its ratio, the reported estimate's place among
+  # all the estimates and its distance from their median, written out here.
+  # Where no number is above the bar, 12 writes "none".
+  above_options <- by_row %>%
+    filter(ratio >= REPLICATE_BAR, measure == "share (a)") %>%
+    distinct(arm, technology_1)
+  fit_order <- c("house", "house_without_yd", "house_main", "without_yd", "house_facts")
+  described <- by_row %>%
+    filter(ratio >= REPLICATE_BAR |
+             (measure == "share (a)" &
+                paste(arm, technology_1) %in% paste(above_options$arm, above_options$technology_1))) %>%
+    arrange(match(arm, ARMS), match(technology_1, names(OUTCOME_LABELS)),
+            match(technology_2, names(OUTCOME_LABELS)), match(fit, fit_order))
+  entries <- character(0)
+  if (numbers[["ReplicatePositions"]] != "none") {
+    entries <- strsplit(numbers[["ReplicatePositions"]], "; ", fixed = TRUE)[[1]]
+  }
+  entry_fits <- logical(0)
+  for (k in seq_len(nrow(described))) {
+    n_all <- fmt_int(described$n[k])
+    distance_words <- paste(fmt_num(abs(described$distance[k]), 2), "standard errors",
+                            if_else(described$distance[k] < 0, "below", "above"),
+                            "the median of all", n_all)
+    if (fmt_num(abs(described$distance[k]), 2) == "0.00") {
+      distance_words <- paste("at the median of all", n_all)
+    }
+    ending <- paste0(": ratio ", fmt_num(described$ratio[k], 2), ", the reported estimate ",
+                     place_words(described$rank[k], described$n[k]), ", ", distance_words)
+    # The option named last before the group: the second of a correlation
+    first_option <- str_to_lower(OUTCOME_LABELS[[described$technology_1[k]]])
+    last_option <- first_option
+    if (described$measure[k] == "correlation") {
+      last_option <- str_to_lower(OUTCOME_LABELS[[described$technology_2[k]]])
+    }
+    # The group in the paper's words since 2026-12-20; until then
+    # "<last option> in arm <arm code>"
+    entry_fits[k] <- k <= length(entries) && endsWith(entries[k], ending) &&
+      str_detect(entries[k], fixed(first_option)) &&
+      str_detect(entries[k], fixed(paste0(last_option, " in the ",
+                                          ARM_TEXT[[described$arm[k]]])))
+  }
+  check(paste0("(3) ", label, ": ReplicatePositions, ", nrow(described), " rows (\"none\" ",
+               "without a number above the bar), entry by entry, each with its option, arm, ",
+               "ratio, place among the estimates and distance from their median"),
+        (is.na(rows_described) || nrow(described) == rows_described) &&
+          length(entries) == nrow(described) && all(entry_fits) &&
+          length(unique(by_row$n)) == 1 &&
+          numbers[["ReplicateEstimates"]] == fmt_int(by_row$n[1]))
+  invisible(NULL)
 }
-check(paste0("(3) ReplicatePositions: ", nrow(described), " rows, entry by entry, each with ",
-             "its option, arm, ratio, place among the estimates and distance from their median"),
-      nrow(described) > 0 && length(entries) == nrow(described) && all(entry_fits) &&
-        length(unique(described$n)) == 1 &&
-        numbers[["ReplicateEstimates"]] == fmt_int(described$n[1]))
+
+# On the run itself, where the run decides which case it is, and on three
+# plants of (1e), which do not rest on that: (e2) one number far above the bar,
+# case 3, (e5) one just above it, case 2, and (e6) every number at 0, case 1.
+# In (e2) and (e5) the positions describe the planted number and share (a) of
+# its option in the other comparisons.
+replicates_run <- list()
+for (arm_code in ARMS) {
+  replicates_run[[arm_code]] <- readRDS(file.path(MODELS_DIR, arm_code, "replicates.rds"))
+}
+check_replicate_numbers(numbers, replicates_run, judged, "the run", NA)
+planted_shares <- sum(judged$arm == "fw" & judged$measure == "share (a)" &
+                        judged$technology_1 == planted_number$technology_1)
+stopifnot(planted_shares >= 2)
+check_replicate_numbers(kept_numbers$e2, kept_replicates$e2, judged,
+                        "plant (e2), one number far above the bar", planted_shares)
+check_replicate_numbers(kept_numbers$e5, kept_replicates$e5, judged,
+                        "plant (e5), one number just above the bar", planted_shares)
+check_replicate_numbers(kept_numbers$e6, kept_replicates$e6, judged,
+                        "plant (e6), every number at 0", 0)
 
 # The sentences that left the notes of 09 with the short notes (Max,
 # 2026-12-09). The coverage of the intervals of (a): the rows 09 judged,
@@ -669,6 +803,32 @@ for (arm_code in ARMS) {
         numbers[[paste0("LogPriceBandShift", arm_suffix)]] ==
           fmt_num((coefficient_band - coefficient_main) / se_log_price, 1))
 }
+
+# How a blank is treated (Max, 2026-12-24), counted here from the sample: the
+# experts without a blank in any question behind a term of Model 2, and the
+# stated prices of each arm's carriers that the cleaning's bounds count as not
+# usable, of them those newly so since the bounds are a factor of 4
+by_hand <- c(stated = 0, not_usable = 0, newly = 0)
+for (arm_code in ARMS) {
+  arm_suffix <- str_to_title(arm_code)
+  sample_arm <- sample_data %>%
+    filter(arm == arm_code)
+  check(paste0("(3) CompleteCases", arm_suffix, ": the experts of the arm without a blank"),
+        numbers[[paste0("CompleteCases", arm_suffix)]] ==
+          fmt_int(sum(is_complete_case(sample_arm, arm_code))))
+  for (fuel in ARM_FUELS[[arm_code]]) {
+    treatment <- sample_arm[[paste0("price_", fuel, "_treatment")]]
+    by_hand[["stated"]] <- by_hand[["stated"]] + sum(treatment != "blank")
+    by_hand[["not_usable"]] <- by_hand[["not_usable"]] + sum(treatment == "not usable")
+    by_hand[["newly"]] <- by_hand[["newly"]] +
+      sum(sample_arm[[paste0("price_", fuel, "_newly_unusable")]])
+  }
+}
+check("(3) PricesStated, PricesNotUsable and PricesNewlyNotUsable: from the sample's prices",
+      numbers[["PricesStated"]] == fmt_int(by_hand[["stated"]]) &&
+        numbers[["PricesNotUsable"]] == fmt_int(by_hand[["not_usable"]]) &&
+        numbers[["PricesNewlyNotUsable"]] == fmt_int(by_hand[["newly"]]) &&
+        by_hand[["newly"]] > 0 && by_hand[["newly"]] <= by_hand[["not_usable"]])
 
 # 4. Verdict ----------------------------------------------------------------------
 if (length(failures) > 0) {

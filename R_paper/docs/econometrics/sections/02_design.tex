@@ -25,9 +25,9 @@ last year (Q10a, asked only of firms that ticked energy advice or chimney
 sweeping), the year of birth (Q21), the highest degree
 (Q22), the year the training was completed (Q23), courses on heat pumps (Q24),
 and the heating at home (Q20). So of the characteristics in the models, only the
-profession, the owner or managing director, the employees, the service area,
-and the heating degree days of the firm's district come from answers given
-before the vignettes.
+profession, the owner or managing director, the employees, the revenue, the
+service area, and the heating degree days of the firm's district come from
+answers given before the vignettes.
 
 \subsection{The Vignettes}
 
@@ -121,9 +121,7 @@ The values that the models use are computed over the sample: the means at which
 the continuous terms are centered and the quartiles that define a change from
 the 25th to the 75th percentile, over both groups together, and the values
 that fill a blank, in each of the two groups separately (\cref{sec:model} and
-\cref{app:codings}). A blank stated price is
-the exception: it takes the mean over the sample, 0 in logs, with a dummy for
-the blank.
+\cref{app:codings}).
 
 \subsection{Notation}
 
@@ -146,9 +144,9 @@ to one of them.
   demand has two, 70 and 200 kWh/m$^2$, each against 120) and year $\times$
   demand. $z_g$ holds the
   characteristics of expert $g$ and the firm. $w_{gj}$ holds the price the expert
-  states for the energy carrier of option $j$ and its expected change, with the
-  dummies for a blank of either, less the same terms of electricity, the heat
-  pump's carrier (\cref{sec:model} explains why only this difference matters).
+  states for the energy carrier of option $j$ and its expected change, less the
+  same terms of electricity, the heat pump's carrier (\cref{sec:model} explains
+  why only this difference matters).
 \item[Model.] $U_{gtj}$ is the utility of option $j$ for expert $g$ in vignette
   $t$, \cref{eq:utility}. $\alpha_j$, $\beta_j$, and $\gamma_j$ are the constant
   and the coefficients of the attributes and the characteristics of option $j$

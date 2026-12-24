@@ -51,6 +51,23 @@ FIT_NESTS <- list(
   house_without_yd = character(0),
   main_without_yd = "house_without_yd"
 )
+# The robustness fits of 06_estimate_models.R, which 07 and 08 do not read and
+# which cannot stop a run: where one stops with an error, 06 goes on without it
+# and its file of ROBUSTNESS_INFO_FILE, in the fit's folder, says so.
+#   main_band        Model 2, a stated price outside PRICE_BAND times its
+#                    carrier's median counted as not stated (Max, 2026-12-06)
+#   main_dummies     Model 2 and, per carrier, a dummy for a blank price and one
+#                    for a blank expected change: how the blanks were coded
+#                    until 2026-12-24 (Max, 2026-12-24)
+#   house_complete,  Models 1 and 2 on the experts who answered every question
+#   main_complete    behind a term of Model 2 (is_complete_case(); Max,
+#                    2026-12-24)
+ROBUSTNESS_FITS <- c("main_band", "main_dummies", "house_complete", "main_complete")
+ROBUSTNESS_INFO_FILE <- c(main_band = "band.rds", main_dummies = "robustness.rds",
+                          house_complete = "robustness.rds",
+                          main_complete = "robustness.rds")
+# Those of them that stand on part of the arm's experts, the complete cases
+COMPLETE_CASE_FITS <- c("house_complete", "main_complete")
 
 #' Each fit against the fits it nests (FIT_NESTS): the gain of the larger fit's
 #' log-likelihood at its maximum over its log-likelihood at the smaller fit's
@@ -166,9 +183,15 @@ OUTCOME_MACRO_NAMES <- c(
 #' @param arm_code         "fw" or "nofw"
 #' @param fit_name         the fit, e.g. "house"
 #' @param reference_values reference_values.rds (02_define_sample.R)
+#' @param sample_hash      the code of the experts the fit has to rest on: that
+#'   of the arm's sample unless another is given, as for the robustness fits on
+#'   the complete cases (house_complete, main_complete), which rest on the
+#'   complete cases that 02_define_sample.R saved (complete_hash in
+#'   sample_flow.rds)
 #' @return list: results (the fit's own, with the sandwich), jackknife
 #'   (jackknife.rds), copy (with the jackknife's variance)
-load_fit <- function(arm_code, fit_name, reference_values) {
+load_fit <- function(arm_code, fit_name, reference_values,
+                     sample_hash = reference_values$sample_hash[[arm_code]]) {
   fit_dir <- file.path(MODELS_DIR, arm_code, fit_name)
   results_file <- file.path(fit_dir, "results.rds")
   jackknife_file <- file.path(fit_dir, "jackknife.rds")
@@ -181,9 +204,10 @@ load_fit <- function(arm_code, fit_name, reference_values) {
   # saved path is where it was estimated, and the effects that 07 and 09 save
   # go into the folder below it
   results$folder <- fit_dir
-  if (!identical(results$sample_hash, reference_values$sample_hash[[arm_code]])) {
-    stop("The fit ", fit_name, " of arm ", arm_code, " is not of the sample of ",
-         "the reference values: run 06_estimate_models.R ", arm_code, " again")
+  if (!identical(results$sample_hash, sample_hash)) {
+    stop("The fit ", fit_name, " of arm ", arm_code, " is not of the experts that ",
+         "02_define_sample.R saved for it: run 06_estimate_models.R ", arm_code,
+         " again")
   }
   jackknife <- readRDS(jackknife_file)
   if (!identical(jackknife$fingerprint, jackknife_fingerprint(results, jackknife$h))) {
@@ -250,9 +274,10 @@ ARMS_NOT_RANDOM_SENTENCE <- "The groups were not drawn at random (Q6a)."
 # What the block of the prices and expectations holds, in the notes of 09 (Max,
 # 2026-12-06, decisions of 3 December, 15.5 (b)); in its short form since
 # 2026-12-09 (Q3 (a)), until then "Prices and expectations: the stated prices,
-# their expected changes, and dummies for blanks."
+# their expected changes, and dummies for blanks."; without the dummies since
+# 2026-12-24, when a blank became the group's mean or share (Max)
 PRICES_BLOCK_SENTENCE <- paste(
-  "Prices and expectations: stated prices, expected changes, dummies for blanks."
+  "Prices and expectations: stated prices and expected changes."
 )
 
 #' The sentence of a note of 09 on the options priced by the same energy carrier
@@ -501,6 +526,7 @@ reference_expert <- function(reference_values, arm_name) {
     hp_course = 0,
     is_owner = 0,
     log_employees = reference_values$covariates$log_employees$mean,
+    log_revenue = reference_values$covariates$log_revenue$mean,
     log_households = reference_values$covariates$log_households$mean,
     households_not_asked = 0,
     service_area = "Up to 20 km",
@@ -524,16 +550,18 @@ reference_expert <- function(reference_values, arm_name) {
 #' 6): each attribute from its reference level, and year and demand together;
 #' the profession from an energy adviser to each other profession, every other
 #' characteristic held fixed (decisions of 3 December, plan 4.4); each fuel's
-#' price from its 25th to its 75th percentile, a blank price against the mean
-#' ("price not known"), each fuel's expected change from "about the same"; the
-#' other continuous characteristics from their 25th to their 75th percentile;
-#' the 0/1 characteristics from 0 to 1, a category from its base level to each
-#' other; the main customers from the private households to another group
-#' (Max, 2026-12-06). The heating at home from a conventional heating, which
-#' the models group with "other or not stated" (OWN_HEATING_MODEL_GROUP), so
+#' price from its 25th to its 75th percentile, each fuel's expected change from
+#' "about the same"; the other continuous characteristics from their 25th to
+#' their 75th percentile; the 0/1 characteristics from 0 to 1, a category from
+#' its base level to each other; the main customers from the private households
+#' to another group (Max, 2026-12-06). The heating at home from a conventional
+#' heating, which the models group with "other" (OWN_HEATING_MODEL_GROUP), so
 #' that the change is the same from either. With `from` wherever the effect is
 #' over the experts of the sample, so that it is the same change for every
-#' expert.
+#' expert. No change to a blank since 2026-12-24 (Max): a blank takes the
+#' group's mean or share and has no term, so "price not known" and "no answer"
+#' on the expected change are effects of no model of the paper (until then
+#' price_na_<fuel> and rise_na_<fuel>).
 #'
 #' @param arm_name         "fw" or "nofw", for the fuels of the arm
 #' @param reference_values reference_values.rds
@@ -579,12 +607,8 @@ effect_changes <- function(arm_name, reference_values) {
       from = setNames(list(prices$q25[is_fuel]), variable),
       to = setNames(list(prices$q75[is_fuel]), variable)
     )
-    characteristics[[paste0("price_na_", fuel)]] <- list(
-      from = setNames(list(prices$mean[is_fuel]), variable),
-      to = setNames(list(NA_real_), variable)
-    )
     of_characteristic <- bind_rows(of_characteristic, tibble(
-      effect = paste0(c("price_", "price_na_"), fuel), characteristic = "prices"
+      effect = paste0("price_", fuel), characteristic = "prices"
     ))
   }
   for (fuel in fuels) {
@@ -599,12 +623,9 @@ effect_changes <- function(arm_name, reference_values) {
     characteristics[[paste0("expects_fall_", fuel)]] <- list(
       from = no_change, to = setNames(list("bis zu 10 % niedriger"), variable)
     )
-    characteristics[[paste0("rise_na_", fuel)]] <- list(
-      from = no_change, to = setNames(list(NA_character_), variable)
-    )
     of_characteristic <- bind_rows(of_characteristic, tibble(
-      effect = paste0(c("expects_rise_", "expects_large_rise_", "expects_fall_",
-                        "rise_na_"), fuel),
+      effect = paste0(c("expects_rise_", "expects_large_rise_", "expects_fall_"),
+                      fuel),
       characteristic = "expectations"
     ))
   }
@@ -627,6 +648,10 @@ effect_changes <- function(arm_name, reference_values) {
     owner = list(from = list(is_owner = 0), to = list(is_owner = 1)),
     log_employees = list(from = list(log_employees = covariates$log_employees$q25),
                          to = list(log_employees = covariates$log_employees$q75)),
+    # The revenue is asked in classes, so its quartiles are the middles of two
+    # classes; 02_define_sample.R stops where they are not
+    log_revenue = list(from = list(log_revenue = covariates$log_revenue$q25),
+                       to = list(log_revenue = covariates$log_revenue$q75)),
     # Over the energy advisers and chimney sweeps who answered Q10a, as the
     # term is blank for the others (Max, 2026-12-14)
     log_households = list(
@@ -648,7 +673,8 @@ effect_changes <- function(arm_name, reference_values) {
     effect = names(more),
     characteristic = c("hdd", "age", "years_since_training", "education",
                        "hp_course", "heating_at_home", "heating_at_home",
-                       "owner", "employees", "households", "households_not_asked",
+                       "owner", "employees", "revenue", "households",
+                       "households_not_asked",
                        "service_area", "service_area", "main_customers")
   ))
   # Every characteristic of the main model has its effect

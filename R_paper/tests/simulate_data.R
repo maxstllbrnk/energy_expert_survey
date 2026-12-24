@@ -187,6 +187,9 @@ main$firm_employees[seq_len(n) %% 61 == 6] <- NA
 # (2026-12-03)
 main$firm_employees[seq_len(n) %% 173 == 9 & !is.na(main$firm_employees)] <- -2
 main$firm_revenue <- blank_unless(draw_factor(n, names(REVENUE_LABELS)), reached("time_firm_revenue"))
+# Q4 left blank in fixed rows, also by completers: Model 2 holds the revenue
+# since 2026-12-24 (Max), and its blank takes the group's mean
+main$firm_revenue[seq_len(n) %% 19 == 7] <- NA
 radius_levels <- c("bis 20 km", "bis 50 km", "bis 100 km", "bundesweit")
 main$firm_radius <- blank_unless(draw_factor(n, radius_levels, c(.2, .4, .3, .1)), reached("time_firm_radius"))
 main$firm_radius_other <- NA_character_
@@ -236,6 +239,15 @@ for (fuel in names(FUEL_LABELS)) {
     reached("time_pexp") & runif(n) > .05
   )
 }
+# Gas prices in fixed rows at 4.5 and at 3.5 times the 12 cents around which
+# the gas prices are drawn: the first is not usable since the bounds of the
+# cleaning are a factor of 4 around the median and was usable under the factor
+# of 5 before (Max, 2026-12-24; price_gas_newly_unusable), the second stays
+# usable. R_paper/tests/test_pipeline.R checks both.
+is_gas_price_newly_out <- seq_len(n) %% 97 == 11 & !is.na(main$price_gas)
+is_gas_price_just_in <- seq_len(n) %% 97 == 12 & !is.na(main$price_gas)
+main$price_gas[is_gas_price_newly_out] <- 54
+main$price_gas[is_gas_price_just_in] <- 42
 main$co2_heard <- blank_unless(draw_factor(n, c("Ja", "Nein"), c(.85, .15)), reached("time_co2_heard"))
 main$co2_heard[seq_len(n) %% 61 == 10] <- NA
 is_at_co2_estimate <- reached("time_co2_est") & coalesce(main$co2_heard == "Ja", FALSE)
@@ -421,6 +433,13 @@ main$dem_education_recode_source <- case_when(
 )
 for (topic in names(TRAINING_LABELS)) {
   main[[topic]] <- blank_unless(draw_factor(n, c("Ja", "Nein"), c(.4, .6)), reached("time_cpd"))
+}
+# Q24 left blank in fixed rows: no course is ticked or denied, so the course on
+# heat pumps is a blank, which the models fill with the group's share (Max,
+# 2026-12-24; until then it counted as no course)
+is_cpd_blank <- seq_len(n) %% 17 == 5
+for (topic in names(TRAINING_LABELS)) {
+  main[[topic]][is_cpd_blank] <- NA
 }
 main$cpd_other_text <- blank_unless(rep("Sonstige Fortbildung", n), reached("time_cpd_other_text") & coalesce(main$cpd_other == "Ja", FALSE))
 main$dem_own_heating <- blank_unless(

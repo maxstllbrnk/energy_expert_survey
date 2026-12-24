@@ -23,10 +23,10 @@
 #   Rscript R_paper/run_all.R 11     # the check of the draws and the check file
 #   Rscript R_paper/run_all.R 12     # the report with the run's numbers alone
 # The argument is the start of a script's name: "02", "09", "check".
-# The folder paper/ below is PAPER_FOLDER of config.R: paper_updated/ since the
-# changes of 14 December 2026, so that the runs before them stay in paper/ as
-# they are (Max, 2026-12-14; README.md, "The runs after the changes of 14
-# December 2026").
+# The folder paper/ below is PAPER_FOLDER of config.R: paper_261224/ since the
+# changes of 24 December 2026, so that the runs before them stay in
+# paper_updated/ and paper/ as they are (README.md, "The runs after the changes
+# of 24 December 2026").
 # The final run on 5,000 draws (README, "The final run on 5,000 draws";
 # config.R, section 1) sets EES_FINAL_DRAWS in the same window first and
 # writes everything from 03 on to paper/draws_5000/:

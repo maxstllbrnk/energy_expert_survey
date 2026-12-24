@@ -21,7 +21,9 @@
 #          beside them); MODELS_DIR/<arm>/main_band/band.rds: how many stated
 #          prices the band counts as not stated (counts), and the error where
 #          main_band's fit or jackknife stopped, as the run goes on without
-#          it;
+#          it; MODELS_DIR/<arm>/<main_dummies, house_complete, main_complete>/
+#          robustness.rds: the same for the other robustness fits, with their
+#          cells (counts);
 #          MODELS_DIR/<arm>/likelihood_noise.rds: the log-likelihoods of
 #          main_without_yd and main on 12 sets of fresh draws (aggregates);
 #          MODELS_DIR/<arm>/nesting.rds: each fit's log-likelihood at the
@@ -47,7 +49,8 @@
 #          Hessian of post_estimation(); the experts found behind a coefficient
 #          on fewer than MIN_N experts are as many as its count
 #          (thin_coefficient_experts()); main_band has the same decisions and
-#          answers as main; in the final run, the stops of refine_draws() (a
+#          answers as main; no empty cell behind a robustness fit, or that fit
+#          is not estimated; in the final run, the stops of refine_draws() (a
 #          maximum on the new draws, no lower than its start, after at most
 #          two restarts; a nested fit on the same draws, with importance
 #          sampling where it carries the same proposals); in the final run with
@@ -74,6 +77,10 @@
 #           nothing (Max, 2026-12-03; README, "How models are compared").
 #   facts   `main` without the block "Prices" of CHARACTERISTIC_BLOCKS: the
 #           stated prices and the expected changes (Max, 2026-12-03)
+# Four robustness fits come after them (ROBUSTNESS_FITS in
+# functions/model_exhibits.R). 07 and 08 do not read them, and none can stop the
+# run: where one stops with an error, the run goes on without it (step (d) of
+# section 7).
 #   main_band
 #           `main`, a stated price outside half to twice the cleaning's median
 #           of its fuel counted as not stated (PRICE_BAND in config.R): the
@@ -81,6 +88,20 @@
 #           coefficients check_results.R prints next to Model 2's; the main
 #           model keeps the prices as stated (Max, 2026-12-04 and 2026-12-06,
 #           decisions of 3 December, 17.6 (iv))
+#   main_dummies
+#           `main` and, per fuel, a dummy for a blank price and one for a blank
+#           expected change (generic_terms(blank_dummies = TRUE)): how the
+#           blanks were coded until 2026-12-24. With the dummy, what fills the
+#           blank changes only the dummy's coefficient, so this is the earlier
+#           coding of these blanks.
+#   house_complete, main_complete
+#           `house` and `main` on the experts who answered every question
+#           behind a term of Model 2 (is_complete_case() in
+#           functions/regressors.R), so that no blank is filled
+#           Both are the checks of how Model 2 treats a blank, which takes the
+#           arm's mean or share without a dummy (Max, 2026-12-24; README,
+#           "Changes to the protocol"); 09 compares what the characteristics
+#           explain under the three.
 # Every model has one random constant per option, normal and correlated, and the
 # heat pump as the option whose utility is 0. The effects, the measures of
 # heterogeneity and every exhibit are made by the scripts 07 to 09 from what this
@@ -113,7 +134,7 @@ dir.create(est_dir, recursive = TRUE, showWarnings = FALSE)
 # loaded, so a run can be repeated or continued. For a first night without
 # `facts`, delete it here before either arm is started.
 fits <- c("house_without_yd", "house", "main_without_yd", "main", "facts",
-          "main_band")
+          "main_band", "main_dummies", "house_complete", "main_complete")
 # Each fit starts from the estimates of the fit it nests, the added coefficients
 # at 0, so that it cannot end below it: without that, two models of October 2026
 # ended below the model they nest although mlogit reported convergence
@@ -122,7 +143,12 @@ fits <- c("house_without_yd", "house", "main_without_yd", "main", "facts",
 # main_band has Model 2's coefficients on other data: it starts from Model 2's
 # estimates (values_from), without the check that the start gives the
 # likelihood of the fit it starts from, which holds only on the same data
-# (start_values_from of fit_mixed_logit()).
+# (start_values_from of fit_mixed_logit()). So does house_complete, from Model
+# 1's. main_dummies nests Model 2 on the same data, and main_complete nests
+# house_complete.
+# data: the decisions the fit is estimated on (section 4): "all", every
+# decision of the arm; "band", the same with the band on the stated prices;
+# "complete", the decisions of the experts without a blank.
 # In the final run with importance sampling (IMPORTANCE_FINAL), each fit's
 # draws are placed by the proposals built at the maximum on the plain draws of
 # the fit in proposals_from: its own, except that Models 1 and 2 without year x
@@ -130,13 +156,16 @@ fits <- c("house_without_yd", "house", "main_without_yd", "main", "facts",
 # demand compares two likelihoods on the same draws and weights (Max,
 # 2026-12-08, decisions 29.6 (b) (iii)).
 fit_plan <- tribble(
-  ~name,              ~start_from,        ~values_from, ~proposals_from, ~label,
-  "house_without_yd", NA,                 NA,           "house",         "The house, without a house built in 2000 at 70 kWh",
-  "house",            "house_without_yd", NA,           "house",         "Model 1: the house",
-  "main_without_yd",  "house_without_yd", NA,           "main",          "The house and the expert, without a house built in 2000 at 70 kWh",
-  "main",             "main_without_yd",  NA,           "main",          "Model 2: the house and the expert",
-  "facts",            "house",            NA,           "facts",         "The house and the expert, without the prices",
-  "main_band",        NA,                 "main",       "main_band",     "Model 2, a stated price outside half to twice the median not stated"
+  ~name,              ~start_from,        ~values_from, ~proposals_from,  ~data,      ~label,
+  "house_without_yd", NA,                 NA,           "house",          "all",      "The house, without a house built in 2000 at 70 kWh",
+  "house",            "house_without_yd", NA,           "house",          "all",      "Model 1: the house",
+  "main_without_yd",  "house_without_yd", NA,           "main",           "all",      "The house and the expert, without a house built in 2000 at 70 kWh",
+  "main",             "main_without_yd",  NA,           "main",           "all",      "Model 2: the house and the expert",
+  "facts",            "house",            NA,           "facts",          "all",      "The house and the expert, without the prices",
+  "main_band",        NA,                 "main",       "main_band",      "band",     "Model 2, a stated price outside half to twice the median not stated",
+  "main_dummies",     "main",             NA,           "main_dummies",   "all",      "Model 2 with a dummy for each blank price and blank expected change",
+  "house_complete",   NA,                 "house",      "house_complete", "complete", "Model 1, the experts without a blank",
+  "main_complete",    "house_complete",   NA,           "main_complete",  "complete", "Model 2, the experts without a blank"
 )
 unknown_fits <- setdiff(fits, fit_plan$name)
 if (length(unknown_fits) > 0) {
@@ -162,6 +191,27 @@ options_of_arm <- ARM_OPTIONS[[arm_name]]
 price_rule <- readRDS(file.path(REPORT_DIR, "price_rule.rds"))$rule
 band <- list(factor = PRICE_BAND,
              median = setNames(price_rule$median, price_rule$fuel))
+# What fills a blank price under the band: the mean of the log price of the
+# arm's experts whose stated price lies inside it, as Model 2's blank takes the
+# mean of all stated prices of the arm (reference_values$arm_values)
+band$log_price_fill <- numeric(0)
+# What keeps a robustness fit from being estimated, found before the
+# estimation (here and in section 5), NA for nothing: the fit then stops with
+# this message as its error, and the run goes on without it
+robustness_stops <- setNames(rep(NA_character_, length(ROBUSTNESS_FITS)),
+                             ROBUSTNESS_FITS)
+for (fuel in ARM_FUELS[[arm_name]]) {
+  price <- experts_arm[[paste0("price_", fuel, "_kwh")]]
+  is_inside <- !is.na(price) & price >= band$median[[fuel]] / band$factor &
+    price <= band$median[[fuel]] * band$factor
+  if (sum(is_inside) < MIN_N) {
+    robustness_stops["main_band"] <- paste0(
+      "fewer than ", MIN_N, " stated prices of ", fuel, " inside the band, ",
+      "behind the value that fills a blank"
+    )
+  }
+  band$log_price_fill[fuel] <- mean(log(price[is_inside]))
+}
 
 # The answers are those of the sample that the reference values were computed
 # on, the two files being written by one run of 02_define_sample.R: the same
@@ -194,8 +244,8 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # core estimates every coefficient of its formula. Until it is, the run stops at
 # every empty cell and names it (Claude's proposal, agreed by Max, 2026-12-04).
 # Not counted: the continuous characteristics. The 0/1 terms with one
-# coefficient for all options are counted in section 5, and the run stops after
-# both counts.
+# coefficient for all options are counted with them (step 2 of count_cells()),
+# and the run stops after both counts (section 5).
 # Each cell also names the term that is 1 at its value, as the models code it
 # (code_characteristics()), and NA at the base value, so that the jackknife
 # knows which coefficients compare which cells (coefficient_cells() in
@@ -206,64 +256,147 @@ message("Arm ", arm_name, ": ", nrow(experts_arm), " experts, ", nrow(answers_ar
 # (15.3 (c)). Both stay in this session.
 # The values are those of the coded experts, which keep every answer as it is
 # and add the groups of the models: the heating at home is counted in the three
-# groups of the models, "other or not stated" with the reference (Max,
-# 2026-12-06), so that its base value is one cell.
+# groups of the models, "other" with the reference (Max, 2026-12-06), so that
+# its base value is one cell. An expert with a blank is in no cell of that
+# characteristic, as its terms are then at the arm's share (Max, 2026-12-24).
+# One function, as the count is taken three times: for the models, on every
+# expert of the arm (section 5, where an empty cell stops the run); for
+# main_dummies, with the dummies for a blank; and for the fits on the complete
+# cases, on the experts without a blank. At an empty cell of the last two, only
+# that fit is not estimated.
 discrete_sources <- DISCRETE_CHARACTERISTICS[names(DISCRETE_CHARACTERISTICS) %in%
                                                names(CHARACTERISTIC_TERMS)]
-coded_experts <- code_characteristics(experts_arm, reference_values, arm_name)
-cells <- tibble()
-experts_alone <- character(0)
-cell_members <- list()
-for (characteristic in names(discrete_sources)) {
-  values <- as.character(coded_experts[[discrete_sources[[characteristic]]]])
-  for (value in unique(values[!is.na(values)])) {
-    has_value <- values %in% value
-    experts_with_value <- coded_experts$resp_uid[has_value]
-    # The term that every expert with this value has at 1; none at the base
-    terms_at_1 <- c()
-    for (term in CHARACTERISTIC_TERMS[[characteristic]]) {
-      if (all(coded_experts[[term]][has_value] == 1)) {
-        terms_at_1 <- c(terms_at_1, term)
+
+#' The experts behind each coefficient that a few experts could carry
+#'
+#' @param experts_coded   one row per expert, as code_characteristics() returns
+#'   it
+#' @param answers_counted the answers of these experts: resp_uid, option
+#' @param choice_rows     their decisions in one row per decision x option
+#'   (make_regressors()): chid, resp_uid, chosen, the terms in
+#'   `generic_dummies` and each fuel's <fuel>_rise_na
+#' @param generic_dummies the 0/1 terms with one coefficient for all options
+#' @return list: cells, one row per value of a characteristic x option and per
+#'   side of a term of `generic_dummies`; experts_alone, the experts who alone
+#'   fill a cell; cell_members, the experts of each cell of fewer than MIN_N
+#'   experts choosing
+count_cells <- function(experts_coded, answers_counted, choice_rows, generic_dummies) {
+  cells <- tibble()
+  experts_alone <- character(0)
+  cell_members <- list()
+
+  # 1. Each value of a characteristic x option
+  for (characteristic in names(discrete_sources)) {
+    values <- as.character(experts_coded[[discrete_sources[[characteristic]]]])
+    for (value in unique(values[!is.na(values)])) {
+      has_value <- values %in% value
+      experts_with_value <- experts_coded$resp_uid[has_value]
+      # The term that every expert with this value has at 1; none at the base
+      terms_at_1 <- c()
+      for (term in CHARACTERISTIC_TERMS[[characteristic]]) {
+        if (all(experts_coded[[term]][has_value] == 1)) {
+          terms_at_1 <- c(terms_at_1, term)
+        }
+      }
+      if (length(terms_at_1) > 1) {
+        stop("The value ", value, " of ", characteristic, " sets several terms to 1")
+      }
+      term_of_value <- NA_character_
+      if (length(terms_at_1) == 1) {
+        term_of_value <- terms_at_1
+      }
+      for (option_name in options_of_arm) {
+        chose_option <- answers_counted$option == option_name &
+          answers_counted$resp_uid %in% experts_with_value
+        choosing <- unique(answers_counted$resp_uid[chose_option])
+        if (length(choosing) == 1) {
+          experts_alone <- c(experts_alone, as.character(choosing))
+        }
+        if (length(choosing) < MIN_N) {
+          cell_members[[paste(characteristic, value, option_name, sep = "|")]] <-
+            as.character(choosing)
+        }
+        cells <- bind_rows(cells, tibble(
+          arm = arm_name,
+          characteristic = characteristic,
+          value = value,
+          term = term_of_value,
+          option = option_name,
+          experts = length(experts_with_value),
+          experts_choosing = length(choosing)
+        ))
       }
     }
-    if (length(terms_at_1) > 1) {
-      stop("The value ", value, " of ", characteristic, " sets several terms to 1")
+  }
+
+  # 2. Each side of a 0/1 term with one coefficient for all options: the three
+  # dummies of the expected change, and for main_dummies each fuel's dummies
+  # for a blank price and a blank expected change. They enter the rows of the
+  # options whose fuel they describe (expand_options() in
+  # functions/regressors.R). Such a term has no finite estimate where, in the
+  # decisions in which it differs between the options, nobody ever chose an
+  # option where it is 1, or nobody ever chose one where it is 0. So two cells
+  # per term, counted from the rows of the decisions: the experts with the term
+  # at 1 for an option, and of them those who ever chose an option where it is
+  # 1 ("its options") and where it is 0 ("the other options").
+  # fit_mixed_logit() checks only the first side, and only for a term in one
+  # option's rows; it cannot see the dummies of electricity, which prices two
+  # options, or the dummies of the expected change, which the fuels share
+  # (r-reviewer, 2026-12-05; Max, 2026-12-05). A term that no expert has at 1
+  # is left to fit_mixed_logit(), which stops and names it.
+  # Since 2026-12-24 a blank expected change takes the arm's share in the three
+  # dummies of the expected change: such a row is on neither side and is left
+  # out of the count, which is of the experts who answered. The rows are told by
+  # the answer, not by the value, as a share can be exactly 0 or 1 (r-reviewer,
+  # 2026-12-24): <fuel>_rise_na is 1 in the rows of a fuel's options where its
+  # expected change is a blank (expand_options()).
+  is_blank_expectation <- rep(FALSE, nrow(choice_rows))
+  for (fuel in ARM_FUELS[[arm_name]]) {
+    is_blank_expectation <- is_blank_expectation |
+      choice_rows[[paste0(fuel, "_rise_na")]] == 1
+  }
+  expectation_dummies <- generic_terms(arm_name)$expectations
+  for (term in generic_dummies) {
+    # all_of(): the column named in `term`
+    term_rows <- choice_rows %>%
+      select(chid, resp_uid, chosen, value = all_of(term))
+    if (term %in% expectation_dummies) {
+      term_rows <- term_rows[!is_blank_expectation, ]
     }
-    term_of_value <- NA_character_
-    if (length(terms_at_1) == 1) {
-      term_of_value <- terms_at_1
+    if (!all(term_rows$value %in% c(0, 1))) {
+      stop("The term ", term, " is not 0 or 1 in every row with an answer")
     }
-    for (option_name in options_of_arm) {
-      chose_option <- answers_arm$option == option_name &
-        answers_arm$resp_uid %in% experts_with_value
-      choosing <- unique(answers_arm$resp_uid[chose_option])
+    # The decisions in which the term differs between the options
+    term_rows <- term_rows %>%
+      group_by(chid) %>%
+      filter(n_distinct(value) > 1) %>%
+      ungroup()
+    experts_with_term <- n_distinct(term_rows$resp_uid)
+    if (experts_with_term == 0) {
+      next
+    }
+    for (side in c(1, 0)) {
+      chose_side <- term_rows$chosen & term_rows$value == side
+      choosing <- unique(term_rows$resp_uid[chose_side])
+      side_name <- if_else(side == 1, "its options", "the other options")
       if (length(choosing) == 1) {
         experts_alone <- c(experts_alone, as.character(choosing))
       }
       if (length(choosing) < MIN_N) {
-        cell_members[[paste(characteristic, value, option_name, sep = "|")]] <-
-          as.character(choosing)
+        cell_members[[paste(term, "1", side_name, sep = "|")]] <- as.character(choosing)
       }
       cells <- bind_rows(cells, tibble(
         arm = arm_name,
-        characteristic = characteristic,
-        value = value,
-        term = term_of_value,
-        option = option_name,
-        experts = length(experts_with_value),
+        characteristic = term,
+        value = "1",
+        term = term,
+        option = side_name,
+        experts = experts_with_term,
         experts_choosing = length(choosing)
       ))
     }
   }
-}
-# Every characteristic has one base value, with no term at 1
-base_values <- cells %>%
-  distinct(characteristic, value, term) %>%
-  group_by(characteristic) %>%
-  summarise(n_base = sum(is.na(term)))
-if (any(base_values$n_base != 1)) {
-  stop("A characteristic without exactly one base value: ",
-       paste(base_values$characteristic[base_values$n_base != 1], collapse = ", "))
+  list(cells = cells, experts_alone = experts_alone, cell_members = cell_members)
 }
 
 # 4. The data in mlogit's format -----------------------------------------------
@@ -302,11 +435,10 @@ choice_data <- dfidx(choice_long,
 
 # The same decisions for main_band, a stated price outside the band counted as
 # not stated (17.6 (iv)). The cells of section 5 are counted on Model 2's data
-# only: the band only turns stated prices into blanks, so a dummy for a blank
-# price is 1 for more experts and in more decisions, and each of its cells
-# holds at least the experts of Model 2's; the characteristics' cells do not
-# change. How many prices the band counts as not stated, per fuel, below and
-# above it, over the experts of the arm (saved with the fit, section 7).
+# only: the band only turns stated prices into blanks, and no cell counts the
+# stated prices, so its cells are Model 2's. How many prices the band counts as
+# not stated, per fuel, below and above it, over the experts of the arm (saved
+# with the fit, section 7).
 choice_long_band <- make_regressors(decisions, band = band) %>%
   mutate(chosen = option == as.character(alternative)) %>%
   arrange(chid, alternative)
@@ -327,56 +459,109 @@ for (fuel in ARM_FUELS[[arm_name]]) {
   ))
 }
 
-# 5. The experts behind each side of a 0/1 term with one coefficient -----------
-# Each fuel's dummies for a blank price and a blank expected change, and the
-# three dummies of the expected change, have one coefficient for all options and
-# enter the rows of the options whose fuel they describe (expand_options() in
-# functions/regressors.R). Such a term has no finite estimate where, in the
-# decisions in which it differs between the options, nobody ever chose an option
-# where it is 1, or nobody ever chose one where it is 0. So two cells per term,
-# counted from the rows of the decisions: the experts with the term at 1 for an
-# option, and of them those who ever chose an option where it is 1 ("its
-# options") and where it is 0 ("the other options"). fit_mixed_logit() checks
-# only the first side, and only for a term in one option's rows; it cannot see
-# the dummies of electricity, which prices two options, or the dummies of the
-# expected change, which the fuels share (r-reviewer, 2026-12-05; Max,
-# 2026-12-05). A term that no expert has at 1 is left to fit_mixed_logit(),
-# which stops and names it. The same rule as for the characteristics: the run
+# The decisions of the experts without a blank, for house_complete and
+# main_complete (Max, 2026-12-24): the experts who answered every question
+# behind a term of Model 2 (is_complete_case() in functions/regressors.R),
+# their decisions numbered anew, the regressors coded as for every expert of
+# the arm, so that the terms are centred where Model 2's are. These are data of
+# robustness fits only, so an error here (no expert without a blank, say) keeps
+# the two fits from being estimated and does not stop the run
+# (robustness_stops, section 2). tryCatch(): runs the lines between the braces,
+# and on an error returns what `error =` gives, here the error's message; the
+# lines assign as they would outside it.
+experts_complete <- experts_arm$resp_uid[is_complete_case(experts_arm, arm_name)]
+choice_long_complete <- NULL
+choice_data_complete <- NULL
+complete_error <- tryCatch({
+  decisions_complete <- decisions %>%
+    filter(resp_uid %in% experts_complete) %>%
+    mutate(chid = row_number())
+  choice_long_complete <- make_regressors(decisions_complete) %>%
+    mutate(chosen = option == as.character(alternative)) %>%
+    arrange(chid, alternative)
+  stopifnot(nrow(choice_long_complete) ==
+              nrow(decisions_complete) * length(options_of_arm),
+            sum(choice_long_complete$chosen) == nrow(decisions_complete),
+            n_distinct(choice_long_complete$resp_uid) == length(experts_complete))
+  choice_data_complete <- dfidx(choice_long_complete,
+                                idx = list(c("chid", "resp_uid"), "alternative"),
+                                choice = "chosen", shape = "long")
+  message("The experts without a blank: ", length(experts_complete), " of ",
+          nrow(experts_arm), ", with ", nrow(decisions_complete), " answers")
+  NA_character_
+}, error = function(e) conditionMessage(e))
+robustness_stops[c("house_complete", "main_complete")] <- complete_error
+# The data of each fit (fit_plan$data)
+data_of_fits <- list(all = choice_data, band = choice_data_band,
+                     complete = choice_data_complete)
+experts_of_fits <- c(all = nrow(experts_arm), band = nrow(experts_arm),
+                     complete = length(experts_complete))
+
+# 5. The experts behind each coefficient, counted ------------------------------
+# For the models: every expert of the arm, with the three dummies of the
+# expected change as the 0/1 terms with one coefficient for all options
+# (count_cells(), section 3). The same rule for both kinds of cell: the run
 # stops at every empty cell, before any estimation.
 generic_dummies <- setdiff(unlist(generic_terms(arm_name), use.names = FALSE),
                            "log_price")
-for (term in generic_dummies) {
-  # all_of(): the column named in `term`; the decisions in which it differs
-  # between the options
-  term_rows <- choice_long %>%
-    select(chid, resp_uid, chosen, value = all_of(term)) %>%
-    group_by(chid) %>%
-    filter(n_distinct(value) > 1) %>%
-    ungroup()
-  experts_with_term <- n_distinct(term_rows$resp_uid)
-  if (experts_with_term == 0) {
+coded_experts <- code_characteristics(experts_arm, reference_values, arm_name)
+counted <- count_cells(coded_experts, answers_arm, choice_long, generic_dummies)
+cells <- counted$cells
+experts_alone <- counted$experts_alone
+cell_members <- counted$cell_members
+# Every characteristic has one base value, with no term at 1
+base_values <- cells %>%
+  filter(characteristic %in% names(discrete_sources)) %>%
+  distinct(characteristic, value, term) %>%
+  group_by(characteristic) %>%
+  summarise(n_base = sum(is.na(term)))
+if (any(base_values$n_base != 1)) {
+  stop("A characteristic without exactly one base value: ",
+       paste(base_values$characteristic[base_values$n_base != 1], collapse = ", "))
+}
+
+# For the robustness fits with other terms or other experts than the models:
+# main_dummies, with each fuel's dummies for a blank price and a blank expected
+# change counted too; house_complete and main_complete, on the experts without
+# a blank. Their cells are saved beside each fit (section 7), not in cells.rds,
+# which holds the cells of the models. An empty cell, or anything else that
+# stops the count, keeps that fit from being estimated, and the run goes on
+# (robustness_stops, section 2); house_complete has no term of the expert, so
+# no cell can stop it. tryCatch(): runs the lines between the braces, and on an
+# error returns what `error =` gives, here the error's message.
+dummies_with_blanks <- setdiff(
+  unlist(generic_terms(arm_name, blank_dummies = TRUE), use.names = FALSE),
+  "log_price"
+)
+cells_of_robustness <- list()
+for (fit_name in c("main_dummies", "main_complete")) {
+  # The decisions of the experts without a blank could not be built
+  if (!is.na(robustness_stops[fit_name])) {
     next
   }
-  for (side in c(1, 0)) {
-    chose_side <- term_rows$chosen & term_rows$value == side
-    choosing <- unique(term_rows$resp_uid[chose_side])
-    side_name <- if_else(side == 1, "its options", "the other options")
-    if (length(choosing) == 1) {
-      experts_alone <- c(experts_alone, as.character(choosing))
+  count_error <- tryCatch({
+    if (fit_name == "main_dummies") {
+      counted <- count_cells(coded_experts, answers_arm, choice_long,
+                             dummies_with_blanks)
+    } else {
+      counted <- count_cells(
+        coded_experts %>% filter(resp_uid %in% experts_complete),
+        answers_arm %>% filter(resp_uid %in% experts_complete),
+        choice_long_complete, generic_dummies
+      )
     }
-    if (length(choosing) < MIN_N) {
-      cell_members[[paste(term, "1", side_name, sep = "|")]] <- as.character(choosing)
+    cells_of_robustness[[fit_name]] <- counted$cells
+    empty <- counted$cells %>%
+      filter(experts_choosing == 0)
+    if (nrow(empty) > 0) {
+      stop("nobody with this value ever chose this option, so its coefficient ",
+           "has no finite estimate: ",
+           paste0(empty$characteristic, " = ", empty$value, " x ", empty$option,
+                  collapse = "; "))
     }
-    cells <- bind_rows(cells, tibble(
-      arm = arm_name,
-      characteristic = term,
-      value = "1",
-      term = term,
-      option = side_name,
-      experts = experts_with_term,
-      experts_choosing = length(choosing)
-    ))
-  }
+    NA_character_
+  }, error = function(e) conditionMessage(e))
+  robustness_stops[fit_name] <- count_error
 }
 saveRDS(cells, file.path(est_dir, "cells.rds"))
 write_csv(cells, file.path(est_dir, "cells.csv"))
@@ -418,7 +603,16 @@ formulas <- list(
   facts = mixed_logit_formula(character(0),
                               c(terms_house, YEAR_X_DEMAND, terms_facts))
 )
+# The robustness fits: Model 2's formula on other data (main_band,
+# main_complete), Model 1's (house_complete), and Model 2's with each fuel's
+# dummies for a blank price and a blank expected change (main_dummies)
 formulas$main_band <- formulas$main
+formulas$main_dummies <- mixed_logit_formula(
+  unlist(generic_terms(arm_name, blank_dummies = TRUE), use.names = FALSE),
+  c(terms_house, YEAR_X_DEMAND, terms_expert)
+)
+formulas$house_complete <- formulas$house
+formulas$main_complete <- formulas$main
 
 # 7. The estimation ------------------------------------------------------------
 # Each fit: the estimation by simulated maximum likelihood (fit_mixed_logit()),
@@ -517,8 +711,8 @@ for (k in seq_len(nrow(copy_plan))) {
 # starts from the fit it nests (fit_plan), mlogit from mlogit's fit, on the
 # same draws, as fit_mixed_logit() checks the log-likelihood at the start on
 # its own draws; refine_draws() also tries the nested fit's maximum on the new
-# draws (nested_model). main_band comes after all of them (step (d)).
-fits_main <- setdiff(fits, "main_band")
+# draws (nested_model). The robustness fits come after all of them (step (d)).
+fits_main <- setdiff(fits, ROBUSTNESS_FITS)
 models_mlogit <- list()
 models_plain <- list()
 results_plain <- list()
@@ -601,66 +795,105 @@ if (IMPORTANCE_FINAL) {
   }
 }
 
-# (d) main_band, the robustness check of the band, which no later script
-# reads: where its fit or its results stop with an error, the error is
-# reported and saved in band.rds, and the run goes on without it, so that it
-# cannot cost the night's other results (r-reviewer, 2026-12-06). It starts
-# from Model 2's estimates on other data (values_from), and in the final runs
-# its maximum on the new draws starts from mlogit's only, as it nests no fit.
-# In the final run with importance sampling, its fit on the plain draws and
-# its fit with importance sampling are both inside. tryCatch(): runs the lines
-# between the braces, and on an error returns what `error =` gives, the
-# error's message; the lines assign as they would outside it.
-if ("main_band" %in% fits) {
+# (d) The robustness fits (ROBUSTNESS_FITS), which 07 and 08 do not read:
+# where a fit or its results stop with an error, the error is reported and
+# saved beside the fit (ROBUSTNESS_INFO_FILE: band.rds for main_band,
+# robustness.rds for the others), and the run goes on without it, so that it
+# cannot cost the night's other results (r-reviewer, 2026-12-06). A fit that
+# section 2 or 5 found not to be estimable (robustness_stops) stops with that
+# message, and so does a fit whose start has stopped.
+# Each starts as fit_plan says: main_band and house_complete from the
+# estimates of Models 2 and 1 on other data (values_from), so that in the
+# final runs their maxima on the new draws start from mlogit's only, as they
+# nest no fit; main_dummies from Model 2 and main_complete from
+# house_complete, which they nest on the same data (start_from), as the fits
+# of step (a). In the final run with importance sampling, a fit on the plain
+# draws and its fit with importance sampling are both inside, each fit with
+# proposals of its own. tryCatch(): runs the lines between the braces, and on
+# an error returns what `error =` gives, the error's message; the lines assign
+# as they would outside it.
+for (fit_name in intersect(fits, ROBUSTNESS_FITS)) {
   plan <- fit_plan %>%
-    filter(name == "main_band")
-  if (is.null(models_mlogit[[plan$values_from]])) {
-    stop("The fit main_band starts from the estimates of ", plan$values_from,
-         ", which has to come before it in `fits`")
-  }
-  band_error <- tryCatch({
-    model <- fit_mixed_logit("main_band", formulas$main_band, choice_data_band,
-                             REFERENCE_OPTION, mlogit_dir,
-                             start_values_from = models_mlogit[[plan$values_from]])
-    models_mlogit$main_band <- model
+    filter(name == fit_name)
+  fit_error <- tryCatch({
+    if (!is.na(robustness_stops[[fit_name]])) {
+      stop(robustness_stops[[fit_name]])
+    }
+    start_model <- NULL
+    values_model <- NULL
+    nested_plain <- NULL
+    nested_importance <- NULL
+    if (!is.na(plan$start_from)) {
+      start_model <- models_mlogit[[plan$start_from]]
+      nested_plain <- models_plain[[plan$start_from]]
+      nested_importance <- models[[plan$start_from]]
+      if (is.null(start_model) || is.null(nested_importance)) {
+        stop("it starts from ", plan$start_from, ", which this run does not hold")
+      }
+    }
+    if (!is.na(plan$values_from)) {
+      values_model <- models_mlogit[[plan$values_from]]
+      if (is.null(values_model)) {
+        stop("it starts from the estimates of ", plan$values_from,
+             ", which this run does not hold")
+      }
+    }
+    model <- fit_mixed_logit(fit_name, formulas[[fit_name]],
+                             data_of_fits[[plan$data]], REFERENCE_OPTION, mlogit_dir,
+                             start_from = start_model,
+                             start_values_from = values_model)
+    models_mlogit[[fit_name]] <- model
     if (final_run) {
       results_mlogit <- post_estimation(model, mlogit_dir, label = plan$label)
-      model <- refine_draws(model, results_mlogit, plain_dir, N_DRAWS_PLAIN)
+      model <- refine_draws(model, results_mlogit, plain_dir, N_DRAWS_PLAIN,
+                            nested = nested_plain)
     }
-    models_plain$main_band <- model
-    results_plain$main_band <- post_estimation(model, plain_dir, label = plan$label)
-    models$main_band <- models_plain$main_band
-    results_of_fit$main_band <- results_plain$main_band
+    models_plain[[fit_name]] <- model
+    results_plain[[fit_name]] <- post_estimation(model, plain_dir, label = plan$label)
+    models[[fit_name]] <- models_plain[[fit_name]]
+    results_of_fit[[fit_name]] <- results_plain[[fit_name]]
     if (IMPORTANCE_FINAL) {
-      proposals_of$main_band <- build_proposals("main_band")
-      models$main_band <- refine_draws(models_plain$main_band, results_plain$main_band,
-                                       est_dir, N_DRAWS_FINAL,
-                                       proposals = proposals_of$main_band)
-      results_of_fit$main_band <- post_estimation(models$main_band, est_dir,
-                                                  label = plan$label)
+      proposals_of[[fit_name]] <- build_proposals(fit_name)
+      models[[fit_name]] <- refine_draws(models_plain[[fit_name]],
+                                         results_plain[[fit_name]],
+                                         est_dir, N_DRAWS_FINAL,
+                                         nested = nested_importance,
+                                         proposals = proposals_of[[fit_name]])
+      results_of_fit[[fit_name]] <- post_estimation(models[[fit_name]], est_dir,
+                                                    label = plan$label)
     }
     NA_character_
   }, error = function(e) conditionMessage(e))
-  # Beside main_band, how many prices the band counts as not stated (counts),
-  # the error if there was one, and the fingerprints of the results it is
-  # shown next to, so that check_results.R can tell a band.rds of an earlier
-  # run (section 8 adds the error of the jackknife, if any)
-  band_info <- list(factor = band$factor, counts = band_counts,
-                    n_experts = nrow(experts_arm), error = band_error,
-                    jackknife_error = NA_character_,
-                    fingerprint_main = results_of_fit$main$fingerprint,
-                    fingerprint = NA_character_)
-  dir.create(file.path(est_dir, "main_band"), recursive = TRUE, showWarnings = FALSE)
-  if (is.na(band_error)) {
-    band_info$fingerprint <- results_of_fit$main_band$fingerprint
-  } else {
-    message("main_band stopped with an error, and the run goes on without it ",
-            "(band.rds says so): ", band_error)
-    fits <- setdiff(fits, "main_band")
-    models$main_band <- NULL
-    results_of_fit$main_band <- NULL
+  # Beside the fit: the error if there was one, the experts it is estimated
+  # on, its cells where they are not the models' (section 5; counts), and the
+  # fingerprints of the results it is shown next to, so that check_results.R
+  # and 09 can tell a file of an earlier run (section 8 adds the error of the
+  # jackknife, if any). For main_band also how many prices the band counts as
+  # not stated (counts).
+  fit_info <- list(fit = fit_name, n_experts = experts_of_fits[[plan$data]],
+                   error = fit_error, jackknife_error = NA_character_,
+                   cells = cells_of_robustness[[fit_name]],
+                   fingerprint_house = results_of_fit$house$fingerprint,
+                   fingerprint_main = results_of_fit$main$fingerprint,
+                   fingerprint = NA_character_)
+  if (fit_name == "main_band") {
+    fit_info$factor <- band$factor
+    fit_info$counts <- band_counts
   }
-  saveRDS(band_info, file.path(est_dir, "main_band", "band.rds"))
+  info_file <- file.path(est_dir, fit_name, ROBUSTNESS_INFO_FILE[[fit_name]])
+  dir.create(file.path(est_dir, fit_name), recursive = TRUE, showWarnings = FALSE)
+  if (is.na(fit_error)) {
+    fit_info$fingerprint <- results_of_fit[[fit_name]]$fingerprint
+  } else {
+    message(fit_name, " stopped with an error, and the run goes on without it (",
+            ROBUSTNESS_INFO_FILE[[fit_name]], " says so): ", fit_error)
+    fits <- setdiff(fits, fit_name)
+    models_mlogit[[fit_name]] <- NULL
+    models_plain[[fit_name]] <- NULL
+    models[[fit_name]] <- NULL
+    results_of_fit[[fit_name]] <- NULL
+  }
+  saveRDS(fit_info, info_file)
 }
 
 # (e) Beside each fit the run reports, the state of the code that made it, as
@@ -823,28 +1056,30 @@ print(as.data.frame(nesting %>%
 # passes through it, so that each jackknife.rds says which maxima it holds.
 jackknife_table <- tibble()
 for (fit_name in fits) {
-  if (fit_name == "main_band") {
-    # As for its fit (section 7): an error in main_band's jackknife is reported
-    # and saved in band.rds, its jackknife of an earlier run removed, and the
-    # run goes on. No check of (b) applies to main_band.
+  if (fit_name %in% ROBUSTNESS_FITS) {
+    # As for its fit (section 7): an error in the jackknife of a robustness fit
+    # is reported and saved beside it (band.rds or robustness.rds), its
+    # jackknife of an earlier run removed, and the run goes on. No check of (b)
+    # applies to a robustness fit.
     jackknife_error <- tryCatch({
       jackknife <- jackknife_experts(models[[fit_name]], results_of_fit[[fit_name]])
       jackknife <- jackknife_with_maxima(results_of_fit[[fit_name]], jackknife)
       NA_character_
     }, error = function(e) conditionMessage(e))
     if (!is.na(jackknife_error)) {
-      band_file <- file.path(est_dir, fit_name, "band.rds")
-      band_info <- readRDS(band_file)
-      band_info$jackknife_error <- jackknife_error
-      saveRDS(band_info, band_file)
+      info_file <- file.path(est_dir, fit_name, ROBUSTNESS_INFO_FILE[[fit_name]])
+      fit_info <- readRDS(info_file)
+      fit_info$jackknife_error <- jackknife_error
+      saveRDS(fit_info, info_file)
       for (stale in c("jackknife.rds", "jackknife_moves.rds")) {
         stale_file <- file.path(est_dir, fit_name, stale)
         if (file.exists(stale_file)) {
           file.remove(stale_file)
         }
       }
-      message("The jackknife of main_band stopped with an error, and the run goes ",
-              "on without it (band.rds says so): ", jackknife_error)
+      message("The jackknife of ", fit_name, " stopped with an error, and the run ",
+              "goes on without it (", ROBUSTNESS_INFO_FILE[[fit_name]],
+              " says so): ", jackknife_error)
       next
     }
   } else {

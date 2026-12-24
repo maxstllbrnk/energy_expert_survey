@@ -39,17 +39,18 @@
 #      assigned, Max, 2026-11-09)
 #   3. the arm of the vignette experiment
 #   4. the last question answered
-#   5. the energy prices per kWh (Max, 2026-10-19, 2026-10-20 and 2026-11-09)
+#   5. the energy prices per kWh (Max, 2026-10-19, 2026-10-20, 2026-11-09 and
+#      2026-12-24)
 #   6. the expected price rises (Max, 2026-10-27)
-#   7. the heating at home, and its four groups (Max, 2026-11-01, 2026-11-09 and
-#      2026-11-14)
+#   7. the heating at home, and its four groups (Max, 2026-11-01, 2026-11-09,
+#      2026-11-14 and 2026-12-24)
 #   8. the heating degree days (Max, 2026-10-27)
 #   9. the time and risk preference scores
 #  10. the outlier rule, a training completed before the age of 15, age and the
 #      years since training (Max, 2026-10-28, 2026-11-09 and 2026-11-14)
 #  11. the shares of the technologies, and the heat pump's share of the expert's
 #      group (Max, 2026-10-29, 2026-11-09 and 2026-11-14)
-#  12. courses on heat pumps (Max, 2026-11-14)
+#  12. courses on heat pumps (Max, 2026-11-14 and 2026-12-24)
 #  13. the research terms of the main model: owner, employees, service area, main
 #      customers, the carbon price, education (Max, 2026-11-28)
 #  14. the terms of the reference models: barriers, criteria (2026-11-28), BAFA
@@ -74,15 +75,22 @@
 #       of pellets is about 5 kWh, as the question says)
 #   (4) more than PRICE_VALID_FACTOR times above or below the median answer for
 #       the fuel: cannot be read as a price per kWh, counts as not reported
-# The bounds are wide on purpose: the survey measures beliefs (factor 5, Max,
-# 2026-11-09). Band of (3): pellets cost about 400 euro per tonne, 40 cent per
-# kg; it starts at 20, above plausible answers per kWh (median about 8 cent).
+# The bounds are wide on purpose, as the survey measures beliefs: a factor of 4
+# (Max, 2026-12-24, after the paper's results; README, "Changes to the
+# protocol"; a factor of 5 until then, Max, 2026-11-09). Band of (3): pellets
+# cost about 400 euro per tonne, 40 cent per kg; it starts at 20, above
+# plausible answers per kWh (median about 8 cent).
 PRICE_FUELS <- c("gas", "hpelec", "dh", "oil", "pellet")
 PRICE_EURO_BELOW <- 1
 OIL_EURO_UP_TO <- 1.4
 OIL_PER_LITRE <- c(40, 140)
 PELLETS_PER_KG <- c(20, 70)
-PRICE_VALID_FACTOR <- 5
+PRICE_VALID_FACTOR <- 4
+# The factor until 2026-12-24, only to mark the answers that the narrower bounds
+# newly hit (price_<fuel>_newly_unusable), which 02_define_sample.R counts by
+# arm and profession for the check file: a bound decided after a look at the
+# data prints how many answers it hits (project profile, rule of 2026-12-18)
+PRICE_FORMER_FACTOR <- 5
 
 # Expected prices (Q17): the price of each fuel in five years against the start
 # of 2026. The answers exactly as in the data (note "10%" against "10 %"). An
@@ -95,16 +103,18 @@ PEXP_RISE <- c("bis zu 10 % höher", "mehr als 10% höher")
 # Heating at home (Q20)
 OWN_HEATING_ANSWERS <- c("Wärmepumpe", "Pelletheizung", "Fernwärme", "Gasheizung",
                          "Ölheizung", "Hybridheizung", "Sonstiges")
-# ... and its four groups (Max, 2026-11-14). "Sonstiges", a blank and an expert
-# who never saw Q20 form a group of their own, which the models count with the
-# conventional heating, their reference (Max, 2026-12-06; OWN_HEATING_MODEL_GROUP
-# in R_paper/functions/regressors.R).
+# ... and its four groups (Max, 2026-11-14). "Sonstiges" is a group of its own,
+# which the models count with the conventional heating, their reference (Max,
+# 2026-12-06; OWN_HEATING_MODEL_GROUP in R_paper/functions/regressors.R). A
+# blank and an expert who never saw Q20 have no group (NA), as a blank in any
+# other answer (Max, 2026-12-24; README, "Changes to the protocol"); until then
+# they were in one group with "Sonstiges", "Other or not stated".
 OWN_HEATING_GROUPS <- c(
   "Wärmepumpe" = "Heat pump",
   "Pelletheizung" = "Other renewable", "Fernwärme" = "Other renewable",
   "Hybridheizung" = "Other renewable",
   "Gasheizung" = "Conventional", "Ölheizung" = "Conventional",
-  "Sonstiges" = "Other or not stated", "Keine Angabe" = "Other or not stated"
+  "Sonstiges" = "Other"
 )
 
 # A training completed before this age cannot be read (Max, 2026-11-14)
@@ -294,6 +304,8 @@ stopifnot(nrow(experts) == n_experts)
 # 5. Energy prices per kWh (Q15) -----------------------------------------------
 # price_<fuel>_kwh: cent per kWh, NA if blank or not usable.
 # price_<fuel>_treatment: what happened to the answer.
+# price_<fuel>_newly_unusable: TRUE for an answer that is not usable within
+# PRICE_VALID_FACTOR of the median and was usable within PRICE_FORMER_FACTOR.
 # price_rule: the median and the bounds of rule (4), for the cleaning report.
 price_rule <- tibble()
 for (fuel in PRICE_FUELS) {
@@ -335,11 +347,15 @@ for (fuel in PRICE_FUELS) {
   lower <- price_median / PRICE_VALID_FACTOR
   upper <- price_median * PRICE_VALID_FACTOR
   is_unusable <- !is.na(price) & (price < lower | price > upper)
+  is_newly_unusable <- is_unusable &
+    price >= price_median / PRICE_FORMER_FACTOR &
+    price <= price_median * PRICE_FORMER_FACTOR
   price[is_unusable] <- NA
   treatment[is_unusable] <- "not usable"
 
   experts[[paste0("price_", fuel, "_kwh")]] <- price
   experts[[paste0("price_", fuel, "_treatment")]] <- treatment
+  experts[[paste0("price_", fuel, "_newly_unusable")]] <- is_newly_unusable
   price_rule <- bind_rows(price_rule, tibble(
     fuel = fuel, n = n_behind_median, median = price_median, lower = lower,
     upper = upper
@@ -385,12 +401,12 @@ experts <- experts %>%
                                coalesce(own_heating_answer, "Keine Angabe"),
                                NA_character_),
          heat_pump_at_home = if_else(own_heating == "Wärmepumpe", 1, 0))
-# own_heating_group: the four groups of OWN_HEATING_GROUPS (Max, 2026-11-14). An
-# expert who never saw Q20 (own_heating NA) counts as not stated. unname(): the
-# groups without the answers as names.
+# own_heating_group: the four groups of OWN_HEATING_GROUPS (Max, 2026-11-14), NA
+# for a blank ("Keine Angabe", which the groups do not name) and for an expert
+# who never saw Q20 (Max, 2026-12-24). unname(): the groups without the answers
+# as names.
 experts <- experts %>%
-  mutate(own_heating_group = coalesce(unname(OWN_HEATING_GROUPS[own_heating]),
-                                      "Other or not stated"))
+  mutate(own_heating_group = unname(OWN_HEATING_GROUPS[own_heating]))
 
 # 8. Heating degree days -------------------------------------------------------
 # Of the NUTS3 region of the expert's postcode in HDD_YEAR, from Eurostat. NA for
@@ -537,10 +553,26 @@ experts <- experts %>%
 # 12. Courses on heat pumps (Q24) ----------------------------------------------
 # hp_course: 1 if the expert completed a course on heat pumps, or as an electrician
 # for heat pumps, in the last three years (proposed by Claude, agreed by Max,
-# 2026-11-14); a blank counts as no (Max, 2026-11-14), also for an expert who never
-# saw Q24
+# 2026-11-14), 0 if the expert answered either of the two and named neither. NA
+# where both are blank, also for an expert who never saw Q24: a blank is a
+# blank, as in every other answer, and the models set it to the group's share
+# (Max, 2026-12-24; README, "Changes to the protocol"). Until then a blank
+# counted as no course (Max, 2026-11-14).
+# Each course of Q24 is answered "Ja" or "Nein". The step stops at another
+# label: the "Nicht Gewählt" of a tick box would make every expert who saw Q24
+# an expert without a course, and none a blank (r-reviewer, 2026-12-24).
+for (variable in c("cpd_hp", "cpd_hp_electrician")) {
+  answers <- as.character(experts[[variable]])
+  unknown_answers <- setdiff(unique(answers[!is.na(answers)]), c("Ja", "Nein"))
+  if (length(unknown_answers) > 0) {
+    stop(variable, " has answers other than Ja and Nein: ",
+         paste(unknown_answers, collapse = ", "))
+  }
+}
 experts <- experts %>%
-  mutate(hp_course = if_else(cpd_hp %in% "Ja" | cpd_hp_electrician %in% "Ja", 1, 0))
+  mutate(hp_course = if_else(cpd_hp %in% "Ja" | cpd_hp_electrician %in% "Ja", 1, 0),
+         hp_course = if_else(is.na(cpd_hp) & is.na(cpd_hp_electrician),
+                             NA_real_, hp_course))
 
 # 13. The research terms of the main model (selection note 2.2) ----------------
 # The characteristics of the expert and the firm that the run of December 2026
@@ -559,6 +591,12 @@ experts <- experts %>%
 #                          in firm_employees_clean. Max looked at the largest
 #                          answers on 2026-12-04 and found them plausible, so
 #                          there is no limit.
+#   log_revenue            Q4: the log of the middle of the revenue class, in
+#                          euros (REVENUE_MIDPOINTS in config.R; the open class
+#                          above 3 million euros counts as 4.5 million); NA for
+#                          a blank. A term of Model 2 since 2026-12-24 (Max;
+#                          README, "Changes to the protocol"); until then the
+#                          revenue was in no model, as a second measure of size
 #   service_area           Q6 in distance bands (SERVICE_AREA_BANDS)
 #   private_main_customer  Q7: 1 if private households are ranked first, 0 if
 #                          another group is; the soft launch's "weiß nicht" is
@@ -595,6 +633,7 @@ if (n_unrouted_answers > 0) {
 # A level that the codings do not know would count as a blank, so it stops.
 known_answers <- list(
   resp_is_owner = c("Ja", "Nein"),
+  firm_revenue = names(REVENUE_MIDPOINTS),
   firm_radius_recoded = names(RADIUS_LABELS),
   cust_rank1 = names(CUSTOMER_LABELS),
   co2_heard = c("Ja", "Nein"),
@@ -615,6 +654,7 @@ experts <- experts %>%
                          resp_is_owner == "Nein" ~ 0,
                          TRUE ~ NA_real_),
     log_employees = log(1 + firm_employees_valid),
+    log_revenue = log(unname(REVENUE_MIDPOINTS[as.character(firm_revenue)])),
     service_area = unname(SERVICE_AREA_BANDS[as.character(firm_radius_recoded)]),
     private_main_customer = case_when(cust_rank1 == "Privathaushalte" ~ 1,
                                       !is.na(cust_rank1) ~ 0,
@@ -1034,7 +1074,8 @@ saveRDS(list(rule = price_rule,
                              oil_euro_up_to = OIL_EURO_UP_TO,
                              oil_per_litre = OIL_PER_LITRE,
                              pellets_per_kg = PELLETS_PER_KG,
-                             valid_factor = PRICE_VALID_FACTOR)),
+                             valid_factor = PRICE_VALID_FACTOR,
+                             former_factor = PRICE_FORMER_FACTOR)),
         file.path(REPORT_DIR, "price_rule.rds"))
 message("experts: ", nrow(experts), " rows x ", ncol(experts),
         " columns | vignettes: ", nrow(vignettes), " rows x ", ncol(vignettes),

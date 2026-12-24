@@ -112,7 +112,7 @@ checks \texttt{refine\_draws()} against mlogit's own maximum on the same draws
 
 \begin{table}[htbp]
 \centering
-\caption{The tests of the data, the sample and the analysis without a model}
+\caption{The tests of the data and the sample}
 \label{tab:tests-data}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -135,12 +135,19 @@ All & The synthetic data & Invented answers with the survey's structure, six
 2--9 & The cleaning, the sample and the codings & The answered vignettes from
   the final rows; the term of the employees; the state from the NUTS~3 code;
   the conditions of the sample; \texttt{count\_unread()}; ``wei\ss{} nicht''
-  in Q7 read as a blank; the heating at home ``other or not stated'' in the
-  reference category; the band of \texttt{main\_band} at and beyond its edges; the
+  in Q7 read as a blank; the heating at home ``other'' in the reference
+  category and ``not stated'' at the group's shares; a blank course, price and
+  expected change at the group's share or mean; a price beyond 4 times the
+  median not usable, and counted as newly so up to 5 times; the revenue as
+  the log of its class's middle, 0 at the sample's mean, a blank at the
+  group's mean, and the stops of 02 where its quartiles are one class or fall
+  between two; the experts
+  without a blank; the band of \texttt{main\_band} at and beyond its edges; the
   stop of the rule of 95\% & \cref{sec:design}; \cref{app:codings} \\
 10 & The stop at an empty cell & 06 stops at an empty cell of a characteristic
   and at an empty side of a 0/1 term with one coefficient for all options (one
-  expert alone without a price of electricity) & \cref{sec:estimation} \\
+  expert alone expects a fall, of electricity, and never names the heat pump
+  or the hybrid heating) & \cref{sec:estimation} \\
 11 & The exhibits & 03, 04 and 05 list exactly their exhibits, each with a
   file of this run and the state of the code, and 03 and 05 exactly their
   numbers; 10 runs and its deck shows the exhibits & \cref{sec:report} \\
@@ -150,7 +157,23 @@ All & The synthetic data & Invented answers with the survey's structure, six
   30 with houses that split every attribute evenly (only ``less often''); a
   balance term that one expert alone has (left out, or a stop) &
   \cref{sec:mf-draw} \\
-\addlinespace
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The tests of the analysis without a model}
+\label{tab:tests-without-model}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                  >{\raggedright\arraybackslash}p{0.18\textwidth}
+                  >{\raggedright\arraybackslash}p{0.54\textwidth}
+                  >{\raggedright\arraybackslash}p{0.14\textwidth}@{}}
+\toprule
+Part & Method & What the test plants or compares & Report \\
+\midrule
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_estimators.R}} \\
 2--3 & Agreements, answers per expert & On four and three experts by hand,
   also under the weights of a bootstrap replicate and for the seven answers as
@@ -279,8 +302,9 @@ All & Model~2's spread over the characteristics & The shares and the box against
   a computation from the experts' answers with a loop over the draws; every
   width 0 where no characteristic matters; over 50 simulated estimates around a
   truth of 0 and a planted one, at the size of each of the two groups, the box
-  as estimated wider than the true one in every option, by less at the planted
-  truth; too few experts in one of the two groups &
+  as estimated wider than the true one in every option at the truth of 0, and
+  by less at the planted truth, where the widths that are not wider are counted
+  without a verdict; too few experts in one of the two groups &
   \cref{sec:q3-spread} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_alone\_cell.R}} \\
@@ -298,9 +322,13 @@ All & Branches of 09 that the synthetic data never reach & Bounded parts
   shows such a row & \cref{sec:q3} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/test\_band\_failure.R}} \\
-All & An error in \texttt{main\_band} & An error planted in its fit, then in its
-  jackknife: 06 ends without an error and saves it in \texttt{band.rds}, and
-  section 14b of the check file prints it & \cref{app:checks-thin,app:codings} \\
+All & An error in a robustness fit & An error planted in the fit, then in the
+  jackknife, of \texttt{main\_band}, \texttt{main\_dummies},
+  \texttt{house\_complete} and \texttt{main\_complete}, and an empty side of a
+  dummy of \texttt{main\_dummies}: 06 ends without an error and saves each
+  beside its fit, 09 leaves out the comparisons and its table shows ``--'',
+  and sections 14b, 14d and 19b of the check file print the reasons &
+  \cref{app:checks-thin,app:codings} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -391,8 +419,14 @@ All & The numbers of this report & Every number and table the report uses is
   and the band's change of the log price recomputed by hand; 9 experts behind a
   median of effective draws stop
   12, which then leaves no numbers behind, and so does an 08 from before the
-  shares at the reference house; one expert alone in two cells, a
-  negative variance of the house and a failed \texttt{main\_band} are counted &
+  shares at the reference house; each outcome of the check of the draws
+  planted (above the limit of 20,000 draws with and without the decision to
+  keep the run, within the limit, stable), with the text it must select and
+  its numbers by hand; one expert alone in two cells, a
+  negative variance of the house, a failed \texttt{main\_band} and a
+  comparison of the treatments of a blank left out are counted or named; the
+  experts without a blank and the prices outside the bounds recounted from
+  the sample &
   \cref{sec:report} \\
 \addlinespace
 \multicolumn{4}{@{}l}{\texttt{R\_paper/tests/report\_examples/}} \\

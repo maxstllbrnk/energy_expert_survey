@@ -475,8 +475,8 @@ TERM_LABELS <- tribble(
   "own_renewable",                "Other renewable heating at home",              "The expert",
   "years_since_training_c",       "Years since training (per 10)",                "The expert",
   "expert_age_c",                 "Age (per 10 years)",                           "The expert",
-  "hp_course",                    "Course on heat pumps",                         "The expert",
-  "hp_share_installed_c",         "Heat pump share installed (per 10 pp)",        "The expert",
+  "hp_course_taken",              "Course on heat pumps",                         "The expert",
+  "hp_share_installed_c",        "Heat pump share installed (per 10 pp)",        "The expert",
   "hp_share_recommended_c",       "Heat pump share recommended (per 10 pp)",      "The expert",
   "hp_share_na",                  "Heat pump share not asked or not given",       "The expert",
   "hp_share_recommended_sweep_c", "Share recommended × chimney sweep (per 10 pp)", "The expert",
@@ -500,10 +500,11 @@ TERM_LABELS <- tribble(
 # one panel or figure each, in the order of EFFECT_BLOCKS, named by the short
 # name its files carry (paths on the secure drive must stay below Windows' 260
 # characters). unit: of the values a continuous change moves between, which the
-# notes quote.
+# notes quote. No effect of a blank since 2026-12-24 (Max): a blank price or
+# expected change has no term in the paper's models (until then the block
+# "Price not known" and a row "no answer" per fuel).
 EFFECT_BLOCKS <- c(household = "The household", prices = "Prices",
-                   price_na = "Price not known", expectations = "Expected price change",
-                   expert = "The expert")
+                   expectations = "Expected price change", expert = "The expert")
 EFFECT_LABELS <- tribble(
   ~effect,                     ~label,                                  ~block,                  ~unit,
   "age_60",                    "Couple in their mid-60s",               "The household",         "",
@@ -520,31 +521,21 @@ EFFECT_LABELS <- tribble(
   "price_dh",                  "District heating price",                "Prices",                "ct/kWh",
   "price_oil",                 "Heating oil price",                     "Prices",                "ct/kWh",
   "price_pellet",              "Pellet price",                          "Prices",                "ct/kWh",
-  "price_na_gas",              "Gas price not known",                   "Price not known",       "",
-  "price_na_hpelec",           "Electricity price not known",           "Price not known",       "",
-  "price_na_dh",               "District heating price not known",      "Price not known",       "",
-  "price_na_oil",              "Heating oil price not known",           "Price not known",       "",
-  "price_na_pellet",           "Pellet price not known",                "Price not known",       "",
   "expects_rise_gas",          "Gas: rise up to 10%",                   "Expected price change", "",
   "expects_large_rise_gas",    "Gas: rise above 10%",                   "Expected price change", "",
   "expects_fall_gas",          "Gas: fall",                             "Expected price change", "",
-  "rise_na_gas",               "Gas: no answer",                        "Expected price change", "",
   "expects_rise_hpelec",       "Electricity: rise up to 10%",           "Expected price change", "",
   "expects_large_rise_hpelec", "Electricity: rise above 10%",           "Expected price change", "",
   "expects_fall_hpelec",       "Electricity: fall",                     "Expected price change", "",
-  "rise_na_hpelec",            "Electricity: no answer",                "Expected price change", "",
   "expects_rise_dh",           "District heating: rise up to 10%",      "Expected price change", "",
   "expects_large_rise_dh",     "District heating: rise above 10%",      "Expected price change", "",
   "expects_fall_dh",           "District heating: fall",                "Expected price change", "",
-  "rise_na_dh",                "District heating: no answer",           "Expected price change", "",
   "expects_rise_oil",          "Heating oil: rise up to 10%",           "Expected price change", "",
   "expects_large_rise_oil",    "Heating oil: rise above 10%",           "Expected price change", "",
   "expects_fall_oil",          "Heating oil: fall",                     "Expected price change", "",
-  "rise_na_oil",               "Heating oil: no answer",                "Expected price change", "",
   "expects_rise_pellet",       "Pellets: rise up to 10%",               "Expected price change", "",
   "expects_large_rise_pellet", "Pellets: rise above 10%",               "Expected price change", "",
   "expects_fall_pellet",       "Pellets: fall",                         "Expected price change", "",
-  "rise_na_pellet",            "Pellets: no answer",                    "Expected price change", "",
   "heat_pump_at_home",         "Heat pump at home",                     "The expert",            "",
   "hdd",                       "Heating degree days",                   "The expert",            "degree days",
   "renewable_at_home",         "Other renewable heating at home",       "The expert",            "",
@@ -600,6 +591,7 @@ TERM_LABELS <- bind_rows(TERM_LABELS, tribble(
   ~term,                     ~label,                                          ~panel,
   "owner_or_manager",        "Owner or managing director",                    "The expert",
   "log_employees_c",         "Employees (log of 1 + employees)",              "The expert",
+  "log_revenue_c",           "Revenue (log of the middle of its class)",      "The expert",
   "log_households_c",        "Households advised (log of 1 + households)",    "The expert",
   "adviser_not_asked",       "Energy adviser not asked the households advised", "The expert",
   "area_50km",               "Service area up to 50 km",                      "The expert",
@@ -641,6 +633,7 @@ EFFECT_LABELS <- bind_rows(EFFECT_LABELS, tribble(
   ~effect,                  ~label,                                     ~block,        ~unit,
   "owner",                  "Owner or managing director",               "The expert",  "",
   "log_employees",          "Employees",                                "The expert",  "log of 1 + employees",
+  "log_revenue",            "Revenue",                                  "The expert",  "log of euros, the middle of its class",
   "log_households",         "Households advised",                       "The expert",  "log of 1 + households",
   "adviser_not_asked",      "Energy adviser not asked the households advised", "The expert", "",
   "area_50km",              "Service area up to 50 km",                 "The expert",  "",
@@ -724,6 +717,7 @@ CHARACTERISTIC_LABELS <- c(
   heating_at_home = "Heating at home (Q20)",
   owner = "Owner or managing director (Q0a)",
   employees = "Employees (Q3)",
+  revenue = "Revenue (Q4)",
   households = "Households advised (Q10a)",
   households_not_asked = "Energy adviser not asked Q10a",
   service_area = "Service area (Q6)",
@@ -731,10 +725,11 @@ CHARACTERISTIC_LABELS <- c(
 )
 # The five blocks of the characteristics (BLOCK_ORDER in regressors.R) as the
 # exhibits name them. The block "Prices" holds the stated price of each energy
-# carrier, the expected change of that price, and a dummy for a blank of either,
-# so the exhibits call it "Prices and expectations"; the code keeps the short
-# name, which defines the fit `facts` and names the numbers of the text (Max,
-# 2026-12-06, decisions of 3 December, 15.5 (b))
+# carrier and the expected change of that price (and, only in the robustness
+# fit main_dummies, a dummy for a blank of either; until 2026-12-24 Model 2 held
+# these dummies too), so the exhibits call it "Prices and expectations"; the
+# code keeps the short name, which defines the fit `facts` and names the numbers
+# of the text (Max, 2026-12-06, decisions of 3 December, 15.5 (b))
 BLOCK_LABELS <- c(
   "Profession" = "Profession",
   "Prices" = "Prices and expectations",

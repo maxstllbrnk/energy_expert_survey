@@ -157,11 +157,12 @@ effect on the probabilities over the tastes and the observed experts
 
 \subsection{Model 1, Model 2, and the Fits Behind Them}
 
-Each of the two groups has six fits (\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
+Each of the two groups has nine fits (\cref{tab:fits}). Two are the models of the paper. Model 1 (\texttt{house})
 holds the attributes and the random constants and answers questions 1 and 2.
 Model 2 (\texttt{main}) adds every characteristic of the expert and the firm,
-the stated prices, and the expected changes, and answers question 3. The other
-four fits stand behind them.
+the stated prices, and the expected changes, and answers question 3. Three
+more fits stand behind them, and the last four are robustness checks, which
+no result of the two models reads.
 
 \begin{table}[htbp]
 \centering
@@ -182,27 +183,37 @@ Fit & Terms & Purpose & Starts from & \makecell{$K$:\\ DH-available,\\ no-DH} \\
 \texttt{main\_} \texttt{without\_yd} & \texttt{house\_without\_yd},
   characteristics, prices, expected changes &
   Model 2 without year $\times$ demand & \texttt{house\_} \texttt{without\_yd} &
-  142, 112 \\
+  149, 118 \\
 \texttt{main} & \texttt{house}, characteristics, prices, expected changes &
   Model 2: question 3, and the attributes in Model 2 &
-  \texttt{main\_} \texttt{without\_yd} & 147, 116 \\
+  \texttt{main\_} \texttt{without\_yd} & 154, 122 \\
 \texttt{facts} & \texttt{house}, characteristics &
   what the characteristics predict without the stated prices and expectations &
-  \texttt{house} & 135, 106 \\
+  \texttt{house} & 150, 118 \\
 \texttt{main\_band} & \texttt{main}, with a price far from the median counted
   as not stated & robustness of the prices (\cref{app:codings}) &
-  \texttt{main}'s estimates, on its own data & 147, 116 \\
+  \texttt{main}'s estimates, on its own data & 154, 122 \\
+\texttt{main\_} \texttt{dummies} & \texttt{main}, with a dummy per carrier for
+  a blank price and for a blank expected change & a blank with dummies
+  (\cref{app:codings}) & \texttt{main} & 162, 128 \\
+\texttt{house\_} \texttt{complete} & \texttt{house}, on the experts without a
+  blank & Model 1 for the experts without a blank &
+  \texttt{house}'s estimates, on its own data & 65, 50 \\
+\texttt{main\_} \texttt{complete} & \texttt{main}, on the experts without a
+  blank & the experts without a blank (\cref{app:codings}) &
+  \texttt{house\_} \texttt{complete} & 154, 122 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 The number of parameters follows from the terms. Model 2 of the DH-available group has
 $5 + 40 + 5$ constants and coefficients of the attributes and of year $\times$
-demand, 15 elements of $L$, $5 \times 14 = 70$ coefficients of the
-characteristics, and 12 common coefficients: the log price, three dummies of the
-expected change, and for each of the four carriers a dummy for a blank price and
-one for a blank expected change. That makes 147. The no-DH group has four options
-besides the heat pump and three carriers: $4 + 32 + 4 + 10 + 56 + 10 = 116$.
+demand, 15 elements of $L$, $5 \times 17 = 85$ coefficients of the
+characteristics, and 4 common coefficients: the log price and three dummies of
+the expected change. That makes 154. The no-DH group has four options besides
+the heat pump: $4 + 32 + 4 + 10 + 68 + 4 = 122$. The fit with the dummies for a
+blank adds two common coefficients per carrier, 8 with the four carriers of
+the DH-available group and 6 with the three of the no-DH group.
 
 The protocol of 28 November 2026 let one test decide whether year $\times$
 demand enters the models, and the test adopted it on the sample of December
@@ -213,7 +224,8 @@ and 3 with and without it. The fit \texttt{facts} leaves out the stated prices
 and the expected changes, which were asked after the vignettes and are beliefs
 that the same taste may shape; question 3 compares it with Model 1 to show how
 much the other characteristics predict on their own. \Cref{app:codings} explains
-\texttt{main\_band}, and \cref{app:starting-values} the starting values.
+\texttt{main\_band} and the three fits that check how a blank is treated, and
+\cref{app:starting-values} the starting values.
 
 \paragraph{The codings.} Every variable is coded once, and the estimation and
 every measure computed from the models use the same coding; \cref{tab:codings}

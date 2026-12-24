@@ -157,11 +157,21 @@ if (USE_SYNTHETIC_DATA) {
 }
 
 # 3. Everything the paper's scripts write --------------------------------------
-# The folder of the paper's runs on the secure drive: paper_updated since the
-# changes of 14 December (Max, 2026-12-14), which add the households advised to
-# Model 2, so every fit is estimated again; the runs until then stay in paper/,
-# which no script writes to any more. Below, paper/ stands for this folder.
-PAPER_FOLDER <- "paper_updated"
+# The folder of the paper's runs on the secure drive: paper_261224 since the
+# changes of 24 December (how a blank is treated, the bounds of the stated
+# prices, the revenue; README, "Changes to the protocol"), which change the
+# cleaned data and
+# Model 2, so everything from the cleaning on is run again. A folder of its own,
+# so that the runs of 14 to 23 December stay in paper_updated/ as they are, the
+# run that the draft of the paper compiles from among them (Max, 2026-12-24, on
+# Claude's proposal; with "paper_updated" here the new runs would overwrite
+# them).
+# The runs until 14 December stay in paper/ (Max, 2026-12-14). No script writes
+# to either any more; 12_report_numbers.R reads the pilot of importance
+# sampling from paper/ (REPORT_PILOT_RUN_DIR, below). Who reads this folder:
+# R_paper/README.md, "The runs after the changes of 24 December 2026". Below,
+# paper/ stands for this folder.
+PAPER_FOLDER <- "paper_261224"
 # SECURE_DIR/paper/
 #   data/        survey_main.rds (one row per started questionnaire) and
 #                vignettes_long.rds (its vignettes); experts.rds (one row per
@@ -178,7 +188,8 @@ PAPER_FOLDER <- "paper_updated"
 #                thin_check_moves.rds                          personal data
 #                results.rds, results.xlsx, code_state.rds, jackknife.rds,
 #                newton_check.rds (arm nofw, house and main), thin_check.rds
-#                (arm fw, main), band.rds (main_band), and jackknife/
+#                (arm fw, main), band.rds (main_band), robustness.rds
+#                (main_dummies, house_complete, main_complete), and jackknife/
 #                with results.rds and .xlsx: the effects of 07 and 09, drawn
 #                with the jackknife's variance (house and main)  aggregates
 #   results/     the saved numbers of the scripts 05 and 07 to 09: model_free,
@@ -296,6 +307,29 @@ TRIM_QUANTILES <- c(0.005, 0.995)
 # counts as not stated, in Model 2, the tables and the map weighted by them
 # (Max, 2026-12-18). Here because their notes quote it.
 HOUSEHOLDS_MAX <- 5000
+# The revenue of the last fiscal year (Q4) was asked in classes. Each class
+# counts with its middle, in euros; the open class above 3 million euros with
+# 4.5 million, 1.5 times its lower end (Claude's proposal, agreed by Max,
+# 2026-12-16, for the maps weighted by revenue). Model 2's term of the revenue
+# is the log of this value (Max, 2026-12-24; README, "Changes to the protocol":
+# one term, as the classes are ordered; the open class as in the maps is
+# Claude's reading, agreed by Max, 2026-12-24). Read by
+# R_paper/cleaning/06_experts_vignettes.R,
+# which codes log_revenue, by 02_define_sample.R, which checks the revenue's
+# quartiles against these values, and by 04_validate_survey.R, which weights
+# its maps. The value of the open class is also written out in words: in the
+# row of the revenue in CHARACTERISTIC_CODINGS (functions/regressors.R), in the
+# note of map_heat_pump_revenue (04), in docs/exhibit_guide.csv, in the
+# report's appendix A.1 and in both READMEs; tests/test_pipeline.R holds the
+# six values by hand and fails when one changes here.
+REVENUE_MIDPOINTS <- c(
+  "unter 100.000 €" = 50000,
+  "100.000 € bis unter 250.000 €" = 175000,
+  "250.000 € bis unter 500.000 €" = 375000,
+  "500.000 € bis unter 1 Million €" = 750000,
+  "1 Million € bis unter 3 Millionen €" = 2000000,
+  "über 3 Millionen €" = 4500000
+)
 # How unanimous the surrounding postcodes have to be before the first three digits
 # stand in for a postcode the lookup does not have. Used for the respondents
 # (R_paper/cleaning/03_recode.R) and the contacts (load_frame()), so that one

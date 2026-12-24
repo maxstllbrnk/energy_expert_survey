@@ -21,15 +21,21 @@
 #            expert;
 #          - what the notes say of the box at the median and of the width
 #            averaged over the residual taste, that the noise of the estimates
-#            widens them, by more where the characteristics explain little: over
-#            simulated estimates drawn from a normal around a truth with the
-#            jackknife's covariance matrix, as share_coverage() draws them, the
-#            mean width less the true width, at truth 0 and at a planted truth
-#            (a profession effect on two options and a large effect of the 0/1
-#            term with the largest standard error). It must be above 0 by three
-#            standard errors of the mean in every option at both truths, and
-#            smaller at the planted truth than at 0 in every option; the
-#            numbers are printed, for the econometrics report;
+#            is in them and widens them where the characteristics explain
+#            little: over simulated estimates drawn from a normal around a truth
+#            with the jackknife's covariance matrix, as share_coverage() draws
+#            them, the mean width less the true width, at truth 0 and at a
+#            planted truth (a profession effect on two options and a large
+#            effect of the dummy for expecting a fall). At truth 0 it must be
+#            above 0 by three standard errors of the mean in every option, and
+#            at the planted truth smaller than at 0 in every option. At the
+#            planted truth the box of an option need not be wider than the true
+#            one: noise in the utilities pulls high and low probabilities
+#            together, so a box that is wide in truth can come out narrower.
+#            How many widths do is printed without a verdict; the numbers are
+#            printed, for the econometrics report. Until 2026-12-23 the planted
+#            truth was asserted to be wider too, which held with the plant of
+#            then and does not hold in general (2026-12-24);
 #          - an arm of fewer than 10 x MIN_N experts stops the function.
 #          Until 2026-12-22 the test also checked the correction of the shifts
 #          for the noise of their coefficients, which went on 2026-12-23 (Max).
@@ -64,11 +70,7 @@ load_larger <- function(arm_code, fit_name) {
   larger <- load_fit(arm_code, fit_name, reference_values)
   model_larger <- readRDS(file.path(MODELS_DIR, arm_code, fit_name, "model.rds"))
   contrasts <- expert_contrasts(model_larger, house$copy, larger$copy)
-  list(
-    results = larger$copy,
-    contrasts = contrasts,
-    blocks = added_blocks(contrasts$added, larger$copy$outcomes, arm_code)
-  )
+  list(results = larger$copy, contrasts = contrasts)
 }
 # Model 2, which every check takes, and Model 2 without the prices and
 # expectations, for the first
@@ -235,22 +237,21 @@ for (fit_name in names(fits_of_test)) {
 
 # 3. Truth 0 ----------------------------------------------------------------------
 #' A truth of one arm. kind "zero": every coefficient of a characteristic 0;
-#' "planted": with a profession effect and a large one of the 0/1 term with the
-#' largest standard error
+#' "planted": with a profession effect on two options and a large effect of
+#' the dummy for expecting a fall, a 0/1 term with one coefficient for all
+#' options. Until 2026-12-24 the large effect sat on the 0/1 term with the
+#' largest standard error, in both arms the dummy for a blank expected change
+#' of the pellet price, which left Model 2 that day (Max).
 truth_of <- function(arm_code, kind) {
   results <- fits[[arm_code]]$results
   added <- fits[[arm_code]]$contrasts$added
-  blocks <- fits[[arm_code]]$blocks
   truth <- results$coefficients
   truth[added] <- 0
   if (kind == "planted") {
-    continuous <- c(unlist(CHARACTERISTIC_TERMS[CONTINUOUS_CHARACTERISTICS],
-                           use.names = FALSE), "log_price")
-    dummies <- added[!blocks$column %in% continuous]
-    noisiest <- dummies[which.max(sqrt(diag(results$vcov))[dummies])]
+    stopifnot("expects_fall" %in% added)
     truth["is_hvac:Hybridheizung"] <- 1
     truth["is_sweep:Pelletheizung"] <- -1
-    truth[noisiest] <- 2
+    truth["expects_fall"] <- 2
   }
   truth
 }
@@ -279,7 +280,8 @@ for (arm_code in ARMS) {
 # the residual taste, as the table's note says of both that the noise widens
 # them (r-reviewer, 2026-12-23). A width cannot fall below 0, so at the truth 0
 # the check asks for a margin of three standard errors, not only a gap above 0
-# (r-reviewer, 2026-12-23).
+# (r-reviewer, 2026-12-23). At the planted truth the widths that are not wider
+# than the truth are counted and printed, without a verdict (header).
 gaps_of <- list()
 for (arm_code in ARMS) {
   for (kind in c("zero", "planted")) {
@@ -314,13 +316,20 @@ for (arm_code in ARMS) {
     print(gaps %>%
             mutate(true = round(true, 2), mean_estimate = round(mean_estimate, 2),
                    gap = round(gap, 2), se_gap = round(se_gap, 2)))
-    outcomes <- c(outcomes, check(
-      paste0("(4) ", arm_code, ", truth ", kind, ": in every option both widths as ",
-             "estimated are wider than the truth, by 3 SE"),
-      all(gaps$gap > 3 * gaps$se_gap)
-    ))
+    if (kind == "zero") {
+      outcomes <- c(outcomes, check(
+        paste0("(4) ", arm_code, ", truth zero: in every option both widths as ",
+               "estimated are wider than the truth, by 3 SE"),
+        all(gaps$gap > 3 * gaps$se_gap)
+      ))
+    } else {
+      cat("(4) ", arm_code, ", truth planted: no verdict; ",
+          sum(gaps$gap <= 3 * gaps$se_gap), " of ", nrow(gaps), " widths are not wider ",
+          "than the truth by 3 SE, ", sum(gaps$gap < -3 * gaps$se_gap),
+          " of them narrower by 3 SE\n", sep = "")
+    }
   }
-  # What the notes and the report say: the box is wider by more where the
+  # What the notes and the report say: the noise widens the box where the
   # characteristics explain little. At the planted truth they explain more in
   # every option than at the truth 0, so the gap must be smaller in every one
   zero <- gaps_of[[paste(arm_code, "zero")]]

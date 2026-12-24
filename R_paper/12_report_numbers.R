@@ -16,14 +16,17 @@
 #          (models without the households advised): results/spread.rds and
 #          explained.rds, models/<arm>/replicates_importance.rds (the pilot of
 #          importance sampling); CLEAN_DATA_DIR/sample.rds,
-#          answers.rds and reference_values.rds; EXHIBITS_DIR/tables/
-#          tab_pair_choosers.tex, tab_explained_fw.tex and tab_explained_nofw.tex;
+#          answers.rds and reference_values.rds; REPORT_DIR/sample_flow.rds
+#          (02: the stated prices outside the bounds, the experts without a
+#          blank); EXHIBITS_DIR/tables/
+#          tab_pair_choosers.tex, tab_explained_fw.tex, tab_explained_nofw.tex
+#          and tab_blank_robustness.tex;
 #          the report's source in
 #          R_paper/docs/econometrics/; library/energy-experts.bib
 # Outputs: REPORT_BUILD_DIR (<RUN_DIR>/report/): report_numbers.tex, one
 #          \setrn{Name}{value} per number; exhibits/tab_se_comparison.tex and
-#          copies of tab_pair_choosers.tex, tab_explained_fw.tex and
-#          tab_explained_nofw.tex; exhibits.csv,
+#          copies of tab_pair_choosers.tex, tab_explained_fw.tex,
+#          tab_explained_nofw.tex and tab_blank_robustness.tex; exhibits.csv,
 #          the state of the code that wrote each table; a copy of the report's
 #          source and of the bibliography; empirical_strategy.pdf (the full
 #          report) and empirical_strategy_short.pdf (the main text), with their
@@ -69,7 +72,10 @@ REPORT_FILE <- "empirical_strategy"
 # that writes them
 # tab_explained one table per arm since the short notes (Max, 2026-12-09, Q4
 # (a) of the plan of the exhibits)
-COPIED_EXHIBITS <- c("tab_pair_choosers", "tab_explained_fw", "tab_explained_nofw")
+# tab_blank_robustness: question 3 under the other two treatments of a blank
+# answer (Max, 2026-12-24)
+COPIED_EXHIBITS <- c("tab_pair_choosers", "tab_explained_fw", "tab_explained_nofw",
+                     "tab_blank_robustness")
 NEW_EXHIBIT <- "tab_se_comparison"
 # The measures of 08 and 09 that the tables show with an interval (08: tab_spread,
 # tab_pairs, tab_correlations, tab_variance_shares, tab_median_taste of Model 1,
@@ -1339,6 +1345,76 @@ for (arm_code in ARMS) {
     text_problems <- c(text_problems, paste0("main_band of arm ", arm_code, ": ", band_problem))
   }
 }
+
+# 10b. How a blank is treated (02, 06, 09) ----------------------------------------
+# Max, 2026-12-24 (README, "Changes to the protocol"): Model 2 sets every blank
+# to the group's mean or share, and a stated price counts as not usable more
+# than a factor of 4 from its carrier's median. The counts of the text, from
+# what 02 counted on the sample (sample_flow.rds): the stated prices of each
+# arm's carriers that the bounds count as not usable, of them those newly so
+# since the bounds are a factor of 4 and not 5, and the experts without a blank
+# in any question behind a term of Model 2, on whom the fits on the complete
+# cases stand. tab_blank_robustness of 09 (copied above) shows what the
+# characteristics explain under the three treatments; where 09 left one out,
+# its cells are "--", and the run ends with an error that names the reason.
+sample_flow <- readRDS(file.path(REPORT_DIR, "sample_flow.rds"))
+if (is.null(sample_flow$prices_not_usable) || is.null(sample_flow$complete_cases) ||
+    is.null(explained$robustness)) {
+  stop("sample_flow.rds has no counts of the prices outside the bounds or of the complete ",
+       "cases, or explained.rds no measures under the other treatments of a blank: run 02 ",
+       "and 09 of the code since 2026-12-24 first")
+}
+prices_stated <- 0
+prices_not_usable <- 0
+prices_newly_not_usable <- 0
+for (arm_code in ARMS) {
+  arm_suffix <- str_to_title(arm_code)
+  # The carriers whose prices enter the arm's models
+  prices_arm <- sample_flow$prices_not_usable %>%
+    filter(arm == arm_code, fuel %in% ARM_FUELS[[arm_code]])
+  if (!setequal(prices_arm$fuel, ARM_FUELS[[arm_code]])) {
+    stop("sample_flow.rds does not count the stated prices of every carrier of arm ", arm_code)
+  }
+  prices_stated <- prices_stated + sum(prices_arm$stated)
+  prices_not_usable <- prices_not_usable + sum(prices_arm$not_usable)
+  prices_newly_not_usable <- prices_newly_not_usable + sum(prices_arm$newly_not_usable)
+  complete_arm <- sample_flow$complete_cases %>%
+    filter(arm == arm_code)
+  if (sum(complete_arm$experts) != fits[[arm_code]]$main$results$fit$n_experts) {
+    stop("The complete cases of 02 in arm ", arm_code, " are not counted on the experts of ",
+         "Model 2: run 02 again")
+  }
+  numbers[paste0("CompleteCases", arm_suffix)] <- fmt_int(sum(complete_arm$complete))
+  # 09's fits on the complete cases, where it has them, stand on these experts
+  for (k in seq_len(nrow(explained$robustness$comparisons))) {
+    comparison_name <- explained$robustness$comparisons$comparison[k]
+    problem <- explained$robustness$problems[paste(arm_code, comparison_name)]
+    if (!is.na(problem)) {
+      text_problems <- c(text_problems, paste0(
+        "tab_blank_robustness has no numbers of ", comparison_name, " in arm ", arm_code,
+        ": ", problem
+      ))
+      next
+    }
+    fit_row <- explained$robustness$fits %>%
+      filter(arm == arm_code, comparison == comparison_name)
+    if (nrow(fit_row) != 1) {
+      stop("explained.rds has neither the fits nor a reason for ", comparison_name,
+           " in arm ", arm_code, ": run 09 again")
+    }
+    expected_experts <- sum(complete_arm$experts)
+    if (!explained$robustness$comparisons$same_sample[k]) {
+      expected_experts <- sum(complete_arm$complete)
+    }
+    if (fit_row$experts != expected_experts) {
+      stop("The fits of ", comparison_name, " in arm ", arm_code, " stand on ",
+           fit_row$experts, " experts, not on the ", expected_experts, " that 02 counted")
+    }
+  }
+}
+numbers["PricesStated"] <- fmt_int(prices_stated)
+numbers["PricesNotUsable"] <- fmt_int(prices_not_usable)
+numbers["PricesNewlyNotUsable"] <- fmt_int(prices_newly_not_usable)
 
 # 11. Write the numbers and the exhibits, and compile the report -----------------
 if (!all(grepl("^[A-Za-z]+$", names(numbers))) || anyDuplicated(names(numbers)) > 0 ||

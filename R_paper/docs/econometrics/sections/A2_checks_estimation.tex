@@ -40,7 +40,12 @@ $\to$ \texttt{main\_without\_yd} $\to$ \texttt{main}; and \texttt{house} $\to$
 \texttt{facts}. As each iteration only climbs, a fit cannot end below its
 start on its own likelihood. The chain was built after two models of an
 earlier run had ended below the model they nest although the optimizer
-reported convergence.
+reported convergence. The robustness fits follow the same rule where they
+nest a fit on the same data: \texttt{main} $\to$ \texttt{main\_dummies}, and
+\texttt{house\_complete} $\to$ \texttt{main\_complete}. The two that stand on
+other data, \texttt{main\_band} and \texttt{house\_complete}, take the
+estimates of \texttt{main} and of \texttt{house} as starting values only. They
+are not among the pairs of the next paragraph.
 
 \paragraph{Each fit against the fits it nests.} At its maximum, a fit must lie
 at least as high as its own log-likelihood at the maximum of each fit it nests,
@@ -158,16 +163,19 @@ $4 \Lambda(\gamma)(1 - \Lambda(\gamma))$, has gone to 0 with it.
 
 \texttt{06\_estimate\_models.R} counts the cells before any fit: for each value
 of each discrete characteristic and each option, the experts with that value
-who ever chose the option. A 0/1 term with one coefficient for all options, such
-as a fuel's dummy for a blank price, has two sides instead: among the decisions
+who ever chose the option. A 0/1 term with one coefficient for all options, a
+dummy of the expected change, has two sides instead: among the decisions
 where the term differs between the options, the experts who ever chose an
 option where it is 1, and those who ever chose one where it is 0. An empty cell
 or side stops the run before any fit in the group, DH-available or no-DH,
 where it occurs, and names it; the check of
 \texttt{fit\_mixed\_logit()} sees only part of these cases. The rule agreed on
 3 December 2026 is to fix the coefficient of an empty cell at 0; fixing is not
-built, so the run stops at every empty cell. For an empty side of a fuel's
-dummy, the recommendation agreed on 5 December 2026 is to merge the dummy with
-another fuel's or to drop it. Section 6 of the check file lists the cells with
-fewer than 10 experts, each with its term; they also give the mark a of the
-tables.
+built, so the run stops at every empty cell. The fuels' dummies for a blank
+price and a blank expected change, which had such sides too, left the models
+on 24 December 2026 (\cref{app:codings}); the robustness fit
+\texttt{main\_dummies} keeps them, and an empty side there leaves out that fit
+alone. The fits on the experts without a blank have cells of their own,
+counted on those experts, and an empty one leaves out those fits alone.
+Section 6 of the check file lists the cells with fewer than 10 experts, each
+with its term; they also give the mark a of the tables.

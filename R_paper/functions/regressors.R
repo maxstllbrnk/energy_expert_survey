@@ -85,16 +85,24 @@ YEAR_X_DEMAND <- "built_2000_x_demand_70"
 # and a dummy for the energy advisers whom Q2 did not route to Q10a. The HVAC
 # installers' term is the arm's value, so their profession's coefficients absorb
 # it, and the coefficients of the households rest on the advisers and sweeps.
+# A blank in any characteristic takes the group's mean or share, and no term
+# marks it (Max, 2026-12-24; README, "Changes to the protocol"): an expert who
+# left a question blank is at the group's mean of its terms, so that only
+# stated answers count as explaining why experts differ. Until then a blank
+# price and a blank expected change had a dummy per carrier, a blank course
+# counted as none and a heating at home not stated as the base; the fit
+# `main_dummies` of 06 keeps the dummies, as a robustness check.
 CHARACTERISTIC_TERMS <- list(
   profession = c("is_hvac", "is_sweep"),
   hdd = "hdd_c",
   age = "expert_age_c",
   years_since_training = "years_since_training_c",
   education = "education_university",
-  hp_course = "hp_course",
+  hp_course = "hp_course_taken",
   heating_at_home = c("own_heat_pump", "own_renewable"),
   owner = "owner_or_manager",
   employees = "log_employees_c",
+  revenue = "log_revenue_c",
   households = "log_households_c",
   households_not_asked = "adviser_not_asked",
   service_area = c("area_50km", "area_100km"),
@@ -109,10 +117,14 @@ CHARACTERISTIC_TERMS <- list(
 # The five blocks of the characteristics, in the order of the paper (Max,
 # 2026-12-03). The fit `facts` is the main model without the block of the prices:
 # the stated prices and the expected changes.
+# blank_prices, blank_expectations: the dummies for a blank of the robustness fit
+# `main_dummies` only (generic_terms(blank_dummies = TRUE)).
 CHARACTERISTIC_BLOCKS <- c(
   profession = "Profession",
   prices = "Prices",
   expectations = "Prices",
+  blank_prices = "Prices",
+  blank_expectations = "Prices",
   hdd = "Heating degree days",
   age = "Person",
   years_since_training = "Person",
@@ -121,6 +133,7 @@ CHARACTERISTIC_BLOCKS <- c(
   heating_at_home = "Person",
   owner = "Firm",
   employees = "Firm",
+  revenue = "Firm",
   households = "Firm",
   households_not_asked = "Firm",
   service_area = "Firm",
@@ -142,16 +155,17 @@ BLOCK_ORDER <- c("Profession", "Prices", "Heating degree days", "Person", "Firm"
 CHARACTERISTIC_CODINGS <- tribble(
   ~characteristic,        ~question, ~label,                          ~terms,                                                         ~base,                                        ~blank,
   "profession",           "Q2",      "Profession",                    "HVAC installer; chimney sweep",                                "energy adviser",                             "not in the sample",
-  "prices",               "Q15",     "Stated price per carrier", "log of the price per kWh, 0 at the sample mean",          "",                                           "the sample mean, with a dummy per carrier",
-  "expectations",         "Q17",     "Expected price change per carrier", "a rise of any size; on top of it, a rise of more than 10%; a fall of any size", "about the same", "about the same, with a dummy per carrier",
+  "prices",               "Q15",     "Stated price per carrier", "log of the price per kWh, 0 at the sample mean",          "",                                           "the group's mean of the log price, also for a price more than 4 times above or below the median",
+  "expectations",         "Q17",     "Expected price change per carrier", "a rise of any size; on top of it, a rise of more than 10%; a fall of any size", "about the same", "the group's share of each change",
   "hdd",                  NA,        "Heating degree days of the district", "in 1,000, 0 at the sample mean",                        "",                                           "none: every expert has a district",
   "age",                  "Q21",     "Age",                           "in tens of years, 0 at the sample mean",                       "",                                           "the group's mean",
   "years_since_training", "Q23",     "Years since training",          "in tens of years, 0 at the sample mean",                       "",                                           "the group's mean",
   "education",            "Q22",     "Education",                     "a university degree",                                          "no university degree: an apprenticeship, master craftsman, technician or none", "the group's share, also for an answer under ``other''",
-  "hp_course",            "Q24",     "Course on heat pumps",          "a course on heat pumps, or as an electrician for them, in the last three years", "none",       "counts as none",
-  "heating_at_home",      "Q20",     "Heating at home",               "a heat pump; another renewable heating: pellets, district or hybrid heating", "gas, oil, another heating, or not stated", "in the base",
+  "hp_course",            "Q24",     "Course on heat pumps",          "a course on heat pumps, or as an electrician for them, in the last three years", "neither course", "the group's share, where neither of the two is answered",
+  "heating_at_home",      "Q20",     "Heating at home",               "a heat pump; another renewable heating: pellets, district or hybrid heating", "gas, oil or another heating (``other'')", "the group's shares, where the heating is not stated",
   "owner",                "Q0a",     "Owner or managing director",    "owner or managing director",                                   "neither",                                    "the group's share",
   "employees",            "Q3",      "Employees",                     "log(1 + employees), 0 at the sample mean",                     "",                                           "the group's mean",
+  "revenue",              "Q4",      "Revenue of the last fiscal year", "log of the middle of the revenue class, in euros (above €3 million: €4.5 million), 0 at the sample mean", "",          "the group's mean",
   "households",           "Q10a",    "Households advised in the last year", "log(1 + households) of the advisers and sweeps, 0 at the mean of those who answered", "", "the group's mean of those who answered, also above 5,000, for every HVAC installer and the advisers not asked",
   "households_not_asked", "Q2",      "Adviser not asked Q10a", "an energy adviser whose firm ticked neither energy advice nor chimney sweeping", "every other expert",           "",
   "service_area",         "Q6",      "Service area",                  "up to 50 km; up to 100 km or nationwide",                      "up to 20 km",                                "the group's shares, also for ``offers none'' or ``other''",
@@ -176,7 +190,7 @@ DISCRETE_CHARACTERISTICS <- c(
   main_customers = "private_main_customer"
 )
 CONTINUOUS_CHARACTERISTICS <- c("hdd", "age", "years_since_training", "employees",
-                                "households")
+                                "revenue", "households")
 # A characteristic without a block would drop out of the fit `facts`, one
 # without a kind out of the count, and one without a row of
 # CHARACTERISTIC_CODINGS out of the table of the appendix, all without a
@@ -236,35 +250,44 @@ EXPECTATION_CATEGORY <- c(
 )
 # The groups of the heating at home (R_paper/cleaning/06_experts_vignettes.R),
 # the reference first, the service areas and the two groups of education
-OWN_HEATING_LEVELS <- c("Conventional", "Heat pump", "Other renewable",
-                        "Other or not stated")
+OWN_HEATING_LEVELS <- c("Conventional", "Heat pump", "Other renewable", "Other")
 # The heating at home as the models group it (Max, 2026-12-06; README, "Changes
-# to the protocol"): "Other or not stated" joins the conventional heating in the
-# reference group, as a coefficient of its own rested on a few experts in arm
-# nofw. The cleaned data keep the four groups, which the description of the
-# sample shows.
+# to the protocol"): "Other" joins the conventional heating in the reference
+# group, as a coefficient of its own rested on a few experts in arm nofw. The
+# cleaned data keep the four groups, which the description of the sample shows.
+# A heating not stated is a blank and has no group (Max, 2026-12-24); until
+# then it was in the reference group with "other".
 OWN_HEATING_MODEL_GROUP <- c(
-  "Conventional" = "Conventional, other or not stated",
+  "Conventional" = "Conventional or other",
   "Heat pump" = "Heat pump",
   "Other renewable" = "Other renewable",
-  "Other or not stated" = "Conventional, other or not stated"
+  "Other" = "Conventional or other"
 )
 SERVICE_AREA_LEVELS <- c("Up to 20 km", "Up to 50 km", "Up to 100 km or nationwide")
 EDUCATION_LEVELS <- c("Vocational training", "University degree")
 
 #' The terms with one coefficient for all options, in one arm: the log price of
-#' each option's fuel, a dummy per fuel for a blank price, the expected change of
-#' that fuel's price in three dummies and a dummy per fuel for a blank
+#' each option's fuel and the expected change of that fuel's price in three
+#' dummies. A blank in either takes the group's mean or share and has no term
+#' (Max, 2026-12-24).
 #'
-#' @param arm_name "fw" or "nofw"
-#' @return list: prices, expectations
-generic_terms <- function(arm_name) {
+#' @param arm_name      "fw" or "nofw"
+#' @param blank_dummies TRUE: also a dummy per fuel for a blank price and one
+#'   for a blank expected change, the terms of the models until 2026-12-24, which
+#'   the robustness fit `main_dummies` of 06 keeps
+#' @return list: prices, expectations, and with blank_dummies blank_prices and
+#'   blank_expectations
+generic_terms <- function(arm_name, blank_dummies = FALSE) {
   fuels <- ARM_FUELS[[arm_name]]
-  list(
-    prices = c("log_price", paste0(fuels, "_price_na")),
-    expectations = c("expects_rise", "expects_rise_large", "expects_fall",
-                     paste0(fuels, "_rise_na"))
+  terms <- list(
+    prices = "log_price",
+    expectations = c("expects_rise", "expects_rise_large", "expects_fall")
   )
+  if (blank_dummies) {
+    terms$blank_prices <- paste0(fuels, "_price_na")
+    terms$blank_expectations <- paste0(fuels, "_rise_na")
+  }
+  terms
 }
 
 #' The variables of the expert that code_characteristics() reads, in one arm: what
@@ -275,7 +298,7 @@ generic_terms <- function(arm_name) {
 characteristic_sources <- function(arm_name) {
   fuels <- ARM_FUELS[[arm_name]]
   c("expert_group", "hdd", "own_heating_group", "years_since_training", "age",
-    "hp_course", "is_owner", "log_employees", "log_households",
+    "hp_course", "is_owner", "log_employees", "log_revenue", "log_households",
     "households_not_asked", "service_area", "private_main_customer",
     "education_group",
     paste0("price_", fuels, "_kwh"), paste0("pexp_", fuels))
@@ -328,14 +351,19 @@ code_attributes <- function(states) {
 #'                           2026-10-27). Every expert of the sample has a
 #'                           district, so none is blank.
 #'   The heating at home     two dummies, a heat pump and another renewable
-#'                           heating, against a conventional heating, another
-#'                           heating or none stated (OWN_HEATING_MODEL_GROUP;
-#'                           Max, 2026-12-06); a course on heat pumps; both 0 or
-#'                           1, not centred, so that the constants are those of
-#'                           an expert in the reference group and without a
-#'                           course (Max, 2026-11-14 and 2026-11-16)
+#'                           heating, against a conventional or another heating
+#'                           (OWN_HEATING_MODEL_GROUP; Max, 2026-12-06); a
+#'                           course on heat pumps; both 0 or 1, not centred, so
+#'                           that the constants are those of an expert in the
+#'                           reference group and without a course (Max,
+#'                           2026-11-14 and 2026-11-16). A blank in either takes
+#'                           the arm's share (Max, 2026-12-24)
 #'   Age, years since        0 at the mean of the sample, in tens of years; the
 #'   training, employees     employees as log(1 + employees), 0 at its mean
+#'   Revenue                 Q4, asked in classes: the log of the middle of the
+#'                           class (the cleaning's log_revenue), 0 at the mean
+#'                           of the sample; a blank takes the arm's mean (Max,
+#'                           2026-12-24)
 #'   Households advised      log(1 + households advised in the last year, Q10a),
 #'                           0 at the mean of the advisers and sweeps of the
 #'                           sample who answered; the HVAC installers, the
@@ -347,18 +375,27 @@ code_attributes <- function(states) {
 #'   area, main customers    the main customers 1 if another group than the
 #'                           private households is ranked first, against the
 #'                           private households (Max, 2026-12-06)
-#'   A blank in one of the   set to the arm's mean, a 0/1 term to the arm's
-#'   last two rows           share, each dummy of a category to the arm's share
-#'                           of its level, so that no characteristic cuts the
-#'                           sample (Claude's proposal, agreed by Max,
-#'                           2026-11-28)
-#'   Each fuel's price       in logs, 0 at the mean of the sample; a blank counts
-#'                           as the mean, with the dummy price_<fuel>_na, which
-#'                           reads as "price not known" (Max, 2026-11-15 and
+#'   A blank in any term     set to the mean of the arm's experts who answered, a
+#'                           0/1 term to their share, each dummy of a category
+#'                           to the share of its level, so that no
+#'                           characteristic cuts the sample (Claude's proposal,
+#'                           agreed by Max, 2026-11-28) and an expert who left a
+#'                           question blank is at the arm's mean of its terms
+#'                           and adds nothing to what they explain (Max,
+#'                           2026-12-24)
+#'   Each fuel's price       in logs, 0 at the log of the sample's mean price; a
+#'                           blank, a price the cleaning cannot use among them,
+#'                           takes the arm's mean of the log price (Max,
+#'                           2026-12-24; until then the sample mean, with the
+#'                           dummy price_<fuel>_na; Max, 2026-11-15 and
 #'                           2026-11-17)
 #'   Each fuel's expected    Q17 in three dummies against "about the same"; a
-#'   change                  blank counts as no change, with the dummy
-#'                           pexp_<fuel>_na (Max, 2026-11-14)
+#'   change                  blank takes the arm's share of each dummy (Max,
+#'                           2026-12-24; until then it counted as no change,
+#'                           with the dummy pexp_<fuel>_na; Max, 2026-11-14)
+#'   price_<fuel>_na,        1 for a blank, 0 else: no term of the models, but of
+#'   pexp_<fuel>_na          the robustness fit `main_dummies` of 06, which adds
+#'                           them to Model 2 (generic_terms(blank_dummies = TRUE))
 #'
 #' @param states one row per state, with the columns of
 #'   characteristic_sources()
@@ -367,10 +404,12 @@ code_attributes <- function(states) {
 #'   (arm_values)
 #' @param arm_name "fw" or "nofw": whose fuels, and whose values fill a blank
 #' @param band     NULL, or for the fit main_band of 06 (a robustness check;
-#'   Max, 2026-12-06, decisions of 3 December, 17.6 (iv)) list(factor, median):
-#'   a stated price below median[[fuel]] / factor or above median[[fuel]] x
-#'   factor counts as not stated, with the dummy for a blank price; median, the
-#'   cleaning's median of each fuel (price_rule.rds)
+#'   Max, 2026-12-06, decisions of 3 December, 17.6 (iv)) list(factor, median,
+#'   log_price_fill): a stated price below median[[fuel]] / factor or above
+#'   median[[fuel]] x factor counts as not stated; median, the cleaning's median
+#'   of each fuel (price_rule.rds); log_price_fill, per fuel the mean of the log
+#'   price of the arm's experts whose price lies inside the band, which fills
+#'   every blank in place of the arm's value
 #' @return `states` with one column per term of the expert, and per fuel the
 #'   columns that expand_options() puts into the rows of the fuel's options. The
 #'   columns of `states` stay as they are: each term is a column of its own
@@ -387,9 +426,10 @@ code_characteristics <- function(states, reference_values, arm_name, band = NULL
   # 1. An unknown group, level or answer would count as the reference; a blank in
   # the degree days would count as nothing
   stopifnot(all(states$expert_group %in% EXPERT_GROUPS))
-  stopifnot(all(states$own_heating_group %in% OWN_HEATING_LEVELS))
   known_levels <- list(service_area = SERVICE_AREA_LEVELS,
-                       education_group = EDUCATION_LEVELS)
+                       education_group = EDUCATION_LEVELS,
+                       own_heating_group = OWN_HEATING_LEVELS,
+                       hp_course = c(0, 1))
   for (variable in names(known_levels)) {
     values <- states[[variable]]
     unknown_levels <- setdiff(values[!is.na(values)], known_levels[[variable]])
@@ -410,22 +450,28 @@ code_characteristics <- function(states, reference_values, arm_name, band = NULL
          "expert of the sample has a district")
   }
 
-  # 2. The profession, the degree days, the heating at home
+  # 2. The profession and the degree days
   states <- states %>%
     mutate(
       is_adviser = if_else(expert_group == "Energy advisers", 1, 0),
       is_hvac = if_else(expert_group == "HVAC installers", 1, 0),
       is_sweep = if_else(expert_group == "Chimney sweeps", 1, 0),
-      hdd_c = (hdd - hdd_mean) / 1000,
-      own_heating_model = unname(OWN_HEATING_MODEL_GROUP[own_heating_group]),
-      own_heat_pump = if_else(own_heating_group == "Heat pump", 1, 0),
-      own_renewable = if_else(own_heating_group == "Other renewable", 1, 0)
+      hdd_c = (hdd - hdd_mean) / 1000
     )
 
   # 3. The characteristics with a blank that is filled. coalesce(): the first
-  # value that is not NA, here the answer, else the arm's value.
+  # value that is not NA, here the answer, else the arm's value. The heating at
+  # home in the groups of the models (own_heating_model), NA where not stated.
   states <- states %>%
     mutate(
+      own_heating_model = unname(OWN_HEATING_MODEL_GROUP[own_heating_group]),
+      own_heat_pump = coalesce(if_else(own_heating_group == "Heat pump", 1, 0),
+                               fill$own_heating_group[["Heat pump"]]),
+      own_renewable = coalesce(
+        if_else(own_heating_group == "Other renewable", 1, 0),
+        fill$own_heating_group[["Other renewable"]]
+      ),
+      hp_course_taken = coalesce(hp_course, fill$hp_course),
       years_since_training_c = (coalesce(years_since_training,
                                          fill$years_since_training) -
                                   covariates$years_since_training$mean) / 10,
@@ -437,6 +483,8 @@ code_characteristics <- function(states, reference_values, arm_name, band = NULL
       owner_or_manager = coalesce(is_owner, fill$is_owner),
       log_employees_c = coalesce(log_employees, fill$log_employees) -
         covariates$log_employees$mean,
+      log_revenue_c = coalesce(log_revenue, fill$log_revenue) -
+        covariates$log_revenue$mean,
       log_households_c = coalesce(log_households, fill$log_households) -
         covariates$log_households$mean,
       adviser_not_asked = coalesce(households_not_asked, 0),
@@ -450,30 +498,69 @@ code_characteristics <- function(states, reference_values, arm_name, band = NULL
                                          fill$private_main_customer)
     )
 
-  # 4. Each fuel's price and its expected change. unname(): the categories
-  # without the answers as names.
+  # 4. Each fuel's price and its expected change. A blank price takes the arm's
+  # mean of the log price, a blank expected change the arm's share of each of
+  # its three dummies (reference_values$arm_values; Max, 2026-12-24). unname():
+  # the categories without the answers as names.
   for (fuel in fuels) {
     price <- states[[paste0("price_", fuel, "_kwh")]]
+    log_price_fill <- fill[[paste0("log_price_", fuel)]]
     # The band: a price outside it counts as not stated (if_else() keeps a blank
-    # blank)
+    # blank), and every blank takes the mean of the log prices inside the band
     if (!is.null(band)) {
       price <- if_else(price < band$median[[fuel]] / band$factor |
                          price > band$median[[fuel]] * band$factor, NA_real_, price)
+      log_price_fill <- band$log_price_fill[[fuel]]
     }
     category <- unname(
       EXPECTATION_CATEGORY[as.character(states[[paste0("pexp_", fuel)]])]
     )
-    price_filled <- if_else(is.na(price), price_mean[[fuel]], price)
+    share <- fill[[paste0("pexp_", fuel)]]
     states[[paste0("price_", fuel, "_na")]] <- if_else(is.na(price), 1, 0)
-    states[[paste0("log_price_", fuel)]] <- log(price_filled) -
+    states[[paste0("log_price_", fuel)]] <- coalesce(log(price), log_price_fill) -
       log(price_mean[[fuel]])
     states[[paste0("pexp_", fuel, "_na")]] <- if_else(is.na(category), 1, 0)
-    states[[paste0("rise_", fuel)]] <-
+    states[[paste0("rise_", fuel)]] <- if_else(
+      is.na(category), share[["rise"]],
       if_else(category %in% c("small rise", "large rise"), 1, 0)
-    states[[paste0("large_rise_", fuel)]] <- if_else(category %in% "large rise", 1, 0)
-    states[[paste0("fall_", fuel)]] <- if_else(category %in% "fall", 1, 0)
+    )
+    states[[paste0("large_rise_", fuel)]] <- if_else(
+      is.na(category), share[["large_rise"]],
+      if_else(category %in% "large rise", 1, 0)
+    )
+    states[[paste0("fall_", fuel)]] <- if_else(
+      is.na(category), share[["fall"]], if_else(category %in% "fall", 1, 0)
+    )
   }
   states
+}
+
+#' The experts who answered every question behind a term of Model 2, in one arm:
+#' the sample of the fits on the complete cases (house_complete and
+#' main_complete of 06), a robustness check of how a blank is filled (Max,
+#' 2026-12-24). The profession and the degree days are never blank in the
+#' sample. The households advised count only for the experts who were asked
+#' Q10a, the chimney sweeps and the energy advisers whom Q2 routed to it; a
+#' price the cleaning cannot use and a number of households above
+#' HOUSEHOLDS_MAX are blanks here as in the models.
+#'
+#' @param experts  one row per expert of the arm, with the columns of
+#'   characteristic_sources()
+#' @param arm_name "fw" or "nofw", for the fuels of the arm
+#' @return a logical vector, one element per row of `experts`
+is_complete_case <- function(experts, arm_name) {
+  fuels <- ARM_FUELS[[arm_name]]
+  asked_everyone <- c("own_heating_group", "years_since_training", "age",
+                      "hp_course", "is_owner", "log_employees", "log_revenue",
+                      "service_area", "private_main_customer", "education_group",
+                      paste0("price_", fuels, "_kwh"), paste0("pexp_", fuels))
+  is_complete <- rep(TRUE, nrow(experts))
+  for (variable in asked_everyone) {
+    is_complete <- is_complete & !is.na(experts[[variable]])
+  }
+  asked_households <- experts$expert_group == "Chimney sweeps" |
+    experts$households_not_asked %in% 0
+  is_complete & (!asked_households | !is.na(experts$log_households))
 }
 
 #' One row per state and option, and the terms that differ between the options

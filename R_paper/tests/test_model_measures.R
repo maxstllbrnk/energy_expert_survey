@@ -139,7 +139,7 @@ hvac <- paste0(hvac_term, ":", technologies)
 sweep <- paste0(sweep_term, ":", technologies)
 names(hvac) <- technologies
 names(sweep) <- technologies
-stopifnot(all(c(hvac, sweep, "gas_price_na") %in% names(main$results$coefficients)),
+stopifnot(all(c(hvac, sweep, "expects_fall") %in% names(main$results$coefficients)),
           all(cells$experts_choosing >= 2))
 
 # 2. option_mixers() by hand ---------------------------------------------------
@@ -177,8 +177,8 @@ direction_cases <- list(
        characteristic = "profession", value = "Energy advisers",
        option = REFERENCE_OPTION, expected = c(unname(hvac), unname(sweep))),
   list(label = "a 0/1 term with one coefficient for all options: that coefficient",
-       characteristic = "gas_price_na", value = "1", option = "its options",
-       expected = "gas_price_na")
+       characteristic = "expects_fall", value = "1", option = "its options",
+       expected = "expects_fall")
 )
 for (case in direction_cases) {
   planted_cells <- cells
@@ -243,8 +243,8 @@ cell_cases <- list(
        option = "Hybridheizung", count = 4,
        expected = c(hvac[["Hybridheizung"]], sweep[["Hybridheizung"]])),
   list(label = "a 0/1 term with one coefficient, its other side: that coefficient",
-       characteristic = "gas_price_na", value = "1", option = "the other options",
-       count = 2, expected = "gas_price_na")
+       characteristic = "expects_fall", value = "1", option = "the other options",
+       count = 2, expected = "expects_fall")
 )
 for (case in cell_cases) {
   planted_cells <- even_cells
@@ -428,7 +428,7 @@ main_model <- readRDS(file.path(MODELS_DIR, "nofw", "main", "model.rds"))
 contrasts <- expert_contrasts(main_model, house$copy, main$copy)
 rm(main_model)
 blocks <- added_blocks(contrasts$added, main$copy$outcomes, "nofw")
-dummy_coefficient <- paste0("hp_course:", technologies[1])
+dummy_coefficient <- paste0("hp_course_taken:", technologies[1])
 continuous_coefficient <- paste0(CHARACTERISTIC_TERMS$age, ":", technologies[1])
 stopifnot(length(continuous_coefficient) == 1, "age" %in% CONTINUOUS_CHARACTERISTICS,
           all(c(dummy_coefficient, continuous_coefficient) %in% contrasts$added))
@@ -1546,9 +1546,20 @@ for (r in seq_len(nrow(thin_cells_nofw))) {
     who <- unique(answers_nofw$resp_uid[answers_nofw$option == option_name &
                                           answers_nofw$resp_uid %in% with_value])
   } else {
-    # all_of(): the column named in `characteristic`
+    # all_of(): the column named in `characteristic`. Without the rows of an
+    # option whose fuel's expected change the expert left blank: there the term
+    # holds the arm's share since 2026-12-24 and is on neither side
+    # (count_cells() in 06_estimate_models.R). The fuel of each row's option,
+    # and whether its expected change is a blank, from the answers
+    fuel_of_row <- unname(FUEL_OF_OPTION[as.character(choice_long_nofw$alternative)])
+    is_blank_row <- rep(FALSE, nrow(choice_long_nofw))
+    for (fuel in ARM_FUELS[["nofw"]]) {
+      is_blank_row <- is_blank_row |
+        (fuel_of_row %in% fuel & is.na(choice_long_nofw[[paste0("pexp_", fuel)]]))
+    }
     differs <- choice_long_nofw %>%
       select(chid, resp_uid, chosen, value = all_of(characteristic)) %>%
+      filter(!is_blank_row) %>%
       group_by(chid) %>%
       filter(n_distinct(value) > 1) %>%
       ungroup()

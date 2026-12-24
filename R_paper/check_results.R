@@ -271,6 +271,12 @@ tryCatch({
   guarded(failure = "The answers could not be read:", code = {
     answers <- readRDS(file.path(CLEAN_DATA_DIR, "answers.rds"))
   })
+  # The code of who the complete cases of each arm are (02_define_sample.R,
+  # since 2026-12-24), for the fits on them in section 7; missing before
+  complete_hash <- NULL
+  guarded(failure = "The flow of the sample could not be read:", code = {
+    complete_hash <- readRDS(file.path(REPORT_DIR, "sample_flow.rds"))$complete_hash
+  })
   # The aggregates of 07 to 09, each missing where its script has not run
   aggregates <- list()
   for (file_name in c("house", "spread", "explained")) {
@@ -324,6 +330,41 @@ tryCatch({
         cat("      ", as.character(above_bound$arm[i]), ", ",
             as.character(above_bound$expert_group[i]), ": ",
             count_shown(above_bound$answers[i]), "\n", sep = "")
+      }
+    }
+    # The same rule for the bounds of the stated prices, a factor of 4 around
+    # the median since 2026-12-24 (Max; 5 until then): the prices stated, those
+    # outside the bounds, which count as not stated, and of them those that only
+    # the narrower bounds hit
+    cat("   Stated prices outside the cleaning's bounds, which count as not ",
+        "stated, by fuel, arm and profession (newly: inside the bounds of a ",
+        "factor of 5 that held until 2026-12-24):\n", sep = "")
+    not_usable <- sample_flow$prices_not_usable
+    if (is.null(not_usable)) {
+      cat("      not recorded: 02_define_sample.R ran before 2026-12-24\n")
+    } else {
+      for (i in seq_len(nrow(not_usable))) {
+        cat("      ", not_usable$fuel[i], ", ", as.character(not_usable$arm[i]), ", ",
+            as.character(not_usable$expert_group[i]), ": stated ",
+            count_shown(not_usable$stated[i]), ", not usable ",
+            count_shown(not_usable$not_usable[i]), ", newly ",
+            count_shown(not_usable$newly_not_usable[i]), "\n", sep = "")
+      }
+    }
+    # The sample of the fits on the complete cases (house_complete and
+    # main_complete, section 19b)
+    cat("   Experts without a blank in any question behind a term of Model 2 (the ",
+        "complete cases, a robustness check of how a blank is filled; Max, ",
+        "2026-12-24), by arm and profession:\n", sep = "")
+    complete_cases <- sample_flow$complete_cases
+    if (is.null(complete_cases)) {
+      cat("      not recorded: 02_define_sample.R ran before 2026-12-24\n")
+    } else {
+      for (i in seq_len(nrow(complete_cases))) {
+        cat("      ", as.character(complete_cases$arm[i]), ", ",
+            as.character(complete_cases$expert_group[i]), ": ",
+            count_shown(complete_cases$complete[i]), " of ",
+            count_shown(complete_cases$experts[i]), "\n", sep = "")
       }
     }
   })
@@ -410,12 +451,19 @@ tryCatch({
     for (arm_name in names(reference_values$arm_values)) {
       fill <- reference_values$arm_values[[arm_name]]
       for (variable_name in names(fill)) {
+        # The mean of the log price that fills a blank price (since
+        # 2026-12-24) is counted on the stated prices, price_<fuel>_kwh
+        counted_variable <- variable_name
+        if (variable_name %in% paste0("log_price_", ARM_FUELS[[arm_name]])) {
+          counted_variable <- paste0(sub("^log_", "", variable_name), "_kwh")
+        }
         of_variable <- availability$arm == arm_name &
-          availability$variable == variable_name
+          availability$variable == counted_variable
         answers_behind <- round(availability$in_sample[of_variable] *
                                   availability$share_answered_in_sample[of_variable])
         is_mean <- !any(availability$blank[of_variable] %in%
-                          c("the group's share", "the group's shares"))
+                          c("the group's share", "the group's shares",
+                            "the group's share of each change"))
         # A share per level carries the level's name; a mean or a share, none
         fill_values <- signif(fill[[variable_name]], 3)
         fill_text <- paste(fill_values, collapse = "; ")
@@ -540,6 +588,8 @@ tryCatch({
         # was estimated on the experts who are in sample.rds now. It says who
         # they are, not what they answered: after a change to the cleaning,
         # 06_estimate_models.R estimates again the fits whose data changed.
+        # For a fit on the complete cases (COMPLETE_CASE_FITS), who are part of
+        # the arm's experts: on the complete cases of sample.rds now.
         # code_state: whether the files of R_paper/ were as committed when the
         # fit was made (code_state.rds beside it): "as committed", "changed"
         # (the files are listed below the table), "unknown" where git could not
@@ -571,6 +621,13 @@ tryCatch({
             same_experts <- as.character(identical(
               r$sample_hash, reference_values$sample_hash[[arm_name]]
             ))
+          }
+          if (model_name %in% COMPLETE_CASE_FITS) {
+            same_experts <- "unknown"
+            if (!is.null(complete_hash)) {
+              same_experts <- as.character(identical(r$sample_hash,
+                                                     complete_hash[[arm_name]]))
+            }
           }
           fit_table <- bind_rows(fit_table, tibble(
             fit = model_name,
@@ -696,8 +753,14 @@ tryCatch({
       })
 
       section("8. Recommendations in the estimation sample: answers and % of the answers", {
-        shares_table <- tibble(option = results[[model_names[1]]]$outcomes)
-        counts <- results[[model_names[1]]]$choice_counts
+        # From the smallest fit on all experts of the arm: the fits on the
+        # complete cases (COMPLETE_CASE_FITS) count part of them
+        fit_of_all <- setdiff(model_names, COMPLETE_CASE_FITS)[1]
+        if (is.na(fit_of_all)) {
+          stop("no fit on all experts of this arm has results")
+        }
+        shares_table <- tibble(option = results[[fit_of_all]]$outcomes)
+        counts <- results[[fit_of_all]]$choice_counts
         shares_table$answers <- as.numeric(counts[shares_table$option])
         shares_table$pct <- round(100 * shares_table$answers / sum(counts), 1)
         print_table(shares_table)
@@ -705,10 +768,10 @@ tryCatch({
 
       # The coefficients, each with its term and option (NA: one coefficient
       # for all options), as coefficient_parts() reads them. Each fit on its
-      # own, as above. The fit with the band of the prices is printed next to
-      # Model 2 in section 14b only.
+      # own, as above. The robustness fits (ROBUSTNESS_FITS) are printed next
+      # to the fit they are compared with, in sections 14b and 14d only.
       coefficients <- tibble()
-      for (model_name in setdiff(model_names, "main_band")) {
+      for (model_name in setdiff(model_names, ROBUSTNESS_FITS)) {
         guarded(failure = paste0("The coefficients of ", model_name,
                                  " could not be read:"), code = {
           r <- results[[model_name]]
@@ -804,10 +867,13 @@ tryCatch({
             jackknives[[model_name]] <- readRDS(jackknife_file)
           })
         }
-        # main_band is left out: 06 counts the cells on Model 2's data, where
-        # its dummies for a blank price are 1 for fewer experts (r-reviewer,
-        # 2026-12-06; section 13 says so)
-        if (!is.null(cells) && !is.null(mixers) && model_name != "main_band") {
+        # The robustness fits are left out: cells.rds counts the cells on the
+        # data and the terms of Models 1 and 2, and theirs differ (other
+        # prices in main_band, more terms in main_dummies, fewer experts on the
+        # complete cases; r-reviewer, 2026-12-06, for main_band; section 13
+        # says so). Section 14d counts the thin cells of main_dummies and
+        # main_complete, which 06 saves beside them.
+        if (!is.null(cells) && !is.null(mixers) && !model_name %in% ROBUSTNESS_FITS) {
           guarded(failure = paste0("The experts behind the coefficients of ",
                                    model_name, " could not be counted:"), code = {
             support[[model_name]] <- coefficient_cells(results[[model_name]], cells,
@@ -957,8 +1023,9 @@ tryCatch({
           "alone: fewest is 1, so the coefficient has no estimate without that",
           "expert; the tables show no jackknife standard error for it, and the",
           "jackknife's Wald test leaves out the direction the cell leaves without",
-          "an estimate. main_band is not counted here: 06 counts the cells on Model",
-          "2's data, on which its dummies for a blank price are 1 for fewer experts."
+          "an estimate. main_band is not counted here, nor are main_dummies,",
+          "house_complete and main_complete: cells.rds counts the cells on the data",
+          "and the terms of Models 1 and 2 (section 14d for the last three)."
         )
       })
 
@@ -1364,8 +1431,13 @@ tryCatch({
           # functions/jackknife.R. It reads model.rds of the check's fit and the
           # moves beside the fits, which hold data of the experts, and returns
           # aggregates, but for the moves and effective draws of the experts the
-          # check left out, unnamed; about a minute in a full run.
-          diagnostic <- thin_element_diagnostic(est_dir, model_names, readRDS(thin_file),
+          # check left out, unnamed; about a minute in a full run. Without the
+          # fits on the complete cases (COMPLETE_CASE_FITS), which stand on part
+          # of the arm's experts, so an expert the check left out need not be
+          # among theirs.
+          diagnostic <- thin_element_diagnostic(est_dir,
+                                                setdiff(model_names, COMPLETE_CASE_FITS),
+                                                readRDS(thin_file),
                                                 answers %>%
                                                   filter(arm == arm_name))
           cat("   1. Without each expert the check of section 14 left out, the element ",
@@ -1501,6 +1573,133 @@ tryCatch({
             "R_paper/tests/test_model_measures.R, section 16."
           )
         }
+      })
+
+      section(paste0("14d. The robustness fits of how a blank answer is treated (Max, ",
+                     "2026-12-24): main_dummies, Model 2 with a dummy per fuel for a ",
+                     "blank price and for a blank expected change, the coding until ",
+                     "then; house_complete and main_complete, Models 1 and 2 on the ",
+                     "experts without a blank; each next to the fit it is compared ",
+                     "with, estimate (z, jackknife)"), {
+        # As main_band, these are robustness checks: where a fit or its
+        # jackknife stopped with an error, 06 went on without it and
+        # robustness.rds beside the fit says so. A fit is shown only where that
+        # file, its results and its jackknife, and those of the fit it is
+        # compared with, are of one run of 06.
+        compared_with <- c(main_dummies = "main", house_complete = "house",
+                           main_complete = "main")
+        for (fit_name in names(compared_with)) {
+          base_name <- compared_with[[fit_name]]
+          info_name <- ROBUSTNESS_INFO_FILE[[fit_name]]
+          info_file <- file.path(est_dir, fit_name, info_name)
+          info <- NULL
+          if (file.exists(info_file)) {
+            info <- readRDS(info_file)
+          }
+          fingerprint_base <- info[[paste0("fingerprint_", base_name)]]
+          problem <- NA_character_
+          if (is.null(info)) {
+            problem <- paste("no", info_name)
+          } else if (!is.na(info$error)) {
+            problem <- paste0("its fit stopped with an error, and 06 went on without ",
+                              "it: ", info$error)
+          } else if (!is.na(info$jackknife_error)) {
+            problem <- paste0("its jackknife stopped with an error, and 06 went on ",
+                              "without it: ", info$jackknife_error)
+          } else if (is.null(results[[fit_name]]) || is.null(results[[base_name]]) ||
+                     is.null(jackknives[[fit_name]]) || is.null(jackknives[[base_name]])) {
+            problem <- paste("no results or no jackknife of", fit_name, "or", base_name)
+          } else if (!identical(info$fingerprint, results[[fit_name]]$fingerprint) ||
+                     !identical(fingerprint_base, results[[base_name]]$fingerprint) ||
+                     !identical(jackknives[[fit_name]]$fingerprint,
+                                jackknife_fingerprint(results[[fit_name]],
+                                                      jackknives[[fit_name]]$h)) ||
+                     !identical(jackknives[[base_name]]$fingerprint,
+                                jackknife_fingerprint(results[[base_name]],
+                                                      jackknives[[base_name]]$h))) {
+            problem <- paste0(info_name, ", the results and the jackknives of ", fit_name,
+                              " and ", base_name, " are not all of one run of 06")
+          }
+          if (!is.na(problem)) {
+            cat("   ", fit_name, " is not shown: ", problem, ". Run 06 ", arm_name,
+                " again for it.\n", sep = "")
+            next
+          }
+          same_data <- results[[fit_name]]$fit$n_experts == results[[base_name]]$fit$n_experts
+          cat("\n   ", fit_name, " (", results[[fit_name]]$label, "): ",
+              count_shown(results[[fit_name]]$fit$n_experts), " experts, ",
+              results[[fit_name]]$fit$n_parameters, " parameters, log-likelihood ",
+              round(results[[fit_name]]$fit$log_likelihood, 1), "; ", base_name, ": ",
+              count_shown(results[[base_name]]$fit$n_experts), " experts, ",
+              results[[base_name]]$fit$n_parameters, " parameters, log-likelihood ",
+              round(results[[base_name]]$fit$log_likelihood, 1),
+              if_else(same_data, " (the same answers)",
+                      " (other experts, so the two are not comparable)"), "\n", sep = "")
+          # The cells of the fit, which 06 counts before it estimates and saves
+          # beside it where they are not the models'
+          if (!is.null(info$cells)) {
+            cat("   Its cells (as section 6): ", nrow(info$cells), "; with fewer than ",
+                MIN_N, " experts choosing: ", sum(info$cells$experts_choosing < MIN_N),
+                "; with one: ", sum(info$cells$experts_choosing == 1), "\n", sep = "")
+          }
+          # Side by side: every coefficient of either fit but the elements of
+          # L. A coefficient that only one of the two has prints as "." in the
+          # other's column, and has no change. The elements of L are left out:
+          # the likelihood does not identify the sign of a column of L, so two
+          # fits that do not start from one another (those on the complete
+          # cases against Models 1 and 2) can differ in a column by its sign
+          # alone. Section 19b compares the variances of the tastes.
+          terms_fit <- coefficient_parts(results[[fit_name]])$terms
+          side_by_side <- jackknives[[fit_name]]$se %>%
+            select(parameter, estimate_fit = estimate, se_fit = se_jackknife) %>%
+            full_join(jackknives[[base_name]]$se %>%
+                        select(parameter, estimate_base = estimate, se_base = se_jackknife),
+                      by = "parameter", relationship = "one-to-one") %>%
+            filter(!startsWith(parameter, "chol.")) %>%
+            left_join(terms_fit %>%
+                        select(parameter, technology),
+                      by = "parameter", relationship = "one-to-one") %>%
+            mutate(fit = if_else(is.na(estimate_fit), ".",
+                                 estimate_with_z(estimate_fit, estimate_fit / se_fit, 3)),
+                   base = if_else(is.na(estimate_base), ".",
+                                  estimate_with_z(estimate_base, estimate_base / se_base, 3)),
+                   change = (estimate_fit - estimate_base) / se_base,
+                   # the change in the standard errors of the fit compared with
+                   change_in_se = if_else(is.na(change), ".",
+                                          formatC(change, format = "f", digits = 2)),
+                   se_ratio = if_else(is.na(se_fit / se_base), ".",
+                                      formatC(se_fit / se_base, format = "f", digits = 2)))
+          common <- side_by_side %>%
+            filter(parameter %in% terms_fit$parameter[is.na(terms_fit$technology)])
+          if (nrow(common) > 0) {
+            cat("   The coefficients common to all options:\n")
+            print_table(common %>%
+                          select(parameter, fit, base, change_in_se, se_ratio))
+          }
+          cat("   The ten coefficients that change most, of ",
+              sum(!is.na(side_by_side$change)), " that both fits have (median of the ",
+              "absolute change: ",
+              formatC(median(abs(side_by_side$change), na.rm = TRUE), format = "f", digits = 2),
+              "; median of se_ratio: ",
+              formatC(median(side_by_side$se_fit / side_by_side$se_base, na.rm = TRUE),
+                      format = "f", digits = 2), "):\n", sep = "")
+          print_table(side_by_side %>%
+                        filter(!is.na(change)) %>%
+                        arrange(desc(abs(change))) %>%
+                        head(10) %>%
+                        select(parameter, fit, base, change_in_se, se_ratio))
+        }
+        print_note(
+          "fit, base: the robustness fit and the fit it is compared with (main or",
+          "house). change_in_se: the robustness fit's estimate less the other's, in",
+          "the other's jackknife standard errors; se_ratio: the robustness fit's",
+          "jackknife standard error over the other's. The tables and the medians",
+          "are over the coefficients without the elements of L, as the likelihood",
+          "does not identify the sign of a column of L. Model 2 sets every blank to",
+          "the group's mean or share, without dummies, since 2026-12-24 (Max).",
+          "What the characteristics explain under each treatment, the variances of",
+          "the tastes among it: section 19b."
+        )
       })
 
       section(paste0("15. The protocol's Wald tests (07 and 09), with the jackknife's ",
@@ -2115,7 +2314,7 @@ tryCatch({
           # experts is the noise of the coefficients, tr(S V), from the measures
           # of the comparisons above: noise_part times Model 1's variance, over
           # the variance of the shift before the noise is taken off (var_shift
-          # plus it). The more of it, the more the box is wider than the truth.
+          # plus it). The more of it, the more of the box is noise.
           noise_rows <- of_arm %>%
             filter(comparison %in% c("house_main", "house_facts"),
                    measure %in% c("var_smaller", "var_shift", "noise_part")) %>%
@@ -2151,8 +2350,10 @@ tryCatch({
             "from 15 to 23 December. Neither width is a share of what the",
             "characteristics explain: against that share, at the median a rare",
             "option's box comes out narrow, averaged wide (report, section 8.4).",
-            "The noise of the coefficients makes the box wider than the truth on",
-            "average; the box has no interval and tests nothing (Max, 2026-12-23).",
+            "The noise of the coefficients is in the box: on average it makes the",
+            "box wider than the truth where the characteristics explain little, and",
+            "can narrow a box that is wide in truth (tests/test_expert_spread.R);",
+            "the box has no interval and tests nothing (Max, 2026-12-23).",
             "noise_share is a share of the variance of the shift in",
             "log-odds: within an option, the larger it is, the more of the box is",
             "noise; across options it says less, as how much a width in points",
@@ -2165,6 +2366,118 @@ tryCatch({
             "vignettes. The",
             "residual taste: what the characteristics do not explain. Whether the",
             "characteristics matter: the tests of section 15."
+          )
+        }
+      })
+
+      section(paste0("19b. What the characteristics explain under other treatments ",
+                     "of a blank answer (09, from the robustness fits of 06; Max, ",
+                     "2026-12-24): Model 2, every blank at the group's mean or share ",
+                     "(house_main); with a dummy per fuel for a blank price and a ",
+                     "blank expected change, the coding until then ",
+                     "(house_main_dummies); and Models 1 and 2 on the experts ",
+                     "without a blank (complete_cases); estimate [95% interval, the ",
+                     "method of section 19]"), {
+        explained <- aggregates$explained
+        if (is.null(explained)) {
+          stop("09 has not run")
+        }
+        robustness <- explained$robustness
+        if (is.null(robustness)) {
+          cat("   Not computed: 09 ran before 2026-12-24\n")
+        } else {
+          # A comparison that 09 left out, with its reason (a robustness fit
+          # cannot stop a run)
+          for (comparison_name in robustness$comparisons$comparison) {
+            problem <- robustness$problems[paste(arm_name, comparison_name)]
+            if (!is.na(problem)) {
+              cat("   ", comparison_name, " is not shown: ", problem, "\n", sep = "")
+            }
+          }
+          # Whether each comparison is of the fits now on the drive
+          fits_of_arm <- tibble()
+          if (nrow(robustness$fits) > 0) {
+            fits_of_arm <- robustness$fits %>%
+              filter(arm == arm_name)
+          }
+          for (i in seq_len(nrow(fits_of_arm))) {
+            of_comparison <- robustness$comparisons %>%
+              filter(comparison == fits_of_arm$comparison[i])
+            cat("   ", fits_of_arm$comparison[i], " (", of_comparison$smaller, " against ",
+                of_comparison$larger, "): ", count_shown(fits_of_arm$experts[i]),
+                " experts; of the fits now on the drive: ",
+                identical(fits_of_arm$fingerprint_smaller[i],
+                          results[[of_comparison$smaller]]$fingerprint) &&
+                  identical(fits_of_arm$fingerprint_larger[i],
+                            results[[of_comparison$larger]]$fingerprint), "\n", sep = "")
+          }
+          shown_measures <- c("var_smaller", "var_larger", "share_residual", "noise_part",
+                              "share_adjusted", "share_within")
+          rows <- bind_rows(
+            explained$explained %>%
+              filter(comparison == "house_main"),
+            robustness$explained
+          ) %>%
+            filter(arm == arm_name, technology_2 == REFERENCE_OPTION,
+                   measure %in% shown_measures) %>%
+            mutate(measure = factor(measure, levels = shown_measures),
+                   value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+            arrange(measure)
+          for (option in unique(rows$technology_1)) {
+            cat("   ", option, ":\n", sep = "")
+            print_table(rows %>%
+                          filter(technology_1 == option) %>%
+                          select(measure, comparison, value) %>%
+                          pivot_wider(names_from = comparison, values_from = value,
+                                      values_fill = "."))
+          }
+          # The Wald tests of the characteristics, with the jackknife's variance
+          # and Holm within each family, as section 15 for Model 2. The
+          # unadjusted p stands first: Holm's families differ across the
+          # columns, as the fit with the dummies has two more tests in the
+          # family of the prices and expectations, so across columns only the
+          # unadjusted p compares like with like (r-reviewer, 2026-12-24)
+          tests <- explained$tests %>%
+            filter(variance == "jackknife") %>%
+            mutate(comparison = "house_main")
+          if (nrow(robustness$tests) > 0) {
+            tests <- bind_rows(tests, robustness$tests)
+          }
+          cat("   The Wald tests of the larger fit of each comparison (jackknife; p, and ",
+              "in parentheses p after Holm within each family). The fit with the dummies ",
+              "has two more tests in its family of the prices and expectations, so ",
+              "compare the unadjusted p across columns:\n", sep = "")
+          print_table(tests %>%
+                        filter(arm == arm_name) %>%
+                        mutate(value = paste0(round(statistic, 2), " on ", df, " df, p ",
+                                              format_small(p, 3), " (Holm ",
+                                              format_small(p_holm, 3), ")")) %>%
+                        select(family, block, comparison, value) %>%
+                        pivot_wider(names_from = comparison, values_from = value,
+                                    values_fill = "."))
+          # Each block's share of the variance of the predicted shift
+          parts <- explained$parts %>%
+            filter(comparison == "house_main")
+          if (nrow(robustness$parts) > 0) {
+            parts <- bind_rows(parts, robustness$parts)
+          }
+          cat("   Each block's share of the variance of the predicted shift (all ",
+              "coefficients):\n", sep = "")
+          print_table(parts %>%
+                        filter(arm == arm_name, kind == "block", !screened) %>%
+                        mutate(value = estimate_with_interval(estimate, ci_low, ci_high)) %>%
+                        select(comparison, name, technology, value) %>%
+                        pivot_wider(names_from = technology, values_from = value))
+          print_note(
+            "share_adjusted: the share explained net of noise, which",
+            "tab_blank_robustness shows. In house_main an expert with a blank enters",
+            "that characteristic at the group's mean or share, so only the experts",
+            "who answered it move its predicted shift; with a dummy the experts with",
+            "a blank price or expected change have a shift of their own; on the",
+            "complete cases nobody is filled, but the experts are other and fewer, so",
+            "both variances are theirs. The rows of the robustness fits take the",
+            "interval method that Model 2's coverage check chose, without a check of",
+            "their own."
           )
         }
       })
