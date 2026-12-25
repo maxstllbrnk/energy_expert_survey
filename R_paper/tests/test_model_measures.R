@@ -2008,6 +2008,7 @@ direction_cases <- tibble(
                "the variance moves by 0.00 and the element by 0.00 of")
 )
 direction_found <- logical(0)
+parts_found <- logical(0)
 for (k in seq_len(nrow(direction_cases))) {
   signed <- thin_saved
   signed$se_variance[["steps"]] <- signed$se_variance[["maxima"]]
@@ -2019,11 +2020,36 @@ for (k in seq_len(nrow(direction_cases))) {
   direction_found[k] <- grepl(paste0(", ", direction_cases$expected[k], " their jackknife"),
                               thin_taste_sentence(thin_jackknife, thin_file = signed_file),
                               fixed = TRUE)
+  # The same moves as the paper's numbers (Max, 2026-12-24): signed, as a verb
+  # and as a size, each as planted
+  signed_parts <- thin_taste_sentence(thin_jackknife, thin_file = signed_file, parts = TRUE)
+  parts_found[k] <-
+    signed_parts[["ThinVarianceMove"]] == fmt_num(direction_cases$variance[k], 2) &&
+    signed_parts[["ThinVarianceVerb"]] == verb_of(direction_cases$variance[k]) &&
+    signed_parts[["ThinVarianceMoveSize"]] == fmt_num(abs(direction_cases$variance[k]), 2) &&
+    signed_parts[["ThinElementMove"]] == fmt_num(direction_cases$element[k], 2) &&
+    signed_parts[["ThinElementVerb"]] == verb_of(direction_cases$element[k]) &&
+    signed_parts[["ThinElementMoveSize"]] == fmt_num(abs(direction_cases$element[k]), 2)
 }
 outcomes <- c(outcomes, check(
   paste0("the note of 09 says in which direction the variance and the element move, ",
          "in each of ", nrow(direction_cases), " combinations of signs (21.4 (d))"),
   all(direction_found)
+))
+parts_not_converged <- thin_taste_sentence(thin_jackknife, thin_file = not_converged_file,
+                                           parts = TRUE)
+parts_one_expert <- thin_taste_sentence(thin_jackknife, thin_file = one_expert_file,
+                                        parts = TRUE)
+outcomes <- c(outcomes, check(
+  paste0("the paper's numbers of the note (12's macros) follow the planted moves in each ",
+         "of ", nrow(direction_cases), " combinations of signs; a maximum that did not ",
+         "converge gives \"--\" for every move; one expert left out is 1"),
+  all(parts_found) &&
+    all(parts_not_converged[c("ThinVarianceMove", "ThinVarianceVerb", "ThinVarianceMoveSize",
+                              "ThinElementMove", "ThinElementVerb",
+                              "ThinElementMoveSize")] == "--") &&
+    parts_not_converged[["ThinExperts"]] == fmt_int(thin_saved$n_experts) &&
+    parts_one_expert[["ThinLeftOut"]] == "1"
 ))
 
 # 15. The tables of every pair of options --------------------------------------

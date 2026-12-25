@@ -21,7 +21,9 @@
 #          the report's source in
 #          R_paper/docs/econometrics/; library/energy-experts.bib
 # Outputs: REPORT_BUILD_DIR (<RUN_DIR>/report/): report_numbers.tex, one
-#          \setrn{Name}{value} per number; exhibits/tab_se_comparison.tex and
+#          \setrn{Name}{value} per number, the report's and a few that only
+#          the paper quotes (paper/paper.tex reads this file);
+#          exhibits/tab_se_comparison.tex and
 #          copies of tab_pair_choosers.tex, tab_explained_fw.tex and
 #          tab_explained_nofw.tex; exhibits.csv,
 #          the state of the code that wrote each table; a copy of the report's
@@ -1291,6 +1293,21 @@ numbers["ShareRowsMarkedList"] <- if_else(length(marked_texts) == 0, "none",
 numbers["ThinTasteSentence"] <- latex_text(thin_taste_sentence(
   fits[[THIN_CHECK$arm]][[THIN_CHECK$fit]]$jackknife
 ))
+# The same numbers one by one, for section 4 of the paper, which quotes them in
+# a sentence of its own (Max, 2026-12-24): the experts of the fit, those the
+# check left out and their share of the element's jackknife variance, the two
+# effective numbers, and each move signed, as a verb and as a size. The report
+# quotes only the sentence, so its test excuses these names exactly. Without a
+# converged maximum the moves are "--", which no sentence of the paper fits.
+thin_parts <- thin_taste_sentence(fits[[THIN_CHECK$arm]][[THIN_CHECK$fit]]$jackknife,
+                                  parts = TRUE)
+numbers[names(thin_parts)] <- thin_parts
+if (thin_parts[["ThinVarianceMove"]] == "--") {
+  text_problems <- c(text_problems, paste(
+    "The maximum without the experts the check of the taste left out did not converge:",
+    "the paper's moves (ThinVarianceMove and the like) are \"--\""
+  ))
+}
 
 # 10. The band of the stated prices (06, main_band) ------------------------------
 for (arm_code in ARMS) {

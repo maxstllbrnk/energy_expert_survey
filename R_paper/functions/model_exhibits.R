@@ -356,15 +356,22 @@ MARK_ONE_SIDED <- "$^{d}$"
 #' move without the experts who carry the largest shares of the element's
 #' jackknife variance, in place of the claim that the intervals are less
 #' certain than their level says, and in which direction, "falls" or "rises"
-#' (Max, 2026-12-07, 21.4 (d)).
+#' (Max, 2026-12-07, 21.4 (d)). Since 2026-12-24 (Max, for section 4 of the
+#' paper) it also gives each number of the sentence on its own, for the
+#' macros of 12, from the same values, so that the paper's numbers and the
+#' report's sentence cannot disagree.
 #'
 #' @param jackknife the jackknife of that fit, as 09 loads it (load_fit())
 #' @param thin_file the saved check; a test may give a copy
-#' @return plain text; stops if the check is missing, older than its numbers,
-#'   or not the check whose maxima the jackknife holds (r-reviewer, 2026-12-06)
+#' @param parts FALSE for the sentence; TRUE for its numbers, a named
+#'   character vector in LaTeX (the names are those of 12's macros)
+#' @return plain text, or the numbers; stops if the check is missing, older
+#'   than its numbers, or not the check whose maxima the jackknife holds
+#'   (r-reviewer, 2026-12-06)
 thin_taste_sentence <- function(jackknife,
                                 thin_file = file.path(MODELS_DIR, THIN_CHECK$arm,
-                                                      THIN_CHECK$fit, "thin_check.rds")) {
+                                                      THIN_CHECK$fit, "thin_check.rds"),
+                                parts = FALSE) {
   if (!file.exists(thin_file)) {
     stop("No check of the element of L that few experts carry: run ",
          "06_estimate_models.R ", THIN_CHECK$arm, " (", thin_file, ")")
@@ -430,6 +437,31 @@ thin_taste_sentence <- function(jackknife,
   } else {
     without <- paste0("The maximum of the likelihood without ", carried,
                       " did not converge.")
+  }
+  # The numbers on their own (Max, 2026-12-24). Each move keeps its sign (the
+  # maximum without the experts left out less the estimate, in the jackknife
+  # standard errors with the maxima), next to its verb and its size for a
+  # sentence that names the direction in words, so that a rerun that reverses
+  # it cannot leave the paper with the wrong direction unseen (the rule of
+  # 2026-12-21). Without a converged maximum there are no moves: "--".
+  if (parts) {
+    moves <- c(ThinVarianceMove = fmt_num(variance_move, 2),
+               ThinVarianceVerb = variance_word,
+               ThinVarianceMoveSize = fmt_num(abs(variance_move), 2),
+               ThinElementMove = fmt_num(element_move, 2),
+               ThinElementVerb = element_word,
+               ThinElementMoveSize = fmt_num(abs(element_move), 2))
+    if (!isTRUE(thin$together$converged)) {
+      moves[] <- "--"
+    }
+    return(c(
+      ThinExperts = fmt_int(thin$n_experts),
+      ThinLeftOut = fmt_int(thin$n_chosen),
+      ThinCarriedShare = formatC(100 * thin$carried_maxima, format = "f", digits = 0),
+      ThinEffectiveVariance = fmt_num(thin$effective_variance[["maxima"]], 1),
+      ThinEffectiveElement = fmt_num(thin$effective_element[["maxima"]], 1),
+      moves
+    ))
   }
   # The effective numbers without a word on whether they are few, as that
   # depends on the run (the rule of 19.5 of the decisions, and the rule agreed
