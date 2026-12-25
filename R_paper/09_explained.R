@@ -265,7 +265,11 @@ for (arm_code in ARMS) {
   # A robustness fit cannot stop a run (project profile, rule of 2026-12-07):
   # where a fit stopped in 06, is of another run than Models 1 and 2, or
   # anything here stops, the comparison is left out and its reason kept
-  # (robustness_problems), which the table and check_results.R show.
+  # (robustness_problems), which the table and check_results.R show. A
+  # comparison of fits on a subsample of the experts (same_sample FALSE) is
+  # computed like the other, but tab_blank_robustness shows its column only
+  # where each of its two fits has MIN_EXPERTS_PER_PARAMETER experts per
+  # parameter (config.R): `shown` below.
   # tryCatch(): runs the lines between the braces, and on an error returns what
   # `error =` gives, here the error's message; the lines assign as they would
   # outside it.
@@ -322,6 +326,16 @@ for (arm_code in ARMS) {
       }
       smaller <- loaded[[ROBUSTNESS_COMPARISONS$smaller[k]]]
       larger <- loaded[[ROBUSTNESS_COMPARISONS$larger[k]]]
+      # Whether the table shows the comparison: the thinner of its two fits
+      # decides, and only where they are on a subsample of the experts
+      shown <- TRUE
+      if (!ROBUSTNESS_COMPARISONS$same_sample[k]) {
+        per_parameter <- c(
+          smaller$results$fit$n_experts / smaller$results$fit$n_parameters,
+          larger$results$fit$n_experts / larger$results$fit$n_parameters
+        )
+        shown <- min(per_parameter) >= MIN_EXPERTS_PER_PARAMETER
+      }
       model_large <- readRDS(file.path(MODELS_DIR, arm_code,
                                        ROBUSTNESS_COMPARISONS$larger[k], "model.rds"))
       contrasts <- expert_contrasts(model_large, smaller$copy, larger$copy)
@@ -352,6 +366,9 @@ for (arm_code in ARMS) {
         arm = arm_code,
         comparison = comparison_name,
         experts = larger$results$fit$n_experts,
+        parameters_smaller = smaller$results$fit$n_parameters,
+        parameters_larger = larger$results$fit$n_parameters,
+        shown = shown,
         log_likelihood = larger$results$fit$log_likelihood,
         fingerprint_smaller = smaller$results$fingerprint,
         fingerprint_larger = larger$results$fingerprint
@@ -493,13 +510,18 @@ saveRDS(list(sample_hash = reference_values$sample_hash,
              support = support_main,
              # How a blank is treated ((e) of section 2): fits, one row per
              # arm x comparison that could be computed, with the fingerprints
-             # of its two fits; problems, why another could not
+             # of its two fits, their parameters and whether the table shows
+             # it; problems, why another could not; the bar on the experts per
+             # parameter that `shown` was judged by, which a file written
+             # before 2026-12-25 does not have, so that its readers ask for 09
+             # again rather than show a column unjudged
              robustness = list(comparisons = ROBUSTNESS_COMPARISONS,
                                explained = robustness_explained,
                                parts = robustness_parts,
                                tests = robustness_tests,
                                fits = robustness_fits,
-                               problems = robustness_problems)),
+                               problems = robustness_problems,
+                               min_experts_per_parameter = MIN_EXPERTS_PER_PARAMETER)),
         file.path(RESULTS_DIR, "explained.rds"))
 
 # 4. What the tables share -----------------------------------------------------
@@ -1157,6 +1179,15 @@ for (arm_code in ARMS) {
 # which is no answer of theirs; the complete cases are another, smaller set of
 # experts. One table, a panel per group, in the appendix. A comparison that
 # could not be computed shows "--", and section 19b of the check file says why.
+# A comparison of fits with fewer experts per parameter than
+# MIN_EXPERTS_PER_PARAMETER (config.R; `shown` of (e), section 2) keeps its
+# number of experts and is empty below it: the bar lies below Model 2's own
+# experts per parameter on all experts, so it asks no more of a robustness fit
+# than of Model 2, and a column on far fewer experts per coefficient would read
+# as a result all the same. The note gives the bar, the numbers of the text are
+# "--", and section 19b of the check file prints the comparison with a flag.
+# The experts per parameter print with two decimals, so that a fit near the bar
+# does not print on its other side.
 # The robustness rows take Model 2's interval method and have no coverage check
 # of their own, so they carry no mark c.
 if (nrow(robustness_explained) > 0) {
@@ -1166,8 +1197,11 @@ if (nrow(robustness_explained) > 0) {
              one_sided %in% TRUE)
 }
 robustness_macros <- c(house_main_dummies = "Dummies", complete_cases = "Complete")
+numbers["robustnessMinExpertsPerParameter"] <- as.character(MIN_EXPERTS_PER_PARAMETER)
 cells <- tibble()
 panels <- c()
+# The comparisons below the bar, as "<arm> <comparison>"
+not_shown <- character(0)
 for (arm_code in ARMS) {
   row_experts <- tibble(
     label = "Experts",
@@ -1176,16 +1210,28 @@ for (arm_code in ARMS) {
   for (k in seq_len(nrow(ROBUSTNESS_COMPARISONS))) {
     comparison_name <- ROBUSTNESS_COMPARISONS$comparison[k]
     n_experts <- "--"
+    per_parameter <- "--"
     if (nrow(robustness_fits) > 0) {
       of_comparison <- robustness_fits %>%
         filter(arm == arm_code, comparison == comparison_name)
       if (nrow(of_comparison) == 1) {
         n_experts <- fmt_int(of_comparison$experts)
+        # Of the larger fit, which has the most parameters, so the fewest
+        # experts per parameter of the two
+        per_parameter <- fmt_num(of_comparison$experts / of_comparison$parameters_larger, 2)
+        if (!of_comparison$shown) {
+          not_shown <- c(not_shown, paste(arm_code, comparison_name))
+        }
       }
     }
     row_experts[[comparison_name]] <- n_experts
     numbers[paste0("robustnessExperts", robustness_macros[[comparison_name]],
                    str_to_title(arm_code))] <- n_experts
+    # For the text, where the fits are on a subsample of the experts
+    if (!ROBUSTNESS_COMPARISONS$same_sample[k]) {
+      numbers[paste0("robustnessPerParameter", robustness_macros[[comparison_name]],
+                     str_to_title(arm_code))] <- per_parameter
+    }
   }
   cells <- bind_rows(cells, row_experts)
   for (option in technologies[[arm_code]]) {
@@ -1206,11 +1252,18 @@ for (arm_code in ARMS) {
         interval <- interval_text(100 * row$ci_low, 100 * row$ci_high, 1)
         values <- c(fmt_pct(row$estimate), paste0(interval, row_marks(row)))
       }
+      value_of_text <- values[1]
+      # Below the bar: empty in the table, "--" in the text
+      if (paste(arm_code, comparison_name) %in% not_shown) {
+        values <- c("", "")
+        value_of_text <- "--"
+        interval <- "--"
+      }
       row_estimate[[comparison_name]] <- values[1]
       row_interval[[comparison_name]] <- values[2]
       name <- paste0("explainedAdjusted", robustness_macros[[comparison_name]],
                      OUTCOME_MACRO_NAMES[[option]], str_to_title(arm_code))
-      numbers[name] <- values[1]
+      numbers[name] <- value_of_text
       numbers[paste0(name, "Interval")] <- interval
     }
     cells <- bind_rows(cells, row_estimate, row_interval)
@@ -1223,7 +1276,8 @@ shown_rows <- explained %>%
 if (nrow(robustness_explained) > 0) {
   shown_rows <- bind_rows(shown_rows, robustness_explained %>%
                             filter(measure == "share_adjusted",
-                                   technology_2 == REFERENCE_OPTION))
+                                   technology_2 == REFERENCE_OPTION,
+                                   !paste(arm, comparison) %in% not_shown))
 }
 # The headers say how each column treats a blank; the note says who the last
 # column leaves out (the rule of 2026-12-21). Short, so that it stays within
@@ -1234,6 +1288,10 @@ notes_text <- paste(
   "Models 1 and 2 both without the experts with a blank answer.",
   share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE
 )
+if (length(not_shown) > 0) {
+  notes_text <- paste0(notes_text, " Empty column: fewer than ",
+                       MIN_EXPERTS_PER_PARAMETER, " experts per parameter.")
+}
 if (length(robustness_problems) > 0) {
   notes_text <- paste(notes_text, "--: not estimated.")
 }

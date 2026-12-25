@@ -442,6 +442,25 @@ N_COVERAGE_ESTIMATES <- 3000
 # main_band of 06, which is fitted next to Model 2 as a robustness check, and
 # in the counts of the check of 15.7
 PRICE_BAND <- 2
+# The fewest experts per parameter of a robustness fit on a subsample of the
+# experts (house_complete and main_complete of 06, on the experts without a
+# blank) whose column tab_blank_robustness shows. Below it the column stays
+# empty and its note says so, and sections 14d and 19b of the check file flag
+# the fit, whose numbers they still print. The rule: the r-reviewer's of
+# 2026-12-24, agreed by Max that day. The number: Max, 2026-12-25, on
+# Claude's recommendation ("I agree with your recommendation, go with the bar
+# of 4"), set once section 1 of his check file gave the experts without a
+# blank and before any fit on them was seen. It
+# lies below the experts per parameter of Model 2 on all experts of either
+# group, so that it asks no more of a robustness fit than of Model 2 itself.
+# Read by 09_explained.R, check_results.R and
+# 12_report_numbers.R. On the synthetic data, whose groups are about a third
+# as large, the bar is 1, so that a synthetic run reaches both branches, a
+# column shown and a column left empty; no synthetic run reads the 4.
+MIN_EXPERTS_PER_PARAMETER <- 4
+if (USE_SYNTHETIC_DATA) {
+  MIN_EXPERTS_PER_PARAMETER <- 1
+}
 # The check of a coefficient that few experts carry (Max, 2026-12-06, decisions
 # of 3 December, 15.7 (b) and 17.6 (i)), in 06: in arm fw's Model 2, the element
 # of L in the row of the gas or oil heating and the column of district heating;

@@ -1579,8 +1579,9 @@ tryCatch({
                      "2026-12-24): main_dummies, Model 2 with a dummy per fuel for a ",
                      "blank price and for a blank expected change, the coding until ",
                      "then; house_complete and main_complete, Models 1 and 2 on the ",
-                     "experts without a blank; each next to the fit it is compared ",
-                     "with, estimate (z, jackknife)"), {
+                     "experts without a blank, with their experts per parameter ",
+                     "against the bar for a fit on a subsample of the experts; each ",
+                     "next to the fit it is compared with, estimate (z, jackknife)"), {
         # As main_band, these are robustness checks: where a fit or its
         # jackknife stopped with an error, 06 went on without it and
         # robustness.rds beside the fit says so. A fit is shown only where that
@@ -1635,6 +1636,23 @@ tryCatch({
               round(results[[base_name]]$fit$log_likelihood, 1),
               if_else(same_data, " (the same answers)",
                       " (other experts, so the two are not comparable)"), "\n", sep = "")
+          # A fit on a subsample of the experts: where its experts per
+          # parameter stand against the bar of config.R
+          # (MIN_EXPERTS_PER_PARAMETER). Whether tab_blank_robustness shows
+          # its comparison, which the thinner of the comparison's two fits
+          # decides, is 09's verdict, printed in section 19b; this line does
+          # not say, as it does not read 09. Its numbers print here either way.
+          if (!same_data) {
+            per_parameter <- results[[fit_name]]$fit$n_experts /
+              results[[fit_name]]$fit$n_parameters
+            cat("   Experts per parameter: ",
+                formatC(per_parameter, format = "f", digits = 2),
+                if_else(per_parameter < MIN_EXPERTS_PER_PARAMETER,
+                        " | BELOW the bar of ", " | at or above the bar of "),
+                MIN_EXPERTS_PER_PARAMETER, " for a fit on a subsample of the experts ",
+                "(whether tab_blank_robustness shows its comparison: section 19b)\n",
+                sep = "")
+          }
           # The cells of the fit, which 06 counts before it estimates and saves
           # beside it where they are not the models'
           if (!is.null(info$cells)) {
@@ -1697,8 +1715,12 @@ tryCatch({
           "are over the coefficients without the elements of L, as the likelihood",
           "does not identify the sign of a column of L. Model 2 sets every blank to",
           "the group's mean or share, without dummies, since 2026-12-24 (Max).",
-          "What the characteristics explain under each treatment, the variances of",
-          "the tastes among it: section 19b."
+          "Experts per parameter: of a fit on the experts without a blank, against",
+          "MIN_EXPERTS_PER_PARAMETER of config.R (2026-12-25, Max); a comparison on",
+          "these experts is shown where the thinner of its two fits, main_complete,",
+          "reaches the bar, as 09 judged it (section 19b). What the",
+          "characteristics explain under each treatment, the variances of the",
+          "tastes among it: section 19b."
         )
       })
 
@@ -2394,7 +2416,24 @@ tryCatch({
               cat("   ", comparison_name, " is not shown: ", problem, "\n", sep = "")
             }
           }
-          # Whether each comparison is of the fits now on the drive
+          # The bar on the experts per parameter of a fit on a subsample of
+          # the experts (MIN_EXPERTS_PER_PARAMETER in config.R), by which 09
+          # judged whether tab_blank_robustness shows a comparison. A file of
+          # 09 from before 2026-12-25 has no such verdict.
+          bar_of_09 <- robustness$min_experts_per_parameter
+          if (is.null(bar_of_09) || bar_of_09 != MIN_EXPERTS_PER_PARAMETER) {
+            bar_found <- "none, as it ran before 2026-12-25"
+            if (!is.null(bar_of_09)) {
+              bar_found <- bar_of_09
+            }
+            cat("   09 did not judge the comparisons by the bar of ",
+                MIN_EXPERTS_PER_PARAMETER, " experts per parameter of config.R (its ",
+                "bar: ", bar_found, "), so its tab_blank_robustness may show a column ",
+                "on a subsample of the experts that the bar leaves empty, or the ",
+                "reverse. Run 09 again.\n", sep = "")
+          }
+          # Whether each comparison is of the fits now on the drive, and whether
+          # the table shows it
           fits_of_arm <- tibble()
           if (nrow(robustness$fits) > 0) {
             fits_of_arm <- robustness$fits %>%
@@ -2403,13 +2442,25 @@ tryCatch({
           for (i in seq_len(nrow(fits_of_arm))) {
             of_comparison <- robustness$comparisons %>%
               filter(comparison == fits_of_arm$comparison[i])
+            below_bar <- ""
+            if (!is.null(bar_of_09) && !fits_of_arm$shown[i]) {
+              below_bar <- paste0(
+                " | BELOW THE BAR of ", bar_of_09, " experts per parameter (",
+                of_comparison$larger, ": ", fits_of_arm$parameters_larger[i],
+                " parameters, ",
+                formatC(fits_of_arm$experts[i] / fits_of_arm$parameters_larger[i],
+                        format = "f", digits = 2),
+                " experts per parameter): tab_blank_robustness leaves its column empty"
+              )
+            }
             cat("   ", fits_of_arm$comparison[i], " (", of_comparison$smaller, " against ",
                 of_comparison$larger, "): ", count_shown(fits_of_arm$experts[i]),
                 " experts; of the fits now on the drive: ",
                 identical(fits_of_arm$fingerprint_smaller[i],
                           results[[of_comparison$smaller]]$fingerprint) &&
                   identical(fits_of_arm$fingerprint_larger[i],
-                            results[[of_comparison$larger]]$fingerprint), "\n", sep = "")
+                            results[[of_comparison$larger]]$fingerprint), below_bar,
+                "\n", sep = "")
           }
           shown_measures <- c("var_smaller", "var_larger", "share_residual", "noise_part",
                               "share_adjusted", "share_within")

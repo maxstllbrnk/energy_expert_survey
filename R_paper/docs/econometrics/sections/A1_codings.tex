@@ -216,14 +216,35 @@ the fill, and both are estimated in each of the two groups (Max, 24 December
     they are, and the intervals are wider.
 \end{itemize}
 \Cref{tab:blank-robustness} shows the share explained net of noise
-(\cref{sec:q3}) under the three treatments. If the three columns of an option
-lie within each other's intervals, the treatment of a blank does not drive the
-answer to question 3. A column with dummies above Model 2's shows how much
+(\cref{sec:q3}) under the three treatments, the one without a blank only
+where it has enough experts per parameter (below). If the columns of an
+option lie within each other's intervals, the treatment of a blank does not
+drive the answer to question 3. A column with dummies above Model 2's shows how much
 not answering predicts. The tests of the characteristics and the parts of the
 blocks under each treatment are in section 19b of the check file, and the
 coefficients side by side in its section 14d. The three fits are estimated as
 every other fit and have a jackknife of their own. No other result reads
 them, so where one of them fails, the run goes on and the table shows ``--''.
+
+The fits without a blank stand on a part of the experts, with as many
+parameters as on all of them. Such a fit is shown only where it has at least
+\rn{MinExpertsPerParameter} experts per parameter
+(\texttt{MIN\_EXPERTS\_PER\_PARAMETER}): with fewer, its shares would rest
+on fewer experts per coefficient than Model 2's own, and would read as a
+result all the same. Model 2
+on the experts without a blank has \rn{CompleteCasesPerParameterFw} experts
+per parameter in the DH-available group and \rn{CompleteCasesPerParameterNofw}
+in the no-DH group, so the table shows the column without a blank in
+\rn{CompleteShownGroups}. Where the column is empty, the fit with dummies
+checks the fill of the prices and the expectations only; the fill of the
+other characteristics, the revenue among them, has no check of its own in
+that group. The bar lies below the experts per parameter of
+Model 2 on all experts, at least \rn{MainPerParameterMin} in either group, so
+that it asks no more of a robustness fit than of Model 2 itself. It was set once the experts without a blank were counted and before
+any fit on them was seen (Max, 25 December 2026, on Claude's
+recommendation). The check file still prints a fit below the bar, with a flag
+(sections 14d and 19b).
+
 A third way, to draw each blank several times from the answers of similar
 experts and to estimate Model 2 on each completed data set (multiple
 imputation), is check 10.1 of the robustness list and is not built.

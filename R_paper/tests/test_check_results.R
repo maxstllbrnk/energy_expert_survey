@@ -114,7 +114,13 @@
 #          section 19 says that Model 2's experts were not computed in arm fw,
 #          whose file has none of them, and asks for 09 again in arm nofw, whose
 #          file has no box with the residual taste at its median, as from 15
-#          December to the morning of 23 December.
+#          December to the morning of 23 December; and section 19b asks for 09
+#          again in each arm and flags no comparison, as its explained.rds has
+#          no bar on the experts per parameter, as before 25 December. In
+#          section 14d of the first copy each fit on the experts without a
+#          blank prints its experts per parameter and where it stands against
+#          the bar of config.R, as computed here, and those fits lie on both
+#          sides of it; in section 19b the comparison below it is flagged.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09:
@@ -386,6 +392,13 @@ check_file_with_plants <- function(copy_dir, planted_n, without_check_145 = FALS
       filter(arm != "fw", !str_starts(measure, "median_"))
     stopifnot(nrow(explained_copy$expert_spread) > 0)
     spread_file <- copies[[file.path(RESULTS_DIR, "spread.rds")]]
+    # And, as a file of 09 from before 2026-12-25, no bar on the experts per
+    # parameter and no verdict on the comparisons, for which section 19b must
+    # ask for 09 again and flag no comparison
+    stopifnot(!is.null(explained_copy$robustness$min_experts_per_parameter))
+    explained_copy$robustness$min_experts_per_parameter <- NULL
+    explained_copy$robustness$fits <- explained_copy$robustness$fits %>%
+      select(-shown, -parameters_smaller, -parameters_larger)
     spread_copy <- readRDS(spread_file)
     spread_copy$sandwich_check <- NULL
     # And, as a file of 08 from before 9 December, no shares at the reference
@@ -851,6 +864,10 @@ outcomes <- c(outcomes, check(
     all(as.numeric(rows_4[, 3]) == expected_n[rows_4[, 2]])
 ))
 
+# Whether each fit on the complete cases lies below the bar on the experts per
+# parameter (MIN_EXPERTS_PER_PARAMETER in config.R), computed in the loop below
+# and judged after it: the synthetic run has to reach both verdicts
+below_bar_14d <- logical(0)
 for (arm_name in ARMS) {
   est_dir <- file.path(MODELS_DIR, arm_name)
   # The fits of the arm, as the copy has them
@@ -1519,6 +1536,7 @@ for (arm_name in ARMS) {
   cells_14d <- shown_14d
   tables_14d <- shown_14d
   medians_14d <- shown_14d
+  bars_14d <- shown_14d
   for (k in seq_along(head_lines_14d)) {
     if (!shown_14d) {
       next
@@ -1544,6 +1562,23 @@ for (arm_name in ARMS) {
       as.numeric(str_remove_all(head_parts[1, 4], ",")) == experts_of_fit[[base_name]] &&
       as.numeric(head_parts[1, 5]) == length(fits[[base_name]]$coefficients) &&
       head_parts[1, 6] == words_same && info$n_experts == experts_of_fit[[fit_name]]
+    # A fit on the complete cases, a subsample of the experts: its experts per
+    # parameter, computed here, against the bar of config.R, each fit on its
+    # own; whether the table shows the comparison is 09's verdict, in section
+    # 19b. No such line for a fit on all experts
+    bar_line <- matched_rows(lines_of_fit, paste0(
+      "^   Experts per parameter: ([0-9.]+) \\| (BELOW|at or above) the bar of ",
+      MIN_EXPERTS_PER_PARAMETER, " for a fit on a subsample of the experts \\(whether ",
+      "tab_blank_robustness shows its comparison: section 19b\\)$"))
+    if (fit_name %in% fits_on_complete) {
+      per_parameter <- experts_of_fit[[fit_name]] / length(fits[[fit_name]]$coefficients)
+      below_bar_14d[paste(arm_name, fit_name)] <- per_parameter < MIN_EXPERTS_PER_PARAMETER
+      bars_14d <- bars_14d && nrow(bar_line) == 1 &&
+        bar_line[1, 2] == two_decimals(per_parameter) &&
+        (bar_line[1, 3] == "BELOW") == (per_parameter < MIN_EXPERTS_PER_PARAMETER)
+    } else {
+      bars_14d <- bars_14d && nrow(bar_line) == 0
+    }
     # Its cells, where 06 counted them for the fit (the terms or the experts
     # are not the models')
     cells_line <- matched_rows(lines_of_fit, paste0(
@@ -1623,6 +1658,12 @@ for (arm_name in ARMS) {
            "experts and coefficients of both fits counted here (the complete cases: ",
            length(complete_ids), " experts)"),
     heads_14d
+  ))
+  outcomes <- c(outcomes, check(
+    paste0("14d, ", arm_name, ": the experts per parameter of each fit on the complete ",
+           "cases, computed here, against the bar of ", MIN_EXPERTS_PER_PARAMETER,
+           "; no such line for main_dummies"),
+    bars_14d
   ))
   outcomes <- c(outcomes, check(
     paste0("14d, ", arm_name, ": the cells of each fit as 06 saved them beside it"),
@@ -2417,15 +2458,39 @@ for (arm_name in ARMS) {
     !any(str_detect(section_19b, fixed("Not computed")))
   for (comparison_name in names(comparisons_19b)) {
     larger_name <- comparisons_19b[[comparison_name]]
+    smaller_name <- smaller_19b[[comparison_name]]
+    # The comparison on the complete cases is flagged where the thinner of its
+    # two fits lies below the bar on the experts per parameter, computed here;
+    # the line gives the larger fit's, the thinner of the two as it has the
+    # more parameters
+    flag <- ""
+    if (comparison_name == "complete_cases") {
+      parameters_larger <- length(fits[[larger_name]]$coefficients)
+      per_parameter <- c(
+        experts_of_fit[[smaller_name]] / length(fits[[smaller_name]]$coefficients),
+        experts_of_fit[[larger_name]] / parameters_larger
+      )
+      if (min(per_parameter) < MIN_EXPERTS_PER_PARAMETER) {
+        flag <- paste0(
+          " | BELOW THE BAR of ", MIN_EXPERTS_PER_PARAMETER, " experts per parameter (",
+          larger_name, ": ", parameters_larger, " parameters, ",
+          formatC(per_parameter[2], format = "f", digits = 2),
+          " experts per parameter): tab_blank_robustness leaves its column empty"
+        )
+      }
+    }
     lines_ok <- lines_ok && any(section_19b == paste0(
-      "   ", comparison_name, " (", smaller_19b[[comparison_name]], " against ", larger_name,
+      "   ", comparison_name, " (", smaller_name, " against ", larger_name,
       "): ", format(experts_of_fit[[larger_name]], big.mark = ","),
-      " experts; of the fits now on the drive: TRUE"))
+      " experts; of the fits now on the drive: TRUE", flag))
   }
   outcomes <- c(outcomes, check(
-    paste0("19b, ", arm_name, ": both comparisons shown, each with its two fits, the ",
-           "experts of the larger one counted here, and of the fits on the drive"),
-    lines_ok
+    paste0("19b, ", arm_name, ": both comparisons printed, each with its two fits, the ",
+           "experts of the larger one counted here, of the fits on the drive, and the ",
+           "one on the complete cases flagged where it lies below the bar of ",
+           MIN_EXPERTS_PER_PARAMETER, " experts per parameter"),
+    lines_ok && identical(robustness$min_experts_per_parameter, MIN_EXPERTS_PER_PARAMETER) &&
+      !any(str_detect(section_19b, fixed("Run 09 again")))
   ))
   # An estimate with its interval as the file prints it, written out here
   with_interval <- function(estimate, low, high) {
@@ -2504,6 +2569,14 @@ for (arm_name in ARMS) {
                paste(parts_19b$comparison, parts_19b$name))
   ))
 }
+# The synthetic bar is set so that a run reaches both verdicts (config.R): a
+# fit on the complete cases below it and one at or above it
+outcomes <- c(outcomes, check(
+  paste0("14d: the fits on the complete cases lie on both sides of the bar of ",
+         MIN_EXPERTS_PER_PARAMETER, " experts per parameter (below it: ",
+         paste(names(below_bar_14d)[below_bar_14d], collapse = ", "), ")"),
+  length(below_bar_14d) == 2 * length(ARMS) && any(below_bar_14d) && !all(below_bar_14d)
+))
 
 # 09 saved (a), its noise part and (a) less it with the interval it chose, and
 # every other measure with the percentiles (15.4 (b)); on the run, as the copy
@@ -2914,6 +2987,19 @@ for (arm_name in ARMS) {
     sum(str_detect(lines_19, fixed(expected_line_19))) == 1 &&
       !any(str_detect(lines_19, fixed("tab_spread_characteristics"))) &&
       !any(str_detect(lines_19, fixed("noise's share")))
+  ))
+  # A file of 09 from before the bar on the experts per parameter (2026-12-25)
+  lines_19b <- section_text(control$printed, "19b", arm_name)
+  outcomes <- c(outcomes, check(
+    paste0("19b, ", arm_name, ": a file of 09 without the bar on the experts per ",
+           "parameter asks for 09 again, and flags no comparison"),
+    sum(lines_19b == paste0(
+      "   09 did not judge the comparisons by the bar of ", MIN_EXPERTS_PER_PARAMETER,
+      " experts per parameter of config.R (its bar: none, as it ran before 2026-12-25), ",
+      "so its tab_blank_robustness may show a column on a subsample of the experts ",
+      "that the bar leaves empty, or the reverse. Run 09 again.")) == 1 &&
+      !any(str_detect(lines_19b, fixed("BELOW THE BAR"))) &&
+      sum(str_detect(lines_19b, "^   (house_main_dummies|complete_cases) \\(")) == 2
   ))
 }
 

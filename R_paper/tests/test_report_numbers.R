@@ -20,16 +20,23 @@
 #          of the earlier run that the copy holds. (c) Two cells that one
 #          expert alone fills, a negative variance of the house, a failed
 #          main_band, a comparison of the treatments of a blank that 09 left
-#          out, and two more rows of tab_explained_<arm> marked c and d
-#          planted, beside those the run marks itself: 12
+#          out, two more rows of tab_explained_<arm> marked c and d,
+#          beside those the run marks itself, and Model 2 of arm fw with twice
+#          as many parameters as experts planted: 12
 #          counts the first two, writes "not available" for the band, names
 #          the comparison left out with its reason, lists
-#          the marked rows, the one c with its coverage, compiles the report
-#          and ends with an error, as two values do not fit their sentences. (d), run before (c): a spread.rds of 08
+#          the marked rows, the one c with its coverage, says that Model 2 is
+#          not above the bar on the experts per parameter, compiles the report
+#          and ends with an error, as three values do not fit their sentences.
+#          (d), run before (c): a spread.rds of 08
 #          without the shares at the reference house: 12 stops before it
 #          writes a number, and says why; and so for (d2), an explained.rds of
 #          09 without Model 2's box at the median of the residual taste, as from
-#          15 December to the morning of 23 December.
+#          15 December to the morning of 23 December; and for (d3), an
+#          explained.rds of 09 without the bar on the experts per parameter of
+#          a fit on a subsample of the experts, as before 2026-12-25, or with
+#          another bar than config.R's, or with a verdict on the comparison on
+#          the experts without a blank that does not follow from the counts.
 #          (e), run before (c): the replicates
 #          planted as those of the run on 15,000 draws that Max kept on 20
 #          December 2026, with one number planted so far above the bar that
@@ -215,6 +222,43 @@ check("(1d2) ... and says why",
                 fixed = TRUE)))
 stopifnot(file.copy(explained_file, in_plant(explained_file), overwrite = TRUE))
 
+# (d3) An explained.rds of 09 from before 2026-12-25, which does not judge the
+# fits on the experts without a blank by the bar on the experts per parameter
+# (MIN_EXPERTS_PER_PARAMETER in config.R), so that its table shows their column
+# unjudged; and one judged by another bar: 12 stops before it writes a number,
+# and says why, with the bar it found
+planted <- readRDS(explained_file)
+stopifnot(identical(planted$robustness$min_experts_per_parameter, MIN_EXPERTS_PER_PARAMETER))
+planted$robustness$min_experts_per_parameter <- NULL
+saveRDS(planted, in_plant(explained_file))
+plant_d3 <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_d3.log"))
+check("(1d3) a 09 without the bar on the experts per parameter: 12 stops before it writes a number",
+      plant_d3$status != 0 && !file.exists(plant_numbers_file))
+check("(1d3) ... and says why",
+      any(grepl("experts per parameter (its bar: none): run 09 of the code since 2026-12-25 again",
+                plant_d3$log, fixed = TRUE)))
+planted$robustness$min_experts_per_parameter <- MIN_EXPERTS_PER_PARAMETER + 1
+saveRDS(planted, in_plant(explained_file))
+plant_d3 <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_d3b.log"))
+check("(1d3) a 09 that judged by another bar: 12 stops before it writes a number, and names the bar",
+      plant_d3$status != 0 && !file.exists(plant_numbers_file) &&
+        any(grepl(paste0("(its bar: ", MIN_EXPERTS_PER_PARAMETER + 1, ")"), plant_d3$log,
+                  fixed = TRUE)))
+# And one whose verdict on the comparison on the experts without a blank in arm
+# fw does not follow from the counts: 12 stops, as it checks the verdict by hand
+planted$robustness$min_experts_per_parameter <- MIN_EXPERTS_PER_PARAMETER
+flipped <- planted$robustness$fits$arm == "fw" &
+  planted$robustness$fits$comparison == "complete_cases"
+stopifnot(sum(flipped) == 1)
+planted$robustness$fits$shown[flipped] <- !planted$robustness$fits$shown[flipped]
+saveRDS(planted, in_plant(explained_file))
+plant_d3 <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_d3c.log"))
+check("(1d3) a 09 whose verdict does not follow from the counts: 12 stops before it writes a number",
+      plant_d3$status != 0 && !file.exists(plant_numbers_file) &&
+        any(grepl("Whether tab_blank_robustness shows complete_cases in arm fw does not follow",
+                  plant_d3$log, fixed = TRUE)))
+stopifnot(file.copy(explained_file, in_plant(explained_file), overwrite = TRUE))
+
 # (e) Max's decision to keep a run whose check asks for more than 20,000
 # draws holds for that run alone (KEPT_RUNS in 12): the replicates of both arms
 # planted as those of the run he kept on 20 December 2026 (15,000 draws, 5,000
@@ -396,6 +440,24 @@ stopifnot(sum(planted$robustness$fits$arm == "nofw" &
 planted$robustness$fits <- planted$robustness$fits %>%
   filter(!(arm == "nofw" & comparison == "complete_cases"))
 planted$robustness$problems["nofw complete_cases"] <- "a reason planted by the test"
+# Model 2 of arm fw with twice as many parameters as experts, so that its
+# experts per parameter, 0.50, lie below the bar for a fit on a subsample: the
+# text's reason for the bar no longer holds. Model 2 on the experts without a
+# blank has the same parameters (09 saves them as those of the larger fit),
+# and its column is then below the bar too
+main_fw <- readRDS(results_file)
+parameters_planted <- 2 * main_fw$fit$n_experts
+stopifnot(main_fw$fit$n_experts / main_fw$fit$n_parameters > MIN_EXPERTS_PER_PARAMETER,
+          0.5 <= MIN_EXPERTS_PER_PARAMETER)
+main_fw$fit$n_parameters <- parameters_planted
+saveRDS(main_fw, in_plant(results_file))
+complete_fw <- planted$robustness$fits$arm == "fw" &
+  planted$robustness$fits$comparison == "complete_cases"
+stopifnot(sum(complete_fw) == 1)
+planted$robustness$fits$parameters_larger[complete_fw] <- parameters_planted
+planted$robustness$fits$shown[complete_fw] <-
+  planted$robustness$fits$experts[complete_fw] / parameters_planted >=
+  MIN_EXPERTS_PER_PARAMETER
 saveRDS(planted, in_plant(explained_file))
 marked_after <- marked_rows(planted)
 plant_c <- run_12(plant_dir, file.path(synthetic_dir, "test_report_numbers_plant_c.log"))
@@ -430,9 +492,13 @@ check(paste0("(1c) two rows marked beside the run's ", nrow(marked_before), ": S
 check("(1c) the comparison on the complete cases left out in arm nofw: 12 names it and its reason",
       any(grepl(paste("tab_blank_robustness has no numbers of complete_cases in arm nofw:",
                       "a reason planted by the test"), plant_c$log, fixed = TRUE)))
+check("(1c) Model 2 of arm fw planted at 0.50 experts per parameter: 12 says it is not above the bar",
+      identical(unname(numbers_c["MainPerParameterMin"]), "0.50") &&
+        any(grepl(paste0("Model 2 has 0.50 experts per parameter in one group, not more than ",
+                         "the bar of ", MIN_EXPERTS_PER_PARAMETER), plant_c$log, fixed = TRUE)))
 check("(1c) ... and 12 compiles the report, then ends with an error that says why",
       plant_c$status != 0 && file.exists(plant_pdf_file) &&
-        any(grepl("2 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
+        any(grepl("3 value(s) do not fit the sentence of the report", plant_c$log, fixed = TRUE)))
 unlink(plant_dir, recursive = TRUE)
 
 # 2. 12 on the run, and the report it compiles ----------------------------------
@@ -863,6 +929,14 @@ for (arm_code in ARMS) {
 # stated prices of each arm's carriers that the cleaning's bounds count as not
 # usable, of them those newly so since the bounds are a factor of 4
 by_hand <- c(stated = 0, not_usable = 0, newly = 0)
+# The bar on the experts per parameter of a fit on a subsample of the experts
+# (MIN_EXPERTS_PER_PARAMETER in config.R): per arm, the experts per parameter
+# of Model 2 on the experts without a blank, counted here from the sample and
+# from Model 2's coefficients, as that fit has Model 2's formula; whether the
+# table shows the column, by hand; and the experts per parameter of Model 2 on
+# all experts of the arm
+complete_shown_here <- c()
+main_per_parameter_here <- c()
 for (arm_code in ARMS) {
   arm_suffix <- str_to_title(arm_code)
   sample_arm <- sample_data %>%
@@ -870,6 +944,16 @@ for (arm_code in ARMS) {
   check(paste0("(3) CompleteCases", arm_suffix, ": the experts of the arm without a blank"),
         numbers[[paste0("CompleteCases", arm_suffix)]] ==
           fmt_int(sum(is_complete_case(sample_arm, arm_code))))
+  parameters_main <- length(readRDS(file.path(MODELS_DIR, arm_code, "main",
+                                              "results.rds"))$coefficients)
+  per_parameter_here <- sum(is_complete_case(sample_arm, arm_code)) / parameters_main
+  complete_shown_here[arm_code] <- per_parameter_here >= MIN_EXPERTS_PER_PARAMETER
+  main_per_parameter_here[arm_code] <- nrow(sample_arm) / parameters_main
+  check(paste0("(3) CompleteCasesPerParameter", arm_suffix, ": those experts over the ",
+               parameters_main, " parameters of Model 2 (",
+               numbers[[paste0("CompleteCasesPerParameter", arm_suffix)]], ")"),
+        numbers[[paste0("CompleteCasesPerParameter", arm_suffix)]] ==
+          fmt_num(per_parameter_here, 2))
   for (fuel in ARM_FUELS[[arm_code]]) {
     treatment <- sample_arm[[paste0("price_", fuel, "_treatment")]]
     by_hand[["stated"]] <- by_hand[["stated"]] + sum(treatment != "blank")
@@ -878,6 +962,25 @@ for (arm_code in ARMS) {
       sum(sample_arm[[paste0("price_", fuel, "_newly_unusable")]])
   }
 }
+# The groups whose column of the complete cases the table shows, in the words
+# of the text, by hand; the bar; and the fewest experts per parameter of Model
+# 2 on all experts of a group, which the text says lies above the bar
+shown_groups_here <- "neither group"
+if (all(complete_shown_here)) {
+  shown_groups_here <- "both groups"
+} else if (complete_shown_here[["fw"]]) {
+  shown_groups_here <- "the DH-available group only"
+} else if (complete_shown_here[["nofw"]]) {
+  shown_groups_here <- "the no-DH group only"
+}
+check(paste0("(3) MinExpertsPerParameter and CompleteShownGroups: the bar of config.R, and ",
+             "the groups at or above it by hand (", shown_groups_here, ")"),
+      numbers[["MinExpertsPerParameter"]] == as.character(MIN_EXPERTS_PER_PARAMETER) &&
+        numbers[["CompleteShownGroups"]] == shown_groups_here)
+check(paste0("(3) MainPerParameterMin: the fewest experts per parameter of Model 2 on all ",
+             "experts of a group, above the bar (", numbers[["MainPerParameterMin"]], ")"),
+      numbers[["MainPerParameterMin"]] == fmt_num(min(main_per_parameter_here), 2) &&
+        min(main_per_parameter_here) > MIN_EXPERTS_PER_PARAMETER)
 check("(3) PricesStated, PricesNotUsable and PricesNewlyNotUsable: from the sample's prices",
       numbers[["PricesStated"]] == fmt_int(by_hand[["stated"]]) &&
         numbers[["PricesNotUsable"]] == fmt_int(by_hand[["not_usable"]]) &&

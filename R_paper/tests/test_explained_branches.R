@@ -46,7 +46,17 @@
 #            counted by note_words() of functions/exhibits.R (r-reviewer,
 #            2026-12-14). tab_blank_robustness (2026-12-24) shows one planted
 #            row of each mark too, and its note is counted with its sentence
-#            for a robustness fit that is missing.
+#            for a robustness fit that is missing and with the one for a column
+#            left empty. That column (2026-12-25): the comparison on the
+#            experts without a blank is shown only where each of its two fits
+#            has at least MIN_EXPERTS_PER_PARAMETER experts per parameter
+#            (config.R), judged here by hand; below the bar the table keeps the
+#            number of experts and leaves the rest of the column empty, the
+#            numbers of the text are "--", and the note gives the bar. On the
+#            copy the bar is planted exactly at the experts per parameter of
+#            Model 2 on the experts without a blank in arm fw, so that a fit at
+#            the bar must be shown, and the comparison of arm nofw lies below
+#            it: the run reaches both verdicts.
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09 (about two minutes):
@@ -134,10 +144,24 @@ unmeasured_counts <- c(tab_explained_fw = 0, tab_explained_nofw = 1,
                        tab_explained_pairs = 0, tab_year_demand_measures = 0,
                        tab_blank_robustness = 0)
 
+# The bar on the experts per parameter of a fit on a subsample of the experts,
+# planted exactly at that of Model 2 on the experts without a blank in arm fw,
+# the thinner of the comparison's two fits: "at least" the bar, which every
+# text says, must show it. The same integers give the same number in 09, so the
+# comparison is exact. In arm nofw that comparison must lie below the bar
+experts_per_parameter <- function(arm_code, fit_name) {
+  results <- readRDS(file.path(MODELS_DIR, arm_code, fit_name, "results.rds"))
+  results$fit$n_experts / results$fit$n_parameters
+}
+bar_planted <- experts_per_parameter("fw", "main_complete")
+stopifnot(experts_per_parameter("fw", "house_complete") > bar_planted,
+          experts_per_parameter("nofw", "main_complete") < bar_planted)
+
 # 3. Sections 1 to 12 of 09, with the plants -----------------------------------
 # The lines of 09 up to its section 13, the effects, with four insertions:
 # after setup.R, 20 simulated estimates for the coverage check in place of
-# N_COVERAGE_ESTIMATES, which only saves time; before the coverage check
+# N_COVERAGE_ESTIMATES, which only saves time, and the planted bar; before the
+# coverage check
 # chooses, the row bounded in none of its estimates; before section 4, BC shown and
 # the rows planted one-sided (with 20 estimates the check may pick either
 # interval, and the count prints only where BC is shown); before section 7,
@@ -198,6 +222,7 @@ plant_parts <- c(
   "  select(-plant)"
 )
 sliced <- c(lines_09[1:setup_line], "N_COVERAGE_ESTIMATES <- 20",
+            "MIN_EXPERTS_PER_PARAMETER <- bar_planted",
             lines_09[(setup_line + 1):(judged_line - 1)], plant_unmeasured,
             lines_09[judged_line:(section_4 - 1)], plant_one_sided,
             lines_09[section_4:(section_7 - 1)], plant_parts,
@@ -223,6 +248,7 @@ run_09$planted_options <- planted_options
 run_09$planted_one_sided <- planted_one_sided
 run_09$planted_low <- planted_low
 run_09$planted_unmeasured <- planted_unmeasured
+run_09$bar_planted <- bar_planted
 source(sliced_file, encoding = "UTF-8", local = run_09)
 copy_exhibits_dir <- EXHIBITS_DIR
 figure_file <- file.path(EXHIBITS_DIR, exhibit_path("fig_explained_blocks", "figure"))
@@ -343,10 +369,19 @@ for (id in names(expected_d)) {
 # the sentence is off, so that the longest form is counted (r-reviewer,
 # 2026-12-24)
 robustness_note <- table_note(table_files[["tab_blank_robustness"]])
+is_robustness <- found_marks$id == "tab_blank_robustness"
 if (!str_detect(robustness_note, fixed("not estimated."))) {
-  is_robustness <- found_marks$id == "tab_blank_robustness"
   found_marks$words[is_robustness] <- found_marks$words[is_robustness] +
     note_words("--: not estimated.")
+}
+# And "Empty column: ..." where a comparison lies below the bar on the experts
+# per parameter (2026-12-25), which the synthetic run reaches; its words are
+# added should a run not reach it
+empty_sentence <- paste0("Empty column: fewer than ", bar_planted,
+                         " experts per parameter.")
+if (!str_detect(robustness_note, fixed(empty_sentence))) {
+  found_marks$words[is_robustness] <- found_marks$words[is_robustness] +
+    note_words(empty_sentence)
 }
 outcomes <- c(outcomes, check(
   paste0("each table marks the rows it shows: d ", paste(expected_d, collapse = ", "),
@@ -402,6 +437,85 @@ outcomes <- c(outcomes, check(
     sum(marks_rows$coverage_written[marks_rows$expected == "c"] == "--") == 1 &&
     nrow(semi_join(marks_rows %>% filter(coverage_written == "--", expected == "c"),
                    planted_unmeasured, by = keys)) == 1
+))
+
+# 5b. The column of the experts without a blank against the bar ---------------
+# 09's verdict by hand: the comparison of fits on a subsample of the experts is
+# shown where the thinner of its two fits, the one with the more parameters,
+# has at least the bar of experts per parameter (planted here); the other
+# comparison is of every expert and is always shown. pmax(): the larger of two
+# values, row by row.
+cat("\nThe comparison on the experts without a blank against the bar of ",
+    bar_planted, " experts per parameter, planted at arm fw's:\n", sep = "")
+bar_rows <- run_09$robustness_fits %>%
+  left_join(run_09$ROBUSTNESS_COMPARISONS %>%
+              select(comparison, same_sample),
+            by = "comparison", relationship = "many-to-one") %>%
+  mutate(per_parameter = experts / pmax(parameters_smaller, parameters_larger),
+         expected = same_sample | per_parameter >= bar_planted)
+print(as.data.frame(bar_rows %>%
+                      select(arm, comparison, experts, parameters_smaller,
+                             parameters_larger, per_parameter, shown)),
+      row.names = FALSE)
+on_subsample <- bar_rows %>%
+  filter(!same_sample)
+outcomes <- c(outcomes, check(
+  paste0("09 shows a comparison on a subsample of the experts only at the bar, by hand; ",
+         "the run reaches both verdicts (shown: ",
+         paste(on_subsample$arm[on_subsample$shown], collapse = ", "), "; not: ",
+         paste(on_subsample$arm[!on_subsample$shown], collapse = ", "), ")"),
+  length(run_09$robustness_problems) == 0 &&
+    nrow(bar_rows) == length(ARMS) * nrow(run_09$ROBUSTNESS_COMPARISONS) &&
+    identical(bar_rows$shown, bar_rows$expected) &&
+    any(on_subsample$shown) && !all(on_subsample$shown)
+))
+outcomes <- c(outcomes, check(
+  "the comparison of arm fw, exactly at the bar, is shown: \"at least\" the bar",
+  identical(run_09$MIN_EXPERTS_PER_PARAMETER, bar_planted) &&
+    sum(on_subsample$arm == "fw" & on_subsample$per_parameter == bar_planted &
+          on_subsample$shown) == 1
+))
+# The numbers of the text: the bar; per arm the experts and the experts per
+# parameter of the comparison, shown or not; per option its share, "--" with
+# "--" as its interval where the column is not shown
+numbers_right <- run_09$numbers[["robustnessMinExpertsPerParameter"]] ==
+  as.character(bar_planted)
+for (i in seq_len(nrow(on_subsample))) {
+  arm_suffix <- str_to_title(on_subsample$arm[i])
+  numbers_right <- numbers_right &&
+    run_09$numbers[[paste0("robustnessExpertsComplete", arm_suffix)]] ==
+      fmt_int(on_subsample$experts[i]) &&
+    run_09$numbers[[paste0("robustnessPerParameterComplete", arm_suffix)]] ==
+      fmt_num(on_subsample$experts[i] / on_subsample$parameters_larger[i], 2)
+  for (option in run_09$technologies[[on_subsample$arm[i]]]) {
+    name <- paste0("explainedAdjustedComplete", OUTCOME_MACRO_NAMES[[option]], arm_suffix)
+    is_blank <- run_09$numbers[[name]] == "--" &&
+      run_09$numbers[[paste0(name, "Interval")]] == "--"
+    numbers_right <- numbers_right && is_blank == !on_subsample$shown[i]
+  }
+}
+outcomes <- c(outcomes, check(
+  paste0("the numbers of the text: the bar, each arm's experts and experts per parameter, ",
+         "and \"--\" for every share of a column that is not shown"),
+  numbers_right
+))
+# The table: its note gives the bar where a column is empty, and the rows of
+# the options of an arm below the bar end with an empty cell, the estimate's
+# and the interval's (the comparison on the experts without a blank is the last
+# column, and no fit is missing, so no other cell of that column is empty)
+robustness_lines <- readLines(table_files[["tab_blank_robustness"]], encoding = "UTF-8")
+empty_last_cells <- sum(str_detect(robustness_lines, "&\\s*\\\\\\\\\\s*$"))
+options_not_shown <- 0
+for (arm_name in on_subsample$arm[!on_subsample$shown]) {
+  options_not_shown <- options_not_shown + length(run_09$technologies[[arm_name]])
+}
+outcomes <- c(outcomes, check(
+  paste0("tab_blank_robustness: the note gives the bar, and the ", 2 * options_not_shown,
+         " cells of the options of the arm below it are empty"),
+  str_detect(robustness_note, fixed(empty_sentence)) == any(!on_subsample$shown) &&
+    run_09$ROBUSTNESS_COMPARISONS$comparison[nrow(run_09$ROBUSTNESS_COMPARISONS)] ==
+      "complete_cases" &&
+    empty_last_cells == 2 * options_not_shown
 ))
 
 # 6. The verdict ---------------------------------------------------------------

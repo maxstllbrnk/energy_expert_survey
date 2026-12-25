@@ -85,7 +85,7 @@ A quick run (`QUICK_RUN`, or `EES_QUICK_RUN=1`) keeps `data/` and `cleaning/` an
 
 ## `results/`: aggregates
 
-The saved numbers of the exhibits, each with the `sample_hash` of the sample it was computed on: `pair_choosers.rds` (03: per arm the experts who named each option and each pair of options, for 12), `model_free.rds` (05), `house.rds` (07), `spread.rds` (08) and `explained.rds` (09). In `explained.rds`, `robustness` holds question 3 under the other two treatments of a blank (Max, 2026-12-24): the comparisons, what the characteristics explain in each, its parts, the Wald tests, the fits with their experts and fingerprints, and the reason where a comparison is left out because a robustness fit is missing.
+The saved numbers of the exhibits, each with the `sample_hash` of the sample it was computed on: `pair_choosers.rds` (03: per arm the experts who named each option and each pair of options, for 12), `model_free.rds` (05), `house.rds` (07), `spread.rds` (08) and `explained.rds` (09). In `explained.rds`, `robustness` holds question 3 under the other two treatments of a blank (Max, 2026-12-24): the comparisons, what the characteristics explain in each, its parts, the Wald tests, the fits with their experts, parameters and fingerprints, the bar on the experts per parameter of a fit on a part of the experts (`min_experts_per_parameter`, that of `config.R` when 09 ran) with the verdict per comparison (`shown`; FALSE: computed, and its column of the table left empty), and the reason where a comparison is left out because a robustness fit is missing.
 
 ## `exhibits/`, `deck/`, `logs/`, `check_results.txt`, `report/`
 

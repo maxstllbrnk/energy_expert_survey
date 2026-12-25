@@ -1374,6 +1374,10 @@ for (arm_code in ARMS) {
 # cases stand. tab_blank_robustness of 09 (copied above) shows what the
 # characteristics explain under the three treatments; where 09 left one out,
 # its cells are "--", and the run ends with an error that names the reason.
+# Where the fits on the complete cases have fewer experts per parameter than
+# MIN_EXPERTS_PER_PARAMETER (config.R), the table leaves their column empty,
+# which is no error: the text gives the bar, each group's experts per parameter
+# and the groups whose column is shown.
 sample_flow <- readRDS(file.path(REPORT_DIR, "sample_flow.rds"))
 if (is.null(sample_flow$prices_not_usable) || is.null(sample_flow$complete_cases) ||
     is.null(explained$robustness)) {
@@ -1381,6 +1385,25 @@ if (is.null(sample_flow$prices_not_usable) || is.null(sample_flow$complete_cases
        "cases, or explained.rds no measures under the other treatments of a blank: run 02 ",
        "and 09 of the code since 2026-12-24 first")
 }
+# The bar that 09 judged the fits on a subsample of the experts by, which it
+# saves. A file of 09 from before 2026-12-25 has none, and its table shows such
+# a column unjudged; one judged by another bar is of another state of config.R.
+bar_of_09 <- explained$robustness$min_experts_per_parameter
+bar_found <- "none"
+if (!is.null(bar_of_09)) {
+  bar_found <- as.character(bar_of_09)
+}
+if (is.null(bar_of_09) || bar_of_09 != MIN_EXPERTS_PER_PARAMETER) {
+  stop("explained.rds does not judge the fits on a subsample of the experts by the bar of ",
+       MIN_EXPERTS_PER_PARAMETER, " experts per parameter (its bar: ", bar_found,
+       "): run 09 of the code since 2026-12-25 again")
+}
+numbers["MinExpertsPerParameter"] <- as.character(MIN_EXPERTS_PER_PARAMETER)
+# Per arm, whether tab_blank_robustness shows the column of the complete cases,
+# and the experts per parameter of Model 2 on all experts of the arm, the
+# smaller of which the text sets the bar against
+complete_shown <- c()
+main_per_parameter <- c()
 prices_stated <- 0
 prices_not_usable <- 0
 prices_newly_not_usable <- 0
@@ -1402,6 +1425,17 @@ for (arm_code in ARMS) {
          "Model 2: run 02 again")
   }
   numbers[paste0("CompleteCases", arm_suffix)] <- fmt_int(sum(complete_arm$complete))
+  # The experts per parameter of Model 2 on the complete cases, which has
+  # Model 2's formula (06), so its number of parameters. It is the thinner of
+  # the two fits on the complete cases, so it decides whether the table shows
+  # their column.
+  parameters_main <- fits[[arm_code]]$main$results$fit$n_parameters
+  per_parameter <- sum(complete_arm$complete) / parameters_main
+  # Two decimals, so that a number near the bar does not print on its other side
+  numbers[paste0("CompleteCasesPerParameter", arm_suffix)] <- fmt_num(per_parameter, 2)
+  complete_shown[arm_code] <- FALSE
+  main_per_parameter[arm_code] <- fits[[arm_code]]$main$results$fit$n_experts /
+    parameters_main
   # 09's fits on the complete cases, where it has them, stand on these experts
   for (k in seq_len(nrow(explained$robustness$comparisons))) {
     comparison_name <- explained$robustness$comparisons$comparison[k]
@@ -1427,7 +1461,37 @@ for (arm_code in ARMS) {
       stop("The fits of ", comparison_name, " in arm ", arm_code, " stand on ",
            fit_row$experts, " experts, not on the ", expected_experts, " that 02 counted")
     }
+    # 09's verdict on the fits on the complete cases, against the bar by hand
+    if (!explained$robustness$comparisons$same_sample[k]) {
+      if (fit_row$parameters_larger != parameters_main ||
+          fit_row$shown != (per_parameter >= MIN_EXPERTS_PER_PARAMETER)) {
+        stop("Whether tab_blank_robustness shows ", comparison_name, " in arm ", arm_code,
+             " does not follow from ", expected_experts, " experts, ", parameters_main,
+             " parameters and the bar of ", MIN_EXPERTS_PER_PARAMETER, ": run 09 again")
+      }
+      complete_shown[arm_code] <- fit_row$shown
+    }
   }
+}
+# The groups whose column of the complete cases the table shows, in words
+complete_shown_text <- "neither group"
+if (all(complete_shown)) {
+  complete_shown_text <- "both groups"
+} else if (complete_shown[["fw"]]) {
+  complete_shown_text <- "the DH-available group only"
+} else if (complete_shown[["nofw"]]) {
+  complete_shown_text <- "the no-DH group only"
+}
+numbers["CompleteShownGroups"] <- complete_shown_text
+# The text says that the bar lies below the experts per parameter of Model 2
+# on all experts of either group
+numbers["MainPerParameterMin"] <- fmt_num(min(main_per_parameter), 2)
+if (min(main_per_parameter) <= MIN_EXPERTS_PER_PARAMETER) {
+  text_problems <- c(text_problems, paste0(
+    "Model 2 has ", fmt_num(min(main_per_parameter), 2), " experts per parameter in one ",
+    "group, not more than the bar of ", MIN_EXPERTS_PER_PARAMETER,
+    " for a fit on a subsample"
+  ))
 }
 numbers["PricesStated"] <- fmt_int(prices_stated)
 numbers["PricesNotUsable"] <- fmt_int(prices_not_usable)
