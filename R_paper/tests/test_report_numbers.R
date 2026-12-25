@@ -475,10 +475,19 @@ check(paste0("(2) every number the sections quote is defined (", length(quoted),
 if (!all(quoted %in% names(numbers))) {
   cat("     not defined:", setdiff(quoted, names(numbers)), "\n")
 }
-check(paste0("(2) every number defined is quoted (", length(numbers), ")"),
-      all(names(numbers) %in% quoted))
-if (!all(names(numbers) %in% quoted)) {
-  cat("     not quoted:", setdiff(names(numbers), quoted), "\n")
+# The numbers that only the paper quotes, by exact name (Max, 2026-12-24): the
+# parts of ThinTasteSentence for section 4. paper/ is outside git, so the test
+# does not read it; check (3) ties these numbers to the sentence.
+PAPER_ONLY_NUMBERS <- c("ThinExperts", "ThinLeftOut", "ThinCarriedShare",
+                        "ThinEffectiveVariance", "ThinEffectiveElement",
+                        "ThinVarianceMove", "ThinVarianceVerb", "ThinVarianceMoveSize",
+                        "ThinElementMove", "ThinElementVerb", "ThinElementMoveSize")
+check(paste0("(2) every number defined is quoted (", length(numbers), "), or is one of the ",
+             length(PAPER_ONLY_NUMBERS), " that only the paper quotes, each defined"),
+      all(names(numbers) %in% c(quoted, PAPER_ONLY_NUMBERS)) &&
+        all(PAPER_ONLY_NUMBERS %in% names(numbers)))
+if (!all(names(numbers) %in% c(quoted, PAPER_ONLY_NUMBERS))) {
+  cat("     not quoted:", setdiff(names(numbers), c(quoted, PAPER_ONLY_NUMBERS)), "\n")
 }
 check("(2) no number is empty, NA or not computed",
       !any(numbers == "" | grepl("NA|not computed|not available", numbers)))
@@ -749,6 +758,51 @@ thin_jackknife <- readRDS(file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
 check("(3) ThinTasteSentence: the sentence of thin_taste_sentence() on the run, without \"few\"",
       numbers[["ThinTasteSentence"]] == latex_text(thin_taste_sentence(thin_jackknife)) &&
         !grepl("few experts", numbers[["ThinTasteSentence"]], fixed = TRUE))
+# Its numbers one by one, for the paper (Max, 2026-12-24): computed here from
+# the check of 06, and each printed in the sentence as the paper gets it
+thin_saved <- readRDS(file.path(MODELS_DIR, THIN_CHECK$arm, THIN_CHECK$fit,
+                                "thin_check.rds"))
+thin_variance_move <- thin_saved$together$variance_move *
+  thin_saved$se_variance[["steps"]] / thin_saved$se_variance[["maxima"]]
+thin_element_move <- thin_saved$together$element_move *
+  thin_saved$se_element[["steps"]] / thin_saved$se_element[["maxima"]]
+thin_verb <- function(move) c("falls", "moves", "rises")[sign(round(move, 2)) + 2]
+thin_sentence <- numbers[["ThinTasteSentence"]]
+thin_moves_right <- if (isTRUE(thin_saved$together$converged)) {
+  numbers[["ThinVarianceMove"]] == fmt_num(thin_variance_move, 2) &&
+    numbers[["ThinVarianceMoveSize"]] == fmt_num(abs(thin_variance_move), 2) &&
+    numbers[["ThinVarianceVerb"]] == thin_verb(thin_variance_move) &&
+    numbers[["ThinElementMove"]] == fmt_num(thin_element_move, 2) &&
+    numbers[["ThinElementMoveSize"]] == fmt_num(abs(thin_element_move), 2) &&
+    numbers[["ThinElementVerb"]] == thin_verb(thin_element_move) &&
+    grepl(paste0("the variance ", numbers[["ThinVarianceVerb"]], " by ",
+                 numbers[["ThinVarianceMoveSize"]]), thin_sentence, fixed = TRUE) &&
+    grepl(paste0("by ", numbers[["ThinElementMoveSize"]], " of their jackknife"),
+          thin_sentence, fixed = TRUE)
+} else {
+  all(numbers[c("ThinVarianceMove", "ThinVarianceVerb", "ThinVarianceMoveSize",
+                "ThinElementMove", "ThinElementVerb", "ThinElementMoveSize")] == "--")
+}
+check(paste0("(3) the paper's numbers of that sentence, by hand from the check of 06 and ",
+             "as the sentence prints them (", numbers[["ThinEffectiveVariance"]], " and ",
+             numbers[["ThinEffectiveElement"]], " of ", numbers[["ThinExperts"]],
+             " experts; ", numbers[["ThinLeftOut"]], " left out; the variance ",
+             numbers[["ThinVarianceVerb"]], " by ", numbers[["ThinVarianceMoveSize"]], ")"),
+      numbers[["ThinExperts"]] == fmt_int(thin_saved$n_experts) &&
+        numbers[["ThinLeftOut"]] == fmt_int(thin_saved$n_chosen) &&
+        numbers[["ThinCarriedShare"]] ==
+          formatC(100 * thin_saved$carried_maxima, format = "f", digits = 0) &&
+        numbers[["ThinEffectiveVariance"]] ==
+          fmt_num(thin_saved$effective_variance[["maxima"]], 1) &&
+        numbers[["ThinEffectiveElement"]] ==
+          fmt_num(thin_saved$effective_element[["maxima"]], 1) &&
+        grepl(paste0("rests in effect on ", numbers[["ThinEffectiveVariance"]], " of the ",
+                     numbers[["ThinExperts"]], " experts"), thin_sentence, fixed = TRUE) &&
+        grepl(paste0(" on ", numbers[["ThinEffectiveElement"]], " (the effective"),
+              thin_sentence, fixed = TRUE) &&
+        grepl(paste0(numbers[["ThinCarriedShare"]], "\\% of the element"), thin_sentence,
+              fixed = TRUE) &&
+        thin_moves_right)
 
 # The test of the heating at home in arm nofw (decisions 20.3.2 (a)): Holm's
 # correction over the raw p-values of its family, computed here, and the band
