@@ -350,8 +350,8 @@ happens in \rn{HouseVarianceNegative} options.
 \subsection{The Median Odds Ratio Against the Heat Demand}\label{sec:q2-yardstick}
 
 The figure \texttt{fig\_mor\_heat\_demand} sets the experts against the house
-on the scale of odds ratios. For each option against the heat pump it shows three
-odds ratios with their intervals: the experts' $\mathrm{MOR}_j$, of two experts
+on the scale of odds ratios. For each option against the heat pump its upper
+panels show three odds ratios with their intervals: the experts' $\mathrm{MOR}_j$, of two experts
 drawn at random at the same house; $\exp(\hat\beta_{j,200})$, one expert's
 odds ratio of the reference house at 200 rather than 120~kWh/m$^2$; and
 $\exp(-\hat\beta_{j,70})$, that of the house at 120 rather than 70~kWh/m$^2$
@@ -375,19 +375,30 @@ further from 1 than the MOR where neither step does. The step from 70 to
 built in 2000 it also holds year $\times$ demand (\cref{sec:design}). The table
 of the
 spread shows the MOR and the odds ratios at 70 and at 200~kWh/m$^2$, each
-against 120. Its last
-column compares the MOR with the step to 200~kWh/m$^2$ directly: the MOR over
-that odds ratio taken as its distance from 1,
+against 120.
+
+The lower panels of the figure, and the last two columns of the table, compare
+the MOR with each step directly: the MOR over the odds ratio of the step taken
+as its distance from 1,
 \[
-  \frac{\mathrm{MOR}_j}{\max\big(\mathrm{OR}_{j,200},\, 1/\mathrm{OR}_{j,200}\big)}
-    = \exp\big(0.954\,\sigma_j - |\beta_{j,200}|\big),
+  \frac{\mathrm{MOR}_j}{\max\big(\mathrm{OR}_{j,d},\, 1/\mathrm{OR}_{j,d}\big)}
+    = \exp\big(0.954\,\sigma_j - |\beta_{j,d}|\big), \qquad d \in \{70, 200\},
 \]
 with its interval from the Krinsky--Robb draws, as every measure here (Max, 14
-December 2026). Above 1, two experts at the same house differ by more than one
+December 2026 for 200~kWh/m$^2$ and 28 December 2026 for 70). Above 1, two
+experts at the same house differ by more than one
 expert's odds move between the two houses; an interval above 1 says so at 95\%,
-and one that holds 1 does not tell the two apart. The same ratio for the step
-from 70 to 120~kWh/m$^2$, with its interval, is a number for the paper's text
-(\texttt{numbers.tex}) and in no table (Max, 28 December 2026). Until 10
+and one that holds 1 does not tell the two apart. Whether two intervals of the upper panels overlap does not answer this. Two
+intervals can overlap although the two numbers differ, the more so as
+$\hat\sigma_j$ and $\hat\beta_{j,d}$ come from the same fit; and where the
+step's odds ratio is below 1, its interval lies on the other side of 1, so that
+the two can lie apart at the same distance from 1. Where the intervals
+of both steps lie above 1, the experts differ by more than the larger of the two
+steps moves one expert; as this needs both, it takes no correction for looking at
+two steps. That holds within one option: a count over the options rests on as
+many comparisons, each at 95\%. Where both steps move the odds in the same
+direction, the whole change from 70 to 200~kWh/m$^2$ can still lie further from
+1 than the MOR. Until 10
 December 2026 a figure set every change of the house against a band from
 $1/\mathrm{MOR}_j$ to $\mathrm{MOR}_j$; Max replaced it with this one, which
 until 28 December 2026 set the MOR against the house at 200~kWh/m$^2$ alone,
@@ -399,8 +410,8 @@ change with $\beta_{j,200} = 1.2$ has the odds ratio $e^{1.2} = 3.32$, and one
 with $\beta_{j,200} = -1.2$ the odds ratio $e^{-1.2} = 0.30$; on the
 logarithmic axis both lie at the same distance from 1, closer to it than
 6.74. Either way, the median pair of experts differs more at the same house
-than this change of the house moves one expert, and the last column of the
-table shows $6.74 / 3.32 = 2.03$.
+than this change of the house moves one expert, and the lower panel and the last
+column of the table show $6.74 / 3.32 = 2.03$.
 \end{example}
 
 

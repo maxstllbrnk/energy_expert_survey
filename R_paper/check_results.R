@@ -1965,9 +1965,11 @@ tryCatch({
         # The probabilities of simulated experts at the reference house (Max,
         # 2026-12-14): a file of 08 from before them has none, which reads as
         # missing (project profile)
-        probability_levels <- c("prob_range_reference", "prob_p10_reference",
-                                "prob_p25_reference", "prob_p50_reference",
-                                "prob_p75_reference", "prob_p90_reference")
+        # prob_iqr_reference since 2026-12-28: a file from before has no column
+        probability_levels <- c("prob_range_reference", "prob_iqr_reference",
+                                "prob_p10_reference", "prob_p25_reference",
+                                "prob_p50_reference", "prob_p75_reference",
+                                "prob_p90_reference")
         probabilities <- measures %>%
           filter(model == "house", measure %in% probability_levels)
         if (nrow(probabilities) == 0) {
@@ -1976,8 +1978,9 @@ tryCatch({
               sep = "")
         } else {
           cat("   Model 1, each option's probability at the reference house over ",
-              "simulated experts: the width from the 10th to the 90th percentile, ",
-              "in points, and the percentiles, as shares ",
+              "simulated experts: the widths from the 10th to the 90th and from ",
+              "the 25th to the 75th percentile, in points, and the percentiles, ",
+              "as shares ",
               "(tab_probability_spread, fig_probability_spread):\n", sep = "")
           print_table(probabilities %>%
                         mutate(measure = factor(measure, levels = probability_levels),
@@ -2008,7 +2011,8 @@ tryCatch({
           "prob_p10_reference to prob_p90_reference: the percentiles of each",
           "option's probability at the reference house over the Halton draws of the",
           "tastes, each draw a simulated expert; prob_range_reference the 90th less",
-          "the 10th, in percentage points; their mean is share_average_reference.",
+          "the 10th and prob_iqr_reference the 75th less the 25th, in percentage",
+          "points; the experts' mean is share_average_reference.",
           "The 50th is the median expert's probability, not share_median_reference",
           "(Max, 2026-12-14)."
         )

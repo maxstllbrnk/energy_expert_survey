@@ -558,6 +558,10 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       }
       values[paste0("prob_range_reference", key)] <- 100 * (percentiles[5] -
                                                               percentiles[1])
+      # The interquartile range, the 75th less the 25th, in percentage points,
+      # a number of the text (Max, 2026-12-28)
+      values[paste0("prob_iqr_reference", key)] <- 100 * (percentiles[4] -
+                                                            percentiles[2])
     }
     values
   }

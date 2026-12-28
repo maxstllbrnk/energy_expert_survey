@@ -2523,7 +2523,8 @@ outcomes <- c(outcomes, check(
 # reference house (fig_probability_spread, Max, 2026-12-14), by hand from the
 # loop above; their mean is the share averaged over the tastes, so the table's
 # column of the mean takes share_average_reference; the width is the 90th less
-# the 10th percentile, in percentage points; and the percentiles are in order
+# the 10th percentile and the interquartile range the 75th less the 25th (Max,
+# 2026-12-28), both in percentage points; and the percentiles are in order
 # in every Krinsky-Robb draw, as 08 stops otherwise
 # share_keys(): the columns of the draws of a measure, one per option
 share_keys <- function(measure_name) {
@@ -2566,6 +2567,16 @@ outcomes <- c(outcomes, check(
     max(abs(spread_shares$draws[, share_keys("prob_range_reference")] -
               100 * (spread_shares$draws[, share_keys("prob_p90_reference")] -
                        spread_shares$draws[, share_keys("prob_p10_reference")]))) < 1e-10
+))
+outcomes <- c(outcomes, check(
+  paste0("the interquartile range is 100 times the 75th less the 25th percentile, at ",
+         "the estimate and in every draw"),
+  max(abs(share_of(spread_shares$measures, "prob_iqr_reference") -
+            100 * (share_of(spread_shares$measures, "prob_p75_reference") -
+                     share_of(spread_shares$measures, "prob_p25_reference")))) < 1e-10 &&
+    max(abs(spread_shares$draws[, share_keys("prob_iqr_reference")] -
+              100 * (spread_shares$draws[, share_keys("prob_p75_reference")] -
+                       spread_shares$draws[, share_keys("prob_p25_reference")]))) < 1e-10
 ))
 outcomes <- c(outcomes, check(
   "the percentiles are in order in every Krinsky-Robb draw, every option",
@@ -2623,9 +2634,9 @@ cat("   The heat pump's share in arm nofw, averaged over the tastes and with the
     signif(average_reference_hand[[1]], 3), signif(median_reference_hand[[1]], 3), "\n")
 
 # 18b. The median odds ratio over the house's at 200 and at 70 kWh/m² ----------
-# The comparisons of the ratios of fig_mor_heat_demand: the column of tab_spread
-# (the house at 200 kWh/m², Max, 2026-12-14, 37.8 (b)) and the number of the text
-# for the step from 70 to 120 kWh/m² (Max, 2026-12-28). Each by hand from the SD
+# The comparisons of the lower panels of fig_mor_heat_demand and of the last two
+# columns of tab_spread: with the house at 200 kWh/m² (Max, 2026-12-14, 37.8 (b))
+# and with the step from 70 to 120 kWh/m² (Max, 2026-12-28). Each by hand from the SD
 # of the taste and the coefficient of the
 # house at that demand, exp(log MOR - |coefficient|), at the estimate of Model 1
 # in arm nofw and in every draw; and with the sign of that coefficient turned
@@ -2737,6 +2748,43 @@ outcomes <- c(outcomes, check(
 outcomes <- c(outcomes, check(
   "the odds ratio in the other direction would fail that check",
   any(text_of_run[names(text_turned)] != text_turned)
+))
+
+# The two numbers of the text on the widths of the probabilities (Max,
+# 2026-12-28), in both arms, from the percentiles that 08 saved: the
+# interquartile range of every option, with the interval of its measure, and how
+# many times as wide the hybrid heating's 10th to 90th percentile is as the gas
+# or oil heating's
+cat("\nThe numbers of the text on the widths of the probabilities:\n")
+saved_spread <- readRDS(file.path(RESULTS_DIR, "spread.rds"))$measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION)
+percentile_of <- function(arm_code, option, level) {
+  saved_spread$estimate[saved_spread$arm == arm_code & saved_spread$technology_1 == option &
+                          saved_spread$measure == paste0("prob_", level, "_reference")]
+}
+width_expected <- c()
+for (arm_code in ARMS) {
+  for (option in unique(saved_spread$technology_1[saved_spread$arm == arm_code])) {
+    name <- paste0("spreadProbIqr", OUTCOME_MACRO_NAMES[[option]], str_to_title(arm_code))
+    width_expected[name] <- fmt_num(100 * (percentile_of(arm_code, option, "p75") -
+                                             percentile_of(arm_code, option, "p25")), 1)
+    iqr_row <- saved_spread %>%
+      filter(arm == arm_code, technology_1 == option, measure == "prob_iqr_reference")
+    width_expected[paste0(name, "Interval")] <- interval_text(iqr_row$ci_low,
+                                                              iqr_row$ci_high, 1)
+  }
+  width_expected[paste0("spreadProbRangeHybridOverGasOil", str_to_title(arm_code))] <-
+    fmt_num((percentile_of(arm_code, "Hybridheizung", "p90") -
+               percentile_of(arm_code, "Hybridheizung", "p10")) /
+              (percentile_of(arm_code, "Gas- oder Ölheizung", "p90") -
+                 percentile_of(arm_code, "Gas- oder Ölheizung", "p10")), 1)
+}
+width_names <- grep("^spreadProb(Iqr|RangeHybridOverGasOil)", run_numbers$name, value = TRUE)
+outcomes <- c(outcomes, check(
+  paste0(length(width_expected), " numbers of the text on the widths, each by hand from ",
+         "the percentiles"),
+  setequal(width_names, names(width_expected)) &&
+    all(text_of_run[names(width_expected)] == width_expected)
 ))
 
 # 19. The verdict --------------------------------------------------------------

@@ -51,7 +51,12 @@
 # over the house's at 200 kWh/m² taken as its distance from 1. Max, 2026-12-28
 # (Claude's recommendation): the figure shows the step from 70 to 120 kWh/m²
 # too, and the numbers of the text hold that step's odds ratio as the figure
-# shows it and its comparison with the median odds ratio (section 5).
+# shows it. Max, later that day, after his idea for the paper's section 5.2: a
+# second row of panels shows the median odds ratio over each step, with its
+# interval, and tab_spread both comparisons (section 5); the numbers of the text
+# hold the interquartile range of each option's probability, and how many times
+# as wide the hybrid heating's 10th to 90th percentile is as the gas or oil
+# heating's (section 3).
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -285,14 +290,15 @@ probability_columns <- tribble(
   "mean",    "share_average_reference", "pct",    "ProbMean"
 )
 #' The two cells of a width in percentage points, which spread_cells() does not
-#' know: the estimate and its interval, one decimal
-range_cells <- function(arm_code, option) {
+#' know: the estimate and its interval, one decimal. measure_name:
+#' prob_range_reference, the 10th to the 90th percentile, or
+#' prob_iqr_reference, the 25th to the 75th
+range_cells <- function(arm_code, option, measure_name) {
   row <- measures %>%
-    filter(arm == arm_code, model == "house", measure == "prob_range_reference",
+    filter(arm == arm_code, model == "house", measure == measure_name,
            technology_1 == option, technology_2 == REFERENCE_OPTION)
   if (nrow(row) != 1) {
-    stop("prob_range_reference of ", option, " in arm ", arm_code, ": ", nrow(row),
-         " rows")
+    stop(measure_name, " of ", option, " in arm ", arm_code, ": ", nrow(row), " rows")
   }
   c(fmt_num(row$estimate, 1), interval_text(row$ci_low, row$ci_high, 1))
 }
@@ -305,7 +311,7 @@ for (arm_code in ARMS) {
     row_interval <- tibble(label = "")
     for (k in seq_len(nrow(probability_columns))) {
       if (probability_columns$kind[k] == "range") {
-        values <- range_cells(arm_code, option)
+        values <- range_cells(arm_code, option, probability_columns$measure[k])
       } else {
         values <- spread_cells(arm_code, probability_columns$measure[k], option,
                                REFERENCE_OPTION, probability_columns$kind[k])
@@ -343,7 +349,7 @@ for (arm_code in ARMS) {
     option_macro <- OUTCOME_MACRO_NAMES[[option]]
     for (k in seq_len(nrow(probability_columns))) {
       if (probability_columns$kind[k] == "range") {
-        values <- range_cells(arm_code, option)
+        values <- range_cells(arm_code, option, probability_columns$measure[k])
       } else {
         values <- spread_cells(arm_code, probability_columns$measure[k], option,
                                REFERENCE_OPTION, probability_columns$kind[k])
@@ -352,7 +358,22 @@ for (arm_code in ARMS) {
       numbers[name] <- values[1]
       numbers[paste0(name, "Interval")] <- values[2]
     }
+    # The interquartile range, the length of the figure's box, for the text
+    # (Max, 2026-12-28); the table shows its two ends
+    values <- range_cells(arm_code, option, "prob_iqr_reference")
+    name <- paste0("spreadProbIqr", option_macro, arm_macro)
+    numbers[name] <- values[1]
+    numbers[paste0(name, "Interval")] <- values[2]
   }
+  # How many times as wide the 10th to 90th percentile of the hybrid heating is
+  # as that of the gas or oil heating, from the unrounded widths, for the text
+  # (Max, 2026-12-28)
+  width_of <- function(option) {
+    probability_boxes$range[probability_boxes$arm == arm_code &
+                              probability_boxes$technology_1 == option]
+  }
+  numbers[paste0("spreadProbRangeHybridOverGasOil", arm_macro)] <-
+    fmt_num(width_of("Hybridheizung") / width_of("Gas- oder Ölheizung"), 1)
 }
 
 # 4. The spread of the tastes against that of the houses -----------------------
@@ -429,12 +450,12 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 
 # The table: one panel per arm, as the options differ; the interval below each
 # estimate. macro: the measure in the names of the numbers of the text
-# The last column, the median odds ratio over the house's at 200 kWh/m² taken
-# as its distance from 1, gives the comparison of fig_mor_heat_demand with the
-# step from 120 to 200 kWh/m² an interval of its own (Max, 2026-12-14, decisions
-# of 3 December, 37.8 (b), Claude's recommendation; spread_measures()); that of
-# the step from 70 to 120 kWh/m², in the figure since 2026-12-28, is a number of
-# the text only (section 5)
+# The last two columns, the median odds ratio over the house's at 70 and at 200
+# kWh/m² against 120, each taken as its distance from 1, are the numbers of the
+# lower panels of fig_mor_heat_demand: the comparison with each step, with an
+# interval of its own (200 kWh/m²: Max, 2026-12-14, decisions of 3 December, 37.8
+# (b), Claude's recommendation; 70 kWh/m²: 2026-12-28, with the lower panels;
+# spread_measures())
 spread_columns <- tribble(
   ~column,       ~measure,              ~kind,      ~macro,
   "sd",          "sd",                  "sd",       "Sd",
@@ -442,6 +463,7 @@ spread_columns <- tribble(
   "house_sd",    "var_house",           "house_sd", "HouseSd",
   "demand_70",   "or_demand_70",        "ratio",    "DemandSeventy",
   "demand_200",  "or_demand_200",       "ratio",    "DemandTwoHundred",
+  "mor_over_70",  "mor_over_demand_70",  "ratio",   "MorOverDemandSeventy",
   "mor_over_200", "mor_over_demand_200", "ratio",   "MorOverDemandTwoHundred"
 )
 cells <- tibble()
@@ -460,6 +482,14 @@ for (arm_code in ARMS) {
   }
   panels[latex_text(ARM_LABELS[[arm_code]])] <- 2 * length(technologies[[arm_code]])
 }
+# The header above the columns, broken into lines: in one line, the heat
+# demand's made its two columns too wide, and its "²" went to LaTeX as it is
+# (until 2026-12-28)
+spread_header <- c(1, 2, 1, 2, 2)
+names(spread_header) <- c(" ", "The experts", "The houses", multiline_header(c(
+  "Heat demand against 120 kWh/m²: odds ratio",
+  "Median odds ratio over the odds ratio at"
+), width = 24))
 id <- "tab_spread"
 # The note until 2026-12-14, when the comparison's column took the room of 60
 # words: "Per option against the heat pump, in log-odds. Median odds ratio:
@@ -473,15 +503,14 @@ table_custom(
   notes = latex_text(paste(
     note_start(sample, "Model 1"), "SDs in log-odds against the heat pump.",
     "SD over the houses: net of noise; †: below 0, shown as 0. Heat demand: odds",
-    "ratios at the reference house. Comparison: the 200 kWh/m² ratio inverted",
-    "where below 1. 95% intervals (jackknife). Levels compare across groups only",
-    "against the houses."
+    "ratios at the reference house; the last two columns invert those below 1. 95%",
+    "intervals (jackknife). Levels compare across groups only against the houses."
   )),
   col_names = c("", "SD of the taste", "Median odds ratio", "SD over the houses",
-                "70 kWh/m²", "200 kWh/m²", "Median odds ratio over that at 200 kWh/m²") %>%
-    multiline_header(width = 12),
-  header = c(" " = 1, "The experts" = 2, "The houses" = 1,
-             "Heat demand against 120 kWh/m²: odds ratio" = 2, "Comparison" = 1),
+                "70 kWh/m²", "200 kWh/m²", "70 kWh/m²", "200 kWh/m²") %>%
+    # 14: "200 kWh/m²", 13 characters in LaTeX, on one line
+    multiline_header(width = 14),
+  header = spread_header,
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(
@@ -525,6 +554,15 @@ for (arm_code in ARMS) {
 # from 1 ("logarithmic axis" since 2026-12-10, as "log scale" read as though the
 # numbers were logs: Claude's proposal after Max's question, agreed by Max on
 # 2026-12-10).
+# Below them, a second row of panels (Max, 2026-12-28, his idea for the paper's
+# section 5.2, on Claude's recommendation): the MOR over the odds ratio of each
+# step, the latter inverted where it is below 1 (mor_over_demand_200 and
+# mor_over_demand_70 of spread_measures(), the last two columns of tab_spread),
+# each with its interval from the same draws, and a line at 1. The intervals of
+# the upper panels do not answer this: two of them can overlap although the
+# ratios differ, and a step below 1 lies on the other side of 1, so that its
+# interval can lie apart from the MOR's at the same distance from 1. Above 1, two
+# experts at the same house differ more than the step moves one expert's odds.
 # Until 2026-12-10 this section drew
 # fig_spread_yardstick: every change of the reference house as a point, against
 # a band from 1 over the MOR to the MOR, in a panel per option and arm.
@@ -546,25 +584,40 @@ mor_points <- measures %>%
                                levels = technology_levels),
          arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
          series = factor(unname(mor_series[measure]), levels = unname(mor_series)))
-# Every option of an arm has its three marks, or a comparison is missing unseen
-marks_per_option <- mor_points %>%
+# The lower panels: the median odds ratio over each step's odds ratio
+gap_series <- c(mor_over_demand_200 = "Over the step from 120 to 200 kWh/m²",
+                mor_over_demand_70 = "Over the step from 70 to 120 kWh/m²")
+gap_points <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure %in% names(gap_series)) %>%
+  mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+                               levels = technology_levels),
+         arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
+         series = factor(unname(gap_series[measure]), levels = unname(gap_series)))
+# Every option of an arm has its three marks above and its two below, or a
+# comparison is missing unseen
+marks_per_option <- bind_rows(mor_points, gap_points) %>%
   count(arm, technology_1)
+n_marks <- length(mor_series) + length(gap_series)
 if (nrow(marks_per_option) != sum(lengths(technologies)) ||
-    any(marks_per_option$n != length(mor_series))) {
-  stop("fig_mor_heat_demand: an option lacks one of its ", length(mor_series), " marks")
+    any(marks_per_option$n != n_marks)) {
+  stop("fig_mor_heat_demand: an option lacks one of its ", n_marks, " marks")
 }
 # The experts in blue; the two steps of the house in one grey, the second hollow
 mor_colours <- c(COLOUR_BAR, COLOUR_INK, COLOUR_INK)
 names(mor_colours) <- mor_series
 mor_fills <- c(COLOUR_BAR, COLOUR_INK, "white")
 names(mor_fills) <- mor_series
+# A step has the same shape, grey and fill in the lower panels
+gap_fills <- c(COLOUR_INK, "white")
+names(gap_fills) <- gap_series
 # The ticks of the axis at 1, 2 and 5 times each power of 10, the same either
 # side of 1 (0.5 and 2, 0.2 and 5); ggplot2 shows those within the figure's range
 odds_breaks <- c(0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100)
 odds_labels <- c("0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10",
                  "20", "50", "100")
 # Colour, shape and fill all by the series, so that the legend is one
-plot <- ggplot(mor_points, aes(x = ratio, y = option_label, colour = series)) +
+upper <- ggplot(mor_points, aes(x = ratio, y = option_label, colour = series)) +
   geom_vline(xintercept = 1, colour = COLOUR_INK, linewidth = 0.3) +
   geom_linerange(aes(xmin = ratio_low, xmax = ratio_high, group = series),
                  position = beside, linewidth = 0.45) +
@@ -581,33 +634,48 @@ plot <- ggplot(mor_points, aes(x = ratio, y = option_label, colour = series)) +
   figure_theme +
   # The legend's entries one below the other, as each is long
   theme(legend.direction = "vertical")
+lower <- ggplot(gap_points, aes(x = estimate, y = option_label)) +
+  geom_vline(xintercept = 1, colour = COLOUR_INK, linewidth = 0.3) +
+  geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series),
+                 position = beside, linewidth = 0.45, colour = COLOUR_INK) +
+  geom_point(aes(shape = series, fill = series, group = series), position = beside,
+             size = 1.4, stroke = 0.4, colour = COLOUR_INK) +
+  scale_shape_manual(values = SERIES_SHAPES[2:3]) +
+  scale_fill_manual(values = gap_fills) +
+  scale_y_discrete(limits = rev(technology_levels)) +
+  scale_x_log10(breaks = odds_breaks, labels = odds_labels) +
+  facet_wrap(~arm_label, ncol = length(ARMS)) +
+  labs(x = "Median odds ratio over the odds ratio of the heat demand (logarithmic axis)",
+       y = NULL, shape = NULL, fill = NULL) +
+  figure_theme
+# patchwork: one plot above the other, their panels aligned; the heights in the
+# ratio of the marks per option, three above and two below
+plot <- upper / lower +
+  plot_layout(heights = c(length(mor_series), length(gap_series)))
 id <- "fig_mor_heat_demand"
-save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
+save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "tall")
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "figure",
   "Do two experts at one house differ more than one house at two heat demands?",
   "main",
   note = paste(
-    note_start(sample, "Model 1"), "Odds of the option against the heat pump: the",
-    "median odds ratio of two experts at the same house, and one expert's odds ratios",
-    "of the reference house at 200 against 120 and 120 against 70 kWh/m². Logarithmic",
-    "axis: 0.5 lies as far from 1 as 2. 95% intervals (jackknife)."
+    note_start(sample, "Model 1"), "Odds against the heat pump. Above: the median odds",
+    "ratio of two experts at one house; one expert's odds ratios for two heat demand",
+    "steps at the reference house. Below: the median odds ratio over each step's (a",
+    "step below 1 inverted); above 1, experts differ more. 95% intervals (jackknife)."
   )
 ))
 
-# The numbers of the text for the step from 70 to 120 kWh/m² (Max, 2026-12-28,
-# on Claude's recommendation), which no table shows:
+# The number of the text for the step from 70 to 120 kWh/m² (Max, 2026-12-28, on
+# Claude's recommendation), which no table shows in this direction:
 #   spreadDemandFromSeventy<Option><Group>     its odds ratio, 120 against 70
 #                                              kWh/m², as the figure's hollow
 #                                              mark; spreadDemandSeventy, of
 #                                              tab_spread, is its inverse, 70
 #                                              against 120
-#   spreadMorOverDemandSeventy<Option><Group>  the median odds ratio over it, or
-#                                              over its inverse where it is
-#                                              below 1, as
-#                                              spreadMorOverDemandTwoHundred is
-#                                              for the step to 200 kWh/m²
-# each with its interval (...Interval)
+# with its interval (...Interval). The comparisons with the median odds ratio,
+# spreadMorOverDemandSeventy and spreadMorOverDemandTwoHundred, are those of
+# tab_spread (section 4)
 step_from_70 <- mor_points %>%
   filter(turned)
 for (i in seq_len(nrow(step_from_70))) {
@@ -617,11 +685,6 @@ for (i in seq_len(nrow(step_from_70))) {
   numbers[name] <- fmt_num(step_from_70$ratio[i], 2)
   numbers[paste0(name, "Interval")] <- interval_text(step_from_70$ratio_low[i],
                                                      step_from_70$ratio_high[i], 2)
-  values <- spread_cells(step_from_70$arm[i], "mor_over_demand_70",
-                         step_from_70$technology_1[i], REFERENCE_OPTION, "ratio")
-  name <- paste0("spreadMorOverDemandSeventy", macro_end)
-  numbers[name] <- values[1]
-  numbers[paste0(name, "Interval")] <- values[2]
 }
 
 # 6. The shares of the options with the median taste ---------------------------
