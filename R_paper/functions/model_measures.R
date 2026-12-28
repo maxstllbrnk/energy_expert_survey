@@ -457,8 +457,9 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       for (term in colnames(houses)) {
         values[paste0("or_", term, key)] <- exp(theta[[paste0(term, ":", technology)]])
       }
-      # The comparison of fig_mor_heat_demand with an interval of its own (Max,
-      # 2026-12-14, decisions of 3 December, 37.8 (b), Claude's recommendation):
+      # The comparison of fig_mor_heat_demand with the step from 120 to 200
+      # kWh/m², with an interval of its own (Max, 2026-12-14, decisions of 3
+      # December, 37.8 (b), Claude's recommendation):
       # the median odds ratio over the odds ratio of the reference house at 200
       # against 120 kWh/m², taken as its distance from 1 (the ratio or its
       # inverse, whichever is at least 1), as the figure compares the two on a

@@ -5,7 +5,7 @@ the same house. Model~1 measures it through its random constants:
 $\eta_{gj}$ is expert $g$'s taste for option $j$ against the heat pump, net
 of the house, and $\Omega = LL^\top$ is their covariance matrix
 (\cref{sec:model}). The figures of the probabilities of simulated experts, of
-the spread, of the median odds ratio against one change of the house, and of
+the spread, of the median odds ratio against the heat demand of the house, and of
 the shares with the median taste go into the main part, the first of them
 first (Max, 14 December 2026); the figures of the correlations and of the
 shares of the latent variance, and every table, into the backup (Max, 9 and 10
@@ -347,23 +347,37 @@ with a dagger. Its interval is the square root of the percentiles of the
 corrected variance, with a negative bound shown as 0. In the final run that
 happens in \rn{HouseVarianceNegative} options.
 
-\subsection{The Median Odds Ratio Against One Change of the House}\label{sec:q2-yardstick}
+\subsection{The Median Odds Ratio Against the Heat Demand}\label{sec:q2-yardstick}
 
 The figure \texttt{fig\_mor\_heat\_demand} sets the experts against the house
-on the scale of odds ratios. For each option against the heat pump it shows two
+on the scale of odds ratios. For each option against the heat pump it shows three
 odds ratios with their intervals: the experts' $\mathrm{MOR}_j$, of two experts
-drawn at random at the same house, and $\exp(\hat\beta_{j,200})$, one expert's
-odds ratio of the reference house at 200 rather than 120~kWh/m$^2$. The
-house's odds ratio has a direction, below 1 where the change moves the expert
-towards the heat pump; the MOR has none and is at least 1. So the two compare
-as distances from 1: $|\beta_{j,200}|$ against $0.954\,\sigma_j$. The numbers
+drawn at random at the same house; $\exp(\hat\beta_{j,200})$, one expert's
+odds ratio of the reference house at 200 rather than 120~kWh/m$^2$; and
+$\exp(-\hat\beta_{j,70})$, that of the house at 120 rather than 70~kWh/m$^2$
+(Max, 28 December 2026). The third is the inverse of the odds ratio at
+70~kWh/m$^2$ in the table of the spread, so that both steps go to the higher
+heat demand. Which of the two steps is the larger can differ between the
+options, so every row shows both: a mark then means the same in every row, and
+none is picked for its size, which would favor an estimate that is large by its
+error. A house's odds ratio has a direction, below 1 where the higher demand
+moves the expert towards the heat pump; the MOR has none and is at least 1. So
+they compare
+as distances from 1: $|\beta_{j,200}|$ and $|\beta_{j,70}|$ against
+$0.954\,\sigma_j$. The numbers
 are odds ratios, not their logs; only the axis is logarithmic, so that 0.5
 lies as far from 1 as 2. Where the MOR lies further from 1 than the house's
 odds ratio, two experts at the same house differ by more than one expert's
-odds move between the house at 120 and at 200~kWh/m$^2$. The table of the
-spread shows both, and the odds ratio of the house at 70~kWh/m$^2$. Its last
-column compares the two directly: the MOR over the house's odds ratio taken as
-its distance from 1,
+odds move between the two houses of that step. Each step is one of two: from
+70 to 200~kWh/m$^2$ the two odds ratios multiply, so the whole change can lie
+further from 1 than the MOR where neither step does. The step from 70 to
+120~kWh/m$^2$ is that of a house built in 1970, as the reference house; for one
+built in 2000 it also holds year $\times$ demand (\cref{sec:design}). The table
+of the
+spread shows the MOR and the odds ratios at 70 and at 200~kWh/m$^2$, each
+against 120. Its last
+column compares the MOR with the step to 200~kWh/m$^2$ directly: the MOR over
+that odds ratio taken as its distance from 1,
 \[
   \frac{\mathrm{MOR}_j}{\max\big(\mathrm{OR}_{j,200},\, 1/\mathrm{OR}_{j,200}\big)}
     = \exp\big(0.954\,\sigma_j - |\beta_{j,200}|\big),
@@ -374,7 +388,8 @@ expert's odds move between the two houses; an interval above 1 says so at 95\%,
 and one that holds 1 does not tell the two apart. Until 10
 December 2026 a figure set every change of the house against a band from
 $1/\mathrm{MOR}_j$ to $\mathrm{MOR}_j$; Max replaced it with this one, which
-sets the MOR against the house at 200~kWh/m$^2$, both on the scale of the odds.
+until 28 December 2026 set the MOR against the house at 200~kWh/m$^2$ alone,
+both on the scale of the odds.
 
 \begin{example}[Reading the figure]\label{ex:yardstick}
 With $\sigma_j = 2$, as in \cref{ex:mor}, $\mathrm{MOR}_j = 6.74$. A house's

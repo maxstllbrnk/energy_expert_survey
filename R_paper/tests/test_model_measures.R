@@ -2620,7 +2620,7 @@ cat("   The heat pump's share in arm nofw, averaged over the tastes and with the
     signif(average_reference_hand[[1]], 3), signif(median_reference_hand[[1]], 3), "\n")
 
 # 18b. The median odds ratio over the house's at 200 kWh/m² (37.8 (b)) ---------
-# The column of tab_spread that compares the two ratios of fig_mor_heat_demand
+# The column of tab_spread that compares two of the ratios of fig_mor_heat_demand
 # (Max, 2026-12-14): by hand from the SD of the taste and the coefficient of the
 # house at 200 kWh/m², exp(log MOR - |coefficient|), at the estimate of Model 1
 # in arm nofw and in every draw; and with the sign of that coefficient turned

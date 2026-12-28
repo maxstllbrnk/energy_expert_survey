@@ -48,7 +48,9 @@
 # change of the house against a band from 1/MOR to the MOR). Max, 2026-12-14
 # (decisions of 3 December, 37.8 (b), Claude's recommendation): tab_spread
 # gives the figure's comparison an interval of its own, the median odds ratio
-# over the house's at 200 kWh/m² taken as its distance from 1.
+# over the house's at 200 kWh/m² taken as its distance from 1. Max, 2026-12-28
+# (Claude's recommendation): the figure shows the step from 70 to 120 kWh/m²
+# too.
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -427,9 +429,10 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # The table: one panel per arm, as the options differ; the interval below each
 # estimate. macro: the measure in the names of the numbers of the text
 # The last column, the median odds ratio over the house's at 200 kWh/m² taken
-# as its distance from 1, gives the comparison of fig_mor_heat_demand an
-# interval of its own (Max, 2026-12-14, decisions of 3 December, 37.8 (b),
-# Claude's recommendation; spread_measures())
+# as its distance from 1, gives the comparison of fig_mor_heat_demand with the
+# step from 120 to 200 kWh/m² an interval of its own (Max, 2026-12-14, decisions
+# of 3 December, 37.8 (b), Claude's recommendation; spread_measures()); the step
+# from 70 to 120 kWh/m², in the figure since 2026-12-28, has none
 spread_columns <- tribble(
   ~column,       ~measure,              ~kind,      ~macro,
   "sd",          "sd",                  "sd",       "Sd",
@@ -499,16 +502,22 @@ for (arm_code in ARMS) {
   }
 }
 
-# 5. The median odds ratio against the house at 200 kWh/m² ---------------------
+# 5. The median odds ratio against the steps of the heat demand ----------------
 # fig_mor_heat_demand (main; Max, 2026-12-10, after his look at the deck of the
 # run on 5,000 draws: "comparing the MOR with the attribute 200kWh house since
-# both are on the odds scale"). Per option against the heat pump, two odds
+# both are on the odds scale"). Per option against the heat pump, three odds
 # ratios: the experts' median odds ratio (MOR, as in tab_spread), of two experts
 # drawn at random at the same house, the one who favours the option more over
-# the other; and the odds ratio of one change of the house, the reference house
-# at 200 kWh/m² in place of 120 kWh/m², as one expert sees it (or_demand_200, as
-# in tab_spread). The MOR is at least 1 by construction; the house's ratio has a
-# direction, below 1 where the change moves the expert towards the heat pump. The
+# the other; and the odds ratios of two changes of the house, as one expert sees
+# them: the reference house at 200 kWh/m² in place of 120 kWh/m² (or_demand_200,
+# as in tab_spread), and at 120 kWh/m² in place of 70 kWh/m² (the inverse of
+# or_demand_70 in tab_spread, and so of its interval). The second step since
+# 2026-12-28 (Max, on Claude's recommendation), as which of the two is the larger
+# differs between the options. Both steps in every row, rather than the largest
+# change of the house per row, so that a mark means the same in every row and
+# none is picked for its size. The MOR is at least 1 by construction; the house's
+# ratios have a direction, below 1 where the higher heat demand moves the expert
+# towards the heat pump. The
 # numbers are odds ratios, not their logs; only the axis is logarithmic, so that
 # a ratio of 1/2 lies as far from 1 as one of 2 and the two compare as distances
 # from 1 ("logarithmic axis" since 2026-12-10, as "log scale" read as though the
@@ -520,50 +529,67 @@ for (arm_code in ARMS) {
 # The short names of the options, for the correlations below
 outcome_levels <- unname(OUTCOME_LABELS_SHORT[all_technologies])
 mor_series <- c(mor = "Two experts at the same house: median odds ratio",
-                or_demand_200 = "One expert, the house at 200 against 120 kWh/m²")
+                or_demand_200 = "One expert, the house at 200 against 120 kWh/m²",
+                or_demand_70 = "One expert, the house at 120 against 70 kWh/m²")
 mor_points <- measures %>%
   filter(model == "house", technology_2 == REFERENCE_OPTION,
          measure %in% names(mor_series)) %>%
-  mutate(option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
+  # The ratio of 70 against 120 kWh/m² turned round, into that of 120 against 70:
+  # the lower end of its interval is the inverse of the upper one
+  mutate(turned = measure == "or_demand_70",
+         ratio = if_else(turned, 1 / estimate, estimate),
+         ratio_low = if_else(turned, 1 / ci_high, ci_low),
+         ratio_high = if_else(turned, 1 / ci_low, ci_high),
+         option_label = factor(label_of(technology_1, OUTCOME_LABELS, "outcome"),
                                levels = technology_levels),
          arm_label = factor(label_of(arm, ARM_LABELS, "arm"), levels = arm_levels),
          series = factor(unname(mor_series[measure]), levels = unname(mor_series)))
-mor_colours <- c(COLOUR_BAR, COLOUR_INK)
+# Every option of an arm has its three marks, or a comparison is missing unseen
+marks_per_option <- mor_points %>%
+  count(arm, technology_1)
+if (nrow(marks_per_option) != sum(lengths(technologies)) ||
+    any(marks_per_option$n != length(mor_series))) {
+  stop("fig_mor_heat_demand: an option lacks one of its ", length(mor_series), " marks")
+}
+# The experts in blue; the two steps of the house in one grey, the second hollow
+mor_colours <- c(COLOUR_BAR, COLOUR_INK, COLOUR_INK)
 names(mor_colours) <- mor_series
+mor_fills <- c(COLOUR_BAR, COLOUR_INK, "white")
+names(mor_fills) <- mor_series
 # The ticks of the axis at 1, 2 and 5 times each power of 10, the same either
 # side of 1 (0.5 and 2, 0.2 and 5); ggplot2 shows those within the figure's range
 odds_breaks <- c(0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100)
 odds_labels <- c("0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10",
                  "20", "50", "100")
 # Colour, shape and fill all by the series, so that the legend is one
-plot <- ggplot(mor_points, aes(x = estimate, y = option_label, colour = series)) +
+plot <- ggplot(mor_points, aes(x = ratio, y = option_label, colour = series)) +
   geom_vline(xintercept = 1, colour = COLOUR_INK, linewidth = 0.3) +
-  geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series), position = beside,
-                 linewidth = 0.45) +
+  geom_linerange(aes(xmin = ratio_low, xmax = ratio_high, group = series),
+                 position = beside, linewidth = 0.45) +
   geom_point(aes(shape = series, fill = series, group = series), position = beside,
              size = 1.4, stroke = 0.4) +
   scale_colour_manual(values = mor_colours) +
-  scale_shape_manual(values = SERIES_SHAPES[1:2]) +
-  scale_fill_manual(values = mor_colours) +
+  scale_shape_manual(values = SERIES_SHAPES[1:3]) +
+  scale_fill_manual(values = mor_fills) +
   scale_y_discrete(limits = rev(technology_levels)) +
   scale_x_log10(breaks = odds_breaks, labels = odds_labels) +
   facet_wrap(~arm_label, ncol = length(ARMS)) +
   labs(x = "Odds ratio, option against the heat pump (logarithmic axis)", y = NULL,
        colour = NULL, shape = NULL, fill = NULL) +
   figure_theme +
-  # The legend's two entries one below the other, as each is long
+  # The legend's entries one below the other, as each is long
   theme(legend.direction = "vertical")
 id <- "fig_mor_heat_demand"
 save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")), size = "full")
 exhibits <- bind_rows(exhibits, exhibit_row(
   "heterogeneity", id, "figure",
-  "Do two experts at one house differ more than the house at 200 and at 120 kWh/m²?",
+  "Do two experts at one house differ more than one house at two heat demands?",
   "main",
   note = paste(
-    note_start(sample, "Model 1"), "Odds of naming the option rather than the heat",
-    "pump: the median odds ratio of two experts at the same house, and one expert's",
-    "odds ratio of the reference house at 200 against 120 kWh/m². Logarithmic axis: 0.5",
-    "lies as far from 1 as 2. 95% intervals (jackknife)."
+    note_start(sample, "Model 1"), "Odds of the option against the heat pump: the",
+    "median odds ratio of two experts at the same house, and one expert's odds ratios",
+    "of the reference house at 200 against 120 and 120 against 70 kWh/m². Logarithmic",
+    "axis: 0.5 lies as far from 1 as 2. 95% intervals (jackknife)."
   )
 ))
 
