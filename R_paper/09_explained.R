@@ -52,6 +52,11 @@
 #                noise-adjusted share explained (Max, 2026-12-28)
 #   (b')         the variance of the predicted shift over itself plus the
 #                larger model's variance of the tastes, inside one model
+#   mor_same     the median odds ratio of two experts with the same
+#                characteristics: that of 08 to the power of the square root of
+#                1 less the noise-adjusted share explained (asked for by Max,
+#                2026-12-28; how it treats the noise is Claude's proposal, open:
+#                functions/model_measures.R); a number of the text, in no exhibit
 #   parts        each block's and each characteristic's part of the predicted
 #                shift, adding to 100%, once more without the barely identified
 #                coefficients (the screen, review 4.7)
@@ -1205,6 +1210,28 @@ numbers["explainedAdjustedAllLargestUpperOf"] <- paste0(
   OUTCOME_LABELS[[largest_upper$technology_1]], ", ", ARM_LABELS[[largest_upper$arm]])
 marks <- row_marks(largest_upper, as_letters = TRUE)
 numbers["explainedAdjustedAllLargestUpperMarks"] <- if_else(marks == "", "none", marks)
+# The median odds ratio of two experts with the same characteristics, to set
+# beside that of any two experts in section 5.2, spreadMor<Option><Arm> of 08,
+# with two decimals as there (section 5.3; asked for by Max, 2026-12-28). Its
+# interval is the percentile interval, as that of 08; its coverage is not checked,
+# so it has no marks: those of the noise-adjusted share, on which it rests, are in
+# explainedAdjustedAll<Option><Arm>Marks. Whether the characteristics lower the
+# ratio is for that share's interval, not for a comparison of the two ratios'
+# intervals. Where that share is negative, this ratio exceeds that of any two
+# experts and the text does not quote it.
+for (arm_code in ARMS) {
+  for (option in technologies[[arm_code]]) {
+    row <- explained_row(arm_code, "house_main", "mor_same", option, REFERENCE_OPTION)
+    if (nrow(row) != 1) {
+      stop("No median odds ratio at the same characteristics of ", option, " in arm ",
+           arm_code)
+    }
+    name <- paste0("explainedMorSame", OUTCOME_MACRO_NAMES[[option]],
+                   str_to_title(arm_code))
+    numbers[name] <- fmt_num(row$estimate, 2)
+    numbers[paste0(name, "Interval")] <- interval_text(row$ci_low, row$ci_high, 2)
+  }
+}
 
 # How a blank is treated (Max, 2026-12-24; README, "Changes to the protocol"):
 # the noise-adjusted share explained, all characteristics, under Model 2's

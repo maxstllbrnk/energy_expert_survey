@@ -416,6 +416,26 @@ outcomes <- c(outcomes, check(
   paste0("  the marks of each of the ", length(marks_right), " shares, as saved"),
   length(marks_right) == 3 * nrow(adjusted_rows) && all(marks_right)
 ))
+# The median odds ratio at the same characteristics (Max, 2026-12-28): a number
+# and its interval per option and arm, as 09 saved them
+same_rows <- run_09$explained %>%
+  filter(comparison == "house_main", measure == "mor_same",
+         technology_2 == REFERENCE_OPTION)
+same_right <- c()
+for (k in seq_len(nrow(same_rows))) {
+  name <- paste0("explainedMorSame", OUTCOME_MACRO_NAMES[[same_rows$technology_1[k]]],
+                 str_to_title(same_rows$arm[k]))
+  same_right <- c(same_right,
+                  numbers_09[[name]] == fmt_num(same_rows$estimate[k], 2) &&
+                    numbers_09[[paste0(name, "Interval")]] ==
+                      interval_text(same_rows$ci_low[k], same_rows$ci_high[k], 2))
+}
+outcomes <- c(outcomes, check(
+  paste0("  the median odds ratio at the same characteristics, each of ",
+         length(same_right), " with its interval"),
+  length(same_right) == nrow(adjusted_rows) && all(same_right) &&
+    sum(startsWith(names(numbers_09), "explainedMorSame")) == 2 * nrow(adjusted_rows)
+))
 # The ticks of the figures with every option they show, over ranges from narrow to
 # far beyond 0 to 100%: at most four, 0 among them, as the labels of more run
 # into each other (r-reviewer, 2026-12-28: the figure above has four options,

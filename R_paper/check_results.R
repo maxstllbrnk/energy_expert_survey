@@ -61,9 +61,11 @@ source(file.path("R_paper", "setup.R"))
 SPREAD_MEASURES <- c("sd", "mor", "var_house", "icc", "share_house", "share_expert",
                      "share_noise", "or_demand_70", "or_demand_200",
                      "mor_over_demand_70", "mor_over_demand_200")
-# The measures of 09, in the order printed
+# The measures of 09, in the order printed; mor_same, the median odds ratio of two
+# experts with the same characteristics, since 2026-12-28 (asked for by Max): a
+# file of 09 from before has no row of it
 EXPLAINED_MEASURES <- c("var_smaller", "var_larger", "var_shift", "share_residual",
-                        "noise_part", "share_adjusted", "share_within")
+                        "noise_part", "share_adjusted", "share_within", "mor_same")
 
 #' A count as the file shows it: the number, however small (Max, 2026-12-04:
 #' the minimum cell is there so that no answer can be assigned to an expert,
@@ -2118,10 +2120,22 @@ tryCatch({
           print_table(of_comparison %>%
                         select(measure, technology_1, value) %>%
                         pivot_wider(names_from = technology_1, values_from = value))
+          if (comparison_name == "house_main" && "mor_same" %in% of_comparison$measure) {
+            print_note(
+              "mor_same: the median odds ratio of two experts with the same values of",
+              "the larger model's added terms, from var_larger plus the noise of",
+              "noise_part: the smaller model's mor (section 18; house_without_yd's in",
+              "without_yd) to the power of the square root of 1 less share_adjusted, so",
+              "above that mor where share_adjusted is negative. Its interval is the",
+              "percentile interval, its coverage not checked; the lower end lies above",
+              "1 whatever the truth."
+            )
+          }
           off_centre <- of_comparison %>%
-            filter(measure %in% c("var_shift", "share_residual"))
+            filter(measure %in% c("var_shift", "share_residual", "mor_same"))
           cat("   The mean of the draws less the estimate, in Monte Carlo standard ",
-              "errors (var_shift should centre; share_residual need not, 14.6): ",
+              "errors (var_shift should centre; share_residual and mor_same need ",
+              "not, 14.6): ",
               paste0(off_centre$measure, " ", off_centre$technology_1, " ",
                      off_centre$off_centre, collapse = "; "), "\n", sep = "")
           # The share of the draws below the estimate, from which BC moves

@@ -28,7 +28,10 @@
 #          rule (a) of 2026-12-05: over 20,000 Krinsky-Robb draws, the draws of
 #          the house's variance (spread_measures()) and of the variance of the
 #          predicted shift (explained_measures()) centre on the estimate, where
-#          the noise taken off once in a draw would not; that the interval of a
+#          the noise taken off once in a draw would not; the median odds ratio
+#          of two experts with the same characteristics (2026-12-28) from Model
+#          1's and the noise-adjusted share, and its interval from the draws of
+#          Model 2's variance plus the noise; that the interval of a
 #          ratio of explained_measures() is unbounded exactly where its
 #          denominator does not lie more than 1.96 standard errors of its draws
 #          above 0 (14.16.1 (b)), row by row, with every coefficient and without
@@ -530,6 +533,49 @@ outcomes <- c(outcomes, check(
 ))
 cat("    in Monte Carlo standard errors:", paste(round(z_shift, 1), collapse = ", "),
     "| once:", paste(round(z_shift_once, 1), collapse = ", "), "\n")
+
+# 8b. The median odds ratio at the same characteristics -------------------------
+# mor_same (Max, 2026-12-28), by hand in two ways: at the estimate from the MOR
+# that 08's function gives Model 1 and the noise-adjusted share, MOR to the power
+# sqrt(1 - share), which is how the paper explains it; and its interval from the
+# draws of Model 2's variance plus the noise. The control: without the noise it
+# would be smaller for every option.
+cat("\nThe median odds ratio of two experts with the same characteristics:\n")
+of_heat_pump <- explained$explained %>%
+  filter(technology_2 == REFERENCE_OPTION) %>%
+  select(technology_1, measure, estimate) %>%
+  pivot_wider(names_from = measure, values_from = estimate) %>%
+  left_join(spread$measures %>%
+              filter(measure == "mor", technology_2 == REFERENCE_OPTION) %>%
+              select(technology_1, mor = estimate),
+            by = "technology_1", relationship = "one-to-one")
+same_rows <- explained$explained %>%
+  filter(measure == "mor_same")
+same_draws <- exp(sqrt(2) * qnorm(0.75) *
+                    sqrt(explained$draws$var_larger +
+                           rep(noise_shift$noise, each = n_test_draws)))
+# quantile() of each column: the 2.5th and the 97.5th percentile, one column each
+same_interval <- apply(same_draws, 2, quantile, probs = c(0.025, 0.975), names = FALSE)
+outcomes <- c(outcomes, check(
+  paste0("the MOR of Model 1 to the power of the root of 1 less the noise-adjusted ",
+         "share, every option (", nrow(of_heat_pump), ")"),
+  nrow(of_heat_pump) == length(technologies) &&
+    max(abs(of_heat_pump$mor_same -
+              of_heat_pump$mor^sqrt(1 - of_heat_pump$share_adjusted))) < 1e-10
+))
+outcomes <- c(outcomes, check(
+  paste0("its interval: the percentiles over the draws of Model 2's variance plus the ",
+         "noise, every pair (", nrow(same_rows), ")"),
+  identical(same_rows$technology_1, noise_shift$technology_1) &&
+    identical(same_rows$technology_2, noise_shift$technology_2) &&
+    max(abs(same_rows$ci_low - same_interval[1, ]),
+        abs(same_rows$ci_high - same_interval[2, ])) < 1e-10
+))
+outcomes <- c(outcomes, check(
+  "the control: without the noise it would be smaller, every option",
+  all(exp(sqrt(2) * qnorm(0.75) * sqrt(of_heat_pump$var_larger)) <
+        of_heat_pump$mor_same - 1e-6)
+))
 
 # 9. The interval of a ratio (14.16.1 (b)) -------------------------------------
 # A ratio's interval only where its denominator lies more than 1.96 standard

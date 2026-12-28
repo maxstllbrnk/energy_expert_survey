@@ -49,6 +49,15 @@
 #              counterpart of an adjusted R^2
 #   (b')       Var(s_i) / (Var(s_i) + Var_larger), from the larger model alone:
 #              s_i the shift the added terms give expert i's taste
+#   MOR, same  exp(sqrt(2) z_0.75 sqrt(Var_larger + tr(S V_added))): the MOR of
+#              two experts drawn at random among those with the same added
+#              terms. The variance is what (a) less its noise part leaves
+#              unexplained of Var_smaller, so it is the MOR of the smaller model
+#              to the power sqrt(1 - ((a) less noise)). Asked for by Max on
+#              2026-12-28, for section 5.3 of the paper; the noise given back,
+#              so that it agrees with the share the paper quotes, and the
+#              percentile interval are Claude's proposal, open. Where that share
+#              is negative it lies above the smaller model's MOR
 #   parts      each characteristic's and each block's part of Var(s_i),
 #              Cov(c_ik, s_i), as a share of Var(s_i): they add to 100% and
 #              say which characteristics carry the prediction, not which share
@@ -1176,6 +1185,9 @@ explained_measures <- function(results_small, results_large, moves_small,
   # The noise part of (a) is the same in every row but for its denominator.
   # sweep(m, 2, v, "*"): multiplies each column of m by its element of v
   noise_part <- sweep(1 / var_small, 2, noise_of_pair, "*")
+  # The variance that the added terms leave, the noise given back, as (a) less
+  # its noise part takes it off: Var_smaller times 1 less that share, in every row
+  var_left <- sweep(var_large, 2, noise_of_pair, "+")
   columns <- list(
     var_smaller = var_small,
     var_larger = var_large,
@@ -1183,7 +1195,12 @@ explained_measures <- function(results_small, results_large, moves_small,
     share_residual = 1 - var_large / var_small,
     noise_part = noise_part,
     share_adjusted = 1 - var_large / var_small - noise_part,
-    share_within = var_shift / (var_shift + var_large)
+    share_within = var_shift / (var_shift + var_large),
+    # The median odds ratio of two experts with the same added terms, with the
+    # percentile interval, as the MOR of 08 (spread_measures()). The variance is
+    # at least the noise in every draw, so the interval's lower end lies above 1
+    # whatever the truth: it does not test whether differences remain
+    mor_same = exp(sqrt(2) * qnorm(0.75) * sqrt(var_left))
   )
   # What each ratio divides by: share (a), its noise part and (a) less it by
   # Model 1's variance, (b') by the shift's variance plus the larger model's.
