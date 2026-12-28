@@ -457,11 +457,13 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       for (term in colnames(houses)) {
         values[paste0("or_", term, key)] <- exp(theta[[paste0(term, ":", technology)]])
       }
-      # The comparison of fig_mor_heat_demand with the step from 120 to 200
-      # kWh/m², with an interval of its own (Max, 2026-12-14, decisions of 3
-      # December, 37.8 (b), Claude's recommendation):
-      # the median odds ratio over the odds ratio of the reference house at 200
-      # against 120 kWh/m², taken as its distance from 1 (the ratio or its
+      # The comparisons of fig_mor_heat_demand, each with an interval of its
+      # own: the step from 120 to 200 kWh/m² (Max, 2026-12-14, decisions of 3
+      # December, 37.8 (b), Claude's recommendation) and that from 70 to 120
+      # (Max, 2026-12-28, on Claude's recommendation), whose odds ratio the
+      # model has as 70 against 120:
+      # the median odds ratio over the odds ratio of the reference house in the
+      # step, taken as its distance from 1 (the ratio or its
       # inverse, whichever is at least 1), as the figure compares the two on a
       # logarithmic axis. Above 1: two experts at the same house differ more
       # than one expert's odds move between the two houses. It is exp of the
@@ -469,6 +471,9 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       or_200 <- values[[paste0("or_demand_200", key)]]
       values[paste0("mor_over_demand_200", key)] <- values[[paste0("mor", key)]] /
         max(or_200, 1 / or_200)
+      or_70 <- values[[paste0("or_demand_70", key)]]
+      values[paste0("mor_over_demand_70", key)] <- values[[paste0("mor", key)]] /
+        max(or_70, 1 / or_70)
     }
     for (m in seq_len(nrow(pairs))) {
       a <- pairs$a[m]

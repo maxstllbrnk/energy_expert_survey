@@ -55,9 +55,12 @@ source(file.path("R_paper", "setup.R"))
 # likelihood (nesting.rds, section 7)
 # The measures of 08 per option against the heat pump, in the order printed;
 # mor_over_demand_200, the median odds ratio over the house's at 200 kWh/m² as
-# a distance from 1, since 2026-12-14 (decisions of 3 December, 37.8 (b))
+# a distance from 1, since 2026-12-14 (decisions of 3 December, 37.8 (b)), and
+# mor_over_demand_70, the same for the step from 70 to 120 kWh/m², since
+# 2026-12-28 (Max); a file of 08 from before has no row of it
 SPREAD_MEASURES <- c("sd", "mor", "var_house", "icc", "share_house", "share_expert",
-                     "share_noise", "or_demand_70", "or_demand_200", "mor_over_demand_200")
+                     "share_noise", "or_demand_70", "or_demand_200",
+                     "mor_over_demand_70", "mor_over_demand_200")
 # The measures of 09, in the order printed
 EXPLAINED_MEASURES <- c("var_smaller", "var_larger", "var_shift", "share_residual",
                         "noise_part", "share_adjusted", "share_within")
@@ -1848,8 +1851,9 @@ tryCatch({
 
       section(paste0("18. The spread of the tastes (08): Model 1, per option against ",
                      "the heat pump, with the median odds ratio over the odds ratio ",
-                     "of the house at 200 against 120 kWh/m² (mor_over_demand_200, ",
-                     "that ratio or its inverse, whichever is at least 1), the ",
+                     "of the house at 200 and at 70 against 120 kWh/m² ",
+                     "(mor_over_demand_200, mor_over_demand_70; the house's odds ",
+                     "ratio as it is or inverted, whichever is at least 1), the ",
                      "share of each option with the median ",
                      "taste, over the houses of the design and at the reference ",
                      "house, and the percentiles of each option's probability at ",

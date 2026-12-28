@@ -50,7 +50,8 @@
 # gives the figure's comparison an interval of its own, the median odds ratio
 # over the house's at 200 kWh/m² taken as its distance from 1. Max, 2026-12-28
 # (Claude's recommendation): the figure shows the step from 70 to 120 kWh/m²
-# too.
+# too, and the numbers of the text hold that step's odds ratio as the figure
+# shows it and its comparison with the median odds ratio (section 5).
 # Inference: percentiles over the Krinsky-Robb draws from the jackknife's
 # covariance matrix (decisions of 3 December, 14.5; Claude's recommendation,
 # agreed by Max on 2026-12-06). The variance of the house's part loses the
@@ -431,8 +432,9 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # The last column, the median odds ratio over the house's at 200 kWh/m² taken
 # as its distance from 1, gives the comparison of fig_mor_heat_demand with the
 # step from 120 to 200 kWh/m² an interval of its own (Max, 2026-12-14, decisions
-# of 3 December, 37.8 (b), Claude's recommendation; spread_measures()); the step
-# from 70 to 120 kWh/m², in the figure since 2026-12-28, has none
+# of 3 December, 37.8 (b), Claude's recommendation; spread_measures()); that of
+# the step from 70 to 120 kWh/m², in the figure since 2026-12-28, is a number of
+# the text only (section 5)
 spread_columns <- tribble(
   ~column,       ~measure,              ~kind,      ~macro,
   "sd",          "sd",                  "sd",       "Sd",
@@ -592,6 +594,35 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     "axis: 0.5 lies as far from 1 as 2. 95% intervals (jackknife)."
   )
 ))
+
+# The numbers of the text for the step from 70 to 120 kWh/m² (Max, 2026-12-28,
+# on Claude's recommendation), which no table shows:
+#   spreadDemandFromSeventy<Option><Group>     its odds ratio, 120 against 70
+#                                              kWh/m², as the figure's hollow
+#                                              mark; spreadDemandSeventy, of
+#                                              tab_spread, is its inverse, 70
+#                                              against 120
+#   spreadMorOverDemandSeventy<Option><Group>  the median odds ratio over it, or
+#                                              over its inverse where it is
+#                                              below 1, as
+#                                              spreadMorOverDemandTwoHundred is
+#                                              for the step to 200 kWh/m²
+# each with its interval (...Interval)
+step_from_70 <- mor_points %>%
+  filter(turned)
+for (i in seq_len(nrow(step_from_70))) {
+  macro_end <- paste0(OUTCOME_MACRO_NAMES[[step_from_70$technology_1[i]]],
+                      str_to_title(step_from_70$arm[i]))
+  name <- paste0("spreadDemandFromSeventy", macro_end)
+  numbers[name] <- fmt_num(step_from_70$ratio[i], 2)
+  numbers[paste0(name, "Interval")] <- interval_text(step_from_70$ratio_low[i],
+                                                     step_from_70$ratio_high[i], 2)
+  values <- spread_cells(step_from_70$arm[i], "mor_over_demand_70",
+                         step_from_70$technology_1[i], REFERENCE_OPTION, "ratio")
+  name <- paste0("spreadMorOverDemandSeventy", macro_end)
+  numbers[name] <- values[1]
+  numbers[paste0(name, "Interval")] <- values[2]
+}
 
 # 6. The shares of the options with the median taste ---------------------------
 # Max, 2026-12-07: the heat pump's share if every expert had the median taste,
