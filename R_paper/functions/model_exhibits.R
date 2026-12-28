@@ -285,9 +285,10 @@ PRICES_BLOCK_SENTENCE <- paste(
 #' expected changes move such an option and the heat pump alike, so their part
 #' of the predicted shift is 0 by construction (decisions of 3 December, 15.5).
 #' Shorter since 2026-12-09 (Q3 (a)), with the short name of the option, as
-#' the two exhibits that carry it (fig_explained_blocks, tab_explained_parts_*)
-#' label their columns with the short names; until then "The hybrid heating is
-#' priced like the heat pump, so its part of the prices is 0."
+#' the exhibits that carry it (fig_explained_blocks,
+#' fig_explained_characteristics, tab_explained_parts_*) label their columns
+#' with the short names; until then "The hybrid heating is priced like the heat
+#' pump, so its part of the prices is 0."
 #'
 #' @param technologies the options of the exhibit, without the heat pump
 #' @return plain text; "" if none of them shares the heat pump's carrier
@@ -304,30 +305,36 @@ same_carrier_sentence <- function(technologies) {
   )
 }
 
-#' The parts of the predicted shift by block that the figure of 09 shows, Model
-#' 2 against Model 1. An option of an arm whose parts all have unbounded
-#' intervals, with every coefficient and without the screened ones, is left
-#' out: its points have no interval and can lie far outside 0 to 100%. Its rows
-#' stay in the table of the parts (Max, 2026-12-06, decisions of 3 December,
-#' 15.5 (b)).
+#' The parts of the predicted shift that a figure of 09 shows, by block or by
+#' characteristic, Model 2 against Model 1. An option of an arm whose parts all
+#' have unbounded intervals, in every series shown, is left out: its points have
+#' no interval and can lie far outside 0 to 100%. Its rows stay in the table of
+#' the parts (Max, 2026-12-06, decisions of 3 December, 15.5 (b)).
 #'
 #' @param parts the parts of explained_measures(), with the column arm
+#' @param kind_shown "block" (fig_explained_blocks) or "characteristic"
+#'   (fig_explained_characteristics, since 2026-12-28)
+#' @param arms_screened the arms where the screen sets a coefficient to 0. Only
+#'   these show the series without the barely identified coefficients: in any
+#'   other arm it is the series with every coefficient once more. Until
+#'   2026-12-28 every arm showed both (Claude's proposal, open)
 #' @return list: shown (the rows the figure plots), left_out (tibble: arm,
 #'   technology), sentence (for the note: that options are left out, and why;
 #'   "" if nothing)
-figure_parts <- function(parts) {
-  blocks <- parts %>%
-    filter(comparison == "house_main", kind == "block") %>%
+figure_parts <- function(parts, kind_shown = "block", arms_screened = ARMS) {
+  rows <- parts %>%
+    filter(comparison == "house_main", kind == kind_shown,
+           !screened | arm %in% arms_screened) %>%
     mutate(bounded = is.finite(ci_low) & is.finite(ci_high))
   # An option stays in an arm if any of its parts there has a bounded interval
-  per_option <- blocks %>%
+  per_option <- rows %>%
     group_by(arm, technology) %>%
     summarise(any_bounded = any(bounded), .groups = "drop")
   left_out <- per_option %>%
     filter(!any_bounded) %>%
     select(arm, technology)
-  # anti_join(): the rows of the blocks whose arm and option are not left out
-  shown <- blocks %>%
+  # anti_join(): the rows whose arm and option are not left out
+  shown <- rows %>%
     anti_join(left_out, by = c("arm", "technology")) %>%
     select(-bounded)
 
@@ -346,6 +353,98 @@ figure_parts <- function(parts) {
     sentence <- "Left out: an option of a group whose parts are all unbounded."
   }
   list(shown = shown, left_out = left_out, sentence = sentence)
+}
+
+#' The figure of the parts of figure_parts(): a column of panels per option, a
+#' row per block or characteristic, the arms in their two colours, as in
+#' fig_explained. Until 2026-12-28 each option had an axis of its own, whose
+#' labels ran into each other, and each arm a row of panels, with the two series
+#' of the screen in the colours. Max, 2026-12-28: "Fix the percent axis". How it
+#' is fixed is Claude's proposal, open: one axis for every panel, in percent
+#' without the sign at each tick, as the parts of an option add up to 100 and
+#' are compared across the options; at most three ticks; the arms in one panel;
+#' hollow points for the series without the barely identified coefficients. An
+#' unbounded interval, from -Inf to Inf, runs dashed across the whole panel.
+#'
+#' @param shown      the rows of figure_parts()
+#' @param row_labels the rows from top to bottom: names as in the column name of
+#'                   shown, values the labels
+#' @param row_blocks NULL, or the block of each row as the figure names it, in
+#'                   the order of row_labels: the rows then stand in one row of
+#'                   panels per block, with its name on the right
+#' @return list: rows (the data of the plot), plot
+parts_figure <- function(shown, row_labels, row_blocks = NULL) {
+  if (!setequal(shown$name, names(row_labels))) {
+    stop("The figure of the parts needs a label for each of its rows and a row ",
+         "for each label: ", paste(unique(shown$name), collapse = ", "))
+  }
+  options <- names(OUTCOME_LABELS_SHORT)[names(OUTCOME_LABELS_SHORT) %in% shown$technology]
+  arm_levels <- unname(ARM_LABELS[ARMS])
+  rows <- shown %>%
+    mutate(estimate = 100 * estimate,
+           ci_low = 100 * ci_low,
+           ci_high = 100 * ci_high,
+           row = factor(unname(row_labels[name]), levels = rev(unname(row_labels))),
+           outcome = factor(unname(OUTCOME_LABELS_SHORT[technology]),
+                            levels = unname(OUTCOME_LABELS_SHORT[options])),
+           arm_label = factor(unname(ARM_LABELS[arm]), levels = arm_levels),
+           fill_key = if_else(screened, "none", as.character(arm_label)),
+           # The marks of a row side by side: the first arm above, and in each
+           # arm the series with every coefficient above the one without the
+           # screened ones
+           mark = factor(paste(arm_label, screened),
+                         levels = paste(rep(arm_levels, each = 2), c(FALSE, TRUE))),
+           interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
+                              "unbounded"))
+  if (!is.null(row_blocks)) {
+    names(row_blocks) <- names(row_labels)
+    rows <- rows %>%
+      mutate(block_label = factor(unname(row_blocks[name]), levels = unique(row_blocks)))
+  }
+  # The ticks: the multiples of the smallest round step of which at most three
+  # lie within the range, however wide it is: with five options, the labels of
+  # four run into each other in the figure of the characteristics
+  ends <- range(0, rows$estimate, rows$ci_low, rows$ci_high, finite = TRUE)
+  for (step in c(10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000)) {
+    ticks <- seq(ceiling(ends[1] / step) * step, floor(ends[2] / step) * step, by = step)
+    if (length(ticks) <= 3) {
+      break
+    }
+  }
+  beside <- position_dodge(width = 0.65, orientation = "y", reverse = TRUE)
+  plot <- ggplot(rows, aes(x = estimate, y = row, group = mark)) +
+    geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
+    geom_linerange(aes(xmin = ci_low, xmax = ci_high, colour = arm_label,
+                       linetype = interval), position = beside, linewidth = 0.45) +
+    geom_point(aes(shape = arm_label, fill = fill_key), position = beside,
+               colour = COLOUR_INK, size = 1.3, stroke = 0.3) +
+    scale_colour_manual(values = ARM_COLOURS[arm_levels], limits = arm_levels) +
+    scale_shape_manual(values = SERIES_SHAPES[1:2], limits = arm_levels) +
+    scale_fill_manual(values = c(ARM_COLOURS[arm_levels], none = "white"), guide = "none") +
+    scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"), guide = "none") +
+    scale_x_continuous(breaks = ticks) +
+    # override.aes: the symbols of the legend filled in the arm's colour
+    guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
+    labs(x = "Share of the variance of the predicted taste deviations (%)",
+         y = NULL, colour = NULL, shape = NULL) +
+    theme(panel.grid.major.y = element_blank(),
+          panel.spacing.x = unit(6, "pt"),
+          strip.text = element_text(size = figure_font_size - 1.5),
+          axis.text = element_text(size = figure_font_size - 2),
+          legend.key.size = unit(8, "pt"))
+  if (is.null(row_blocks)) {
+    plot <- plot + facet_grid(. ~ outcome)
+  } else {
+    # scales, space = "free_y": each block has its own rows, all of one height;
+    # label_wrap_gen(): a block's name on two lines where it is long, as the
+    # panels of a block with two rows are low
+    plot <- plot +
+      facet_grid(block_label ~ outcome, scales = "free_y", space = "free_y",
+                 labeller = labeller(block_label = label_wrap_gen(width = 12))) +
+      theme(panel.spacing.y = unit(6, "pt"),
+            strip.text.y = element_text(size = figure_font_size - 2.5))
+  }
+  list(rows = rows, plot = plot)
 }
 
 #' The options of a model in the order of the tables (OUTCOME_LABELS), without

@@ -723,6 +723,26 @@ CHARACTERISTIC_LABELS <- c(
   service_area = "Service area (Q6)",
   main_customers = "Main customers (Q7)"
 )
+# The same without the questions, and short enough for the rows of a figure with
+# a column per option (fig_explained_characteristics; Max, 2026-12-28)
+CHARACTERISTIC_LABELS_SHORT <- c(
+  profession = "Profession",
+  prices = "Stated prices",
+  expectations = "Expected price changes",
+  hdd = "Heating degree days",
+  age = "Age",
+  years_since_training = "Years since training",
+  education = "University degree",
+  hp_course = "Course on heat pumps",
+  heating_at_home = "Heating at home",
+  owner = "Owner or manager",
+  employees = "Employees",
+  revenue = "Revenue",
+  households = "Households advised",
+  households_not_asked = "Households: not asked",
+  service_area = "Service area",
+  main_customers = "Main customers"
+)
 # The five blocks of the characteristics (BLOCK_ORDER in regressors.R) as the
 # exhibits name them. The block "Prices" holds the stated price of each energy
 # carrier and the expected change of that price (and, only in the robustness

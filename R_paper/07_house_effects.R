@@ -367,6 +367,34 @@ for (arm_code in ARMS) {
   ))
 }
 
+# The largest odds ratio, exp of the absolute coefficient, among the attributes
+# other than the heat demand, over every option and both arms in Model 1, which
+# section 5.2 of the paper sets against the smallest median odds ratio (Max,
+# 2026-12-28). It takes each attribute at the reference vignette: at 70 kWh/m² the
+# construction year's odds ratio also holds the term of the two together, and
+# can be the larger one, so the largest of these is a number of its own
+other_attributes <- setdiff(ATTRIBUTE_TERMS, c("demand_70", "demand_200"))
+odds_ratios <- c()
+odds_ratios_year_70 <- c()
+for (arm_code in ARMS) {
+  coefficients <- fits[[arm_code]]$house$jackknife$se
+  for (option in technologies[[arm_code]]) {
+    parameters <- paste0(other_attributes, ":", option)
+    # Built in 2000 rather than 1970, at 70 kWh/m²
+    parameters_year_70 <- paste0(c("built_2000", YEAR_X_DEMAND), ":", option)
+    if (!all(c(parameters, parameters_year_70) %in% coefficients$parameter)) {
+      stop("Model 1 of arm ", arm_code, " lacks a coefficient of the attributes for ",
+           option)
+    }
+    estimates <- coefficients$estimate[match(parameters, coefficients$parameter)]
+    odds_ratios <- c(odds_ratios, exp(abs(estimates)))
+    estimates <- coefficients$estimate[match(parameters_year_70, coefficients$parameter)]
+    odds_ratios_year_70 <- c(odds_ratios_year_70, exp(abs(sum(estimates))))
+  }
+}
+numbers["houseOddsRatioLargestOther"] <- fmt_num(max(odds_ratios), 1)
+numbers["houseOddsRatioLargestYearAtSeventy"] <- fmt_num(max(odds_ratios_year_70), 1)
+
 # 7. The Wald tests of the attributes ------------------------------------------
 test_columns <- tribble(
   ~fit,    ~variance,   ~column,

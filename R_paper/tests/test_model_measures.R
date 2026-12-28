@@ -815,6 +815,28 @@ outcomes <- c(outcomes, check(
   nrow(figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$left_out) == 0 &&
     figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$sentence == ""
 ))
+# Without a screened coefficient in fw, its series without the barely identified
+# ones goes, and the hybrid heating, bounded in that series only, with it; the
+# characteristics' parts are asked for by their kind (since 2026-12-28)
+figure_one_series <- figure_parts(planted_parts, "block", arms_screened = "nofw")
+figure_characteristics <- figure_parts(planted_parts, "characteristic")
+outcomes <- c(outcomes, check(
+  "an arm without a screened coefficient shows one series, judged on it alone",
+  !any(figure_one_series$shown$screened & figure_one_series$shown$arm == "fw") &&
+    setequal(figure_one_series$left_out$technology[figure_one_series$left_out$arm == "fw"],
+             c(NONE_OPTION, "Hybridheizung")) &&
+    nrow(figure_one_series$shown) == 2 * length(BLOCK_ORDER)
+))
+outcomes <- c(outcomes, check(
+  "asked for the characteristics, it returns no block",
+  nrow(figure_characteristics$shown) == 0 &&
+    identical(figure_characteristics$left_out$technology, "Pelletheizung")
+))
+outcomes <- c(outcomes, check(
+  "every characteristic of a figure or table has a short label too, once",
+  identical(names(CHARACTERISTIC_LABELS_SHORT), names(CHARACTERISTIC_LABELS)) &&
+    anyDuplicated(CHARACTERISTIC_LABELS_SHORT) == 0
+))
 outcomes <- c(outcomes, check(
   "every block has a label, and Prices reads \"Prices and expectations\"",
   all(BLOCK_ORDER %in% names(BLOCK_LABELS)) &&

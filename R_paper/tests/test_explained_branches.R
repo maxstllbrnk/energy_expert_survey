@@ -12,13 +12,17 @@
 #            predict nothing, so every part is unbounded and 09 draws no
 #            figure. Bounded intervals are planted, just before the figure, for
 #            the parts of four options of arm fw and two of arm nofw, in the
-#            series with every coefficient only. 09 then draws the figure and
-#            registers it; the figure shows the planted options alone, each with
-#            both series and every block, the series without the screened
-#            coefficients unbounded; and the note says in one sentence that
-#            options are left out (since 2026-12-10), within NOTE_MAX_WORDS
-#            words, and their columns stay in the tables of the parts of their
-#            arms.
+#            series with every coefficient only, and a coefficient that the
+#            screen sets to 0 in arm fw only. 09 then draws the figure of the
+#            blocks and that of the characteristics within them (since
+#            2026-12-28) and registers both; each shows the planted options
+#            alone, with every row, in arm fw with both series, the one without
+#            the screened coefficients unbounded, in arm nofw with one; the
+#            characteristics' parts add up to their block's; the notes say in
+#            one sentence each that options are left out (since 2026-12-10) and
+#            what a hollow point is, within NOTE_MAX_WORDS words; the numbers of
+#            the text are the parts; and the columns left out stay in the tables
+#            of the parts of their arms.
 #          - the marks of the intervals of (a), its noise part and (a) less it
 #            (Max, 2026-12-06, decisions of 3 December, 17.4 (b) and 17.5 (b)):
 #            d, fewer than 2.5% of the draws on one side of the estimate, which
@@ -211,12 +215,15 @@ plant_unmeasured <- c(
 )
 plant_parts <- c(
   "# Planted by R_paper/tests/test_explained_branches.R: bounded intervals for",
-  "# the parts of the planted options, in the series with every coefficient",
+  "# the parts of the planted options, in the series with every coefficient, and",
+  "# a coefficient that the screen sets to 0 in arm fw only",
+  "screened[[\"fw house_main\"]] <- \"planted\"",
+  "screened[[\"nofw house_main\"]] <- character(0)",
   "parts <- parts %>%",
   "  left_join(planted_options %>% mutate(plant = TRUE), by = c(\"arm\", \"technology\"),",
   "            relationship = \"many-to-one\") %>%",
   "  mutate(plant = coalesce(plant, FALSE) & comparison == \"house_main\" &",
-  "           kind == \"block\" & !screened,",
+  "           !screened,",
   "         ci_low = if_else(plant, estimate - 0.1, ci_low),",
   "         ci_high = if_else(plant, estimate + 0.1, ci_high)) %>%",
   "  select(-plant)"
@@ -251,7 +258,8 @@ run_09$planted_unmeasured <- planted_unmeasured
 run_09$bar_planted <- bar_planted
 source(sliced_file, encoding = "UTF-8", local = run_09)
 copy_exhibits_dir <- EXHIBITS_DIR
-figure_file <- file.path(EXHIBITS_DIR, exhibit_path("fig_explained_blocks", "figure"))
+figure_ids <- c("fig_explained_blocks", "fig_explained_characteristics")
+figure_files <- file.path(EXHIBITS_DIR, exhibit_path(figure_ids, "figure"))
 table_files <- c()
 for (id in c(names(expected_d), paste0("tab_explained_parts_", ARMS))) {
   table_files[[id]] <- file.path(EXHIBITS_DIR, exhibit_path(id, "table"))
@@ -263,44 +271,173 @@ source(file.path("R_paper", "setup.R"))
 stopifnot(startsWith(copy_exhibits_dir, copy_dir))
 
 # 4. The figure of the parts ---------------------------------------------------
-cat("\nThe figure of the parts, with bounded parts planted:\n")
-figure_row <- registry %>%
-  filter(id == "fig_explained_blocks")
+cat("\nThe figures of the parts, with bounded parts planted:\n")
+figure_rows <- registry %>%
+  filter(id %in% figure_ids)
 outcomes <- c(outcomes, check(
-  "09 draws fig_explained_blocks and registers it",
-  file.exists(figure_file) && file.size(figure_file) > 0 && nrow(figure_row) == 1 &&
-    figure_row$type == "figure" && figure_row$script == "09_explained.R"
+  "09 draws the figure of the blocks and that of the characteristics and registers both",
+  all(file.exists(figure_files)) && all(file.size(figure_files) > 0) &&
+    nrow(figure_rows) == 2 && all(figure_rows$type == "figure") &&
+    all(figure_rows$script == "09_explained.R")
 ))
-block_parts <- run_09$block_parts
-shown_options <- block_parts %>%
-  distinct(arm, technology)
+# The characteristics of the blocks that hold more than one
+characteristics_expected <- names(CHARACTERISTIC_BLOCKS)[
+  CHARACTERISTIC_BLOCKS %in% c("Prices", "Person", "Firm") &
+    names(CHARACTERISTIC_BLOCKS) %in% names(CHARACTERISTIC_LABELS)]
+rows_expected <- list(BLOCK_ORDER, characteristics_expected)
+drawn_rows <- list(run_09$block_parts, run_09$characteristic_parts)
+for (k in seq_along(figure_ids)) {
+  rows <- drawn_rows[[k]]
+  shown_options <- rows %>%
+    distinct(arm, technology)
+  # Both series in arm fw, where a coefficient is screened, one in arm nofw
+  series_expected <- if_else(planted_options$arm == "fw", 2, 1)
+  outcomes <- c(outcomes, check(
+    paste0(figure_ids[k], ": the planted options alone, each with every row (",
+           length(rows_expected[[k]]), ")"),
+    nrow(shown_options) == nrow(planted_options) &&
+      nrow(semi_join(shown_options, planted_options, by = c("arm", "technology"))) ==
+        nrow(planted_options) &&
+      nrow(rows) == sum(series_expected) * length(rows_expected[[k]]) &&
+      setequal(as.character(rows$name), rows_expected[[k]]) && !anyNA(rows$row)
+  ))
+  outcomes <- c(outcomes, check(
+    "  the series without the screened coefficients in arm fw only, hollow, dashed",
+    all(rows$arm[rows$screened] == "fw") && any(rows$screened) &&
+      all((rows$fill_key == "none") == rows$screened) &&
+      all((rows$interval == "unbounded") == rows$screened)
+  ))
+  # The note: one sentence, whichever options are left out (since 2026-12-10, so
+  # that the note stays within NOTE_MAX_WORDS words); here pellet heating in the
+  # arm without district heating and no recommendation in both arms. This is the
+  # one run in which the figures have options left out and others shown, so their
+  # words are counted here too, by note_words() (functions/exhibits.R), as
+  # tests/test_note_length.R counts them; with the words on the short name of no
+  # recommendation, which this run leaves out and the real one can show
+  note <- run_09$exhibits$note[run_09$exhibits$id == figure_ids[k]]
+  note_word_count <- note_words(paste(note, short_columns_note(NONE_OPTION)))
+  outcomes <- c(outcomes, check(
+    "  the note: options left out, what is hollow, in at most NOTE_MAX_WORDS words",
+    length(note) == 1 &&
+      grepl("Left out: an option of a group whose parts are all unbounded.", note,
+            fixed = TRUE) &&
+      grepl("Hollow: without the barely identified coefficients.", note, fixed = TRUE) &&
+      note_word_count <= NOTE_MAX_WORDS
+  ))
+  cat("    the note, at most ", note_word_count, " words: ", note, "\n", sep = "")
+}
+# The parts of a block's characteristics add up to the block's part, for every
+# option and arm, so that the second figure splits the first; the largest gap
+part_rows <- run_09$parts %>%
+  filter(comparison == "house_main", !screened)
+block_gaps <- part_rows %>%
+  filter(kind == "characteristic") %>%
+  mutate(block = unname(CHARACTERISTIC_BLOCKS[name])) %>%
+  group_by(arm, technology, block) %>%
+  summarise(sum_of_parts = sum(estimate), .groups = "drop") %>%
+  left_join(part_rows %>%
+              filter(kind == "block") %>%
+              select(arm, technology, block = name, estimate),
+            by = c("arm", "technology", "block"), relationship = "one-to-one") %>%
+  mutate(gap = abs(sum_of_parts - estimate))
 outcomes <- c(outcomes, check(
-  "the figure shows the planted options alone, each with both series and every block",
-  nrow(shown_options) == nrow(planted_options) &&
-    nrow(semi_join(shown_options, planted_options, by = c("arm", "technology"))) ==
-      nrow(planted_options) &&
-    nrow(block_parts) == nrow(planted_options) * 2 * length(BLOCK_ORDER) &&
-    setequal(as.character(block_parts$name), BLOCK_ORDER)
+  paste0("the parts of a block's characteristics add up to the block's (",
+         nrow(block_gaps), " blocks)"),
+  nrow(block_gaps) == length(unlist(run_09$technologies)) * length(BLOCK_ORDER) &&
+    all(block_gaps$gap < 1e-8 * pmax(1, abs(block_gaps$estimate)))
 ))
+# The numbers of the text: one of each kind by its name, and one per part with
+# its interval
+numbers_09 <- run_09$numbers
+part_of <- function(arm_name, option, part_name) {
+  part_rows %>%
+    filter(arm == arm_name, technology == option, name == part_name)
+}
+training_part <- part_of("fw", "Pelletheizung", "years_since_training")
+prices_part <- part_of("nofw", "Hybridheizung", "Prices")
+part_numbers <- grep("^(block|characteristic)Part", names(numbers_09), value = TRUE)
 outcomes <- c(outcomes, check(
-  "with every coefficient bounded; without the screened ones unbounded, dashed",
-  all(block_parts$interval[!block_parts$screened] == "bounded") &&
-    all(block_parts$interval[block_parts$screened] == "unbounded")
+  "the numbers of the text: each part with its interval, under its name",
+  length(part_numbers) == 2 * nrow(part_rows) &&
+    numbers_09[["characteristicPartYearsSinceTrainingPelletFw"]] ==
+      fmt_pct(training_part$estimate) &&
+    numbers_09[["characteristicPartYearsSinceTrainingPelletFwInterval"]] ==
+      interval_text(100 * training_part$ci_low, 100 * training_part$ci_high, 1) &&
+    numbers_09[["blockPartPricesHybridNofw"]] == fmt_pct(prices_part$estimate)
 ))
-# The note: one sentence, whichever options are left out (since 2026-12-10, so
-# that the note stays within NOTE_MAX_WORDS words); here pellet heating in the
-# arm without district heating and no recommendation in both arms. This is the
-# one run in which the figure has options left out and others shown, so its
-# words are counted here too, by note_words() (functions/exhibits.R), as
-# tests/test_note_length.R counts them
-note <- run_09$exhibits$note[run_09$exhibits$id == "fig_explained_blocks"]
-note_word_count <- note_words(note)
+# The shares behind the noise-adjusted one, each with the marks of its interval,
+# and the largest over the options, with whose it is
+adjusted_rows <- run_09$explained %>%
+  filter(comparison == "house_main", measure == "share_adjusted",
+         technology_2 == REFERENCE_OPTION)
+unadjusted_row <- run_09$explained %>%
+  filter(arm == "nofw", comparison == "house_main", measure == "share_residual",
+         technology_1 == NONE_OPTION, technology_2 == REFERENCE_OPTION)
+largest_row <- adjusted_rows %>%
+  filter(estimate == max(estimate))
+largest_upper <- "unbounded"
+if (all(is.finite(adjusted_rows$ci_high))) {
+  largest_upper <- fmt_pct(max(adjusted_rows$ci_high))
+}
 outcomes <- c(outcomes, check(
-  "the note says that options are left out, in at most NOTE_MAX_WORDS words",
-  length(note) == 1 &&
-    grepl("Left out: an option of a group whose parts are all unbounded.", note,
-          fixed = TRUE) &&
-    note_word_count <= NOTE_MAX_WORDS
+  "  the unadjusted share, and the largest noise-adjusted one with its upper bound",
+  numbers_09[["explainedUnadjustedAllNoneNofw"]] ==
+    fmt_pct(unadjusted_row$estimate) &&
+    numbers_09[["explainedAdjustedAllLargest"]] == fmt_pct(largest_row$estimate) &&
+    numbers_09[["explainedAdjustedAllLargestOf"]] ==
+      paste0(OUTCOME_LABELS[[largest_row$technology_1]], ", ",
+             ARM_LABELS[[largest_row$arm]]) &&
+    numbers_09[["explainedAdjustedAllLargestUpper"]] == largest_upper
+))
+# Every share of an option and arm has its marks beside its interval, as 09
+# saved them
+share_names <- c(share_residual = "explainedUnadjustedAll",
+                 noise_part = "explainedNoiseShareAll",
+                 share_adjusted = "explainedAdjustedAll")
+marks_right <- c()
+for (measure_name in names(share_names)) {
+  rows <- run_09$explained %>%
+    filter(comparison == "house_main", measure == measure_name,
+           technology_2 == REFERENCE_OPTION)
+  for (k in seq_len(nrow(rows))) {
+    expected <- paste0(if_else(isTRUE(rows$low_coverage[k]), "c", ""),
+                       if_else(isTRUE(rows$one_sided[k]), "d", ""))
+    expected <- if_else(expected == "", "none", expected)
+    name <- paste0(share_names[[measure_name]],
+                   OUTCOME_MACRO_NAMES[[rows$technology_1[k]]],
+                   str_to_title(rows$arm[k]), "Marks")
+    marks_right <- c(marks_right, numbers_09[[name]] == expected)
+  }
+}
+outcomes <- c(outcomes, check(
+  paste0("  the marks of each of the ", length(marks_right), " shares, as saved"),
+  length(marks_right) == 3 * nrow(adjusted_rows) && all(marks_right)
+))
+# The ticks of the figures with every option shown, over ranges from narrow to
+# far beyond 0 to 100%: at most three, 0 among them, as the labels of more run
+# into each other (r-reviewer, 2026-12-28: the figure above has four options,
+# and its range is the plant's). Nothing is screened, so there is one series
+ranges <- list(c(-0.2, 0.8), c(-0.4, 1.5), c(0, 0.6), c(-2, 3), c(-30, 25))
+all_parts <- run_09$parts %>%
+  filter(comparison == "house_main", kind == "block")
+ticks_right <- c()
+for (ends in ranges) {
+  wide <- all_parts %>%
+    mutate(estimate = mean(ends), ci_low = ends[1], ci_high = ends[2])
+  figure_all <- figure_parts(wide, "block", arms_screened = c())
+  drawn_all <- parts_figure(figure_all$shown, BLOCK_LABELS[BLOCK_ORDER])
+  # ggplot_build(): the plot with its scales worked out; the ticks of the first
+  # panel, NA where one lies outside the axis
+  ticks <- ggplot_build(drawn_all$plot)$layout$panel_params[[1]]$x$breaks
+  ticks <- ticks[!is.na(ticks)]
+  ticks_right <- c(ticks_right, length(ticks) >= 2 && length(ticks) <= 3 && 0 %in% ticks &&
+                     n_distinct(drawn_all$rows$technology) == 5 &&
+                     !any(drawn_all$rows$screened))
+}
+outcomes <- c(outcomes, check(
+  paste0("with every option and nothing screened, two or three ticks (", length(ranges),
+         " ranges)"),
+  all(ticks_right)
 ))
 # Their columns stay in the tables of the parts of their arms (15.5 (b)): the
 # short label of each in the header row, where every column follows " & "
@@ -320,7 +457,6 @@ outcomes <- c(outcomes, check(
     grepl(column_of(NONE_OPTION), parts_text[["fw"]], fixed = TRUE) &&
     grepl(column_of(NONE_OPTION), parts_text[["nofw"]], fixed = TRUE)
 ))
-cat("    the note, ", note_word_count, " words: ", note, "\n", sep = "")
 
 # 5. The marks c and d, per table ----------------------------------------------
 # Each table read from its file, without LaTeX's backslashes and with its lines

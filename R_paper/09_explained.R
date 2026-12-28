@@ -17,7 +17,8 @@
 #          CLEAN_DATA_DIR/sample.rds, answers.rds and reference_values.rds
 # Outputs: EXHIBITS_DIR/figures/fig_spread_characteristics.pdf,
 #          fig_residual_taste.pdf, fig_explained.pdf, fig_explained_blocks.pdf
-#          (where an option has a bounded part), fig_profession_effects.pdf,
+#          and fig_explained_characteristics.pdf (both where an option has a
+#          bounded part), fig_profession_effects.pdf,
 #          fig_characteristics_<block>.pdf (prices, person, firm; a block
 #          with more rows than a figure holds in parts, _2, _3);
 #          EXHIBITS_DIR/tables/tab_spread_characteristics.tex,
@@ -1119,7 +1120,11 @@ plot <- ggplot(figure_rows, aes(x = estimate, y = option_label)) +
   scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"), guide = "none") +
   # override.aes: the symbols of the legend filled in the arm's colour
   guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
-  labs(x = "Expert variance explained by the characteristics, net of noise (%)",
+  # The measure's name in section 4 of the paper, since 2026-12-28 (Claude's
+  # proposal, open; the tables, the guide and the report say "net of noise"):
+  # until then "Expert variance explained by the characteristics, net of noise
+  # (%)"
+  labs(x = "Noise-adjusted share explained (%)",
        y = NULL, colour = NULL, shape = NULL) +
   theme(panel.grid.major.y = element_blank(),
         axis.text = element_text(size = figure_font_size - 2),
@@ -1139,19 +1144,29 @@ exhibits <- bind_rows(exhibits, exhibit_row(
     share_interval_text(shown_rows, "figure"), ARMS_NOT_RANDOM_SENTENCE
   )
 ))
+# The shares of the text, by the start of their names: the noise-adjusted share
+# with all characteristics and without the prices and expectations, and, for all
+# characteristics, the two shares behind it in the paper's words, the unadjusted
+# share explained and the noise share (section 5.3 of the paper, 2026-12-28)
+share_macros <- tribble(
+  ~name,                    ~comparison,   ~measure,
+  "explainedAdjustedAll",   "house_main",  "share_adjusted",
+  "explainedAdjustedFacts", "house_facts", "share_adjusted",
+  "explainedUnadjustedAll", "house_main",  "share_residual",
+  "explainedNoiseShareAll", "house_main",  "noise_part"
+)
 for (arm_code in ARMS) {
   for (option in technologies[[arm_code]]) {
-    for (comparison_name in c("house_main", "house_facts")) {
+    for (k in seq_len(nrow(share_macros))) {
       # The interval without its marks; beside it the coverage of the chosen
       # interval in the check, among the bounded estimates ("--" where the
       # interval is unbounded or no simulated estimate was bounded), and its
       # marks as letters, "none" where it has none, so that the text never
       # quotes a marked interval without saying so (17.4 (b), 17.5 (b))
-      row <- explained_row(arm_code, comparison_name, "share_adjusted",
+      row <- explained_row(arm_code, share_macros$comparison[k], share_macros$measure[k],
                            option, REFERENCE_OPTION)
-      name <- paste0("explainedAdjusted",
-                     if_else(comparison_name == "house_main", "All", "Facts"),
-                     OUTCOME_MACRO_NAMES[[option]], str_to_title(arm_code))
+      name <- paste0(share_macros$name[k], OUTCOME_MACRO_NAMES[[option]],
+                     str_to_title(arm_code))
       numbers[name] <- fmt_pct(row$estimate)
       numbers[paste0(name, "Interval")] <- interval_text(100 * row$ci_low,
                                                          100 * row$ci_high, 1)
@@ -1164,6 +1179,26 @@ for (arm_code in ARMS) {
     }
   }
 }
+# The largest noise-adjusted share over the options and both arms, and the
+# largest upper bound of their intervals, so that a sentence on "at most" stays
+# right when a run changes which option has it (section 5.3; quoting the upper
+# bound is Max's idea of 2026-12-28); "unbounded" where any of these intervals
+# is. The largest of several upper bounds is no 95% bound on the largest share,
+# and it can be another option's than the largest estimate: so beside each, whose
+# it is (LargestOf, LargestUpperOf) and the marks of that interval
+largest <- shown_rows[which.max(shown_rows$estimate), ]
+largest_upper <- shown_rows[which.max(shown_rows$ci_high), ]
+numbers["explainedAdjustedAllLargest"] <- fmt_pct(largest$estimate)
+numbers["explainedAdjustedAllLargestOf"] <- paste0(
+  OUTCOME_LABELS[[largest$technology_1]], ", ", ARM_LABELS[[largest$arm]])
+numbers["explainedAdjustedAllLargestUpper"] <- "unbounded"
+if (is.finite(largest_upper$ci_high)) {
+  numbers["explainedAdjustedAllLargestUpper"] <- fmt_pct(largest_upper$ci_high)
+}
+numbers["explainedAdjustedAllLargestUpperOf"] <- paste0(
+  OUTCOME_LABELS[[largest_upper$technology_1]], ", ", ARM_LABELS[[largest_upper$arm]])
+marks <- row_marks(largest_upper, as_letters = TRUE)
+numbers["explainedAdjustedAllLargestUpperMarks"] <- if_else(marks == "", "none", marks)
 
 # How a blank is treated (Max, 2026-12-24; README, "Changes to the protocol"):
 # the share explained net of noise, all characteristics, under Model 2's
@@ -1311,106 +1346,135 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 ))
 
 # 7. Which blocks carry the prediction -----------------------------------------
+# Two figures of the same parts, each on one axis for every option: the five
+# blocks (fig_explained_blocks), and within the three blocks that hold more than
+# one characteristic each characteristic's part (fig_explained_characteristics,
+# Max, 2026-12-28, for section 5.3 of the paper: "what explains the taste
+# deviations also within the blocks"). A characteristic's part is of the whole
+# predicted variance, not of its block's, so the parts of a block add up to the
+# block's part in the first figure; a share of the block's own part would divide
+# by a number near 0 for some blocks. The profession and the heating degree days
+# are one characteristic each, whose part is their block's.
 # An option of an arm whose parts all have unbounded intervals stays out of the
-# figure, and its column stays in the table of the parts by characteristic,
+# figures, and its column stays in the table of the parts by characteristic,
 # whose parts add up to those of the blocks (15.5 (b) said "its row"; the table
 # has the options as columns); the block "Prices" shows
 # as "Prices and expectations" (Max, 2026-12-06, decisions of 3 December, 15.5
 # (b); figure_parts() and BLOCK_LABELS). Where no option of either arm has a
 # bounded part, as on the synthetic data, whose characteristics predict
 # nothing, there is no figure: it is not registered, and register_exhibits()
-# deletes the file of an earlier run (Claude's reading of 15.5 (b), open).
+# deletes the file of an earlier run (Claude's reading of 15.5 (b), agreed by
+# Max on 2026-12-06, 17.7).
 screen_labels <- c("FALSE" = "Every coefficient",
                    "TRUE" = "Without the barely identified coefficients")
-figure <- figure_parts(parts)
+# The arms where the screen sets a coefficient to 0: only these show the series
+# without the barely identified coefficients (figure_parts(); Claude's proposal
+# of 2026-12-28, open)
+arms_screened <- c()
+for (arm_code in ARMS) {
+  if (length(screened[[paste(arm_code, "house_main")]]) > 0) {
+    arms_screened <- c(arms_screened, arm_code)
+  }
+}
+# In full (the reading guide, the report): the variance of the shift that the
+# characteristics of Model 2 predict for each expert's taste (the predicted
+# taste deviation of the paper), split into parts: the covariance of a block or
+# a characteristic with the whole shift, less its noise, over the shift's
+# variance, so that the parts add to 100% and do not depend on the order; a part
+# says which characteristics carry the prediction, not how much of the experts'
+# differences each explains. Without the barely identified coefficients: those
+# of a 0/1 term whose jackknife standard error is above SCREEN_SE or whose
+# estimate is above SCREEN_ESTIMATE in absolute value set to 0 (review of the
+# measures, 4.7); those of a continuous term stay. The intervals: percentiles
+# over joint Krinsky-Robb draws of both models from the jackknife; unbounded
+# where the variance of the predicted shift does not lie more than 1.96 standard
+# errors of its draws above 0.
+#' The note of a figure of the parts
+#'
+#' @param figure the list of figure_parts()
+#' @param text   what the parts are, in words
+parts_note <- function(figure, text) {
+  shown_technologies <- all_technologies[all_technologies %in% figure$shown$technology]
+  screen_sentence <- ""
+  if (any(figure$shown$screened)) {
+    screen_sentence <- "Hollow: without the barely identified coefficients."
+  }
+  # str_squish(): one space between the words where a sentence is empty
+  str_squish(paste(
+    note_start(sample, "Model 2"), text,
+    "95% intervals (percentiles); dashed: unbounded.", figure$sentence, screen_sentence,
+    same_carrier_sentence(shown_technologies), short_columns_note(shown_technologies)
+  ))
+}
+figure <- figure_parts(parts, "block", arms_screened)
 if (nrow(figure$shown) == 0) {
-  message("fig_explained_blocks is not drawn: in both arms, every interval of ",
-          "the parts of every option is unbounded")
+  message("fig_explained_blocks and fig_explained_characteristics are not drawn: ",
+          "in both arms, every interval of the parts of every option is unbounded")
 } else {
-  shown_technologies <- all_technologies[all_technologies %in%
-                                           figure$shown$technology]
-  outcome_levels <- unname(OUTCOME_LABELS_SHORT[shown_technologies])
-  block_levels <- rev(label_of(BLOCK_ORDER, BLOCK_LABELS, "block"))
-  block_parts <- figure$shown %>%
-    mutate(block = factor(label_of(name, BLOCK_LABELS, "block"),
-                          levels = block_levels),
-           outcome = factor(label_of(technology, OUTCOME_LABELS_SHORT, "outcome"),
-                            levels = outcome_levels),
-           arm_label = factor(label_of(arm, ARM_LABELS, "arm"),
-                              levels = unname(ARM_LABELS[ARMS])),
-           series = factor(screen_labels[as.character(screened)],
-                           levels = unname(screen_labels)),
-           interval = if_else(is.finite(ci_low) & is.finite(ci_high), "bounded",
-                              "unbounded"))
-  # position_dodge(): the two series side by side within each block, grouped by
-  # the series alone, so that a dashed line stays next to its point. An unbounded
-  # interval, from -Inf to Inf, runs dashed across the whole panel.
-  plot <- ggplot(block_parts, aes(x = estimate, y = block, colour = series,
-                                  shape = series)) +
-    geom_vline(xintercept = 0, colour = COLOUR_INK, linewidth = 0.3) +
-    geom_linerange(aes(xmin = ci_low, xmax = ci_high, group = series,
-                       linetype = interval), linewidth = 0.4,
-                   position = position_dodge(width = 0.6)) +
-    geom_point(size = 1.1, position = position_dodge(width = 0.6)) +
-    scale_x_continuous(labels = label_percent(accuracy = 1)) +
-    scale_colour_manual(values = c(COLOUR_BAR, COLOUR_INK)) +
-    scale_shape_manual(values = SERIES_SHAPES[1:2]) +
-    scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"),
-                          guide = "none") +
-    facet_grid(arm_label ~ outcome, scales = "free_x",
-               labeller = labeller(arm_label = label_wrap_gen(width = 18))) +
-    labs(x = "Part of the variance of the predicted shift, taste against the heat pump",
-         y = NULL, colour = NULL, shape = NULL) +
-    theme(strip.text.x = element_text(size = figure_font_size - 1.5),
-          strip.text.y = element_text(size = figure_font_size - 2, angle = 0,
-                                      hjust = 0),
-          axis.text.y = element_text(size = figure_font_size - 2),
-          axis.text.x = element_text(size = figure_font_size - 2.5),
-          legend.text = element_text(size = figure_font_size - 2),
-          panel.grid.major.y = element_blank(),
-          panel.spacing.x = unit(8, "pt"))
+  drawn <- parts_figure(figure$shown, BLOCK_LABELS[BLOCK_ORDER])
+  block_parts <- drawn$rows
   id <- "fig_explained_blocks"
-  save_figure(plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")),
-              size = "tall")
+  save_figure(drawn$plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")),
+              size = "full")
   exhibits <- bind_rows(exhibits, exhibit_row(
     "characteristics", id, "figure",
     "Which characteristics carry the prediction of Model 2?", "main",
-    # In full (the reading guide, the report): the variance of the shift that
-    # the characteristics of Model 2 predict for each expert's taste, split
-    # into the five blocks, each block's part its covariance with the whole
-    # shift, less its noise, over the shift's variance, so that the parts add
-    # to 100% and do not depend on the order of the blocks; a part says which
-    # characteristics carry the prediction, not how much of the experts'
-    # differences each explains. Without the barely identified coefficients:
-    # those of a 0/1 term whose jackknife standard error is above SCREEN_SE or
-    # whose estimate is above SCREEN_ESTIMATE in absolute value set to 0
-    # (review of the measures, 4.7); those of a continuous term stay. The
-    # intervals: percentiles over joint Krinsky-Robb draws of both models from
-    # the jackknife; unbounded where the variance of the predicted shift does
-    # not lie more than 1.96 standard errors of its draws above 0.
-    note = paste(
-      note_start(sample, "Model 2"), "Parts of the predicted shift's variance,",
-      "net of noise. Lines: 95% intervals (percentiles); dashed: unbounded.",
-      figure$sentence, PRICES_BLOCK_SENTENCE, same_carrier_sentence(shown_technologies),
-      short_columns_note(shown_technologies)
-    )
+    # Of what the shares are is in the title of the axis, so that the note has
+    # room for what the block of the prices holds
+    note = parts_note(figure, paste("Shares net of noise.", PRICES_BLOCK_SENTENCE))
+  ))
+
+  # The characteristics of the blocks that hold more than one, in the order of
+  # the blocks and of CHARACTERISTIC_LABELS
+  characteristics_shown <- c()
+  for (block_name in BLOCK_ORDER) {
+    of_block <- names(CHARACTERISTIC_LABELS)[
+      CHARACTERISTIC_BLOCKS[names(CHARACTERISTIC_LABELS)] == block_name]
+    if (length(of_block) > 1) {
+      characteristics_shown <- c(characteristics_shown, of_block)
+    }
+  }
+  figure <- figure_parts(parts, "characteristic", arms_screened)
+  figure$shown <- figure$shown %>%
+    filter(name %in% characteristics_shown)
+  drawn <- parts_figure(figure$shown,
+                        CHARACTERISTIC_LABELS_SHORT[characteristics_shown],
+                        BLOCK_LABELS[CHARACTERISTIC_BLOCKS[characteristics_shown]])
+  characteristic_parts <- drawn$rows
+  id <- "fig_explained_characteristics"
+  save_figure(drawn$plot, file.path(EXHIBITS_DIR, exhibit_path(id, "figure")),
+              size = "tall")
+  exhibits <- bind_rows(exhibits, exhibit_row(
+    "characteristics", id, "figure",
+    "Which characteristics carry the prediction within the blocks?", "main",
+    note = parts_note(figure, paste(
+      "Shares of the predicted taste deviations' variance, net of noise, summing to",
+      "the blocks'."
+    ))
   ))
 }
 
+# The numbers of the text: each block's and each characteristic's part, with its
+# interval (the intervals and the characteristics since 2026-12-28, for section
+# 5.3 of the paper). The names, letters only, as LaTeX asks of a macro:
+# blockPart<Block><Option><Arm> and
+# characteristicPart<Characteristic><Option><Arm>, with "Interval" at the end
 for (arm_code in ARMS) {
-  for (option in technologies[[arm_code]]) {
-    for (block_name in BLOCK_ORDER) {
-      part <- parts %>%
-        filter(arm == arm_code, comparison == "house_main", kind == "block",
-               technology == option, name == block_name, !screened)
-      if (nrow(part) == 1) {
-        # gsub("[^A-Za-z]", ""): drops every character that is not a letter, as
-        # the name of a LaTeX macro has letters only
-        numbers[paste0("blockPart", gsub("[^A-Za-z]", "", block_name),
-                       OUTCOME_MACRO_NAMES[[option]], str_to_title(arm_code))] <-
-          fmt_pct(part$estimate)
-      }
+  parts_of_arm <- parts %>%
+    filter(arm == arm_code, comparison == "house_main", !screened)
+  for (k in seq_len(nrow(parts_of_arm))) {
+    part <- parts_of_arm[k, ]
+    # gsub("[^A-Za-z]", ""): drops every character that is not a letter;
+    # str_to_title(): "years_since_training" as YearsSinceTraining
+    part_name <- part$name
+    if (part$kind == "characteristic") {
+      part_name <- str_to_title(gsub("_", " ", part_name, fixed = TRUE))
     }
+    name <- paste0(part$kind, "Part", gsub("[^A-Za-z]", "", part_name),
+                   OUTCOME_MACRO_NAMES[[part$technology]], str_to_title(arm_code))
+    numbers[name] <- fmt_pct(part$estimate)
+    numbers[paste0(name, "Interval")] <- interval_text(100 * part$ci_low,
+                                                       100 * part$ci_high, 1)
   }
 }
 
