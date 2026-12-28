@@ -47,6 +47,9 @@
 #                tastes in Model 1 that the larger model's terms take up
 #   noise part   the part of (a) that terms explaining nothing would produce;
 #                (a) less it is the number the text quotes
+#                The exhibits say, as section 4 of the paper: (a) the unadjusted
+#                share explained, its noise part the noise share, (a) less it the
+#                noise-adjusted share explained (Max, 2026-12-28)
 #   (b')         the variance of the predicted shift over itself plus the
 #                larger model's variance of the tastes, inside one model
 #   parts        each block's and each characteristic's part of the predicted
@@ -995,11 +998,14 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 
 # 6. How much the characteristics explain --------------------------------------
 # In words since 2026-12-10 (Max, after his look at the deck of the run on 5,000
-# draws: "nobody knows what is meant by (a)"; "The facts" says nothing): share
-# (a) is "Share explained", the share of the variance of the experts' tastes in
-# Model 1 that the characteristics explain; its noise part "Noise part"; (a)
-# less it "Net of noise"; the facts "All but prices and expectations", after
-# all characteristics, which the figure shows
+# draws: "nobody knows what is meant by (a)"; "The facts" says nothing), and in
+# those of section 4 of the paper since 2026-12-28 (Max: "yes, rename the table
+# terms"): share (a) is the "Unadjusted share explained", the share of the
+# variance of the experts' tastes in Model 1 that the characteristics explain;
+# its noise part the "Noise share"; (a) less it the "Noise-adjusted share
+# explained"; until then "Share explained", "Noise part" and "Net of noise". The
+# facts are "All but prices and expectations", after all characteristics, which
+# the figure shows
 explained_columns <- tribble(
   ~column,             ~comparison,   ~measure,
   "all_a",             "house_main",  "share_residual",
@@ -1051,12 +1057,13 @@ for (arm_code in ARMS) {
   table_custom(
     cells, file.path(EXHIBITS_DIR, exhibit_path(id, "table")),
     notes = latex_text(paste(
-      note_start(sample, "Models 1 and 2", arm_code), "In percent; noise part:",
+      note_start(sample, "Models 1 and 2", arm_code), "In percent; noise share:",
       "what random characteristics would explain.",
       share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE,
       "Without a model: Fieller's interval.", ARMS_NOT_RANDOM_SENTENCE
     )),
-    col_names = c("", rep(c("Share explained", "Noise part", "Net of noise"), 2),
+    col_names = c("", rep(c("Unadjusted share explained", "Noise share",
+                            "Noise-adjusted share explained"), 2),
                   "All", "Profession") %>%
       multiline_header(width = 10),
     header = c(" " = 1, "All characteristics" = 3,
@@ -1070,7 +1077,7 @@ for (arm_code in ARMS) {
   ))
 }
 
-# The figure of the share explained net of noise, in the main part (Max,
+# The figure of the noise-adjusted share explained, in the main part (Max,
 # 2026-12-09, 2.3 of the plan): per option, all characteristics against Model 1,
 # with the interval the tables show; a row marked c or d as a hollow point, an
 # unbounded interval as a dashed line across the panel, as in
@@ -1086,7 +1093,7 @@ for (arm_code in ARMS) {
     row <- explained_row(arm_code, "house_main", "share_adjusted", option,
                          REFERENCE_OPTION)
     if (nrow(row) != 1) {
-      stop("No share explained net of noise of ", option, " in arm ", arm_code)
+      stop("No noise-adjusted share explained of ", option, " in arm ", arm_code)
     }
     figure_rows <- bind_rows(figure_rows, tibble(
       arm = arm_code,
@@ -1120,10 +1127,9 @@ plot <- ggplot(figure_rows, aes(x = estimate, y = option_label)) +
   scale_linetype_manual(values = c(bounded = "solid", unbounded = "22"), guide = "none") +
   # override.aes: the symbols of the legend filled in the arm's colour
   guides(shape = guide_legend(override.aes = list(fill = unname(ARM_COLOURS[arm_levels])))) +
-  # The measure's name in section 4 of the paper, since 2026-12-28 (Claude's
-  # proposal, open; the tables, the guide and the report say "net of noise"):
-  # until then "Expert variance explained by the characteristics, net of noise
-  # (%)"
+  # The measure's name in section 4 of the paper, since 2026-12-28 (Max, as in
+  # the tables); until then "Expert variance explained by the characteristics,
+  # net of noise (%)"
   labs(x = "Noise-adjusted share explained (%)",
        y = NULL, colour = NULL, shape = NULL) +
   theme(panel.grid.major.y = element_blank(),
@@ -1201,7 +1207,7 @@ marks <- row_marks(largest_upper, as_letters = TRUE)
 numbers["explainedAdjustedAllLargestUpperMarks"] <- if_else(marks == "", "none", marks)
 
 # How a blank is treated (Max, 2026-12-24; README, "Changes to the protocol"):
-# the share explained net of noise, all characteristics, under Model 2's
+# the noise-adjusted share explained, all characteristics, under Model 2's
 # treatment (the group's mean or share, no dummy) and under the two robustness
 # checks of 06 ((e) of section 2): with a dummy for each blank price and each
 # blank expected change, which is how these blanks were coded until then, and
@@ -1319,7 +1325,7 @@ if (nrow(robustness_explained) > 0) {
 # NOTE_MAX_WORDS with the marks c and d and the last sentence on, which
 # tests/test_explained_branches.R counts (r-reviewer, 2026-12-24)
 notes_text <- paste(
-  note_start(sample), "Share explained net of noise, in percent. Last column:",
+  note_start(sample), "Noise-adjusted share explained, in percent. Last column:",
   "Models 1 and 2 both without the experts with a blank answer.",
   share_interval_text(shown_rows), RATIO_INTERVAL_SENTENCE
 )
@@ -1355,12 +1361,15 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # block's part in the first figure; a share of the block's own part would divide
 # by a number near 0 for some blocks. The profession and the heating degree days
 # are one characteristic each, whose part is their block's.
-# An option of an arm whose parts all have unbounded intervals stays out of the
-# figures, and its column stays in the table of the parts by characteristic,
-# whose parts add up to those of the blocks (15.5 (b) said "its row"; the table
-# has the options as columns); the block "Prices" shows
-# as "Prices and expectations" (Max, 2026-12-06, decisions of 3 December, 15.5
-# (b); figure_parts() and BLOCK_LABELS). Where no option of either arm has a
+# No recommendation stays out of both figures (Max, 2026-12-28: "Just exclude
+# the no recommendation from the figure. It can be in the table in the
+# appendix"), as its wide intervals can set the axis of every option; so does
+# an option of an arm whose parts all have unbounded intervals. The columns of
+# both stay in the tables of the parts by characteristic, whose parts add up to
+# those of the blocks (15.5 (b) said "its row"; the table has the options as
+# columns). The block "Prices" shows as "Prices and expectations" (Max,
+# 2026-12-06, decisions of 3 December, 15.5 (b); figure_parts() and
+# BLOCK_LABELS). Where no option of either arm has a
 # bounded part, as on the synthetic data, whose characteristics predict
 # nothing, there is no figure: it is not registered, and register_exhibits()
 # deletes the file of an earlier run (Claude's reading of 15.5 (b), agreed by
@@ -1409,7 +1418,8 @@ parts_note <- function(figure, text) {
 figure <- figure_parts(parts, "block", arms_screened)
 if (nrow(figure$shown) == 0) {
   message("fig_explained_blocks and fig_explained_characteristics are not drawn: ",
-          "in both arms, every interval of the parts of every option is unbounded")
+          "in both arms, every interval of the parts of every option but no ",
+          "recommendation is unbounded")
 } else {
   drawn <- parts_figure(figure$shown, BLOCK_LABELS[BLOCK_ORDER])
   block_parts <- drawn$rows
@@ -1628,7 +1638,8 @@ table_custom(
     share_interval_text(shown_rows, others = "Within Model 2"), RATIO_INTERVAL_SENTENCE,
     ARMS_NOT_RANDOM_SENTENCE
   )),
-  col_names = c("", rep(c("Share explained", "Net of noise", "Within Model 2"),
+  col_names = c("", rep(c("Unadjusted share explained",
+                          "Noise-adjusted share explained", "Within Model 2"),
                         length(ARMS))) %>%
     multiline_header(width = 10),
   header = c(" " = 1, arm_header)
@@ -1851,7 +1862,7 @@ table_custom(
   )),
   col_names = c("", rep(c("With", "Without"), 3)),
   header = c(" " = 1, "SD of the taste" = 2, "Median odds ratio" = 2,
-             "Share explained net of noise, all characteristics" = 2),
+             "Noise-adjusted share explained, all characteristics" = 2),
   panels = panels
 )
 exhibits <- bind_rows(exhibits, exhibit_row(

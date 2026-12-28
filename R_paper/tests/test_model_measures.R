@@ -38,10 +38,11 @@
 #          coefficient, an option whose row of L is near 0); and that
 #          taste_se_ratio() gives 1 for the same matrix twice and moves only
 #          the standard deviations and correlations of the option whose element
-#          of L is wider (14.16.2 (c)); that figure_parts() leaves out exactly
-#          the options of an arm whose parts are all unbounded there, and that
-#          its note says so in one sentence (15.5 (b); since 2026-12-10); and,
-#          for the intervals
+#          of L is wider (14.16.2 (c)); that figure_parts() leaves out no
+#          recommendation in both arms (Max, 2026-12-28) and, of the other
+#          options, exactly those of an arm whose parts are all unbounded there,
+#          and that its note says so in one sentence (15.5 (b); since
+#          2026-12-10); and, for the intervals
 #          of (a) (15.4 (b)), pair_variances() against constants_covariance(),
 #          draw_intervals() against quantile(), the BC columns of
 #          explained_measures(), no unbounded row marked one-sided (the planted
@@ -749,27 +750,32 @@ cat("    the ratios that move:",
     paste0(names(wider[moved]), " ", round(wider[moved], 3), collapse = "; "), "\n")
 
 # 11. The figure of the parts of the shift (15.5 (b)) ---------------------------
-# Hand-made parts of both arms: in fw, no recommendation has every interval
+# Hand-made parts of both arms: in fw, the gas or oil heating has every interval
 # unbounded, in both series, and the hybrid heating a bounded interval in one
-# series only; in nofw, no recommendation is bounded. figure_parts() leaves out
-# no recommendation in fw alone, keeps the hybrid heating in fw with both series
-# and no recommendation in nofw, and its note says so in one sentence, the same
-# whichever options are left out (since 2026-12-10, so that the note stays
-# within NOTE_MAX_WORDS words). A row of another comparison or of a
-# characteristic never enters the figure.
+# series only; in nofw, the gas or oil heating is bounded. figure_parts() leaves
+# out the gas or oil heating in fw alone, keeps the hybrid heating in fw with
+# both series and the gas or oil heating in nofw, and its note says so in one
+# sentence, the same whichever options are left out (since 2026-12-10, so that
+# the note stays within NOTE_MAX_WORDS words). No recommendation, bounded in both
+# arms, never enters the figure (Max, 2026-12-28), nor does a row of another
+# comparison or of a characteristic.
 cat("\nThe figure of the parts of the shift (15.5 (b)):\n")
 part_rows <- function(arm, technology, screened, bounded) {
   tibble(arm = arm, comparison = "house_main", technology = technology,
          kind = "block", name = BLOCK_ORDER, screened = screened, estimate = 0.2,
          ci_low = if (bounded) 0.1 else -Inf, ci_high = if (bounded) 0.3 else Inf)
 }
+gas_or_oil <- "Gas- oder Ölheizung"
 planted_parts <- bind_rows(
-  part_rows("fw", NONE_OPTION, FALSE, FALSE),
-  part_rows("fw", NONE_OPTION, TRUE, FALSE),
+  part_rows("fw", gas_or_oil, FALSE, FALSE),
+  part_rows("fw", gas_or_oil, TRUE, FALSE),
   part_rows("fw", "Hybridheizung", FALSE, FALSE),
   part_rows("fw", "Hybridheizung", TRUE, TRUE),
+  part_rows("nofw", gas_or_oil, FALSE, TRUE),
+  part_rows("nofw", gas_or_oil, TRUE, TRUE),
+  part_rows("fw", NONE_OPTION, FALSE, TRUE),
+  part_rows("fw", NONE_OPTION, TRUE, TRUE),
   part_rows("nofw", NONE_OPTION, FALSE, TRUE),
-  part_rows("nofw", NONE_OPTION, TRUE, TRUE),
   part_rows("fw", "Pelletheizung", FALSE, FALSE) %>%
     mutate(comparison = "house_facts"),
   part_rows("fw", "Pelletheizung", FALSE, FALSE) %>%
@@ -779,25 +785,27 @@ figure <- figure_parts(planted_parts)
 outcomes <- c(outcomes, check(
   "left out: the option whose every part is unbounded, in that arm only",
   nrow(figure$left_out) == 1 && figure$left_out$arm == "fw" &&
-    figure$left_out$technology == NONE_OPTION
+    figure$left_out$technology == gas_or_oil
 ))
 outcomes <- c(outcomes, check(
   paste0("shown: the option bounded in one series, with both, and the other ",
-         "arm's option; no other comparison or kind"),
+         "arm's option; no recommendation, other comparison or kind never"),
   nrow(figure$shown) == 4 * length(BLOCK_ORDER) &&
-    !any(figure$shown$arm == "fw" & figure$shown$technology == NONE_OPTION) &&
+    !any(figure$shown$arm == "fw" & figure$shown$technology == gas_or_oil) &&
+    !any(figure$shown$technology == NONE_OPTION) &&
     sum(figure$shown$technology == "Hybridheizung") == 2 * length(BLOCK_ORDER) &&
     all(figure$shown$comparison == "house_main" & figure$shown$kind == "block")
 ))
-left_out_sentence <- "Left out: an option of a group whose parts are all unbounded."
+left_out_sentence <- paste("Left out: the option no recommendation, and any option of",
+                           "a group unbounded throughout.")
 outcomes <- c(outcomes, check(
-  "the note says that an option is left out",
+  "the note says that no recommendation and another option are left out",
   figure$sentence == left_out_sentence
 ))
 # Unbounded in both arms, and a second option left out in fw
 both_arms <- planted_parts %>%
-  mutate(ci_low = if_else(arm == "nofw" & technology == NONE_OPTION, -Inf, ci_low),
-         ci_high = if_else(arm == "nofw" & technology == NONE_OPTION, Inf, ci_high)) %>%
+  mutate(ci_low = if_else(arm == "nofw" & technology == gas_or_oil, -Inf, ci_low),
+         ci_high = if_else(arm == "nofw" & technology == gas_or_oil, Inf, ci_high)) %>%
   bind_rows(part_rows("fw", "Pelletheizung", FALSE, FALSE),
             part_rows("fw", "Pelletheizung", TRUE, FALSE))
 figure_both <- figure_parts(both_arms)
@@ -806,14 +814,15 @@ outcomes <- c(outcomes, check(
          "fw, and the same sentence"),
   nrow(figure_both$left_out) == 3 &&
     setequal(paste(figure_both$left_out$arm, figure_both$left_out$technology),
-             c(paste("fw", NONE_OPTION), paste("nofw", NONE_OPTION),
+             c(paste("fw", gas_or_oil), paste("nofw", gas_or_oil),
                "fw Pelletheizung")) &&
     figure_both$sentence == left_out_sentence
 ))
 outcomes <- c(outcomes, check(
-  "nothing unbounded: nothing left out, and no sentence",
+  "nothing unbounded: only no recommendation left out, and the note says so",
   nrow(figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$left_out) == 0 &&
-    figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$sentence == ""
+    figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$sentence ==
+      "Left out: the option no recommendation."
 ))
 # Without a screened coefficient in fw, its series without the barely identified
 # ones goes, and the hybrid heating, bounded in that series only, with it; the
@@ -824,7 +833,7 @@ outcomes <- c(outcomes, check(
   "an arm without a screened coefficient shows one series, judged on it alone",
   !any(figure_one_series$shown$screened & figure_one_series$shown$arm == "fw") &&
     setequal(figure_one_series$left_out$technology[figure_one_series$left_out$arm == "fw"],
-             c(NONE_OPTION, "Hybridheizung")) &&
+             c(gas_or_oil, "Hybridheizung")) &&
     nrow(figure_one_series$shown) == 2 * length(BLOCK_ORDER)
 ))
 outcomes <- c(outcomes, check(

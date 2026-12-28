@@ -45,16 +45,17 @@ experts of the group is
 This is the house's variance of \cref{eq:house-variance} with the experts in
 place of the houses.
 
-\subsection{The Share Explained, (a), and Its Noise Part}\label{sec:q3-a}
+\subsection{The Unadjusted Share Explained, (a), and the Noise Share}\label{sec:q3-a}
 
 The variance of the tastes that the characteristics explain can be measured in
 two ways: as how much smaller the larger model's variance of the tastes is
-than Model~1's, the share explained, (a); or, inside the larger model, as the
+than Model~1's, the unadjusted share explained, (a); or, inside the larger model, as the
 variance of the shift that its terms predict, the share within Model~2, (b$'$)
 of \cref{sec:q3-b}. The tables name the measures in words, and the formulas
-keep the symbols (agreed by Max on 10 December 2026): ``Share explained'' is
-(a), ``Noise part'' its noise part, ``Net of noise'' (a) less its noise part,
-``Within Model~2'' (b$'$), and ``All but prices and expectations'' the second
+keep the symbols (agreed by Max on 10 December 2026; since 28 December the words
+are those of section 4 of the paper): ``Unadjusted share explained'' is (a),
+``Noise share'' the part of (a) that is noise, ``Noise-adjusted share
+explained'' (a) less the noise share, ``Within Model~2'' (b$'$), and ``All but prices and expectations'' the second
 comparison above.
 
 Let $v^{(1)}_{jl}$ be the variance of the tastes for $j$ against $l$ in Model~1,
@@ -84,8 +85,8 @@ much, and (a) is about
 \begin{equation}\label{eq:noise-part}
   n_{jl} = \frac{\tr(S_{jl} V_\psi)}{v^{(1)}_{jl}},
 \end{equation}
-the noise part. The text quotes $(a)_{jl} - n_{jl}$, (a) less its noise part,
-the share explained net of noise, the counterpart of an adjusted $R^2$: in a linear regression on $n$
+the noise share. The text quotes $(a)_{jl} - n_{jl}$, (a) less the noise share,
+the noise-adjusted share explained, the counterpart of an adjusted $R^2$: in a linear regression on $n$
 observations, $k$ regressors of pure noise have an expected $R^2$ of
 $k/(n - 1)$. Written out,
 \[
@@ -100,35 +101,39 @@ $(v^{(2)}/v^{(1)})\,(1 + e^{(2)} - e^{(1)})$, so only their difference moves
 (a). The noise that the added terms fit lies in $v^{(2)}$ alone, and grows with
 the number of added terms.
 
-\begin{example}[Share (a) and its noise part]\label{ex:share}
+\begin{example}[Share (a) and the noise share]\label{ex:share}
 Let $v^{(1)} = 2.0$ and $v^{(2)} = 1.5$, so that $(a) = 1 - 1.5/2.0 = 0.25$. The
 larger model adds three 0/1 characteristics, each held by half of the experts
 and uncorrelated, so $S = 0.25\,I_3$. Their coefficients have variances 0.2,
 0.2 and 0.4 and no covariances. The noise is
-$\tr(S V_\psi) = 0.25\,(0.2 + 0.2 + 0.4) = 0.2$, the noise part
+$\tr(S V_\psi) = 0.25\,(0.2 + 0.2 + 0.4) = 0.2$, the noise share
 $0.2/2.0 = 0.10$, and (a) less it 0.15. Three characteristics that predicted
 nothing would have taken up about 10\% of the variance; the text quotes 15\%.
 \end{example}
 
-\paragraph{At the estimate and in a draw.} At the estimate the noise part is
+\paragraph{At the estimate and in a draw.} At the estimate the noise share is
 \cref{eq:noise-part}. In a draw it keeps its numerator and divides by the
 drawn $v^{(1)}$. A draw of (a) recomputes the two models' variances from drawn
 elements of $L$; it does not fit the characteristics again, so it carries the
 noise that the added terms fit only once, as the estimate does, and the noise
-part is taken off once.
+share is taken off once.
 This differs from the variance of the shift in (b$'$), which is computed from
 drawn coefficients and so gains that noise once more in a draw
-(\cref{sec:q2-house}). In Model~2 against Model~1, the share explained net of noise lies between
+(\cref{sec:q2-house}). In Model~2 against Model~1, the noise-adjusted share
+explained lies between
 \rn{ShareALowestFw} and \rn{ShareAHighestFw} over the options against the heat
 pump in the DH-available group, and between \rn{ShareALowestNofw} and \rn{ShareAHighestNofw} in
 the no-DH group (\cref{tab:explained-fw,tab:explained-nofw}).
 
 \reportexhibit{tab:explained-fw}{tab_explained_fw}{How much of the experts'
 differences the characteristics predict, in the DH-available group:
-the share explained, (a), its noise part, and the share net of noise}
+the unadjusted share explained, (a), the noise share, and the noise-adjusted
+share explained}
 
 \reportexhibit{tab:explained-nofw}{tab_explained_nofw}{How much of the
-experts' differences the characteristics predict, in the no-DH group: the share explained, (a), its noise part, and the share net of noise}
+experts' differences the characteristics predict, in the no-DH group:
+the unadjusted share explained, (a), the noise share, and the noise-adjusted
+share explained}
 
 \subsection{(b\texorpdfstring{$'$}{'}) and the Variance of the Shift}\label{sec:q3-b}
 
@@ -154,8 +159,9 @@ model sets the covariance to 0, and with it (a) equals (b$'$). The data need not
 agree. The two also differ because Model~1's normal taste cannot equal a shift
 that is not normal plus a normal residual, and through noise. A small gap says
 that the two models tell one story; a large gap points to the form of the
-larger model. The paper's appendix shows the share explained, the share net
-of noise and the share within Model~2 for every pair of options.
+larger model. The paper's appendix shows the unadjusted and the
+noise-adjusted share explained and the share within Model~2 for every pair of
+options.
 
 \subsection{If the Experts Differed Only in Their Characteristics}\label{sec:q3-spread}
 
@@ -284,8 +290,8 @@ taste; (a) is the same only where the two models tell one story
 the shift over the experts of the sample need not be normal, as 0/1
 characteristics such as the profession put the experts into groups, so the
 percentiles of a box need not follow the example below. So the width of a box
-does not tell how much the characteristics explain; the share net of noise
-does (\cref{sec:q3-a}).
+does not tell how much the characteristics explain; the noise-adjusted share
+explained does (\cref{sec:q3-a}).
 
 \begin{example}[The widths and the share explained]\label{ex:widths}
 Take one option besides the heat pump, a taste with a standard deviation of 2
@@ -308,8 +314,8 @@ squares, 0.16, 0.30 and 0.55, lie well above $s$
 the noise of their coefficients spreads the experts even where no characteristic
 matters: by \cref{eq:noise-bias}, the variance of an option's shift over the
 experts exceeds the true one by $\tr(SV)$ on average, the noise of
-\cref{eq:noise-part}. A variance can have the noise taken off, as the share net
-of noise and (b$'$) do. The percentiles of a box cannot: they need each expert's
+\cref{eq:noise-part}. A variance can have the noise taken off, as the
+noise-adjusted share explained and (b$'$) do. The percentiles of a box cannot: they need each expert's
 shift, and of the shifts only their variance is known to be too large. So the
 boxes of Model~2 are drawn at the estimated coefficients, as an illustration
 (Max, 23 December 2026). Where the characteristics explain little, they are
@@ -318,7 +324,7 @@ need not be: noise in the utilities also pulls high and low probabilities
 together, which can narrow a box that one large difference between two groups
 of experts holds open. They carry no interval: a Krinsky--Robb draw adds the
 noise once more, so the draws of a width do not center on its estimate. How much
-the characteristics explain is read from the share net of noise
+the characteristics explain is read from the noise-adjusted share explained
 (\cref{sec:q3-a}), and whether they matter at all from the Wald tests
 (\cref{sec:q3-tests}). Section~19 of the check file prints, for each option,
 the noise's share of the variance of its shift: within an option, the larger it
@@ -487,7 +493,10 @@ pump share their energy carrier. The paper shows the parts of the blocks in one
 figure and, for the three blocks that hold more than one, those of their
 characteristics in a second; the tables of its appendix hold the parts of every
 characteristic, with every coefficient and without the screened ones (below).
-The figures leave out an option whose parts all have unbounded intervals.
+The figures do not show the option no recommendation, whose predicted variance
+can be close to its noise, so that its intervals can be wide enough to set the
+axis of every option, nor any other option whose parts all have unbounded intervals; the
+tables show both.
 
 \paragraph{The screen.} A 0/1 characteristic that few
 experts with a given value carry at an option has a barely identified
@@ -541,8 +550,8 @@ the characteristics, which are drawn from Model~2 alone
 
 \paragraph{``Unbounded''.} A ratio is shown with an interval only where its
 denominator lies more than 1.96 standard deviations of its draws above 0, the
-rule of \cref{sec:inference-draws}. The denominator is $v^{(1)}$ for (a), its
-noise part and (a) less it; $\widehat{\Var}(\varsigma) + v^{(2)}$ for (b$'$); and
+rule of \cref{sec:inference-draws}. The denominator is $v^{(1)}$ for (a), the
+noise share and (a) less it; $\widehat{\Var}(\varsigma) + v^{(2)}$ for (b$'$); and
 $\widehat{\Var}(\varsigma)$ for the parts.
 
 \paragraph{Share (a): the problem.} A percentile interval assumes that the

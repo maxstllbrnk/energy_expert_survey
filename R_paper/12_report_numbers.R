@@ -1262,7 +1262,7 @@ if (nrow(judged) == 0) {
 # coverage, or d (fewer than 2.5% of the draws on one side of the estimate); as
 # 09's notes listed the rows marked c until the short notes; the comparisons
 # in comparison_words (section 1)
-measure_words <- c(share_residual = "(a)", noise_part = "its noise part",
+measure_words <- c(share_residual = "(a)", noise_part = "the noise share",
                    share_adjusted = "(a) less noise")
 marked <- shown_09 %>%
   filter(low_coverage %in% TRUE | one_sided %in% TRUE)

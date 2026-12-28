@@ -309,7 +309,11 @@ same_carrier_sentence <- function(technologies) {
 #' characteristic, Model 2 against Model 1. An option of an arm whose parts all
 #' have unbounded intervals, in every series shown, is left out: its points have
 #' no interval and can lie far outside 0 to 100%. Its rows stay in the table of
-#' the parts (Max, 2026-12-06, decisions of 3 December, 15.5 (b)).
+#' the parts (Max, 2026-12-06, decisions of 3 December, 15.5 (b)). No
+#' recommendation is left out in both arms, whatever its intervals (Max,
+#' 2026-12-28): the variance its parts are shares of can be close to its noise,
+#' and its intervals can be wide enough to set the axis that every option shares. Its
+#' parts stay in the tables too, and its share explained in fig_explained.
 #'
 #' @param parts the parts of explained_measures(), with the column arm
 #' @param kind_shown "block" (fig_explained_blocks) or "characteristic"
@@ -319,12 +323,13 @@ same_carrier_sentence <- function(technologies) {
 #'   other arm it is the series with every coefficient once more. Until
 #'   2026-12-28 every arm showed both (Claude's proposal, open)
 #' @return list: shown (the rows the figure plots), left_out (tibble: arm,
-#'   technology), sentence (for the note: that options are left out, and why;
-#'   "" if nothing)
+#'   technology, those left out for their unbounded parts), sentence (for the
+#'   note: which options are left out)
 figure_parts <- function(parts, kind_shown = "block", arms_screened = ARMS) {
   rows <- parts %>%
     filter(comparison == "house_main", kind == kind_shown,
-           !screened | arm %in% arms_screened) %>%
+           !screened | arm %in% arms_screened,
+           technology != NONE_OPTION) %>%
     mutate(bounded = is.finite(ci_low) & is.finite(ci_high))
   # An option stays in an arm if any of its parts there has a bounded interval
   per_option <- rows %>%
@@ -348,9 +353,11 @@ figure_parts <- function(parts, kind_shown = "block", arms_screened = ARMS) {
   # sentence named each option left out with its arm ("Not shown, every part
   # unbounded: pellet heating in both arms; ..."), up to about 35 words, which
   # took the note past 60 where several options were left out.
-  sentence <- ""
+  # "the option": without it, "Left out: no recommendation" can read as nothing
+  sentence <- "Left out: the option no recommendation."
   if (nrow(left_out) > 0) {
-    sentence <- "Left out: an option of a group whose parts are all unbounded."
+    sentence <- paste("Left out: the option no recommendation, and any option of a",
+                      "group unbounded throughout.")
   }
   list(shown = shown, left_out = left_out, sentence = sentence)
 }
@@ -362,7 +369,7 @@ figure_parts <- function(parts, kind_shown = "block", arms_screened = ARMS) {
 #' of the screen in the colours. Max, 2026-12-28: "Fix the percent axis". How it
 #' is fixed is Claude's proposal, open: one axis for every panel, in percent
 #' without the sign at each tick, as the parts of an option add up to 100 and
-#' are compared across the options; at most three ticks; the arms in one panel;
+#' are compared across the options; at most four ticks; the arms in one panel;
 #' hollow points for the series without the barely identified coefficients. An
 #' unbounded interval, from -Inf to Inf, runs dashed across the whole panel.
 #'
@@ -401,13 +408,14 @@ parts_figure <- function(shown, row_labels, row_blocks = NULL) {
     rows <- rows %>%
       mutate(block_label = factor(unname(row_blocks[name]), levels = unique(row_blocks)))
   }
-  # The ticks: the multiples of the smallest round step of which at most three
-  # lie within the range, however wide it is: with five options, the labels of
-  # four run into each other in the figure of the characteristics
+  # The ticks: the multiples of the smallest round step of which at most four lie
+  # within the range, however wide it is; more labels run into each other. Four
+  # fit since the figures show at most four options, without no recommendation;
+  # with five options, in the morning of 2026-12-28, only three did
   ends <- range(0, rows$estimate, rows$ci_low, rows$ci_high, finite = TRUE)
   for (step in c(10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000)) {
     ticks <- seq(ceiling(ends[1] / step) * step, floor(ends[2] / step) * step, by = step)
-    if (length(ticks) <= 3) {
+    if (length(ticks) <= 4) {
       break
     }
   }

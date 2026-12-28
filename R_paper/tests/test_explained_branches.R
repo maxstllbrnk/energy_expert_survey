@@ -22,7 +22,8 @@
 #            one sentence each that options are left out (since 2026-12-10) and
 #            what a hollow point is, within NOTE_MAX_WORDS words; the numbers of
 #            the text are the parts; and the columns left out stay in the tables
-#            of the parts of their arms.
+#            of the parts of their arms. No recommendation, planted bounded in both arms, is in
+#            neither figure (Max, 2026-12-28).
 #          - the marks of the intervals of (a), its noise part and (a) less it
 #            (Max, 2026-12-06, decisions of 3 December, 17.4 (b) and 17.5 (b)):
 #            d, fewer than 2.5% of the draws on one side of the estimate, which
@@ -237,13 +238,16 @@ sliced <- c(lines_09[1:setup_line], "N_COVERAGE_ESTIMATES <- 20",
 sliced_file <- file.path(copy_dir, "09_sections_1_to_12.R")
 writeLines(sliced, sliced_file, useBytes = TRUE)
 
-# Four options of arm fw and two of arm nofw: pellet heating is left out in
-# nofw only, no recommendation in both arms
+# The options with bounded parts: every one of arm fw, and in arm nofw every one
+# but pellet heating, which is left out there. The figures show them all but no
+# recommendation, which they never show
 planted_options <- tibble(
-  arm = c("fw", "fw", "fw", "fw", "nofw", "nofw"),
+  arm = c("fw", "fw", "fw", "fw", "fw", "nofw", "nofw", "nofw"),
   technology = c("Fernwärme", "Gas- oder Ölheizung", "Hybridheizung", "Pelletheizung",
-                 "Gas- oder Ölheizung", "Hybridheizung")
+                 NONE_OPTION, "Gas- oder Ölheizung", "Hybridheizung", NONE_OPTION)
 )
+figure_options <- planted_options %>%
+  filter(technology != NONE_OPTION)
 # The script takes its folders from config.R, which reads EES_SYNTHETIC_DIR when
 # it sources R_paper/setup.R; setup.R again afterwards gives back the folders of
 # the synthetic run. Sys.setenv(): sets an environment variable for this R
@@ -291,13 +295,13 @@ for (k in seq_along(figure_ids)) {
   shown_options <- rows %>%
     distinct(arm, technology)
   # Both series in arm fw, where a coefficient is screened, one in arm nofw
-  series_expected <- if_else(planted_options$arm == "fw", 2, 1)
+  series_expected <- if_else(figure_options$arm == "fw", 2, 1)
   outcomes <- c(outcomes, check(
-    paste0(figure_ids[k], ": the planted options alone, each with every row (",
-           length(rows_expected[[k]]), ")"),
-    nrow(shown_options) == nrow(planted_options) &&
-      nrow(semi_join(shown_options, planted_options, by = c("arm", "technology"))) ==
-        nrow(planted_options) &&
+    paste0(figure_ids[k], ": the planted options but no recommendation, each with ",
+           "every row (", length(rows_expected[[k]]), ")"),
+    nrow(shown_options) == nrow(figure_options) &&
+      nrow(semi_join(shown_options, figure_options, by = c("arm", "technology"))) ==
+        nrow(figure_options) &&
       nrow(rows) == sum(series_expected) * length(rows_expected[[k]]) &&
       setequal(as.character(rows$name), rows_expected[[k]]) && !anyNA(rows$row)
   ))
@@ -309,18 +313,17 @@ for (k in seq_along(figure_ids)) {
   ))
   # The note: one sentence, whichever options are left out (since 2026-12-10, so
   # that the note stays within NOTE_MAX_WORDS words); here pellet heating in the
-  # arm without district heating and no recommendation in both arms. This is the
-  # one run in which the figures have options left out and others shown, so their
-  # words are counted here too, by note_words() (functions/exhibits.R), as
-  # tests/test_note_length.R counts them; with the words on the short name of no
-  # recommendation, which this run leaves out and the real one can show
+  # arm without district heating, beside no recommendation in both arms. This is
+  # the one run in which the figures have such an option left out and others
+  # shown, so their words are counted here too, by note_words()
+  # (functions/exhibits.R), as tests/test_note_length.R counts them
   note <- run_09$exhibits$note[run_09$exhibits$id == figure_ids[k]]
-  note_word_count <- note_words(paste(note, short_columns_note(NONE_OPTION)))
+  note_word_count <- note_words(note)
   outcomes <- c(outcomes, check(
     "  the note: options left out, what is hollow, in at most NOTE_MAX_WORDS words",
     length(note) == 1 &&
-      grepl("Left out: an option of a group whose parts are all unbounded.", note,
-            fixed = TRUE) &&
+      grepl(paste("Left out: the option no recommendation, and any option of a group",
+                  "unbounded throughout."), note, fixed = TRUE) &&
       grepl("Hollow: without the barely identified coefficients.", note, fixed = TRUE) &&
       note_word_count <= NOTE_MAX_WORDS
   ))
@@ -413,8 +416,8 @@ outcomes <- c(outcomes, check(
   paste0("  the marks of each of the ", length(marks_right), " shares, as saved"),
   length(marks_right) == 3 * nrow(adjusted_rows) && all(marks_right)
 ))
-# The ticks of the figures with every option shown, over ranges from narrow to
-# far beyond 0 to 100%: at most three, 0 among them, as the labels of more run
+# The ticks of the figures with every option they show, over ranges from narrow to
+# far beyond 0 to 100%: at most four, 0 among them, as the labels of more run
 # into each other (r-reviewer, 2026-12-28: the figure above has four options,
 # and its range is the plant's). Nothing is screened, so there is one series
 ranges <- list(c(-0.2, 0.8), c(-0.4, 1.5), c(0, 0.6), c(-2, 3), c(-30, 25))
@@ -430,12 +433,12 @@ for (ends in ranges) {
   # panel, NA where one lies outside the axis
   ticks <- ggplot_build(drawn_all$plot)$layout$panel_params[[1]]$x$breaks
   ticks <- ticks[!is.na(ticks)]
-  ticks_right <- c(ticks_right, length(ticks) >= 2 && length(ticks) <= 3 && 0 %in% ticks &&
-                     n_distinct(drawn_all$rows$technology) == 5 &&
+  ticks_right <- c(ticks_right, length(ticks) >= 2 && length(ticks) <= 4 && 0 %in% ticks &&
+                     n_distinct(drawn_all$rows$technology) == 4 &&
                      !any(drawn_all$rows$screened))
 }
 outcomes <- c(outcomes, check(
-  paste0("with every option and nothing screened, two or three ticks (", length(ranges),
+  paste0("with every option and nothing screened, two to four ticks (", length(ranges),
          " ranges)"),
   all(ticks_right)
 ))

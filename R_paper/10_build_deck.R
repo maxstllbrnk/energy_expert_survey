@@ -265,8 +265,8 @@ intervals_text <- paste(
 # 2026-12-14, with the columns that keep the percentile interval, until then
 # "BC for shares"), "c: coverage below 90%" and "d: draws all on one side"
 ratio_text <- paste(
-  "Intervals of the share explained, its noise part and the share net of noise",
-  "(question 3): the",
+  "Intervals of the unadjusted share explained, the noise share and the",
+  "noise-adjusted share explained (question 3): the",
   "percentile interval or Efron's bias-corrected one (BC), whose levels move",
   "with the share of the draws below the estimate, as the draws of these",
   "ratios can lie off the estimate (that share per row: section 19 of the",
