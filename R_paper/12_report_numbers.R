@@ -650,9 +650,17 @@ if (!check_final$stable && draws_needed > DRAWS_LIMIT) {
 # numbers above the bar had spread more across the sets of draws than in the
 # run on 12,000 draws, so more draws gave no sign of bringing them below it
 # (README, "Changes to the protocol").
+# Max, 2026-12-28, on Claude's recommendation: the run on 15,000 draws after
+# the changes of 24 December, paper_261224/importance_15000_from_5000, is the
+# paper's ("keep the 15,000 run"), as the numbers above the bar were the nine
+# of 20 December, Model 1's six of them the same numbers, and the rule asked
+# for far more draws than the limit of 20,000, which would need more memory
+# for one R session of 11 in arm fw than Max's computer has free (README,
+# "Changes to the protocol").
 KEPT_RUNS <- tribble(
   ~n_draws, ~n_draws_plain, ~replicates_commit, ~decided,
-  15000,    5000,           "8160e25",          "20 December 2026"
+  15000,    5000,           "8160e25",          "20 December 2026",
+  15000,    5000,           "ccced9d",          "28 December 2026"
 )
 kept_run <- KEPT_RUNS %>%
   filter(n_draws == check_final$n_draws, n_draws_plain == check_final$n_draws_plain,

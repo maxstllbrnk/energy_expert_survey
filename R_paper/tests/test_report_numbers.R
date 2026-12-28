@@ -38,13 +38,15 @@
 #          another bar than config.R's, or with a verdict on the comparison on
 #          the experts without a blank that does not follow from the counts.
 #          (e), run before (c): the replicates
-#          planted as those of the run on 15,000 draws that Max kept on 20
-#          December 2026, with one number planted so far above the bar that
-#          the check asks for more than 20,000 draws and every other number at
-#          a ratio of 0: 12 quotes his decision and ends without an error;
-#          with another commit in one arm, the code of one arm not as
-#          committed, or other plain draws, it finds no decision; nor with the
-#          number planted just above the bar (case 2) or at 0 (case 1, stable).
+#          planted as those of each run on 15,000 draws that Max kept, on 20
+#          and on 28 December 2026, with one number planted so far above the
+#          bar that the check asks for more than 20,000 draws and every other
+#          number at a ratio of 0: 12 quotes his decision on that run and ends
+#          without an error; with another commit in one arm (for the run of 28
+#          December, that of the run of 20 December), the code of one arm not
+#          as committed, other draws or other plain draws, it finds no
+#          decision; nor with the number planted just above the bar (case 2)
+#          or at 0 (case 1, stable).
 #          (2) 12 on the run ends without an error; both reports compiled, both
 #          PDFs written by this run; the full report's log has no "Report
 #          warning" of a number or an exhibit, nor has the short report's; every
@@ -74,7 +76,7 @@
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1 and the variables
 # of the synthetic final run with importance sampling, after its check file
-# (about five minutes):
+# (about eight minutes):
 #   Rscript R_paper/tests/test_report_numbers.R
 
 source(file.path("R_paper", "setup.R"))
@@ -261,18 +263,22 @@ stopifnot(file.copy(explained_file, in_plant(explained_file), overwrite = TRUE))
 
 # (e) Max's decision to keep a run whose check asks for more than 20,000
 # draws holds for that run alone (KEPT_RUNS in 12): the replicates of both arms
-# planted as those of the run he kept on 20 December 2026 (15,000 draws, 5,000
-# plain, the commit 8160e25, as committed). The plants do not rest on how the
-# run's own check came out (the synthetic run of 24 December 2026 was stable,
-# those before it were not): every replicate of every number is set to its
-# reported estimate, and the replicates of one number, share (a) of an option
-# of arm fw, Model 2 against Model 1, are spread around it at a planted ratio.
-# At a ratio of 0.3 the rule asks for 135,000 draws: (e1) 12 finds the
-# decision, case 4, quotes its date and ends without an error. Each part of the
-# key changed on its own finds no decision, case 3 and "--" (on the real data
-# 12 would end with an error): (e2) another commit in arm nofw, (e3) the code
-# not as committed in arm nofw, (e4) other plain draws. With the key of the run
-# he kept, (e5) a ratio of 0.11, at which the rule asks for 18,150 draws, is
+# planted as those of a run he kept, on 20 December 2026 (15,000 draws, 5,000
+# plain, the commit 8160e25, as committed) and on 28 December 2026 (the same
+# draws, the commit ccced9d). The plants do not rest on how the run's own
+# check came out (the synthetic run of 24 December 2026 was stable, those
+# before it were not): every replicate of every number is set to its reported
+# estimate, and the replicates of one number, share (a) of an option of arm
+# fw, Model 2 against Model 1, are spread around it at a planted ratio. At a
+# ratio of 0.3 the rule asks for 135,000 draws: (e1) and (e7) 12 finds the
+# decision on that run, case 4, quotes its date and ends without an error.
+# Each part of each key changed on its own finds no decision, case 3 and "--"
+# (on the real data 12 would end with an error): (e2) and (e8) another commit
+# in arm nofw, for the run of 28 December that of the run of 20 December, so
+# that two decisions do not make one; (e3) and (e9) the code not as committed
+# in arm nofw; (e4) and (e10) other plain draws; (e11) and (e12) other draws,
+# 12,000, at which the rule asks for 108,000. With the key of the run of 20
+# December, (e5) a ratio of 0.11, at which the rule asks for 18,150 draws, is
 # case 2, and (e6) a ratio of 0 is case 1, the stable run; neither quotes his
 # decision, which is on a run above the limit. Section 3 compares the numbers
 # of (e2), (e5) and (e6) with a count by hand.
@@ -283,24 +289,25 @@ planted_number <- readRDS(file.path(RESULTS_DIR, "explained.rds"))$explained %>%
          technology_2 == REFERENCE_OPTION)
 planted_number <- planted_number[1, ]
 stopifnot(is.finite(planted_number$draw_sd), planted_number$draw_sd > 0)
-#' The copy's replicates of both arms as those of a run of 15,000 draws, with
-#' every number at a ratio of 0 but the planted one
+#' The copy's replicates of both arms as those of a run of the draws given,
+#' with every number at a ratio of 0 but the planted one
 #'
-#' @param commit_nofw the commit of the code that wrote arm nofw's (arm fw's
-#'                    is 8160e25)
+#' @param commit_fw   the commit of the code that wrote arm fw's
+#' @param commit_nofw the commit of the code that wrote arm nofw's
 #' @param clean_nofw  whether arm nofw's code was as committed
+#' @param draws       the draws of both arms
 #' @param plain       the plain draws of both arms
 #' @param ratio       the ratio of the planted number: the standard deviation of
 #'                    its estimates over its jackknife standard error
 #' @return the replicates as planted, by arm
-plant_kept_run <- function(commit_nofw, clean_nofw, plain, ratio) {
-  commits <- c(fw = "8160e25", nofw = commit_nofw)
+plant_kept_run <- function(commit_fw, commit_nofw, clean_nofw, draws, plain, ratio) {
+  commits <- c(fw = commit_fw, nofw = commit_nofw)
   clean <- c(fw = TRUE, nofw = clean_nofw)
   planted_arms <- list()
   for (arm_code in ARMS) {
     replicates_file <- file.path(MODELS_DIR, arm_code, "replicates.rds")
     planted <- readRDS(replicates_file)
-    planted$n_draws <- 15000
+    planted$n_draws <- draws
     planted$n_draws_plain <- plain
     planted$code_state$git_commit <- commits[[arm_code]]
     planted$code_state$git_clean <- clean[[arm_code]]
@@ -335,29 +342,45 @@ plant_kept_run <- function(commit_nofw, clean_nofw, plain, ratio) {
   planted_arms
 }
 kept_plants <- tribble(
-  ~plant, ~commit_nofw, ~clean_nofw, ~plain, ~ratio, ~case, ~date,
-  "e1",   "8160e25",    TRUE,        5000,   0.3,    "4",   "20 December 2026",
-  "e2",   "1234567",    TRUE,        5000,   0.3,    "3",   "--",
-  "e3",   "8160e25",    FALSE,       5000,   0.3,    "3",   "--",
-  "e4",   "8160e25",    TRUE,        4000,   0.3,    "3",   "--",
-  "e5",   "8160e25",    TRUE,        5000,   0.11,   "2",   "--",
-  "e6",   "8160e25",    TRUE,        5000,   0,      "1",   "--"
+  ~plant, ~commit_fw, ~commit_nofw, ~clean_nofw, ~draws, ~plain, ~ratio, ~case, ~date,
+  "e1",   "8160e25",  "8160e25",    TRUE,        15000,  5000,   0.3,    "4",   "20 December 2026",
+  "e2",   "8160e25",  "1234567",    TRUE,        15000,  5000,   0.3,    "3",   "--",
+  "e3",   "8160e25",  "8160e25",    FALSE,       15000,  5000,   0.3,    "3",   "--",
+  "e4",   "8160e25",  "8160e25",    TRUE,        15000,  4000,   0.3,    "3",   "--",
+  "e5",   "8160e25",  "8160e25",    TRUE,        15000,  5000,   0.11,   "2",   "--",
+  "e6",   "8160e25",  "8160e25",    TRUE,        15000,  5000,   0,      "1",   "--",
+  "e7",   "ccced9d",  "ccced9d",    TRUE,        15000,  5000,   0.3,    "4",   "28 December 2026",
+  "e8",   "ccced9d",  "8160e25",    TRUE,        15000,  5000,   0.3,    "3",   "--",
+  "e9",   "ccced9d",  "ccced9d",    FALSE,       15000,  5000,   0.3,    "3",   "--",
+  "e10",  "ccced9d",  "ccced9d",    TRUE,        15000,  4000,   0.3,    "3",   "--",
+  "e11",  "8160e25",  "8160e25",    TRUE,        12000,  5000,   0.3,    "3",   "--",
+  "e12",  "ccced9d",  "ccced9d",    TRUE,        12000,  5000,   0.3,    "3",   "--"
 )
-kept_labels <- c(e1 = "the run Max kept: case 4, his decision of 20 December 2026, no error",
+kept_labels <- c(e1 = "the run Max kept on 20 December 2026: case 4, his decision, no error",
                  e2 = "another commit in arm nofw: case 3 and no decision",
                  e3 = "the code of arm nofw not as committed: case 3 and no decision",
                  e4 = "other plain draws: case 3 and no decision",
                  e5 = paste("the run Max kept, its check asking for at most 20,000 draws:",
                             "case 2 and no decision"),
-                 e6 = "the run Max kept, its check stable: case 1 and no decision")
+                 e6 = "the run Max kept, its check stable: case 1 and no decision",
+                 e7 = "the run Max kept on 28 December 2026: case 4, his decision, no error",
+                 e8 = paste("the run of 28 December with arm nofw's commit that of the run of",
+                            "20 December: case 3 and no decision"),
+                 e9 = paste("the run of 28 December with the code of arm nofw not as committed:",
+                            "case 3 and no decision"),
+                 e10 = "the run of 28 December with other plain draws: case 3 and no decision",
+                 e11 = "the run of 20 December with other draws: case 3 and no decision",
+                 e12 = "the run of 28 December with other draws: case 3 and no decision")
 # The numbers 12 wrote on each plant and the replicates it read, for section 3
 kept_numbers <- list()
 kept_replicates <- list()
 for (k in seq_len(nrow(kept_plants))) {
   plant_name <- kept_plants$plant[k]
-  kept_replicates[[plant_name]] <- plant_kept_run(kept_plants$commit_nofw[k],
+  kept_replicates[[plant_name]] <- plant_kept_run(kept_plants$commit_fw[k],
+                                                  kept_plants$commit_nofw[k],
                                                   kept_plants$clean_nofw[k],
-                                                  kept_plants$plain[k], kept_plants$ratio[k])
+                                                  kept_plants$draws[k], kept_plants$plain[k],
+                                                  kept_plants$ratio[k])
   plant_e <- run_12(plant_dir, file.path(synthetic_dir, paste0("test_report_numbers_plant_",
                                                                plant_name, ".log")))
   numbers_e <- c()
