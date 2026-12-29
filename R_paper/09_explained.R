@@ -54,9 +54,10 @@
 #                larger model's variance of the tastes, inside one model
 #   mor_same     the median odds ratio of two experts with the same
 #                characteristics: that of 08 to the power of the square root of
-#                1 less the noise-adjusted share explained (asked for by Max,
-#                2026-12-28; how it treats the noise is Claude's proposal, open:
-#                functions/model_measures.R); a number of the text, in no exhibit
+#                1 less the noise-adjusted share explained (Max, 2026-12-28;
+#                the noise-adjusted share on Claude's recommendation, agreed the
+#                same day: functions/model_measures.R); a number of the text, in
+#                no exhibit
 #   parts        each block's and each characteristic's part of the predicted
 #                shift, adding to 100%, once more without the barely identified
 #                coefficients (the screen, review 4.7)
@@ -2169,6 +2170,33 @@ for (arm_code in ARMS) {
            ARM_LABELS[[arm_code]]),
     "appendix"
   ))
+}
+
+# The numbers of the text (Max, 2026-12-29, for section 5.3 of the paper): every
+# change of these tables, in percentage points, with its standard error. The
+# names, letters only: difference<Change><Option><Arm>, the change as
+# effect_changes() names it, and "Se" at the end for the standard error ("--"
+# where one expert alone holds a coefficient up, as in the tables). Each is the
+# probability after the change less that before it, and keeps its sign: a chimney
+# sweep or an HVAC installer less an energy adviser, the 75th less the 25th
+# percentile, 1 less 0, a category less its base. "difference", not "effect":
+# each number compares experts who differ in the characteristic
+for (arm_code in ARMS) {
+  table <- effects[[arm_code]]$table %>%
+    filter(profile == ALL_EXPERTS, !is.na(ame))
+  for (k in seq_len(nrow(table))) {
+    # "profession_sweep" as ProfessionSweep, "area_50km" as AreaFiftykm
+    change_name <- gsub("50", "fifty", table$effect[k], fixed = TRUE)
+    change_name <- gsub("100", "hundred", change_name, fixed = TRUE)
+    change_name <- str_to_title(gsub("_", " ", change_name, fixed = TRUE))
+    name <- paste0("difference", gsub(" ", "", change_name, fixed = TRUE),
+                   OUTCOME_MACRO_NAMES[[table$outcome[k]]], str_to_title(arm_code))
+    numbers[name] <- fmt_num(100 * table$ame[k], 1)
+    numbers[paste0(name, "Se")] <- fmt_num(100 * table$se[k], 1)
+    if (table$effect[k] %in% effects[[arm_code]]$alone) {
+      numbers[paste0(name, "Se")] <- "--"
+    }
+  }
 }
 
 # The same as figures, both arms in each, in the main part (Max, 2026-12-09,

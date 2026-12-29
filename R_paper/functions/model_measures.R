@@ -55,9 +55,10 @@
 #              unexplained of Var_smaller, so it is the MOR of the smaller model
 #              to the power sqrt(1 - ((a) less noise)). Asked for by Max on
 #              2026-12-28, for section 5.3 of the paper; the noise given back,
-#              so that it agrees with the share the paper quotes, and the
-#              percentile interval are Claude's proposal, open. Where that share
-#              is negative it lies above the smaller model's MOR
+#              so that it agrees with the share the paper quotes, on Claude's
+#              recommendation, agreed by Max the same day; the percentile
+#              interval is Claude's choice. Where that share is negative it
+#              lies above the smaller model's MOR
 #   parts      each characteristic's and each block's part of Var(s_i),
 #              Cov(c_ik, s_i), as a share of Var(s_i): they add to 100% and
 #              say which characteristics carry the prediction, not which share

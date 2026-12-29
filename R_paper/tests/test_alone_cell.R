@@ -20,11 +20,13 @@
 #          (tab_profession_effects, tab_characteristics_effects_nofw), and the
 #          note of their figure on the hollow point (fig_profession_effects). The
 #          effects of the chimney sweeps, every other effect and arm fw keep
-#          their standard errors. The box of Model 2's experts at their
-#          characteristics is still computed, and the same as in the run, as it
-#          does not read the covariance matrix. In the run itself, without the
-#          plant, no effect is marked. And the fits that 09 loads from the copy point to
-#          the copy, where it saves the effects (load_fit()).
+#          their standard errors. Each change is a number of the text too, with
+#          its standard error, "--" for that expert's (2026-12-29). The box of
+#          Model 2's experts at their characteristics is still computed, and the
+#          same as in the run, as it does not read the covariance matrix. In the
+#          run itself, without the plant, no effect is marked. And the fits that
+#          09 loads from the copy point to the copy, where it saves the effects
+#          (load_fit()).
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run of the scripts 01 to 09 (about three minutes):
@@ -252,6 +254,62 @@ lines <- table_lines(copy_exhibits_dir, "tab_characteristics_effects_fw")
 outcomes <- c(outcomes, check(
   "tab_characteristics_effects_fw: nothing marked b, every SE shown",
   !any(str_detect(lines, fixed(MARK_ALONE))) && !any(str_detect(lines, fixed("(--)")))
+))
+
+# The numbers of the text (Max, 2026-12-29): each change of the two tables with
+# its standard error, "--" for that of the HVAC installers in arm nofw. Every
+# cell of the tables against its number; then, by names written out here, nine
+# of the numbers that section 5.3 of the paper quotes against the saved effects
+cells_right <- c()
+for (arm_name in ARMS) {
+  lines <- table_lines(copy_exhibits_dir, paste0("tab_characteristics_effects_", arm_name))
+  options_of_arm <- c(REFERENCE_OPTION, run_09$technologies[[arm_name]])
+  for (effect_name in run_09$effects[[arm_name]]$of_characteristic$effect) {
+    # The table indents its rows, which tells them from the names of the blocks
+    row <- table_row(lines, paste0("\\hspace{1em}", latex_text(effect_labels[[effect_name]])))
+    change_name <- gsub("_", " ", effect_name, fixed = TRUE)
+    change_name <- gsub("50", "fifty", change_name, fixed = TRUE)
+    change_name <- gsub("100", "hundred", change_name, fixed = TRUE)
+    for (k in seq_along(options_of_arm)) {
+      name <- paste0("difference", gsub(" ", "", str_to_title(change_name), fixed = TRUE),
+                     OUTCOME_MACRO_NAMES[[options_of_arm[k]]], str_to_title(arm_name))
+      cells_right <- c(cells_right,
+                       run_09$numbers[[name]] == row$estimates[k] &&
+                         paste0("(", run_09$numbers[[paste0(name, "Se")]], ")") == row$ses[k])
+    }
+  }
+}
+n_numbers <- sum(startsWith(names(run_09$numbers), "difference"))
+outcomes <- c(outcomes, check(
+  paste0("the numbers of the text: each of the ", length(cells_right),
+         " changes of the tables, with its SE"),
+  all(cells_right) && n_numbers == 2 * length(cells_right) &&
+    run_09$numbers[["differenceProfessionHvacNoneNofwSe"]] == "--" &&
+    run_09$numbers[["differenceProfessionHvacNoneFwSe"]] != "--"
+))
+numbers_of_text <- tribble(
+  ~name,                                         ~arm,   ~effect,                     ~option,
+  "differenceProfessionSweepHeatPumpFw",         "fw",   "profession_sweep",          "Wärmepumpe",
+  "differenceProfessionHvacGasOilNofw",          "nofw", "profession_hvac",           "Gas- oder Ölheizung",
+  "differenceExpectsLargeRiseHpelecHeatPumpFw",  "fw",   "expects_large_rise_hpelec", "Wärmepumpe",
+  "differenceHddPelletNofw",                     "nofw", "hdd",                       "Pelletheizung",
+  "differenceHpCourseHeatPumpNofw",              "nofw", "hp_course",                 "Wärmepumpe",
+  "differenceHeatPumpAtHomeHybridNofw",          "nofw", "heat_pump_at_home",         "Hybridheizung",
+  "differenceEducationUniversityHybridFw",       "fw",   "education_university",      "Hybridheizung",
+  "differenceOwnerDistrictFw",                   "fw",   "owner",                     "Fernwärme",
+  "differenceLogHouseholdsDistrictFw",           "fw",   "log_households",            "Fernwärme"
+)
+names_right <- c()
+for (k in seq_len(nrow(numbers_of_text))) {
+  saved <- run_09$effects[[numbers_of_text$arm[k]]]$table %>%
+    filter(profile == ALL_EXPERTS, effect == numbers_of_text$effect[k],
+           outcome == numbers_of_text$option[k])
+  names_right <- c(names_right, nrow(saved) == 1 &&
+                     run_09$numbers[[numbers_of_text$name[k]]] == fmt_num(100 * saved$ame, 1))
+}
+outcomes <- c(outcomes, check(
+  paste0(length(names_right), " of the numbers of section 5.3 by their names"),
+  all(names_right)
 ))
 
 # The box of Model 2's experts at their characteristics: since 2026-12-23 at the
