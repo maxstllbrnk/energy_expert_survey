@@ -11,13 +11,14 @@
 #          - the figure of the parts (15.5 (b)). The synthetic characteristics
 #            predict nothing, so every part is unbounded and 09 draws no
 #            figure. Bounded intervals are planted, just before the figure, for
-#            the parts of four options of arm fw and two of arm nofw, in the
-#            series with every coefficient only, and a coefficient that the
-#            screen sets to 0 in arm fw only. 09 then draws the figure of the
-#            blocks and that of the characteristics within them (since
+#            the parts of four options of arm fw and two of arm nofw: for
+#            district and hybrid heating in arm fw in the series with every
+#            coefficient only, for the others in both series, so that the screen
+#            moves these two alone (Max, 2026-12-29). 09 then draws the figure of
+#            the blocks and that of the characteristics within them (since
 #            2026-12-28) and registers both; each shows the planted options
-#            alone, with every row, in arm fw with both series, the one without
-#            the screened coefficients unbounded, in arm nofw with one; the
+#            alone, with every row, the two with both series, the one without
+#            the screened coefficients unbounded, the others with one; the
 #            characteristics' parts add up to their block's; the notes say in
 #            one sentence each that options are left out (since 2026-12-10) and
 #            what a hollow point is, within NOTE_MAX_WORDS words; the numbers of
@@ -216,18 +217,20 @@ plant_unmeasured <- c(
 )
 plant_parts <- c(
   "# Planted by R_paper/tests/test_explained_branches.R: bounded intervals for",
-  "# the parts of the planted options, in the series with every coefficient, and",
-  "# a coefficient that the screen sets to 0 in arm fw only",
-  "screened[[\"fw house_main\"]] <- \"planted\"",
-  "screened[[\"nofw house_main\"]] <- character(0)",
+  "# the parts of the planted options; where the screen is to move an option, in",
+  "# the series with every coefficient only, elsewhere in both series, whose",
+  "# estimates are set equal",
   "parts <- parts %>%",
   "  left_join(planted_options %>% mutate(plant = TRUE), by = c(\"arm\", \"technology\"),",
   "            relationship = \"many-to-one\") %>%",
-  "  mutate(plant = coalesce(plant, FALSE) & comparison == \"house_main\" &",
-  "           !screened,",
+  "  mutate(plant = coalesce(plant, FALSE) & comparison == \"house_main\") %>%",
+  "  group_by(arm, comparison, technology, kind, name) %>%",
+  "  mutate(estimate = if_else(plant & !screen_moves, estimate[!screened], estimate)) %>%",
+  "  ungroup() %>%",
+  "  mutate(plant = plant & (!screened | !screen_moves),",
   "         ci_low = if_else(plant, estimate - 0.1, ci_low),",
   "         ci_high = if_else(plant, estimate + 0.1, ci_high)) %>%",
-  "  select(-plant)"
+  "  select(-plant, -screen_moves)"
 )
 sliced <- c(lines_09[1:setup_line], "N_COVERAGE_ESTIMATES <- 20",
             "MIN_EXPERTS_PER_PARAMETER <- bar_planted",
@@ -240,11 +243,15 @@ writeLines(sliced, sliced_file, useBytes = TRUE)
 
 # The options with bounded parts: every one of arm fw, and in arm nofw every one
 # but pellet heating, which is left out there. The figures show them all but no
-# recommendation, which they never show
+# recommendation, which they never show. screen_moves: the options whose second
+# series, without the barely identified coefficients, differs from the first. In
+# arm nofw it is no recommendation alone, which the figures leave out, so that arm
+# must show one series (Max, 2026-12-29)
 planted_options <- tibble(
   arm = c("fw", "fw", "fw", "fw", "fw", "nofw", "nofw", "nofw"),
   technology = c("Fernwärme", "Gas- oder Ölheizung", "Hybridheizung", "Pelletheizung",
-                 NONE_OPTION, "Gas- oder Ölheizung", "Hybridheizung", NONE_OPTION)
+                 NONE_OPTION, "Gas- oder Ölheizung", "Hybridheizung", NONE_OPTION),
+  screen_moves = c(TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, FALSE, TRUE)
 )
 figure_options <- planted_options %>%
   filter(technology != NONE_OPTION)
@@ -294,8 +301,11 @@ for (k in seq_along(figure_ids)) {
   rows <- drawn_rows[[k]]
   shown_options <- rows %>%
     distinct(arm, technology)
-  # Both series in arm fw, where a coefficient is screened, one in arm nofw
-  series_expected <- if_else(figure_options$arm == "fw", 2, 1)
+  # Both series where the screen moves the option, one elsewhere
+  series_expected <- if_else(figure_options$screen_moves, 2, 1)
+  second_series <- rows %>%
+    filter(screened) %>%
+    distinct(arm, technology)
   outcomes <- c(outcomes, check(
     paste0(figure_ids[k], ": the planted options but no recommendation, each with ",
            "every row (", length(rows_expected[[k]]), ")"),
@@ -306,8 +316,10 @@ for (k in seq_along(figure_ids)) {
       setequal(as.character(rows$name), rows_expected[[k]]) && !anyNA(rows$row)
   ))
   outcomes <- c(outcomes, check(
-    "  the series without the screened coefficients in arm fw only, hollow, dashed",
-    all(rows$arm[rows$screened] == "fw") && any(rows$screened) &&
+    "  the second series, hollow and dashed, only for the options that the screen moves",
+    setequal(paste(second_series$arm, second_series$technology),
+             paste(figure_options$arm, figure_options$technology)[
+               figure_options$screen_moves]) &&
       all((rows$fill_key == "none") == rows$screened) &&
       all((rows$interval == "unbounded") == rows$screened)
   ))
@@ -439,7 +451,7 @@ outcomes <- c(outcomes, check(
 # The ticks of the figures with every option they show, over ranges from narrow to
 # far beyond 0 to 100%: at most four, 0 among them, as the labels of more run
 # into each other (r-reviewer, 2026-12-28: the figure above has four options,
-# and its range is the plant's). Nothing is screened, so there is one series
+# and its range is the plant's). The two series are the same, so there is one
 ranges <- list(c(-0.2, 0.8), c(-0.4, 1.5), c(0, 0.6), c(-2, 3), c(-30, 25))
 all_parts <- run_09$parts %>%
   filter(comparison == "house_main", kind == "block")
@@ -447,7 +459,7 @@ ticks_right <- c()
 for (ends in ranges) {
   wide <- all_parts %>%
     mutate(estimate = mean(ends), ci_low = ends[1], ci_high = ends[2])
-  figure_all <- figure_parts(wide, "block", arms_screened = c())
+  figure_all <- figure_parts(wide, "block")
   drawn_all <- parts_figure(figure_all$shown, BLOCK_LABELS[BLOCK_ORDER])
   # ggplot_build(): the plot with its scales worked out; the ticks of the first
   # panel, NA where one lies outside the axis
@@ -458,7 +470,7 @@ for (ends in ranges) {
                      !any(drawn_all$rows$screened))
 }
 outcomes <- c(outcomes, check(
-  paste0("with every option and nothing screened, two to four ticks (", length(ranges),
+  paste0("with every option and one series, two to four ticks (", length(ranges),
          " ranges)"),
   all(ticks_right)
 ))

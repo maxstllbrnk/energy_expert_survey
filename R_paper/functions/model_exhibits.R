@@ -315,21 +315,58 @@ same_carrier_sentence <- function(technologies) {
 #' and its intervals can be wide enough to set the axis that every option shares. Its
 #' parts stay in the tables too, and its share explained in fig_explained.
 #'
+#' The series without the barely identified coefficients is shown for an option
+#' of an arm only where it differs from the one with every coefficient (Max,
+#' 2026-12-29: "change script 09 so the hollow triangles are dropped"): where the
+#' screen sets no coefficient to 0 that enters the option's shift, its points
+#' would only repeat the others. On 2026-12-28 this was judged per arm, by which
+#' any coefficient set to 0, also one of an option the figures leave out, draws
+#' the second series for every option of its arm; until then every arm showed both.
+#' How it is judged is Claude's reading, open: by the values, a gap below 0.0001
+#' percentage points counting as none, on the blocks and the characteristics
+#' together, and for every option of both arms.
+#'
 #' @param parts the parts of explained_measures(), with the column arm
 #' @param kind_shown "block" (fig_explained_blocks) or "characteristic"
 #'   (fig_explained_characteristics, since 2026-12-28)
-#' @param arms_screened the arms where the screen sets a coefficient to 0. Only
-#'   these show the series without the barely identified coefficients: in any
-#'   other arm it is the series with every coefficient once more. Until
-#'   2026-12-28 every arm showed both (Claude's proposal, open)
 #' @return list: shown (the rows the figure plots), left_out (tibble: arm,
 #'   technology, those left out for their unbounded parts), sentence (for the
 #'   note: which options are left out)
-figure_parts <- function(parts, kind_shown = "block", arms_screened = ARMS) {
-  rows <- parts %>%
-    filter(comparison == "house_main", kind == kind_shown,
-           !screened | arm %in% arms_screened,
-           technology != NONE_OPTION) %>%
+figure_parts <- function(parts, kind_shown = "block") {
+  of_models <- parts %>%
+    filter(comparison == "house_main", technology != NONE_OPTION)
+
+  # The options of each arm where the screen moves a part or an end of its
+  # interval, judged on the blocks and the characteristics together, so that both
+  # figures show the same series. Two values are the same if they lie within
+  # 0.0001 percentage points, or are the same infinite end
+  same_value <- function(a, b) {
+    a == b | abs(a - b) < 1e-6
+  }
+  every_coefficient <- of_models %>%
+    filter(!screened) %>%
+    select(arm, technology, kind, name, estimate_all = estimate, low_all = ci_low,
+           high_all = ci_high)
+  screen_moves <- of_models %>%
+    filter(screened) %>%
+    left_join(every_coefficient, by = c("arm", "technology", "kind", "name"),
+              relationship = "one-to-one") %>%
+    mutate(same = same_value(estimate, estimate_all) & same_value(ci_low, low_all) &
+             same_value(ci_high, high_all))
+  if (anyNA(screen_moves$same)) {
+    stop("A part without the barely identified coefficients has no part with every ",
+         "coefficient beside it, or a value is missing")
+  }
+  screen_moves <- screen_moves %>%
+    group_by(arm, technology) %>%
+    summarise(any_moved = !all(same), .groups = "drop")
+
+  rows <- of_models %>%
+    filter(kind == kind_shown) %>%
+    left_join(screen_moves, by = c("arm", "technology"),
+              relationship = "many-to-one") %>%
+    filter(!screened | any_moved) %>%
+    select(-any_moved) %>%
     mutate(bounded = is.finite(ci_low) & is.finite(ci_high))
   # An option stays in an arm if any of its parts there has a bounded interval
   per_option <- rows %>%

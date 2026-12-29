@@ -45,7 +45,10 @@
 #          recommendation in both arms (Max, 2026-12-28) and, of the other
 #          options, exactly those of an arm whose parts are all unbounded there,
 #          and that its note says so in one sentence (15.5 (b); since
-#          2026-12-10); and, for the intervals
+#          2026-12-10); that it shows the series without the barely identified
+#          coefficients only for an option of an arm where a part or an end of
+#          its interval moves, value by value, and stops at a part without its
+#          pair in the other series (Max, 2026-12-29); and, for the intervals
 #          of (a) (15.4 (b)), pair_variances() against constants_covariance(),
 #          draw_intervals() against quantile(), the BC columns of
 #          explained_measures(), no unbounded row marked one-sided (the planted
@@ -804,7 +807,10 @@ cat("    the ratios that move:",
 # sentence, the same whichever options are left out (since 2026-12-10, so that
 # the note stays within NOTE_MAX_WORDS words). No recommendation, bounded in both
 # arms, never enters the figure (Max, 2026-12-28), nor does a row of another
-# comparison or of a characteristic.
+# comparison or of a characteristic. The series without the barely identified
+# coefficients is shown only for an option of an arm where it differs from the one
+# with every coefficient (Max, 2026-12-29): in nofw the two are the same, so the gas
+# or oil heating shows one series there, bounded or not.
 cat("\nThe figure of the parts of the shift (15.5 (b)):\n")
 part_rows <- function(arm, technology, screened, bounded) {
   tibble(arm = arm, comparison = "house_main", technology = technology,
@@ -835,11 +841,13 @@ outcomes <- c(outcomes, check(
 ))
 outcomes <- c(outcomes, check(
   paste0("shown: the option bounded in one series, with both, and the other ",
-         "arm's option; no recommendation, other comparison or kind never"),
-  nrow(figure$shown) == 4 * length(BLOCK_ORDER) &&
+         "arm's option, whose two series are the same, with one; no ",
+         "recommendation, other comparison or kind never"),
+  nrow(figure$shown) == 3 * length(BLOCK_ORDER) &&
     !any(figure$shown$arm == "fw" & figure$shown$technology == gas_or_oil) &&
     !any(figure$shown$technology == NONE_OPTION) &&
     sum(figure$shown$technology == "Hybridheizung") == 2 * length(BLOCK_ORDER) &&
+    !any(figure$shown$screened & figure$shown$technology == gas_or_oil) &&
     all(figure$shown$comparison == "house_main" & figure$shown$kind == "block")
 ))
 left_out_sentence <- paste("Left out: the option no recommendation, and any option of",
@@ -864,24 +872,91 @@ outcomes <- c(outcomes, check(
                "fw Pelletheizung")) &&
     figure_both$sentence == left_out_sentence
 ))
+# Without the rows planted unbounded; the hybrid heating's in both series, as the
+# second series needs the first beside it
+figure_bounded <- figure_parts(planted_parts %>%
+                                 filter(!is.infinite(ci_low), technology != "Hybridheizung"))
 outcomes <- c(outcomes, check(
   "nothing unbounded: only no recommendation left out, and the note says so",
-  nrow(figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$left_out) == 0 &&
-    figure_parts(planted_parts %>% filter(!is.infinite(ci_low)))$sentence ==
-      "Left out: the option no recommendation."
+  nrow(figure_bounded$left_out) == 0 &&
+    figure_bounded$sentence == "Left out: the option no recommendation."
 ))
-# Without a screened coefficient in fw, its series without the barely identified
-# ones goes, and the hybrid heating, bounded in that series only, with it; the
-# characteristics' parts are asked for by their kind (since 2026-12-28)
-figure_one_series <- figure_parts(planted_parts, "block", arms_screened = "nofw")
-figure_characteristics <- figure_parts(planted_parts, "characteristic")
+# The series without the barely identified coefficients, case by case, on two
+# options of fw and one of nofw whose two series are the same: none is shown. Then
+# one value moves at a time, and that option alone, in that arm alone, shows the
+# second series, with every block: one estimate by 0.01 percentage points; one end
+# of an interval; one end that becomes infinite; and the part of a characteristic
+# alone, which gives the figure of the blocks its second series too, as both
+# figures judge an option on all of its parts. A gap of a rounding error, 1e-12,
+# moves nothing.
+same_series <- bind_rows(
+  part_rows("fw", gas_or_oil, FALSE, TRUE),
+  part_rows("fw", gas_or_oil, TRUE, TRUE),
+  part_rows("fw", "Pelletheizung", FALSE, FALSE),
+  part_rows("fw", "Pelletheizung", TRUE, FALSE),
+  part_rows("fw", "Hybridheizung", FALSE, TRUE),
+  part_rows("fw", "Hybridheizung", TRUE, TRUE),
+  part_rows("nofw", gas_or_oil, FALSE, TRUE),
+  part_rows("nofw", gas_or_oil, TRUE, TRUE),
+  part_rows("fw", NONE_OPTION, FALSE, TRUE),
+  part_rows("fw", NONE_OPTION, TRUE, TRUE) %>%
+    mutate(estimate = 5)
+)
+same_series <- bind_rows(
+  same_series,
+  same_series %>%
+    mutate(kind = "characteristic", name = paste("characteristic of", name))
+)
 outcomes <- c(outcomes, check(
-  "an arm without a screened coefficient shows one series, judged on it alone",
-  !any(figure_one_series$shown$screened & figure_one_series$shown$arm == "fw") &&
-    setequal(figure_one_series$left_out$technology[figure_one_series$left_out$arm == "fw"],
-             c(gas_or_oil, "Hybridheizung")) &&
-    nrow(figure_one_series$shown) == 2 * length(BLOCK_ORDER)
+  "the screen moves no recommendation alone: no option shows the second series",
+  !any(figure_parts(same_series)$shown$screened) &&
+    !any(figure_parts(same_series, "characteristic")$shown$screened) &&
+    nrow(figure_parts(same_series)$shown) == 3 * length(BLOCK_ORDER)
 ))
+# is_moved: the one row of the second series that each case moves
+is_moved <- same_series$screened & same_series$arm == "fw" &
+  same_series$technology == gas_or_oil & same_series$name == BLOCK_ORDER[2]
+is_moved_characteristic <- same_series$screened & same_series$arm == "fw" &
+  same_series$technology == gas_or_oil &
+  same_series$name == paste("characteristic of", BLOCK_ORDER[2])
+stopifnot(sum(is_moved) == 1, sum(is_moved_characteristic) == 1)
+moved_cases <- list(
+  "an estimate" = same_series %>%
+    mutate(estimate = if_else(is_moved, estimate + 1e-4, estimate)),
+  "the upper end of an interval" = same_series %>%
+    mutate(ci_high = if_else(is_moved, ci_high + 0.05, ci_high)),
+  "a lower end that becomes infinite" = same_series %>%
+    mutate(ci_low = if_else(is_moved, -Inf, ci_low)),
+  "a characteristic's part alone" = same_series %>%
+    mutate(estimate = if_else(is_moved_characteristic, estimate + 1e-4, estimate))
+)
+for (case in names(moved_cases)) {
+  for (kind_shown in c("block", "characteristic")) {
+    second_series <- figure_parts(moved_cases[[case]], kind_shown)$shown %>%
+      filter(screened)
+    outcomes <- c(outcomes, check(
+      paste0("the screen moves ", case, ": its option and arm alone show the second ",
+             "series (", kind_shown, "s)"),
+      nrow(second_series) == length(BLOCK_ORDER) && all(second_series$arm == "fw") &&
+        all(second_series$technology == gas_or_oil)
+    ))
+  }
+}
+outcomes <- c(outcomes, check(
+  "a gap of a rounding error moves nothing",
+  !any(figure_parts(same_series %>%
+                      mutate(estimate = if_else(screened, estimate + 1e-12, estimate))
+                    )$shown$screened)
+))
+# try(silent = TRUE): goes on after an error, whose text it returns
+missing_part <- try(figure_parts(same_series[same_series$screened | !same_series$name %in%
+                                               BLOCK_ORDER[2], ]), silent = TRUE)
+outcomes <- c(outcomes, check(
+  "a part of the second series without its part in the first stops",
+  inherits(missing_part, "try-error") && grepl("has no part with every", missing_part)
+))
+# The characteristics' parts are asked for by their kind (since 2026-12-28)
+figure_characteristics <- figure_parts(planted_parts, "characteristic")
 outcomes <- c(outcomes, check(
   "asked for the characteristics, it returns no block",
   nrow(figure_characteristics$shown) == 0 &&

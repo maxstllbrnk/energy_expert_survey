@@ -1404,15 +1404,9 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # Max on 2026-12-06, 17.7).
 screen_labels <- c("FALSE" = "Every coefficient",
                    "TRUE" = "Without the barely identified coefficients")
-# The arms where the screen sets a coefficient to 0: only these show the series
-# without the barely identified coefficients (figure_parts(); Claude's proposal
-# of 2026-12-28, open)
-arms_screened <- c()
-for (arm_code in ARMS) {
-  if (length(screened[[paste(arm_code, "house_main")]]) > 0) {
-    arms_screened <- c(arms_screened, arm_code)
-  }
-}
+# The figures show the series without the barely identified coefficients, hollow,
+# only for an option of an arm where it differs from the one with every
+# coefficient (figure_parts(); Max, 2026-12-29); the tables show both.
 # In full (the reading guide, the report): the variance of the shift that the
 # characteristics of Model 2 predict for each expert's taste (the predicted
 # taste deviation of the paper), split into parts: the covariance of a block or
@@ -1443,7 +1437,7 @@ parts_note <- function(figure, text) {
     same_carrier_sentence(shown_technologies), short_columns_note(shown_technologies)
   ))
 }
-figure <- figure_parts(parts, "block", arms_screened)
+figure <- figure_parts(parts, "block")
 if (nrow(figure$shown) == 0) {
   message("fig_explained_blocks and fig_explained_characteristics are not drawn: ",
           "in both arms, every interval of the parts of every option but no ",
@@ -1472,7 +1466,7 @@ if (nrow(figure$shown) == 0) {
       characteristics_shown <- c(characteristics_shown, of_block)
     }
   }
-  figure <- figure_parts(parts, "characteristic", arms_screened)
+  figure <- figure_parts(parts, "characteristic")
   figure$shown <- figure$shown %>%
     filter(name %in% characteristics_shown)
   drawn <- parts_figure(figure$shown,
