@@ -484,6 +484,19 @@ spread_measures <- function(results, houses, model_name, vcov_check = NULL) {
       or_70 <- values[[paste0("or_demand_70", key)]]
       values[paste0("mor_over_demand_70", key)] <- values[[paste0("mor", key)]] /
         max(or_70, 1 / or_70)
+      # The same for the whole range of the design, from 70 to 200 kWh/m²
+      # (2027-01-02, for the paper's section 5.2), at the reference house, built
+      # in 1970 (built in 2000, the house at 70 kWh/m² has a term of its own, and
+      # the design has none at 200): one expert's odds change by the product of
+      # the two steps. Below 1: a full renovation moves one expert's odds more
+      # than two experts differ. Where the odds ratios at 200 and at 70, both
+      # against 120, lie on opposite sides of 1, the whole range lies further from
+      # 1 than either, and its interval is centred; where they lie on the same
+      # side, it can lie near 1, and the draws of the absolute value overstate the
+      # house's change. Section 18 of the check file prints both, to see which
+      or_full <- or_200 / or_70
+      values[paste0("mor_over_demand_full", key)] <- values[[paste0("mor", key)]] /
+        max(or_full, 1 / or_full)
     }
     for (m in seq_len(nrow(pairs))) {
       a <- pairs$a[m]

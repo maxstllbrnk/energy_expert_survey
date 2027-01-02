@@ -318,11 +318,31 @@ exhibits <- bind_rows(exhibits, effect_figures(
 ))
 
 # The numbers of the text: per arm and option, the probability at the reference
-# vignette and every effect with its standard error
+# vignette, every effect with its standard error, and, since 2027-01-02 (Max, for
+# the introduction and section 5.1, where they were typed),
+#   houseProb<Change><Option><Group>     the probability after the change, in
+#                                        percent: that at the reference vignette
+#                                        plus the effect, before rounding
+#   houseEffectBuiltTwoThousandAtSeventy<Option><Group>   the effect of built in
+#                                        2000 on the house at 70 kWh/m²: that of
+#                                        both changes at once less that of 70
+#                                        kWh/m² alone
+#   houseBaselineRenewable<Group>        the heat pump, the hybrid, the pellet and
+#                                        the district heating (where it was an
+#                                        option) together at the reference
+#                                        vignette, as in shareRecRenewable of 03
+# None of the three has a standard error, so the text gives them as they are and
+# does not say that one differs from 0 or from another number. Every effect starts
+# at the reference vignette (effect_changes())
+stopifnot(all(RENEWABLE_OPTIONS %in% all_options))
 for (arm_code in ARMS) {
   arm_macro <- str_to_title(arm_code)
   table <- effects[[arm_code]]$table
   baseline <- effects[[arm_code]]$baseline
+  renewable_rows <- baseline %>%
+    filter(profile == ALL_EXPERTS, outcome %in% RENEWABLE_OPTIONS)
+  numbers[paste0("houseBaselineRenewable", arm_macro)] <-
+    fmt_num(100 * sum(renewable_rows$probability), 1)
   for (option in c(REFERENCE_OPTION, technologies[[arm_code]])) {
     option_macro <- OUTCOME_MACRO_NAMES[[option]]
     baseline_row <- baseline %>%
@@ -336,7 +356,15 @@ for (arm_code in ARMS) {
                      arm_macro)
       numbers[name] <- fmt_num(100 * effect_row$ame, 1)
       numbers[paste0(name, "Se")] <- fmt_num(100 * effect_row$se, 1)
+      numbers[paste0("houseProb", HOUSE_MACRO_NAMES[[effect_name]], option_macro,
+                     arm_macro)] <-
+        fmt_num(100 * (baseline_row$probability + effect_row$ame), 1)
     }
+    of_option <- table %>%
+      filter(profile == ALL_EXPERTS, outcome == option)
+    numbers[paste0("houseEffectBuiltTwoThousandAtSeventy", option_macro, arm_macro)] <-
+      fmt_num(100 * (of_option$ame[of_option$effect == "built_2000_demand_70"] -
+                       of_option$ame[of_option$effect == "demand_70"]), 1)
   }
 }
 

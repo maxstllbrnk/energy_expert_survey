@@ -675,7 +675,17 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 #                                              against 120
 # with its interval (...Interval). The comparisons with the median odds ratio,
 # spreadMorOverDemandSeventy and spreadMorOverDemandTwoHundred, are those of
-# tab_spread (section 4)
+# tab_spread (section 4). Since 2027-01-02, for the introduction and section 5.2,
+# which set the full renovation against the differences between experts, also in
+# no table or figure:
+#   spreadMorOverDemandFull<Option><Group>     the median odds ratio over the odds
+#                                              ratio of 200 against 70 kWh/m²
+#                                              (mor_over_demand_full of
+#                                              spread_measures()) at the
+#                                              reference house, built in 1970;
+#                                              where its interval lies below 1,
+#                                              the renovation moves one expert's
+#                                              odds more
 step_from_70 <- mor_points %>%
   filter(turned)
 for (i in seq_len(nrow(step_from_70))) {
@@ -685,6 +695,20 @@ for (i in seq_len(nrow(step_from_70))) {
   numbers[name] <- fmt_num(step_from_70$ratio[i], 2)
   numbers[paste0(name, "Interval")] <- interval_text(step_from_70$ratio_low[i],
                                                      step_from_70$ratio_high[i], 2)
+}
+full_range <- measures %>%
+  filter(model == "house", technology_2 == REFERENCE_OPTION,
+         measure == "mor_over_demand_full")
+if (nrow(full_range) != sum(lengths(technologies))) {
+  stop("An option lacks its median odds ratio over the whole range of the heat demand")
+}
+for (i in seq_len(nrow(full_range))) {
+  name <- paste0("spreadMorOverDemandFull",
+                 OUTCOME_MACRO_NAMES[[full_range$technology_1[i]]],
+                 str_to_title(full_range$arm[i]))
+  numbers[name] <- fmt_num(full_range$estimate[i], 2)
+  numbers[paste0(name, "Interval")] <- interval_text(full_range$ci_low[i],
+                                                     full_range$ci_high[i], 2)
 }
 
 # 6. The shares of the options with the median taste ---------------------------

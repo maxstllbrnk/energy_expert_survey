@@ -817,8 +817,7 @@ exhibits <- bind_rows(exhibits, exhibit_row(
 # profession; Renewable: the heat pump, the hybrid and the pellet heating and
 # district heating together, as in the text. District heating only in the
 # DH-available group, where it was an option.
-renewable_answers <- c("Wärmepumpe", "Hybridheizung", "Pelletheizung", "Fernwärme")
-stopifnot(all(renewable_answers %in% names(NUMBER_KEYS_ANSWER)),
+stopifnot(all(RENEWABLE_OPTIONS %in% names(NUMBER_KEYS_ANSWER)),
           all(answered$vig_rec %in% names(NUMBER_KEYS_ANSWER)))
 bar_keys <- c(NUMBER_KEYS_PROFESSION[EXPERT_GROUPS], All = "All")
 names(bar_keys)[length(bar_keys)] <- ALL_EXPERTS
@@ -839,7 +838,7 @@ for (arm_code in ARMS) {
         fmt_pct(mean(in_bar$vig_rec == answer), 0)
     }
     numbers[paste0("shareRecRenewable", suffix)] <-
-      fmt_pct(mean(in_bar$vig_rec %in% renewable_answers), 0)
+      fmt_pct(mean(in_bar$vig_rec %in% RENEWABLE_OPTIONS), 0)
   }
 }
 

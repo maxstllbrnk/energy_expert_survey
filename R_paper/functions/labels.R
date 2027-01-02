@@ -107,6 +107,9 @@ NUMBER_KEYS_ANSWER <- c(
   "Ölheizung" = "Oil",
   "Keine Empfehlung" = "NoRecommendation"
 )
+# The options that the text calls renewable, for their shares among the answers
+# (03) and their probability at the reference vignette (07)
+RENEWABLE_OPTIONS <- c("Wärmepumpe", "Hybridheizung", "Pelletheizung", "Fernwärme")
 
 REVENUE_LABELS <- c(
   "unter 100.000 €" = "Below €100,000",

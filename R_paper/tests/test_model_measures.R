@@ -101,7 +101,11 @@
 #          hand, at the estimate and in every draw, and unchanged where those
 #          coefficients turn sign; and the numbers of the text for the step
 #          from 70 to 120 kWh/m² in the run's numbers.csv, in both arms, by
-#          hand from the fits
+#          hand from the fits; and, in the same way, the numbers of the text of
+#          2 January 2027: the median odds ratio over the whole range of the
+#          heat demand, each option's probability after each change of the house,
+#          the effect of built in 2000 at 70 kWh/m² and the four renewable
+#          options together at the reference vignette
 ################################################################################
 # Run from the project root, in a session with CLAUDECODE=1, after a synthetic
 # run up to R_paper/09_explained.R:
@@ -2937,6 +2941,128 @@ outcomes <- c(outcomes, check(
          "the percentiles"),
   setequal(width_names, names(width_expected)) &&
     all(text_of_run[names(width_expected)] == width_expected)
+))
+
+# 18c. The numbers of the text of 2 January 2027 -------------------------------
+# In both arms, each by hand from the coefficients of Model 1:
+# (i) the median odds ratio over the odds ratio of 200 against 70 kWh/m² (08),
+# at the estimate and in every draw, with its interval. The control: the same
+# with the product of the two odds ratios against 120 kWh/m² in place of their
+# quotient, which would take the two steps as opposite moves;
+# (ii) the probability of each option after each change of the reference house
+# (07), by the logit at that house averaged over the same draws of the tastes;
+# the effect of built in 2000 at 70 kWh/m², from the two houses at 70 kWh/m²; and
+# the four renewable options together at the reference house. The control: the
+# effect of built in 2000 at 120 kWh/m² in place of that at 70 kWh/m².
+cat("\nThe numbers of the text of 2 January 2027:\n")
+renewable_hand <- c("Wärmepumpe", "Hybridheizung", "Pelletheizung", "Fernwärme")
+range_expected <- c()
+range_control <- c()
+level_expected <- c()
+level_control <- c()
+for (arm_code in ARMS) {
+  arm_macro <- str_to_title(arm_code)
+  fit_of_arm <- load_fit(arm_code, "house", reference_values)$copy
+  theta_of_arm <- fit_of_arm$coefficients
+  draws_of_arm <- fit_of_arm$theta_draws
+  colnames(draws_of_arm) <- names(theta_of_arm)
+  options_of_arm <- setdiff(fit_of_arm$outcomes, REFERENCE_OPTION)
+  for (technology in options_of_arm) {
+    terms_full <- paste0(c("demand_200:", "demand_70:"), technology)
+    comparison_at <- function(theta_values, sign_of_70) {
+      Sigma <- constants_covariance(theta_values, fit_of_arm)
+      exp(sqrt(2) * z_75 * sqrt(Sigma[technology, technology]) -
+            abs(theta_values[[terms_full[1]]] + sign_of_70 * theta_values[[terms_full[2]]]))
+    }
+    comparison_draws <- numeric(nrow(draws_of_arm))
+    for (s in seq_len(nrow(draws_of_arm))) {
+      comparison_draws[s] <- comparison_at(draws_of_arm[s, ], -1)
+    }
+    ends <- quantile(comparison_draws, c(0.025, 0.975), names = FALSE)
+    name <- paste0("spreadMorOverDemandFull", OUTCOME_MACRO_NAMES[[technology]], arm_macro)
+    range_expected[name] <- fmt_num(comparison_at(theta_of_arm, -1), 2)
+    range_expected[paste0(name, "Interval")] <- interval_text(ends[1], ends[2], 2)
+    range_control[name] <- fmt_num(comparison_at(theta_of_arm, 1), 2)
+  }
+
+  # The probabilities at a house: the terms of the house that are 1 there
+  random_of_arm <- fit_of_arm$random
+  K_of_arm <- nrow(random_of_arm)
+  L_of_arm <- matrix(0, K_of_arm, K_of_arm)
+  z_of_arm <- matrix(NA_real_, N_DRAWS_PREDICTION, K_of_arm)
+  for (i in seq_len(K_of_arm)) {
+    z_of_arm[, i] <- qnorm(mlogit:::halton(HALTON_PRIMES[i], N_DRAWS_PREDICTION, 100))
+    for (j in seq_len(i)) {
+      parameter <- paste0("chol.", random_of_arm$name[j], ":", random_of_arm$name[i])
+      if (parameter %in% names(theta_of_arm)) {
+        L_of_arm[i, j] <- theta_of_arm[[parameter]]
+      }
+    }
+  }
+  tastes_of_arm <- z_of_arm %*% t(L_of_arm)
+  colnames(tastes_of_arm) <- random_of_arm$technology
+  probability_at <- function(terms_at_1) {
+    exp_utility <- matrix(1, N_DRAWS_PREDICTION, 1 + length(options_of_arm),
+                          dimnames = list(NULL, c(REFERENCE_OPTION, options_of_arm)))
+    for (technology in options_of_arm) {
+      utility <- theta_of_arm[[paste0("(Intercept):", technology)]]
+      for (term in terms_at_1) {
+        utility <- utility + theta_of_arm[[paste0(term, ":", technology)]]
+      }
+      exp_utility[, technology] <- exp(utility + tastes_of_arm[, technology])
+    }
+    100 * colMeans(exp_utility / rowSums(exp_utility))
+  }
+  at_reference <- probability_at(character(0))
+  at_2000 <- probability_at("built_2000")
+  at_70 <- probability_at("demand_70")
+  at_2000_70 <- probability_at(c("built_2000", "demand_70", YEAR_X_DEMAND))
+  levels_of_arm <- list(
+    AgeSixty = probability_at("age_60"),
+    IncomeLow = probability_at("income_low"),
+    HeatingOil = probability_at("heating_oil"),
+    ReplacementUrgent = probability_at("replacement_urgent"),
+    BuiltTwoThousand = at_2000,
+    DemandSeventy = at_70,
+    DemandTwoHundred = probability_at("demand_200"),
+    FloorHeating = probability_at("floor_heating"),
+    BuiltTwoThousandDemandSeventy = at_2000_70
+  )
+  for (option in names(at_reference)) {
+    macro_end <- paste0(OUTCOME_MACRO_NAMES[[option]], arm_macro)
+    for (change in names(levels_of_arm)) {
+      level_expected[paste0("houseProb", change, macro_end)] <-
+        fmt_num(levels_of_arm[[change]][[option]], 1)
+    }
+    name <- paste0("houseEffectBuiltTwoThousandAtSeventy", macro_end)
+    level_expected[name] <- fmt_num(at_2000_70[[option]] - at_70[[option]], 1)
+    level_control[name] <- fmt_num(at_2000[[option]] - at_reference[[option]], 1)
+  }
+  level_expected[paste0("houseBaselineRenewable", arm_macro)] <-
+    fmt_num(sum(at_reference[names(at_reference) %in% renewable_hand]), 1)
+}
+range_names <- grep("^spreadMorOverDemandFull", run_numbers$name, value = TRUE)
+outcomes <- c(outcomes, check(
+  paste0(length(range_expected), " numbers of the text for the whole range of the heat ",
+         "demand, each by hand from the fits"),
+  setequal(range_names, names(range_expected)) &&
+    all(text_of_run[names(range_expected)] == range_expected)
+))
+outcomes <- c(outcomes, check(
+  "the two steps taken as opposite moves would fail that check",
+  any(text_of_run[names(range_control)] != range_control)
+))
+level_names <- grep("^house(Prob|EffectBuiltTwoThousandAtSeventy|BaselineRenewable)",
+                    run_numbers$name, value = TRUE)
+outcomes <- c(outcomes, check(
+  paste0(length(level_expected), " numbers of the text for the probabilities after a ",
+         "change of the house, each by hand from the fits"),
+  setequal(level_names, names(level_expected)) &&
+    all(text_of_run[names(level_expected)] == level_expected)
+))
+outcomes <- c(outcomes, check(
+  "the effect of built in 2000 at 120 in place of 70 kWh/m² would fail that check",
+  any(text_of_run[names(level_control)] != level_control)
 ))
 
 # 19. The verdict --------------------------------------------------------------
